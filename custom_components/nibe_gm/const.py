@@ -108,6 +108,8 @@ HYSTERESIS_RANGE: Final = (0.25, 3.0, 0.25)
 UNIT_DEGREE_MINUTES: Final = "DM"
 
 CONF_EVALUATE_ZONES: Final = "evaluate_zones"
+CONF_PUMP_TYPE: Final = "pump_type"
+PUMP_TYPES: Final = ("air_water", "brine_water", "water_water")
 # Optional sources for efficiency and comfort (stored in entry.options)
 CONF_ENERGY: Final = "energy"
 CONF_ROOM: Final = "room"
@@ -147,6 +149,7 @@ DEFAULT_OPTIONS: Final[dict[str, object]] = {
     CONF_SHOW_DASHBOARD: True,
     CONF_STARTS_LIMIT: 50000,
     CONF_EVALUATE_ZONES: True,
+    CONF_PUMP_TYPE: "air_water",
     CONF_WEATHER: None,
     CONF_FORECAST_HOURS: 12,
     CONF_USE_FORECAST: False,

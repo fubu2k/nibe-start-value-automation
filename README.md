@@ -13,6 +13,37 @@ Beide rechnen mit derselben Formel und denselben Standardwerten.
 
 ---
 
+# Kurz erklärt (ohne Fachwissen)
+
+**Was macht das?** Eine Wärmepumpe springt nicht bei jedem kleinen Wärmebedarf an. Sie sammelt den Bedarf erst, ähnlich wie in einem Sparschwein. Ist genug zusammengekommen, startet sie. Diese Software stellt ein, wie viel sie sammelt: bei mildem Wetter mehr, bei Kälte weniger.
+
+**Warum?** Jeder Start belastet die Wärmepumpe. Weniger und dafür längere Läufe schonen sie und sparen oft Strom.
+
+**Was sehe ich?** Das Dashboard hat zwei Ansichten:
+
+- **Übersicht** für alle im Haus: eine Ampel mit ein paar einfachen Sätzen, der Schalter für die Automatik, eine Pause und eine Tabelle „Wie gut läuft sie?“ mit Richtwerten von Fachleuten.
+- **Details** für Fachleute: alle Messwerte, Regler und Auswertungen.
+
+**Was muss ich tun?** Meistens nichts. Bei 🟡 oder 🔴 steht in der Übersicht, was los ist. Die Wärmepumpe heizt in jedem Fall weiter, auch wenn die Automatik aus ist.
+
+### Richtwerte in der Übersicht
+
+| Wert | Richtwert | Quelle |
+|---|---|---|
+| Starts pro Tag | bis 12 | Herstellerangaben |
+| Laufzeit pro Start | 30 bis 60 Minuten oder länger, unter 15 Minuten gilt als Takten | Herstellerangaben |
+| Raumtemperatur | etwa 20 °C, jedes Grad mehr kostet rund 6 % Heizenergie | Umweltbundesamt |
+| Arbeitszahl Luft/Wasser | 3,4 im Jahresmittel | Fraunhofer ISE, Feldtest 2025 |
+| Arbeitszahl Erdwärme (Sole/Wasser) | 4,3 im Jahresmittel | Fraunhofer ISE, Feldtest 2025 |
+| Arbeitszahl Grundwasser (Wasser/Wasser) | 4,5 bis 5,0 im Jahresmittel | Fachpresse, kein großer Feldtest |
+| Heizstab | 0 Stunden | |
+
+Die Art deiner Wärmepumpe wählst du unter *Konfigurieren → Auswertung und Wetterprognose*. Die Arbeitszahl ist ein Jahresmittel. An kalten Tagen liegt sie darunter, deshalb ist die Bewertung im Winter großzügiger. Eine etwas wärmere Wohnung zeigt die Tabelle an, sie färbt die Ampel aber erst bei einer deutlichen Abweichung, denn das ist Geschmackssache.
+
+Alle Richtwerte gelten für typische Häuser. Dein Haus kann davon abweichen, ohne dass etwas falsch ist.
+
+---
+
 # Integration (empfohlen)
 
 **Du brauchst:** Home Assistant ab 2026.10, die myUplink-Integration und myUplink Premium (ohne Premium kann niemand Werte schreiben).

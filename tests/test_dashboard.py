@@ -56,7 +56,7 @@ async def test_dashboard_over_websocket(
     response = await client.receive_json()
     assert response["success"]
     config = response["result"]
-    assert len(config["views"][0]["sections"]) == 3
+    assert len(config["views"][1]["sections"]) == 3
     used = set(entities_in(config))
     assert {item for item in used if hass.states.get(item) is None} == set()
     assert set(ENTITIES.values()) - used == {
@@ -98,7 +98,7 @@ async def test_minimal_dashboard(
     config = await hass.services.async_call(
         DOMAIN, "get_dashboard", blocking=True, return_response=True
     )
-    sections = config["views"][0]["sections"]
+    sections = config["views"][1]["sections"]
     headings = [
         card["heading"]
         for section in sections

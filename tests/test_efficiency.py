@@ -130,9 +130,9 @@ async def test_live_extras_and_dashboard(
 
     content = next(
         card["content"]
-        for section in async_build_dashboard(hass, entry)["views"][0]["sections"]
+        for section in async_build_dashboard(hass, entry)["views"][1]["sections"]
         for card in section["cards"]
-        if card["type"] == "markdown"
+        if card["type"] == "markdown" and "by_start_value" in card["content"]
     )
     for header in ("kWh/Tag", "AZ", "Raum °C", "Heizstab min/Tag", "tiefste GM"):
         assert header in content

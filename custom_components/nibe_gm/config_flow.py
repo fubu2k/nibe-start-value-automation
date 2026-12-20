@@ -25,6 +25,9 @@ from homeassistant.helpers.selector import (
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
     TimeSelector,
 )
 
@@ -41,6 +44,7 @@ from .const import (
     CONF_MAX_DEVIATION,
     CONF_MAX_ERRORS,
     CONF_NOTIFY_ACTIONS,
+    CONF_PUMP_TYPE,
     CONF_ROOM,
     CONF_SHOW_DASHBOARD,
     CONF_STAGE_COLD,
@@ -60,6 +64,7 @@ from .const import (
     MYUPLINK_DOMAIN,
     OPTIONAL_ENTITIES,
     PARAMETER_IDS,
+    PUMP_TYPES,
     REQUIRED_ENTITIES,
     STAGE_RANGE,
     T_HIGH_RANGE,
@@ -113,6 +118,13 @@ TIMING_SCHEMA = vol.Schema(
 NOTIFY_SCHEMA = vol.Schema({vol.Optional(CONF_NOTIFY_ACTIONS): ActionSelector()})
 EXTRAS_SCHEMA = vol.Schema(
     {
+        vol.Required(CONF_PUMP_TYPE): SelectSelector(
+            SelectSelectorConfig(
+                options=list(PUMP_TYPES),
+                translation_key=CONF_PUMP_TYPE,
+                mode=SelectSelectorMode.LIST,
+            )
+        ),
         vol.Required(CONF_EVALUATE_ZONES): BooleanSelector(),
         vol.Optional(CONF_WEATHER): EntitySelector(
             EntitySelectorConfig(

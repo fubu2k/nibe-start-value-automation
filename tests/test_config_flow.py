@@ -17,7 +17,12 @@ from custom_components.nibe_gm.binary_sensor import BINARY_SENSORS
 from custom_components.nibe_gm.const import DEFAULT_OPTIONS, DOMAIN, PARAMETER_IDS
 from custom_components.nibe_gm.logic import CheckResult
 from custom_components.nibe_gm.number import NUMBERS
-from custom_components.nibe_gm.sensor import FORECAST_SENSORS, SENSORS, ZONE_SENSOR
+from custom_components.nibe_gm.sensor import (
+    FORECAST_SENSORS,
+    SENSORS,
+    SUMMARY_SENSOR,
+    ZONE_SENSOR,
+)
 
 from .conftest import ENTITIES, HeatPump
 
@@ -168,7 +173,7 @@ def test_translations_are_complete() -> None:
     assert keys(languages["de"]) == keys(languages["en"])
     entities = languages["de"]["entity"]
     assert set(entities["sensor"]) == {
-        item.key for item in (*SENSORS, *FORECAST_SENSORS, ZONE_SENSOR)
+        item.key for item in (*SENSORS, *FORECAST_SENSORS, ZONE_SENSOR, SUMMARY_SENSOR)
     }
     assert set(entities["number"]) == {item.key for item in NUMBERS}
     assert set(entities["binary_sensor"]) == {item.key for item in BINARY_SENSORS}

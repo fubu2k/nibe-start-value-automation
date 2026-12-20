@@ -32,8 +32,6 @@ from .const import (
     CONF_SUPPLY_CALC,
     CONF_T_HIGH,
     CONF_T_LOW,
-    DASHBOARD_ICON,
-    DASHBOARD_TITLE,
     DOMAIN,
 )
 from .coordinator import NibeGmConfigEntry
@@ -123,6 +121,73 @@ def _date_row(entity: str | None, name: str) -> Card | None:
     return {
         "type": "entities",
         "entities": [{"entity": entity, "name": name, "format": "datetime"}],
+        "grid_options": {"columns": "full"},
+    }
+
+
+def _note(text: str) -> Card:
+    """Build a short explanation in plain words."""
+    return {
+        "type": "markdown",
+        "content": text,
+        "text_only": True,
+        "grid_options": {"columns": "full"},
+    }
+
+
+SUMMARY = """\
+{% set level = states(entity) %}
+## {{ {'good': '🟢 Alles gut', 'notice': '🟡 Bitte mal ansehen',
+       'problem': '🔴 Bitte handeln'}.get(level, '⚪ Noch keine Daten') }}
+
+{{ state_attr(entity, 'text') or 'Die Werte erscheinen nach dem ersten Abruf.' }}
+"""
+
+CHECKS = """\
+{% set rows = state_attr(entity, 'checks') or [] %}
+{% if rows -%}
+| Wert | Bei dir | Richtwert | |
+|:--|--:|--:|:-:|
+{% for row in rows -%}
+| {{ row.name }} | {{ row.value }} | {{ row.guide }} | {{ row.icon }} |
+{% endfor %}
+✅ passt · ⚠️ weicht etwas ab · ❗ weicht deutlich ab
+{%- else -%}
+Noch keine Werte. Sie erscheinen nach einigen Stunden Betrieb.
+{%- endif %}
+
+<small>Wärmepumpe: {{ state_attr(entity, 'pump_type') }}. \
+Richtwerte: Umweltbundesamt (Raumtemperatur), \
+{{ state_attr(entity, 'cop_source') }} (Arbeitszahl), \
+Herstellerangaben (Starts und Laufzeit). Sie gelten für typische Häuser. \
+Dein Haus kann davon abweichen. Im Winter liegt die Arbeitszahl unter dem \
+Jahresmittel.</small>
+"""
+
+EXPLAINED = """\
+**Was macht die Automatik?** Die Wärmepumpe springt nicht bei jedem kleinen \
+Wärmebedarf an. Sie sammelt den Bedarf erst, ähnlich wie in einem Sparschwein. \
+Ist genug zusammengekommen, startet sie. Die Automatik stellt ein, wie viel sie \
+sammelt: bei mildem Wetter mehr, bei Kälte weniger.
+
+**Warum das Ganze?** Jeder Start belastet die Wärmepumpe. Weniger und dafür \
+längere Läufe schonen sie und sparen oft Strom.
+
+**Was muss ich tun?** Meistens nichts. Bei 🟡 oder 🔴 steht oben, was los ist. \
+Die Wärmepumpe heizt in jedem Fall weiter, auch wenn die Automatik aus ist.
+
+**Mehr Zahlen?** Oben auf „Details“ tippen. Dort sind alle Messwerte und \
+Einstellungen für Fachleute.
+"""
+
+
+def _template(entity: str | None, template: str) -> Card | None:
+    """Build a markdown card that reads one of the own sensors."""
+    if entity is None:
+        return None
+    return {
+        "type": "markdown",
+        "content": f"{{% set entity = '{entity}' %}}\n{template}",
         "grid_options": {"columns": "full"},
     }
 
@@ -283,6 +348,11 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 (sensor("degree_minutes"), "Gradminuten", None),
                 (source(CONF_START_VALUE), "Startwert", None),
             ),
+            _note(
+                "Die Gradminuten zeigen, wie viel Wärme dem Haus gerade fehlt. "
+                "Sinken sie bis auf den Startwert, springt der Verdichter an. "
+                "Je tiefer der Startwert, desto seltener und länger läuft er."
+            ),
         ],
         [
             _heading("GM-Automatik", "mdi:robot"),
@@ -319,6 +389,12 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
             slider(CONF_T_LOW, "Grenze Übergang / kalt", "mdi:arrow-down", "grey"),
             slider(CONF_STAGE_COLD, "Startwert kalt", "mdi:snowflake", "blue"),
             slider(CONF_HYSTERESIS, "Puffer (±)", "mdi:arrow-expand-vertical", "grey"),
+            _note(
+                "Die Grenzen legen fest, ab welcher Außentemperatur welcher "
+                "Startwert gilt. Der Puffer verhindert ständiges Hin und Her. "
+                "Ein Regler ändert nichts sofort an der Wärmepumpe, erst bei der "
+                "nächsten Prüfung."
+            ),
         ],
         [
             _heading("Außentemperatur", "mdi:thermometer"),
@@ -344,6 +420,11 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
         [
             _heading("Auswertung je Startwert", "mdi:chart-box-outline", "title"),
             _zone_table(sensor("zone_evaluation"), entry.runtime_data.entities),
+            _note(
+                "Vergleiche nur die Zeilen unter „Fairer Vergleich“: Dort liefen "
+                "die Startwerte bei gleichem Wetter. AZ heißt Arbeitszahl: so "
+                "viele kWh Wärme entstehen aus 1 kWh Strom. Höher ist besser."
+            ),
         ],
         [
             _heading("Effizienz und Komfort", "mdi:lightning-bolt-outline"),
@@ -499,12 +580,58 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
         ],
     )
 
+    summary = sensor("summary")
+    overview = [
+        _section(
+            [
+                _heading("Auf einen Blick", "mdi:heat-pump", "title"),
+                _template(summary, SUMMARY),
+                _tile(
+                    own(Platform.SWITCH, "automation"),
+                    "Automatik",
+                    12,
+                    icon="mdi:robot",
+                    color="green",
+                    features=[{"type": "toggle"}],
+                ),
+                _tile(
+                    own(Platform.SELECT, "pause"),
+                    "Pause",
+                    12,
+                    features=[{"type": "select-options"}],
+                ),
+                _tile(source(CONF_ROOM), "Im Haus", color="deep-orange"),
+                _tile(source(CONF_OUTDOOR), "Draußen", color="teal"),
+                _tile(sensor("energy_today"), "Strom heute", color="amber"),
+                _tile(sensor("starts_today"), "Starts heute", color="orange"),
+            ]
+        ),
+        _section(
+            [
+                _heading("Wie gut läuft sie?", "mdi:clipboard-check-outline", "title"),
+                _template(summary, CHECKS),
+            ]
+        ),
+        _section(
+            [
+                _heading("Kurz erklärt", "mdi:help-circle-outline", "title"),
+                _note(EXPLAINED),
+            ]
+        ),
+    ]
+
     return {
         "views": [
             {
-                "title": DASHBOARD_TITLE,
-                "path": "waermepumpe",
-                "icon": DASHBOARD_ICON,
+                "title": "Übersicht",
+                "path": "uebersicht",
+                "type": "sections",
+                "max_columns": 3,
+                "sections": [section for section in overview if section is not None],
+            },
+            {
+                "title": "Details",
+                "path": "details",
                 "type": "sections",
                 "max_columns": 3,
                 "sections": [
@@ -512,6 +639,6 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                     for section in (control, compressor, starts)
                     if section is not None
                 ],
-            }
+            },
         ]
     }

@@ -77,6 +77,8 @@ from .const import (
     CONF_NUMBER_OF_STARTS,
     CONF_OUTDOOR,
     CONF_PRIORITY,
+    CONF_PUMP_TYPE,
+    CONF_ROOM,
     CONF_START_VALUE,
     CONF_SUPPLY,
     CONF_SUPPLY_CALC,
@@ -127,6 +129,7 @@ from .logic import (
     expected_temperature,
     stage_errors,
 )
+from .ratings import checks as rate_checks, summary as build_summary
 from .zones import Event as ZoneEvent, ZoneEvaluation, replay
 
 _LOGGER = logging.getLogger(__name__)
@@ -185,6 +188,10 @@ class NibeGmData:
     add_heat_today: float | None
     add_heat_energy_today: float | None
     cop_today: float | None
+    summary: str
+    summary_text: str
+    checks: list[dict[str, Any]]
+    pump_type: str
 
 
 def parse_number(state: State | None) -> float | None:
@@ -267,6 +274,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             entry.options.get(CONF_EVALUATE_ZONES, True)
             and all(key in self.entities for key in ZONE_KEYS)
         )
+        self.pump_type: str = entry.options.get(CONF_PUMP_TYPE, "air_water")
         self._zones = ZoneEvaluation()
         self._zones_saved = dt_util.utcnow()
 
@@ -712,6 +720,13 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             add_heat = round(hours_above_zero(self._add_heat, today, now), 2)
             add_heat_energy = energy_between(self._add_heat, "power", today, now)
 
+        cop_today = (
+            round(heat / energy, 1)
+            if heat is not None and energy and energy >= 1
+            else None
+        )
+
+        day = compressor_day(self._frequency, self._priority, today, now)
         tracker = self._tracker
         counted = tracker.last_count is not None
         per_day = tracker.starts_per_day(now)
@@ -727,7 +742,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             writes=self.writes,
             enabled=self.enabled,
             degree_minutes=self.number(CONF_DEGREE_MINUTES),
-            day=compressor_day(self._frequency, self._priority, today, now),
+            day=day,
             frequency_mean=None if mean is None else round(mean, 1),
             frequency_max=maximum,
             very_high_heating=(very_high and mode == 30) if mode_known else None,
@@ -760,12 +775,64 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             add_heat_energy_today=(
                 None if add_heat_energy is None else round(add_heat_energy, 2)
             ),
-            cop_today=(
-                round(heat / energy, 1)
-                if heat is not None and energy and energy >= 1
-                else None
+            cop_today=cop_today,
+            **self._summary(
+                snapshot,
+                status,
+                runtime=day.runtime,
+                per_day=per_day,
+                cop_today=cop_today,
+                add_heat=add_heat,
             ),
         )
+
+    def _summary(
+        self,
+        snapshot: Snapshot,
+        status: CheckResult,
+        *,
+        runtime: float,
+        per_day: float | None,
+        cop_today: float | None,
+        add_heat: float | None,
+    ) -> dict[str, Any]:
+        """Rate the values and describe the situation in simple sentences."""
+        tracker = self._tracker
+        starts_today = (
+            tracker.count_starts(dt_util.start_of_local_day())
+            if tracker.last_count is not None
+            else None
+        )
+        rows = rate_checks(
+            starts_per_day=per_day,
+            starts_today=starts_today,
+            runtime_today=runtime if CONF_FREQUENCY in self.entities else 0,
+            room=self.value(CONF_ROOM),
+            cop_today=cop_today,
+            add_heat_hours=add_heat,
+            pump_type=self.pump_type,
+        )
+        level, text = build_summary(
+            now=dt_util.now(),
+            enabled=self.enabled,
+            status=status,
+            last_result=self.last_result,
+            paused_until=(
+                dt_util.as_local(self.paused_until) if self.paused_until else None
+            ),
+            mean=snapshot.mean,
+            heating_stop=snapshot.heating_stop,
+            current=snapshot.current,
+            stages=self.settings.stages,
+            next_check=self._next_check() if self.enabled else None,
+            rows=rows,
+        )
+        return {
+            "summary": level.key,
+            "summary_text": text,
+            "checks": [row.as_dict() for row in rows],
+            "pump_type": self.pump_type,
+        }
 
     def _limit_date(self, per_day: float | None) -> date | None:
         """Estimate when the configured number of starts is reached."""

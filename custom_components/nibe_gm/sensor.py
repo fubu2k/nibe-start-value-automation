@@ -36,6 +36,7 @@ from .const import (
 from .coordinator import DecisionBasis, NibeGmConfigEntry, NibeGmData
 from .entity import NibeGmEntity
 from .logic import CheckResult
+from .ratings import PUMP_TYPES
 
 PARALLEL_UPDATES = 0
 
@@ -294,6 +295,14 @@ FORECAST_SENSORS: tuple[NibeGmSensorDescription, ...] = (
     ),
 )
 
+SUMMARY_SENSOR = NibeGmSensorDescription(
+    key="summary",
+    translation_key="summary",
+    device_class=SensorDeviceClass.ENUM,
+    options=["good", "notice", "problem"],
+    value_fn=lambda data: data.summary,
+)
+
 ZONE_SENSOR = NibeGmSensorDescription(
     key="zone_evaluation",
     translation_key="zone_evaluation",
@@ -316,6 +325,7 @@ async def async_setup_entry(
         for description in SENSORS
         if description.source is None or description.source in coordinator.entities
     )
+    async_add_entities([NibeGmSummarySensor(coordinator, SUMMARY_SENSOR)])
     if coordinator.weather is not None:
         async_add_entities(
             NibeGmSensor(coordinator, description) for description in FORECAST_SENSORS
@@ -346,4 +356,21 @@ class NibeGmZoneSensor(NibeGmSensor):
         return {
             "by_start_value": self.coordinator.data.zones,
             "comparison": self.coordinator.data.zone_comparison,
+        }
+
+
+class NibeGmSummarySensor(NibeGmSensor):
+    """Traffic light, the sentences and the guide values are in the attributes."""
+
+    _unrecorded_attributes = frozenset({"text", "checks", "pump_type", "cop_source"})
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return the sentences and the rated values."""
+        kind = PUMP_TYPES.get(self.coordinator.data.pump_type, PUMP_TYPES["air_water"])
+        return {
+            "text": self.coordinator.data.summary_text,
+            "checks": self.coordinator.data.checks,
+            "pump_type": kind.name,
+            "cop_source": kind.source,
         }

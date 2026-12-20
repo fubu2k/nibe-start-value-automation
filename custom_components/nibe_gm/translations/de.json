@@ -138,6 +138,7 @@
         "title": "Auswertung und Wetterprognose",
         "description": "Alle Quellen sind freiwillig. Vorschläge kommen von deiner Wärmepumpe. Neue Quellen rechnen die letzten 10 Tage aus dem Recorder neu ein.\n\nNach der Auswahl einer Wetter-Entität erscheint der Schalter „Wetterprognose“. Er ist zuerst **aus**. Die Prognose kann eine kältere Zone nur vorziehen, nie hinauszögern.",
         "data": {
+          "pump_type": "Art der Wärmepumpe",
           "evaluate_zones": "Auswertung je Startwert",
           "energy": "Stromverbrauch",
           "heat_output": "Heizleistung",
@@ -147,6 +148,7 @@
           "forecast_hours": "Vorausschau"
         },
         "data_description": {
+          "pump_type": "Bestimmt die Richtwerte im Dashboard, z. B. die übliche Arbeitszahl.",
           "evaluate_zones": "Braucht Verdichterfrequenz und Anzahl Starts.",
           "weather": "Nur Entitäten mit stündlicher Prognose. Leer lassen, wenn du keine Prognose willst.",
           "energy": "Am besten ein Zähler in kWh. Eine Leistung in kW geht auch, dann rechnet die Integration selbst hoch.",
@@ -238,47 +240,47 @@
       "status": {
         "name": "Status",
         "state": {
-          "ready": "Änderung steht an",
-          "disabled": "Ausgeschaltet",
-          "no_change": "Startwert passt",
+          "ready": "Bereit, Startwert wird beim nächsten Mal angepasst",
+          "disabled": "Automatik aus",
+          "no_change": "Alles passt, nichts zu ändern",
           "offline": "Wärmepumpe nicht erreichbar",
-          "missing_data": "Messwerte fehlen",
-          "implausible": "Messwerte unplausibel",
-          "above_heating_stop": "Zu warm, keine Heizzeit",
-          "hot_water": "Wartet: Warmwasser",
-          "defrost": "Wartet: Abtauung",
-          "compressor_starting": "Wartet: Verdichter startet",
-          "supply_deviation": "Wartet: Vorlauf weicht ab",
-          "paused": "Pausiert",
-          "locked": "Sperrzeit läuft",
-          "out_of_range": "Zielwert nicht erlaubt",
-          "waiting": "Wartet auf Bestätigung",
-          "changed": "Geändert",
-          "not_confirmed": "Nicht bestätigt",
-          "self_disabled": "Nach Fehlern abgeschaltet"
+          "missing_data": "Es fehlen Messwerte",
+          "implausible": "Messwerte passen nicht zusammen",
+          "above_heating_stop": "Zu warm zum Heizen",
+          "hot_water": "Macht gerade Warmwasser, versucht es später",
+          "defrost": "Taut gerade ab, versucht es später",
+          "compressor_starting": "Springt gerade an, versucht es später",
+          "supply_deviation": "Heizwasser noch nicht auf Temperatur, versucht es später",
+          "paused": "Macht Pause",
+          "locked": "Wartet bis zur nächsten erlaubten Änderung",
+          "out_of_range": "Zielwert von der Wärmepumpe nicht erlaubt",
+          "waiting": "Wartet auf Bestätigung der Wärmepumpe",
+          "changed": "Startwert geändert",
+          "not_confirmed": "Wärmepumpe hat die Änderung nicht bestätigt",
+          "self_disabled": "Nach Fehlern selbst abgeschaltet"
         }
       },
       "last_result": {
         "name": "Letztes Prüfergebnis",
         "state": {
-          "ready": "Änderung steht an",
-          "disabled": "Ausgeschaltet",
-          "no_change": "Startwert passt",
+          "ready": "Bereit, Startwert wird beim nächsten Mal angepasst",
+          "disabled": "Automatik aus",
+          "no_change": "Alles passt, nichts zu ändern",
           "offline": "Wärmepumpe nicht erreichbar",
-          "missing_data": "Messwerte fehlen",
-          "implausible": "Messwerte unplausibel",
-          "above_heating_stop": "Zu warm, keine Heizzeit",
-          "hot_water": "Wartet: Warmwasser",
-          "defrost": "Wartet: Abtauung",
-          "compressor_starting": "Wartet: Verdichter startet",
-          "supply_deviation": "Wartet: Vorlauf weicht ab",
-          "paused": "Pausiert",
-          "locked": "Sperrzeit läuft",
-          "out_of_range": "Zielwert nicht erlaubt",
-          "waiting": "Wartet auf Bestätigung",
-          "changed": "Geändert",
-          "not_confirmed": "Nicht bestätigt",
-          "self_disabled": "Nach Fehlern abgeschaltet"
+          "missing_data": "Es fehlen Messwerte",
+          "implausible": "Messwerte passen nicht zusammen",
+          "above_heating_stop": "Zu warm zum Heizen",
+          "hot_water": "Macht gerade Warmwasser, versucht es später",
+          "defrost": "Taut gerade ab, versucht es später",
+          "compressor_starting": "Springt gerade an, versucht es später",
+          "supply_deviation": "Heizwasser noch nicht auf Temperatur, versucht es später",
+          "paused": "Macht Pause",
+          "locked": "Wartet bis zur nächsten erlaubten Änderung",
+          "out_of_range": "Zielwert von der Wärmepumpe nicht erlaubt",
+          "waiting": "Wartet auf Bestätigung der Wärmepumpe",
+          "changed": "Startwert geändert",
+          "not_confirmed": "Wärmepumpe hat die Änderung nicht bestätigt",
+          "self_disabled": "Nach Fehlern selbst abgeschaltet"
         }
       },
       "target": {
@@ -392,6 +394,14 @@
       "zone_evaluation": {
         "name": "Auswertung je Startwert"
       },
+      "summary": {
+        "name": "Zusammenfassung",
+        "state": {
+          "good": "Alles gut",
+          "notice": "Bitte mal ansehen",
+          "problem": "Bitte handeln"
+        }
+      },
       "energy_today": {
         "name": "Strom heute"
       },
@@ -428,6 +438,15 @@
     "conflicting_automation": {
       "title": "Eine weitere Automation nutzt den Startwert",
       "description": "Diese aktiven Automationen verwenden ebenfalls „Start Verdichter“:\n\n{automations}\n\nSchreibt eine davon den Wert, arbeiten beide gegeneinander und belasten den Speicher der Wärmepumpe. Schalte dann eine von beiden ab. Liest sie den Wert nur, kannst du die Meldung ignorieren."
+    }
+  },
+  "selector": {
+    "pump_type": {
+      "options": {
+        "air_water": "Luft/Wasser (Außeneinheit, z. B. F2040)",
+        "brine_water": "Erdwärme (Sole/Wasser)",
+        "water_water": "Grundwasser (Wasser/Wasser)"
+      }
     }
   },
   "services": {

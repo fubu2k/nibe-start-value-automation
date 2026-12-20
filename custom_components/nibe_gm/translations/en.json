@@ -138,6 +138,7 @@
         "title": "Evaluation and weather forecast",
         "description": "All sources are optional. Suggestions come from your heat pump. New sources re-evaluate the last 10 days from the recorder.\n\nAfter you select a weather entity, the switch \"Weather forecast\" appears. It is **off** at first. The forecast can only bring a colder zone forward, never delay it.",
         "data": {
+          "pump_type": "Heat pump type",
           "evaluate_zones": "Evaluation per start value",
           "energy": "Electricity",
           "heat_output": "Heat output",
@@ -147,6 +148,7 @@
           "forecast_hours": "Look-ahead"
         },
         "data_description": {
+          "pump_type": "Sets the guide values on the dashboard, e.g. the usual performance factor.",
           "evaluate_zones": "Needs compressor frequency and number of starts.",
           "weather": "Only entities with an hourly forecast. Leave empty for no forecast.",
           "energy": "Ideally a meter in kWh. A power in kW works as well, the integration then integrates it.",
@@ -238,47 +240,47 @@
       "status": {
         "name": "Status",
         "state": {
-          "ready": "Change pending",
-          "disabled": "Turned off",
-          "no_change": "Start value fits",
+          "ready": "Ready, the start value is adjusted next time",
+          "disabled": "Automation off",
+          "no_change": "All fine, nothing to change",
           "offline": "Heat pump offline",
           "missing_data": "Readings missing",
-          "implausible": "Readings implausible",
-          "above_heating_stop": "Too warm, not heating season",
-          "hot_water": "Waiting: hot water",
-          "defrost": "Waiting: defrosting",
-          "compressor_starting": "Waiting: compressor starting",
-          "supply_deviation": "Waiting: supply deviates",
+          "implausible": "Readings do not match",
+          "above_heating_stop": "Too warm for heating",
+          "hot_water": "Heating water, will try later",
+          "defrost": "Defrosting, will try later",
+          "compressor_starting": "Starting up, will try later",
+          "supply_deviation": "Heating water not at temperature yet, will try later",
           "paused": "Paused",
-          "locked": "Lock time active",
-          "out_of_range": "Target not allowed",
-          "waiting": "Waiting for confirmation",
-          "changed": "Changed",
-          "not_confirmed": "Not confirmed",
-          "self_disabled": "Turned off after errors"
+          "locked": "Waiting for the next allowed change",
+          "out_of_range": "Target not allowed by the heat pump",
+          "waiting": "Waiting for the heat pump to confirm",
+          "changed": "Start value changed",
+          "not_confirmed": "Heat pump did not confirm",
+          "self_disabled": "Turned itself off after errors"
         }
       },
       "last_result": {
         "name": "Last check result",
         "state": {
-          "ready": "Change pending",
-          "disabled": "Turned off",
-          "no_change": "Start value fits",
+          "ready": "Ready, the start value is adjusted next time",
+          "disabled": "Automation off",
+          "no_change": "All fine, nothing to change",
           "offline": "Heat pump offline",
           "missing_data": "Readings missing",
-          "implausible": "Readings implausible",
-          "above_heating_stop": "Too warm, not heating season",
-          "hot_water": "Waiting: hot water",
-          "defrost": "Waiting: defrosting",
-          "compressor_starting": "Waiting: compressor starting",
-          "supply_deviation": "Waiting: supply deviates",
+          "implausible": "Readings do not match",
+          "above_heating_stop": "Too warm for heating",
+          "hot_water": "Heating water, will try later",
+          "defrost": "Defrosting, will try later",
+          "compressor_starting": "Starting up, will try later",
+          "supply_deviation": "Heating water not at temperature yet, will try later",
           "paused": "Paused",
-          "locked": "Lock time active",
-          "out_of_range": "Target not allowed",
-          "waiting": "Waiting for confirmation",
-          "changed": "Changed",
-          "not_confirmed": "Not confirmed",
-          "self_disabled": "Turned off after errors"
+          "locked": "Waiting for the next allowed change",
+          "out_of_range": "Target not allowed by the heat pump",
+          "waiting": "Waiting for the heat pump to confirm",
+          "changed": "Start value changed",
+          "not_confirmed": "Heat pump did not confirm",
+          "self_disabled": "Turned itself off after errors"
         }
       },
       "target": {
@@ -392,6 +394,14 @@
       "zone_evaluation": {
         "name": "Evaluation per start value"
       },
+      "summary": {
+        "name": "Summary",
+        "state": {
+          "good": "All good",
+          "notice": "Please have a look",
+          "problem": "Action needed"
+        }
+      },
       "energy_today": {
         "name": "Electricity today"
       },
@@ -428,6 +438,15 @@
     "conflicting_automation": {
       "title": "Another automation uses the start value",
       "description": "These active automations also use the compressor start value:\n\n{automations}\n\nIf one of them writes the value, both work against each other and wear the heat pump's memory. In that case turn one of them off. If it only reads the value, you can ignore this message."
+    }
+  },
+  "selector": {
+    "pump_type": {
+      "options": {
+        "air_water": "Air to water (outdoor unit, e.g. F2040)",
+        "brine_water": "Ground source (brine to water)",
+        "water_water": "Ground water (water to water)"
+      }
     }
   },
   "services": {

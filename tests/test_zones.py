@@ -152,8 +152,10 @@ async def test_table(
 
     def render() -> str:
         views = async_build_dashboard(hass, entry)["views"]
-        cards = [card for section in views[0]["sections"] for card in section["cards"]]
-        table = next(card for card in cards if card["type"] == "markdown")
+        cards = [card for section in views[1]["sections"] for card in section["cards"]]
+        table = next(
+            card for card in cards if "by_start_value" in card.get("content", "")
+        )
         return Template(table["content"], hass).async_render(parse_result=False)
 
     assert "Noch keine Daten" in render()

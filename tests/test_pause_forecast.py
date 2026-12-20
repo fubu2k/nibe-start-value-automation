@@ -226,11 +226,20 @@ async def test_extras_can_be_removed(
         await options.async_configure(result["flow_id"], data)
         await hass.async_block_till_done()
 
-    await configure({"evaluate_zones": False, "weather": WEATHER, "forecast_hours": 18})
+    await configure(
+        {
+            "pump_type": "air_water",
+            "evaluate_zones": False,
+            "weather": WEATHER,
+            "forecast_hours": 18,
+        }
+    )
     assert extras <= keys()
     assert not zones & keys()
     assert entry.runtime_data.settings.forecast == timedelta(hours=18)
-    await configure({"evaluate_zones": True, "forecast_hours": 12})
+    await configure(
+        {"pump_type": "air_water", "evaluate_zones": True, "forecast_hours": 12}
+    )
     assert entry.options["weather"] is None
     assert not extras & keys()
     assert zones <= keys()
