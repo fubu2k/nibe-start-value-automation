@@ -83,6 +83,39 @@ def _duration(
     )
 
 
+def _average(
+    key: str,
+    value_fn: Callable[[NibeGmData], float | None],
+    source: str | None = CONF_NUMBER_OF_STARTS,
+) -> NibeGmSensorDescription:
+    """Describe an average per day over 14 days."""
+    return NibeGmSensorDescription(
+        key=key,
+        translation_key=key,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value_fn=value_fn,
+        source=source,
+    )
+
+
+def _run_length(
+    key: str, value_fn: Callable[[NibeGmData], float | None]
+) -> NibeGmSensorDescription:
+    """Describe the average length of a run in minutes."""
+    return NibeGmSensorDescription(
+        key=key,
+        translation_key=key,
+        device_class=SensorDeviceClass.DURATION,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UnitOfTime.MINUTES,
+        suggested_unit_of_measurement=UnitOfTime.HOURS,
+        suggested_display_precision=1,
+        value_fn=value_fn,
+        source=CONF_FREQUENCY,
+    )
+
+
 def _share(part: float, total: float) -> int | None:
     """Return a share in percent or None without runtime."""
     return round(part / total * 100) if total > 0 else None
@@ -230,6 +263,13 @@ SENSORS: tuple[NibeGmSensorDescription, ...] = (
     _counter("switch_today", lambda data: data.switch_today),
     _counter("switch_week", lambda data: data.switch_week),
     _counter("defrosts_today", lambda data: data.defrosts_today, None),
+    _counter("defrosts_week", lambda data: data.defrosts_week, None),
+    _average("cold_per_day", lambda data: data.cold_per_day),
+    _average("after_defrost_per_day", lambda data: data.after_defrost_per_day),
+    _average("switch_per_day", lambda data: data.switch_per_day),
+    _average("defrosts_per_day", lambda data: data.defrosts_per_day, None),
+    _run_length("runtime_per_start", lambda data: data.runtime_per_start),
+    _run_length("runtime_per_start_today", lambda data: data.runtime_per_start_today),
     NibeGmSensorDescription(
         key="energy_today",
         translation_key="energy_today",

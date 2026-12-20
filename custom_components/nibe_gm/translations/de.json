@@ -102,7 +102,7 @@
           "timing": "Zeiten und Sicherheit",
           "extras": "Auswertung und Wetterprognose",
           "notify": "Benachrichtigung",
-          "dashboard": "Dashboard"
+          "dashboard": "Dashboard und Richtwerte"
         }
       },
       "stages": {
@@ -165,17 +165,24 @@
         }
       },
       "dashboard": {
-        "title": "Dashboard",
+        "title": "Dashboard und Richtwerte",
         "data": {
           "show_dashboard": "Dashboard in der Seitenleiste anzeigen",
-          "starts_limit": "Startgrenze für die Prognose"
+          "starts_limit": "Startgrenze für die Prognose",
+          "runtime_min": "Laufzeit pro Kaltstart: mindestens",
+          "runtime_good": "Laufzeit pro Kaltstart: gut ab"
+        },
+        "data_description": {
+          "runtime_min": "Darunter zeigt die Übersicht ❗. Standard 90 Minuten.",
+          "runtime_good": "Ab hier zeigt die Übersicht ✅. Standard 120 Minuten."
         }
       }
     },
     "error": {
       "stages_not_ascending": "Die Startwerte müssen aufsteigen, zum Beispiel −300, −220, −150.",
       "thresholds_too_close": "Der Abstand der Schwellen muss größer sein als die doppelte Hysterese.",
-      "invalid_actions": "Die Aktionen sind ungültig."
+      "invalid_actions": "Die Aktionen sind ungültig.",
+      "runtime_order": "„Gut ab“ muss mindestens so groß sein wie „mindestens“."
     }
   },
   "entity": {
@@ -358,19 +365,19 @@
         "unit_of_measurement": "Starts"
       },
       "after_defrost_today": {
-        "name": "Starts nach Abtauung heute",
+        "name": "Warmstarts nach Abtauung heute",
         "unit_of_measurement": "Starts"
       },
       "after_defrost_week": {
-        "name": "Starts nach Abtauung diese Woche",
+        "name": "Warmstarts nach Abtauung diese Woche",
         "unit_of_measurement": "Starts"
       },
       "switch_today": {
-        "name": "Starts durch Umschaltung heute",
+        "name": "Warmstarts durch Umschaltung heute",
         "unit_of_measurement": "Starts"
       },
       "switch_week": {
-        "name": "Starts durch Umschaltung diese Woche",
+        "name": "Warmstarts durch Umschaltung diese Woche",
         "unit_of_measurement": "Starts"
       },
       "defrosts_today": {
@@ -401,6 +408,32 @@
           "notice": "Bitte mal ansehen",
           "problem": "Bitte handeln"
         }
+      },
+      "defrosts_week": {
+        "name": "Abtauungen diese Woche",
+        "unit_of_measurement": "Abtauungen"
+      },
+      "cold_per_day": {
+        "name": "Kaltstarts pro Tag",
+        "unit_of_measurement": "Starts"
+      },
+      "after_defrost_per_day": {
+        "name": "Warmstarts nach Abtauung pro Tag",
+        "unit_of_measurement": "Starts"
+      },
+      "switch_per_day": {
+        "name": "Warmstarts durch Umschaltung pro Tag",
+        "unit_of_measurement": "Starts"
+      },
+      "defrosts_per_day": {
+        "name": "Abtauungen pro Tag",
+        "unit_of_measurement": "Abtauungen"
+      },
+      "runtime_per_start": {
+        "name": "Laufzeit pro Kaltstart"
+      },
+      "runtime_per_start_today": {
+        "name": "Laufzeit pro Kaltstart heute"
       },
       "energy_today": {
         "name": "Strom heute"

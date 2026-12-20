@@ -10,8 +10,10 @@ Sources of the guide values:
   annual mean 3.4 for air-to-water and 4.3 for brine-to-water (ground source).
   For water-to-water (ground water) there is no comparable field test, the trade
   press names 4.5 to 5.0.
-- Starts and runtime: manufacturer information, 10 to 15 starts a day with 30 to
-  60 minutes per run count as healthy, runs under 15 minutes as cycling.
+- Starts: manufacturer information, 10 to 15 starts a day count as healthy.
+- Runtime per cold start: set by the user, 90 minutes at least and 120 minutes
+  as goal by default. Manufacturers name only 30 to 60 minutes, which is too
+  short for a calm operation.
 """
 
 from __future__ import annotations
@@ -39,7 +41,6 @@ class Level(IntEnum):
 
 # Guide values: (good up to / from, still acceptable up to / from)
 STARTS_GOOD, STARTS_ACCEPTABLE = 12, 20
-RUNTIME_GOOD, RUNTIME_ACCEPTABLE = 30, 15
 ROOM_GOOD = (19.0, 21.5)
 ROOM_ACCEPTABLE = (18.0, 23.0)
 
@@ -77,6 +78,7 @@ PUMP_TYPES = {
     ),
 }
 COLD_ZONE = 2
+MINUTES_PER_HOUR = 60
 
 ICONS = {Level.GOOD: "✅", Level.NOTICE: "⚠️", Level.PROBLEM: "❗"}
 ZONES = ("mildes Wetter", "die Übergangszeit", "kaltes Wetter")
@@ -89,7 +91,8 @@ class Check:
     name: str
     value: str
     guide: str
-    level: Level
+    # None: shown for information, without a guide value
+    level: Level | None
     hint: str
     # Comfort is a matter of taste: only a clear deviation colors the light.
     comfort: bool = False
@@ -100,7 +103,7 @@ class Check:
             "name": self.name,
             "value": self.value,
             "guide": self.guide,
-            "icon": ICONS[self.level],
+            "icon": "ℹ️" if self.level is None else ICONS[self.level],
             "hint": self.hint,
         }
 
@@ -117,11 +120,22 @@ def _rate(good: bool, notice: bool) -> Level:
     return Level.NOTICE if notice else Level.PROBLEM
 
 
+def _hours(minutes: float) -> str:
+    """Write a duration the way people say it."""
+    if minutes < MINUTES_PER_HOUR:
+        return f"{minutes:.0f} min"
+    if minutes % MINUTES_PER_HOUR == 0:
+        return f"{minutes // MINUTES_PER_HOUR:.0f} h"
+    return f"{_number(minutes / 60)} h"
+
+
 def checks(
     *,
-    starts_per_day: float | None,
-    starts_today: int | None,
-    runtime_today: float,
+    cold_per_day: float | None,
+    run_length: float | None,
+    runtime_min: float,
+    runtime_good: float,
+    defrosts_per_day: float | None,
     room: float | None,
     cop_today: float | None,
     add_heat_hours: float | None,
@@ -129,29 +143,38 @@ def checks(
 ) -> list[Check]:
     """Compare the available values with the guide values."""
     result: list[Check] = []
-    if starts_per_day is not None:
-        level = _rate(
-            starts_per_day <= STARTS_GOOD, starts_per_day <= STARTS_ACCEPTABLE
-        )
+    if run_length is not None:
+        level = _rate(run_length >= runtime_good, run_length >= runtime_min)
         result.append(
             Check(
-                "Starts pro Tag (Ø 14 Tage)",
-                _number(starts_per_day),
-                "bis 12",
+                "Laufzeit pro Kaltstart (Ø 14 Tage)",
+                _hours(run_length),
+                f"mind. {_hours(runtime_min)}, besser {_hours(runtime_good)}",
                 level,
-                "Die Wärmepumpe springt öfter an als nötig. Das kostet Lebensdauer.",
+                f"Ein Lauf dauert im Schnitt nur {_hours(run_length)}. "
+                f"Ziel sind mindestens {_hours(runtime_min)}.",
             )
         )
-    if starts_today and runtime_today > 0:
-        minutes = runtime_today / starts_today / 60
-        level = _rate(minutes >= RUNTIME_GOOD, minutes >= RUNTIME_ACCEPTABLE)
+    if cold_per_day is not None:
+        level = _rate(cold_per_day <= STARTS_GOOD, cold_per_day <= STARTS_ACCEPTABLE)
         result.append(
             Check(
-                "Laufzeit pro Start (heute)",
-                f"{minutes:.0f} min",
-                "30 bis 60 min oder länger",
+                "Kaltstarts pro Tag (Ø 14 Tage)",
+                _number(cold_per_day),
+                f"bis {STARTS_GOOD}",
                 level,
-                "Die Wärmepumpe läuft oft nur kurz. Das nennt man Takten.",
+                "Die Wärmepumpe springt öfter aus dem Stillstand an als nötig. "
+                "Das kostet Lebensdauer.",
+            )
+        )
+    if defrosts_per_day is not None:
+        result.append(
+            Check(
+                "Abtauungen pro Tag (Ø 14 Tage)",
+                _number(defrosts_per_day),
+                "je nach Wetter",
+                None,
+                "",
             )
         )
     if room is not None:
@@ -289,7 +312,7 @@ def summary(
     relevant = [
         row
         for row in rows
-        if row.level is Level.PROBLEM or (row.level and not row.comfort)
+        if row.level is Level.PROBLEM or (bool(row.level) and not row.comfort)
     ]
     worst = max(relevant, key=lambda row: row.level, default=None)
     if worst is not None:

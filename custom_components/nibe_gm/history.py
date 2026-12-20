@@ -81,6 +81,11 @@ class StepHistory:
             return None
         return area / covered
 
+    @property
+    def first(self) -> datetime | None:
+        """Return the time of the oldest reading."""
+        return self._samples[0][0] if self._samples else None
+
 
 @dataclass(frozen=True, slots=True)
 class CompressorDay:
@@ -195,6 +200,8 @@ class CompressorTracker:
     defrost_ended: datetime | None = None
     status: int | None = None
     status_changed: datetime | None = None
+    # From here on every start has a kind (cold, after defrost, mode switch).
+    classified_since: datetime | None = None
 
     def update_defrost(self, timestamp: datetime, value: float) -> bool:
         """Process the defrost signal. Return True if it changed."""
@@ -225,6 +232,8 @@ class CompressorTracker:
         previous, self.last_count = self.last_count, count
         if previous is None:
             self.since = timestamp
+            if classify:
+                self.classified_since = timestamp
             return True
         if 0 < (increment := count - previous) <= MAX_PLAUSIBLE_INCREMENT:
             kind = None
@@ -264,6 +273,27 @@ class CompressorTracker:
         _timestamp, count, kind = self.starts[-1]
         return count if kind is StartKind.COLD else 0
 
+    def window_start(self, now: datetime) -> datetime | None:
+        """Return the start of the 14-day window with classified starts."""
+        if self.classified_since is None:
+            return None
+        return max(self.classified_since, now - STARTS_WINDOW)
+
+    def per_day(
+        self, now: datetime, kind: StartKind | None = None, *, defrosts: bool = False
+    ) -> float | None:
+        """Return the daily average of a kind of start or of the defrosts."""
+        start = self.window_start(now)
+        if start is None:
+            return None
+        days = (now - start) / timedelta(days=1)
+        if days < 1:
+            return None
+        count = (
+            self.count_defrosts(start) if defrosts else self.count_starts(start, kind)
+        )
+        return round(count / days, 1)
+
     def count_defrosts(self, start: datetime) -> int:
         """Return the number of defrosts since a point in time."""
         return sum(timestamp >= start for timestamp in self.defrosts)
@@ -290,6 +320,9 @@ class CompressorTracker:
             "starts": [[ts.isoformat(), n, kind] for ts, n, kind in self.starts],
             "defrosts": [ts.isoformat() for ts in self.defrosts],
             "defrost_active": self.defrost_active,
+            "classified_since": (
+                self.classified_since.isoformat() if self.classified_since else None
+            ),
             "defrost_ended": (
                 self.defrost_ended.isoformat() if self.defrost_ended else None
             ),
@@ -300,6 +333,7 @@ class CompressorTracker:
         """Restore from the stored representation."""
         since = data.get("since")
         ended = data.get("defrost_ended")
+        classified = data.get("classified_since")
         return cls(
             last_count=data.get("last_count"),
             since=datetime.fromisoformat(since) if since else None,
@@ -310,4 +344,7 @@ class CompressorTracker:
             defrosts=[datetime.fromisoformat(ts) for ts in data.get("defrosts", [])],
             defrost_active=data.get("defrost_active"),
             defrost_ended=datetime.fromisoformat(ended) if ended else None,
+            classified_since=(
+                datetime.fromisoformat(classified) if classified else None
+            ),
         )

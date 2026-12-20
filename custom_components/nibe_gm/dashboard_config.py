@@ -104,6 +104,44 @@ def _statistics(
     }
 
 
+MINUTES_PER_HOUR = 60
+
+
+def _statistics_many(
+    title: str,
+    entities: tuple[tuple[str | None, str, str], ...],
+    *,
+    days: int,
+    period: str,
+    stat_types: list[str],
+    chart_type: str = "line",
+) -> Card | None:
+    """Build a statistics graph for several entities with names."""
+    rows = [{"entity": entity, "name": name} for entity, name, _ in entities if entity]
+    if not rows:
+        return None
+    return {
+        "type": "statistics-graph",
+        "title": title,
+        "entities": rows,
+        "stat_types": stat_types,
+        "period": period,
+        "chart_type": chart_type,
+        "days_to_show": days,
+        "grid_options": {"columns": "full"},
+    }
+
+
+def _minutes(value: float) -> str:
+    """Write minutes as hours where it reads better."""
+    hours = value / MINUTES_PER_HOUR
+    if hours == int(hours):
+        return f"{int(hours)} Stunden" if hours > 1 else "1 Stunde"
+    if value > MINUTES_PER_HOUR:
+        return f"{hours:.1f} Stunden".replace(".", ",")
+    return f"{value:.0f} Minuten"
+
+
 def _section(*blocks: list[Card | None]) -> Card | None:
     """Build a section. Blocks that only hold a heading are left out."""
     cards: list[Card] = []
@@ -434,60 +472,23 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
             _tile(source(CONF_ADD_HEAT), "Heizstab jetzt", color="red"),
             _tile(sensor("add_heat_today"), "Heizstab heute", color="red"),
             _tile(sensor("add_heat_energy_today"), "Heizstab kWh heute", color="red"),
-            _statistics(
-                "Strom pro Tag (14 Tage)",
-                sensor("energy_today"),
-                days=14,
-                stat_types=["max"],
-            ),
-            _history(
-                "Raum und außen (48 h)",
-                48,
-                (source(CONF_ROOM), "Raum", "deep-orange"),
-                (source(CONF_OUTDOOR), "Außen", "teal"),
-            ),
         ],
         [
             _heading("Verdichterfrequenz", "mdi:sine-wave", "title"),
-            _tile(source(CONF_FREQUENCY), "Frequenz aktuell", color="green"),
-            _tile(sensor("frequency_max"), "Maximum (24 h)", color="red"),
+            _tile(source(CONF_FREQUENCY), "Frequenz Ist", color="green"),
+            _tile(source(CONF_FREQUENCY_REQUESTED), "Frequenz Soll", color="amber"),
             _tile(sensor("frequency_mean"), "Ø Betrieb (24 h)", color="green"),
-            _tile(sensor("runtime_today"), "Laufzeit heute", color="green"),
+            _tile(sensor("frequency_max"), "Maximum (24 h)", color="red"),
             _tile(sensor("share_low"), "Bis 30 Hz heute", color="blue"),
             _tile(sensor("share_peak"), "Über 50 Hz heute", color="red"),
-        ],
-        [
-            _heading("Über 75 Hz heute", "mdi:speedometer"),
-            _tile(sensor("very_high_heating_today"), "Heizung", color="deep-orange"),
-            _tile(sensor("very_high_hot_water_today"), "Warmwasser", color="amber"),
-            _history(
-                "Über 75 Hz (48 h)",
-                48,
-                (own(Platform.BINARY_SENSOR, "very_high_heating"), "Heizung", None),
-                (
-                    own(Platform.BINARY_SENSOR, "very_high_hot_water"),
-                    "Warmwasser",
-                    None,
-                ),
-            ),
-        ],
-        [
-            _history(
-                "Verdichterfrequenz (24 h)",
-                24,
-                (source(CONF_FREQUENCY), "Ist", None),
-                (source(CONF_FREQUENCY_REQUESTED), "Soll", None),
-            ),
-            _statistics(
-                "Verdichterfrequenz pro Tag (14 Tage, Ø und Max)",
-                source(CONF_FREQUENCY),
-                days=14,
-                stat_types=["mean", "max"],
-                chart_type="line",
-            ),
+            _tile(sensor("very_high_heating_today"), "Über 75 Hz Heizung"),
+            _tile(sensor("very_high_hot_water_today"), "Über 75 Hz Warmwasser"),
         ],
         [
             _heading("Heizkreis", "mdi:water-pump"),
+            _tile(source(CONF_SUPPLY), "Vorlauf Ist (BT2)", color="red"),
+            _tile(source(CONF_SUPPLY_CALC), "Vorlauf Soll", color="orange"),
+            _tile(source(CONF_RETURN), "Rücklauf (BT3)", color="blue"),
             _tile(
                 source(CONF_FLOW),
                 "Durchfluss BF1",
@@ -497,88 +498,200 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
             _tile(
                 source(CONF_PUMP_SPEED), "Pumpe GP1 (%)", icon="mdi:pump", color="cyan"
             ),
-            _tile(source(CONF_SUPPLY), "Vorlauf BT2", color="red"),
-            _tile(source(CONF_RETURN), "Rücklauf BT3", color="blue"),
-            _history(
-                "Durchfluss und Pumpe (24 h)",
-                24,
-                (source(CONF_FLOW), "Durchfluss BF1 (l/min)", "cyan"),
-                (source(CONF_PUMP_SPEED), "Pumpe GP1 (%)", "grey"),
-            ),
-            _history(
-                "Vor- und Rücklauf (24 h)",
-                24,
-                (source(CONF_SUPPLY), "Vorlauf", "red"),
-                (source(CONF_RETURN), "Rücklauf", "blue"),
-                (source(CONF_SUPPLY_CALC), "Vorlauf-Soll", "orange"),
-            ),
+            _note("Alle Verläufe von heute und die Langzeit stehen unter „Verlauf“."),
         ],
     )
 
+    settings = entry.runtime_data.settings
     starts = _section(
         [
-            _heading("Verdichterstarts", "mdi:counter", "title"),
-            _tile(sensor("starts_today"), "Heute", color="orange"),
-            _tile(sensor("starts_week"), "Diese Woche", color="orange"),
-            _tile(sensor("starts_14_days"), "14 Tage", color="orange"),
-            _tile(sensor("starts_per_day"), "Ø pro Tag", color="orange"),
-            _tile(source(CONF_NUMBER_OF_STARTS), "Gesamt", 12),
-        ],
-        [
-            _heading("Art der Starts", "mdi:call-split"),
-            _tile(sensor("cold_today"), "Kalt heute", color="blue"),
-            _tile(sensor("cold_week"), "Kalt Woche", color="blue"),
-            _tile(sensor("after_defrost_today"), "Abtauung heute", color="light-blue"),
-            _tile(sensor("after_defrost_week"), "Abtauung Woche", color="light-blue"),
-            _tile(sensor("switch_today"), "Wechsel heute", color="grey"),
-            _tile(sensor("switch_week"), "Wechsel Woche", color="grey"),
-            _history(
-                "Starts nach Art (7 Tage)",
-                168,
-                (sensor("cold_today"), "Kalt", None),
-                (sensor("after_defrost_today"), "Nach Abtauung", None),
-                (sensor("switch_today"), "Wechsel", None),
+            _heading("Laufzeit pro Start", "mdi:timer-outline", "title"),
+            _tile(sensor("runtime_per_start"), "Ø 14 Tage", color="green"),
+            _tile(sensor("runtime_per_start_today"), "Heute", color="green"),
+            _tile(sensor("runtime_today"), "Laufzeit heute gesamt", 12, color="green"),
+            _note(
+                "Gemeint ist ein ganzer Lauf: vom Anspringen aus dem Stillstand "
+                "bis zum Abschalten. Kurze Unterbrechungen durch Abtauen oder "
+                "Umschalten zählen nicht als neuer Lauf. Ziel: mindestens "
+                f"{_minutes(settings.runtime_min)}, besser "
+                f"{_minutes(settings.runtime_good)}."
             ),
         ],
         [
+            _heading("Kaltstarts", "mdi:snowflake", "title"),
+            _tile(sensor("cold_today"), "Heute", 4, color="blue"),
+            _tile(sensor("cold_week"), "Woche", 4, color="blue"),
+            _tile(sensor("cold_per_day"), "Ø pro Tag", 4, color="blue"),
+            _note(
+                "Kaltstart: Der Verdichter stand still und springt neu an. Nur "
+                "diese Starts belasten ihn wirklich."
+            ),
+        ],
+        [
+            _heading("Warmstarts", "mdi:fire", "title"),
+            _tile(sensor("after_defrost_today"), "Nach Abtauung heute", color="orange"),
+            _tile(sensor("after_defrost_week"), "Nach Abtauung Woche", color="orange"),
             _tile(
-                sensor("limit_date"),
-                f"Prognose: {entry.runtime_data.settings.starts_limit:,} Starts "
-                "erreicht".replace(",", "."),
-                "full",
-                color="purple",
+                sensor("after_defrost_per_day"),
+                "Nach Abtauung Ø pro Tag",
+                12,
+                color="orange",
             ),
-            _statistics(
-                "Starts pro Tag (14 Tage)",
-                sensor("starts_today"),
-                days=14,
-                stat_types=["change"],
-            ),
-            _statistics(
-                "Starts pro Woche (8 Wochen)",
-                sensor("starts_week"),
-                days=56,
-                stat_types=["change"],
-                period="week",
-            ),
-            _history(
-                "Starts gesamt (14 Tage)",
-                336,
-                (source(CONF_NUMBER_OF_STARTS), "Starts gesamt", None),
+            _tile(sensor("switch_today"), "Umschaltung heute", color="grey"),
+            _tile(sensor("switch_week"), "Umschaltung Woche", color="grey"),
+            _note(
+                "Warmstart: Der Verdichter war gerade erst warm, zum Beispiel "
+                "direkt nach einer Abtauung oder beim Wechsel zwischen Warmwasser "
+                "und Heizen. Die Wärmepumpe zählt das als Start, es ist aber kein "
+                "neuer Lauf."
             ),
         ],
         [
             _heading("Abtauungen", "mdi:snowflake-melt", "title"),
-            _tile(source(CONF_DEFROST), "Aktiv (1 = ja)", icon="mdi:snowflake-melt"),
-            _tile(sensor("defrosts_today"), "Heute", color="light-blue"),
-            _statistics(
-                "Abtauungen pro Tag (14 Tage)",
-                sensor("defrosts_today"),
-                days=14,
-                stat_types=["change"],
+            _tile(source(CONF_DEFROST), "Taut gerade ab (1 = ja)", 12),
+            _tile(sensor("defrosts_today"), "Heute", 4, color="light-blue"),
+            _tile(sensor("defrosts_week"), "Woche", 4, color="light-blue"),
+            _tile(sensor("defrosts_per_day"), "Ø pro Tag", 4, color="light-blue"),
+            _note(
+                "Bei Frost und feuchter Luft vereist die Außeneinheit. Sie taut "
+                "sich dann kurz selbst ab. Das ist normal und hängt vom Wetter ab."
+            ),
+        ],
+        [
+            _heading("Starts gesamt", "mdi:counter"),
+            _tile(sensor("starts_today"), "Heute", color="orange"),
+            _tile(sensor("starts_week"), "Diese Woche", color="orange"),
+            _tile(sensor("starts_per_day"), "Ø pro Tag", color="orange"),
+            _tile(source(CONF_NUMBER_OF_STARTS), "Zähler", color="orange"),
+            _tile(
+                sensor("limit_date"),
+                f"Prognose: {settings.starts_limit:,} Starts erreicht".replace(
+                    ",", "."
+                ),
+                "full",
+                color="purple",
             ),
         ],
     )
+
+    kinds = (
+        (sensor("cold_today"), "Kalt", "blue"),
+        (sensor("after_defrost_today"), "Nach Abtauung", "orange"),
+        (sensor("switch_today"), "Umschaltung", "grey"),
+    )
+    supply = (
+        (source(CONF_SUPPLY), "Vorlauf Ist", "red"),
+        (source(CONF_SUPPLY_CALC), "Vorlauf Soll", "orange"),
+        (source(CONF_RETURN), "Rücklauf", "blue"),
+    )
+    frequency = (
+        (source(CONF_FREQUENCY), "Ist", "green"),
+        (source(CONF_FREQUENCY_REQUESTED), "Soll", "amber"),
+    )
+
+    def long_term(days: int, period: str) -> list[Card | None]:
+        """Build the statistics graphs for one time span."""
+        unit = "Tag" if period == "day" else "Monat"
+        return [
+            _statistics_many(
+                f"Vorlauf Ist und Soll, Rücklauf (Ø pro {unit})",
+                supply,
+                days=days,
+                period=period,
+                stat_types=["mean"],
+            ),
+            _statistics_many(
+                f"Verdichterfrequenz (Ø und Max pro {unit})",
+                ((source(CONF_FREQUENCY), "Frequenz", "green"),),
+                days=days,
+                period=period,
+                stat_types=["mean", "max"],
+            ),
+            _statistics_many(
+                f"Starts nach Art (pro {unit})",
+                kinds,
+                days=days,
+                period=period,
+                stat_types=["change"],
+                chart_type="bar",
+            ),
+            _statistics_many(
+                f"Abtauungen (pro {unit})",
+                ((sensor("defrosts_today"), "Abtauungen", "light-blue"),),
+                days=days,
+                period=period,
+                stat_types=["change"],
+                chart_type="bar",
+            ),
+            _statistics_many(
+                f"Laufzeit pro Kaltstart (Ø 14 Tage, je {unit})",
+                ((sensor("runtime_per_start"), "Laufzeit pro Kaltstart", "green"),),
+                days=days,
+                period=period,
+                stat_types=["mean"],
+            ),
+            _statistics_many(
+                f"Strom (pro {unit})",
+                ((sensor("energy_today"), "Strom", "amber"),),
+                days=days,
+                period=period,
+                stat_types=["change"],
+                chart_type="bar",
+            ),
+            _statistics_many(
+                f"Außentemperatur (Ø pro {unit})",
+                ((source(CONF_OUTDOOR), "Außen", "teal"),),
+                days=days,
+                period=period,
+                stat_types=["mean", "min", "max"],
+            ),
+        ]
+
+    history_view = [
+        _section(
+            [
+                _heading("Heute", "mdi:calendar-today", "title"),
+                _history("Vorlauf Ist und Soll, Rücklauf (24 h)", 24, *supply),
+                _history("Verdichterfrequenz Ist und Soll (24 h)", 24, *frequency),
+                _history(
+                    "Gradminuten und Startwert (24 h)",
+                    24,
+                    (sensor("degree_minutes"), "Gradminuten", "blue"),
+                    (source(CONF_START_VALUE), "Startwert", "red"),
+                ),
+                _history(
+                    "Starts nach Art (48 h)",
+                    48,
+                    *kinds,
+                    (source(CONF_DEFROST), "Abtauung", "light-blue"),
+                ),
+                _history(
+                    "Durchfluss und Pumpe (24 h)",
+                    24,
+                    (source(CONF_FLOW), "Durchfluss BF1 (l/min)", "cyan"),
+                    (source(CONF_PUMP_SPEED), "Pumpe GP1 (%)", "grey"),
+                ),
+                _history(
+                    "Raum und außen (48 h)",
+                    48,
+                    (source(CONF_ROOM), "Raum", "deep-orange"),
+                    (source(CONF_OUTDOOR), "Außen", "teal"),
+                ),
+            ]
+        ),
+        _section(
+            [
+                _heading("Langzeit: 30 Tage", "mdi:calendar-month", "title"),
+                *long_term(30, "day"),
+            ]
+        ),
+        _section(
+            [
+                _heading("Langzeit: 12 Monate", "mdi:calendar-range", "title"),
+                *long_term(365, "month"),
+            ]
+        ),
+    ]
 
     summary = sensor("summary")
     overview = [
@@ -603,7 +716,8 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 _tile(source(CONF_ROOM), "Im Haus", color="deep-orange"),
                 _tile(source(CONF_OUTDOOR), "Draußen", color="teal"),
                 _tile(sensor("energy_today"), "Strom heute", color="amber"),
-                _tile(sensor("starts_today"), "Starts heute", color="orange"),
+                _tile(sensor("cold_today"), "Kaltstarts heute", color="blue"),
+                _tile(sensor("defrosts_today"), "Abtauungen heute", color="light-blue"),
             ]
         ),
         _section(
@@ -638,6 +752,15 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                     section
                     for section in (control, compressor, starts)
                     if section is not None
+                ],
+            },
+            {
+                "title": "Verlauf",
+                "path": "verlauf",
+                "type": "sections",
+                "max_columns": 3,
+                "sections": [
+                    section for section in history_view if section is not None
                 ],
             },
         ]

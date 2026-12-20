@@ -18,6 +18,8 @@ from .const import (
     CONF_LOCK_HOURS,
     CONF_MAX_DEVIATION,
     CONF_MAX_ERRORS,
+    CONF_RUNTIME_GOOD,
+    CONF_RUNTIME_MIN,
     CONF_STAGE_COLD,
     CONF_STAGE_MILD,
     CONF_STAGE_WARM,
@@ -71,6 +73,8 @@ class Settings:
     supply_tolerance: float
     starts_limit: int
     forecast: timedelta
+    runtime_min: float
+    runtime_good: float
 
     @classmethod
     def from_options(cls, options: Mapping[str, Any]) -> Self:
@@ -94,6 +98,8 @@ class Settings:
             supply_tolerance=float(values[CONF_SUPPLY_TOLERANCE]),
             starts_limit=int(values[CONF_STARTS_LIMIT]),
             forecast=timedelta(hours=float(values[CONF_FORECAST_HOURS])),
+            runtime_min=float(values[CONF_RUNTIME_MIN]),
+            runtime_good=float(values[CONF_RUNTIME_GOOD]),
         )
 
 

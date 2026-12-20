@@ -30,13 +30,18 @@ Beide rechnen mit derselben Formel und denselben Standardwerten.
 
 | Wert | Richtwert | Quelle |
 |---|---|---|
-| Starts pro Tag | bis 12 | Herstellerangaben |
-| Laufzeit pro Start | 30 bis 60 Minuten oder länger, unter 15 Minuten gilt als Takten | Herstellerangaben |
+| Kaltstarts pro Tag | bis 12 | Herstellerangaben |
+| Abtauungen pro Tag | nur zur Information, hängt vom Wetter ab | |
+| Laufzeit pro Kaltstart | mindestens 1,5 Stunden, besser 2 Stunden (einstellbar) | eigene Vorgabe, strenger als die Hersteller (30 bis 60 Minuten) |
 | Raumtemperatur | etwa 20 °C, jedes Grad mehr kostet rund 6 % Heizenergie | Umweltbundesamt |
 | Arbeitszahl Luft/Wasser | 3,4 im Jahresmittel | Fraunhofer ISE, Feldtest 2025 |
 | Arbeitszahl Erdwärme (Sole/Wasser) | 4,3 im Jahresmittel | Fraunhofer ISE, Feldtest 2025 |
 | Arbeitszahl Grundwasser (Wasser/Wasser) | 4,5 bis 5,0 im Jahresmittel | Fachpresse, kein großer Feldtest |
 | Heizstab | 0 Stunden | |
+
+**Kaltstart und Warmstart:** Ein Kaltstart heißt, der Verdichter stand still und springt neu an. Ein Warmstart kommt direkt nach einer Abtauung oder beim Wechsel zwischen Warmwasser und Heizen. Die Wärmepumpe zählt beides als Start, aber nur der Kaltstart beginnt einen neuen Lauf. Deshalb rechnet die Laufzeit pro Start nur mit Kaltstarts, und die Statistiken zeigen Kalt- und Warmstarts sowie die Abtauungen getrennt. Die Art der Starts aus dem Recorder wird beim ersten Start nachträglich bestimmt.
+
+Die Richtwerte für die Laufzeit stellst du unter *Konfigurieren → Dashboard und Richtwerte* ein.
 
 Die Art deiner Wärmepumpe wählst du unter *Konfigurieren → Auswertung und Wetterprognose*. Die Arbeitszahl ist ein Jahresmittel. An kalten Tagen liegt sie darunter, deshalb ist die Bewertung im Winter großzügiger. Eine etwas wärmere Wohnung zeigt die Tabelle an, sie färbt die Ampel aber erst bei einer deutlichen Abweichung, denn das ist Geschmackssache.
 
@@ -71,6 +76,12 @@ Alle Richtwerte gelten für typische Häuser. Dein Haus kann davon abweichen, oh
 5. Läuft alles ein paar Tage gut, kannst du Automation, Hilfs-Paket und altes Dashboard löschen.
 
 ## Dashboard
+
+Das Dashboard hat drei Ansichten:
+
+- **Übersicht:** Ampel, einfache Sätze, Richtwerte. Für alle im Haus.
+- **Details:** alle Kacheln, Regler, Auswertung je Startwert, Kalt- und Warmstarts, Abtauungen.
+- **Verlauf:** Heute (24 und 48 Stunden) und Langzeit (30 Tage und 12 Monate). Dazu gehören Vorlauf Ist und Soll mit Rücklauf übereinander, Verdichterfrequenz Ist und Soll, Ø und Maximum der Frequenz, Starts nach Art, Abtauungen, Laufzeit pro Kaltstart, Strom und Außentemperatur.
 
 ![Dashboard mit simulierten Werten](docs/dashboard.png)
 

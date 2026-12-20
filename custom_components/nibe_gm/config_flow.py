@@ -46,6 +46,8 @@ from .const import (
     CONF_NOTIFY_ACTIONS,
     CONF_PUMP_TYPE,
     CONF_ROOM,
+    CONF_RUNTIME_GOOD,
+    CONF_RUNTIME_MIN,
     CONF_SHOW_DASHBOARD,
     CONF_STAGE_COLD,
     CONF_STAGE_MILD,
@@ -155,6 +157,8 @@ DASHBOARD_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_SHOW_DASHBOARD): BooleanSelector(),
         vol.Required(CONF_STARTS_LIMIT): _number(1000, 500000, 1000),
+        vol.Required(CONF_RUNTIME_MIN): _number(15, 480, 5, "min"),
+        vol.Required(CONF_RUNTIME_GOOD): _number(15, 480, 5, "min"),
     }
 )
 
@@ -441,7 +445,11 @@ class NibeGmOptionsFlow(OptionsFlowWithReload):
     async def async_step_dashboard(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Change the dashboard settings."""
+        """Change the dashboard settings and the guide values."""
+        errors: dict[str, str] = {}
         if user_input is not None:
-            return self._save(user_input)
-        return self._show("dashboard", DASHBOARD_SCHEMA, None)
+            if user_input[CONF_RUNTIME_GOOD] < user_input[CONF_RUNTIME_MIN]:
+                errors["base"] = "runtime_order"
+            else:
+                return self._save(user_input)
+        return self._show("dashboard", DASHBOARD_SCHEMA, user_input, errors)

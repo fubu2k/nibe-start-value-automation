@@ -140,7 +140,12 @@ async def test_options(
     assert result["errors"] == {"base": "invalid_actions"}
     actions = [{"action": "notify.test", "data": {"message": "{{ nachricht_text }}"}}]
     await change("notify", {"notify_actions": actions})
-    await change("dashboard", {"show_dashboard": False, "starts_limit": 60000})
+    guide = {"runtime_min": 90, "runtime_good": 60}
+    base = {"show_dashboard": False, "starts_limit": 60000}
+    result = await change("dashboard", {**base, **guide})
+    assert result["errors"] == {"base": "runtime_order"}
+    guide = {"runtime_min": 100, "runtime_good": 150}
+    await change("dashboard", {"show_dashboard": False, "starts_limit": 60000, **guide})
     assert entry.options == {
         **DEFAULT_OPTIONS,
         **STAGES,
@@ -148,6 +153,8 @@ async def test_options(
         "notify_actions": actions,
         "show_dashboard": False,
         "starts_limit": 60000,
+        "runtime_min": 100,
+        "runtime_good": 150,
     }
     assert entry.runtime_data.settings.thresholds == (5.0, 2.0)
     await change("notify", {})

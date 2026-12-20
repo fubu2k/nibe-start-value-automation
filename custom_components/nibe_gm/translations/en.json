@@ -102,7 +102,7 @@
           "timing": "Times and safety",
           "extras": "Evaluation and weather forecast",
           "notify": "Notification",
-          "dashboard": "Dashboard"
+          "dashboard": "Dashboard and guide values"
         }
       },
       "stages": {
@@ -165,17 +165,24 @@
         }
       },
       "dashboard": {
-        "title": "Dashboard",
+        "title": "Dashboard and guide values",
         "data": {
           "show_dashboard": "Show dashboard in the sidebar",
-          "starts_limit": "Start limit for the forecast"
+          "starts_limit": "Start limit for the forecast",
+          "runtime_min": "Runtime per cold start: at least",
+          "runtime_good": "Runtime per cold start: good from"
+        },
+        "data_description": {
+          "runtime_min": "Below this the overview shows ❗. Default 90 minutes.",
+          "runtime_good": "From here the overview shows ✅. Default 120 minutes."
         }
       }
     },
     "error": {
       "stages_not_ascending": "The start values must ascend, for example −300, −220, −150.",
       "thresholds_too_close": "The gap between the thresholds must exceed twice the hysteresis.",
-      "invalid_actions": "The actions are invalid."
+      "invalid_actions": "The actions are invalid.",
+      "runtime_order": "\"Good from\" must be at least as large as \"at least\"."
     }
   },
   "entity": {
@@ -358,11 +365,11 @@
         "unit_of_measurement": "starts"
       },
       "after_defrost_today": {
-        "name": "Starts after defrost today",
+        "name": "Warm starts after defrost today",
         "unit_of_measurement": "starts"
       },
       "after_defrost_week": {
-        "name": "Starts after defrost this week",
+        "name": "Warm starts after defrost this week",
         "unit_of_measurement": "starts"
       },
       "switch_today": {
@@ -401,6 +408,32 @@
           "notice": "Please have a look",
           "problem": "Action needed"
         }
+      },
+      "defrosts_week": {
+        "name": "Defrosts this week",
+        "unit_of_measurement": "defrosts"
+      },
+      "cold_per_day": {
+        "name": "Cold starts per day",
+        "unit_of_measurement": "starts"
+      },
+      "after_defrost_per_day": {
+        "name": "Warm starts after defrost per day",
+        "unit_of_measurement": "starts"
+      },
+      "switch_per_day": {
+        "name": "Mode switch starts per day",
+        "unit_of_measurement": "starts"
+      },
+      "defrosts_per_day": {
+        "name": "Defrosts per day",
+        "unit_of_measurement": "defrosts"
+      },
+      "runtime_per_start": {
+        "name": "Runtime per cold start"
+      },
+      "runtime_per_start_today": {
+        "name": "Runtime per cold start today"
       },
       "energy_today": {
         "name": "Electricity today"

@@ -20,14 +20,26 @@ from .test_control import setup, value
 
 NOW = datetime(2026, 12, 16, 10, 30, tzinfo=ZoneInfo("Europe/Berlin"))
 STAGES = (-300, -220, -150)
+BASE = {
+    "cold_per_day": None,
+    "run_length": None,
+    "runtime_min": 90,
+    "runtime_good": 120,
+    "defrosts_per_day": None,
+    "room": None,
+    "cop_today": None,
+    "add_heat_hours": None,
+}
 
 
 def rate(**values: float | None) -> dict[str, str]:
     """Return name -> icon for the given values."""
     defaults = {
-        "starts_per_day": None,
-        "starts_today": None,
-        "runtime_today": 0,
+        "cold_per_day": None,
+        "run_length": None,
+        "runtime_min": 90,
+        "runtime_good": 120,
+        "defrosts_per_day": None,
         "room": None,
         "cop_today": None,
         "add_heat_hours": None,
@@ -37,15 +49,17 @@ def rate(**values: float | None) -> dict[str, str]:
 
 def test_guide_values() -> None:
     """Values are rated against the guide values."""
-    assert rate(starts_per_day=8) == {"Starts pro Tag (Ø 14 Tage)": "✅"}
-    assert rate(starts_per_day=16) == {"Starts pro Tag (Ø 14 Tage)": "⚠️"}
-    assert rate(starts_per_day=30) == {"Starts pro Tag (Ø 14 Tage)": "❗"}
-    assert rate(starts_today=4, runtime_today=4 * 45 * 60) == {
-        "Laufzeit pro Start (heute)": "✅"
-    }
-    assert rate(starts_today=10, runtime_today=10 * 10 * 60) == {
-        "Laufzeit pro Start (heute)": "❗"
-    }
+    assert rate(cold_per_day=8) == {"Kaltstarts pro Tag (Ø 14 Tage)": "✅"}
+    assert rate(cold_per_day=16) == {"Kaltstarts pro Tag (Ø 14 Tage)": "⚠️"}
+    assert rate(cold_per_day=30) == {"Kaltstarts pro Tag (Ø 14 Tage)": "❗"}
+    name = "Laufzeit pro Kaltstart (Ø 14 Tage)"
+    assert rate(run_length=130) == {name: "✅"}
+    assert rate(run_length=100) == {name: "⚠️"}
+    assert rate(run_length=45) == {name: "❗"}
+    assert rate(defrosts_per_day=6.5) == {"Abtauungen pro Tag (Ø 14 Tage)": "ℹ️"}
+    row = checks(**(BASE | {"run_length": 45}))[0].as_dict()
+    assert row["value"] == "45 min"
+    assert row["guide"] == "mind. 1,5 h, besser 2 h"
     assert rate(room=20.4)["Raumtemperatur"] == "✅"
     assert rate(room=22.3)["Raumtemperatur"] == "⚠️"
     assert rate(add_heat_hours=0.0)["Heizstab (heute)"] == "✅"
@@ -66,13 +80,15 @@ def test_guide_values() -> None:
 def test_cop_depends_on_pump_type(pump_type: str, cop: float, icon: str) -> None:
     """Ground source heat pumps are held to a higher standard."""
     rows = checks(
-        starts_per_day=None,
-        starts_today=None,
-        runtime_today=0,
-        room=None,
-        cop_today=cop,
-        add_heat_hours=None,
-        pump_type=pump_type,
+        **(
+            BASE
+            | {
+                "room": None,
+                "cop_today": cop,
+                "add_heat_hours": None,
+                "pump_type": pump_type,
+            }
+        )
     )
     assert rows[0].as_dict()["icon"] == icon
 
@@ -117,32 +133,39 @@ def test_sentences() -> None:
     assert level is Level.PROBLEM
     assert "selbst abgeschaltet" in text
     rows = checks(
-        starts_per_day=25,
-        starts_today=None,
-        runtime_today=0,
-        room=None,
-        cop_today=None,
-        add_heat_hours=None,
+        **(
+            BASE
+            | {
+                "cold_per_day": 25,
+                "room": None,
+                "cop_today": None,
+                "add_heat_hours": None,
+            }
+        )
     )
     level, text = describe(rows=rows)
     assert level is Level.PROBLEM
-    assert "Hinweis: Die Wärmepumpe springt öfter an als nötig" in text
+    assert "springt öfter aus dem Stillstand an als nötig" in text
     warm = checks(
-        starts_per_day=None,
-        starts_today=None,
-        runtime_today=0,
-        room=22.5,
-        cop_today=None,
-        add_heat_hours=None,
+        **(
+            BASE
+            | {
+                "room": 22.5,
+                "cop_today": None,
+                "add_heat_hours": None,
+            }
+        )
     )
     assert describe(rows=warm)[0] is Level.GOOD
     cold = checks(
-        starts_per_day=None,
-        starts_today=None,
-        runtime_today=0,
-        room=16.0,
-        cop_today=None,
-        add_heat_hours=None,
+        **(
+            BASE
+            | {
+                "room": 16.0,
+                "cop_today": None,
+                "add_heat_hours": None,
+            }
+        )
     )
     assert describe(rows=cold) == (
         Level.PROBLEM,
@@ -164,7 +187,7 @@ async def test_overview(
     # A warm room alone is no reason for a yellow light.
     assert value(hass, entry, "summary") == "good"
     views = async_build_dashboard(hass, entry)["views"]
-    assert [view["title"] for view in views] == ["Übersicht", "Details"]
+    assert [view["title"] for view in views] == ["Übersicht", "Details", "Verlauf"]
     rendered = [
         Template(card["content"], hass).async_render(parse_result=False)
         for section in views[0]["sections"]

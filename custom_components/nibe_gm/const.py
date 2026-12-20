@@ -96,6 +96,8 @@ CONF_SUPPLY_TOLERANCE: Final = "supply_tolerance"
 CONF_NOTIFY_ACTIONS: Final = "notify_actions"
 CONF_SHOW_DASHBOARD: Final = "show_dashboard"
 CONF_STARTS_LIMIT: Final = "starts_limit"
+CONF_RUNTIME_MIN: Final = "runtime_min"
+CONF_RUNTIME_GOOD: Final = "runtime_good"
 
 # (minimum, maximum, step), shared by the forms and the sliders
 STAGE_RANGE: Final = (-600, -30, 10)
@@ -148,6 +150,8 @@ DEFAULT_OPTIONS: Final[dict[str, object]] = {
     CONF_NOTIFY_ACTIONS: [],
     CONF_SHOW_DASHBOARD: True,
     CONF_STARTS_LIMIT: 50000,
+    CONF_RUNTIME_MIN: 90,
+    CONF_RUNTIME_GOOD: 120,
     CONF_EVALUATE_ZONES: True,
     CONF_PUMP_TYPE: "air_water",
     CONF_WEATHER: None,
@@ -163,6 +167,8 @@ FREQUENCY_WINDOW: Final = timedelta(hours=24)
 # A local day lasts up to 25 hours when daylight saving time ends.
 FREQUENCY_KEEP: Final = timedelta(hours=26)
 STARTS_WINDOW: Final = timedelta(days=14)
+# Runtimes per start need the compressor frequency of the whole window.
+RUNTIME_KEEP: Final = timedelta(days=15)
 UPDATE_INTERVAL: Final = timedelta(minutes=1)
 
 FREQUENCY_LOW: Final = 30.0

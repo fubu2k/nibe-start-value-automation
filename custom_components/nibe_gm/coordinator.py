@@ -101,6 +101,7 @@ from .const import (
     PAUSE_DAYS,
     PAUSE_OFF,
     REQUIRED_ENTITIES,
+    RUNTIME_KEEP,
     STARTS_WINDOW,
     STORAGE_KEY,
     STORAGE_SAVE_DELAY,
@@ -177,6 +178,14 @@ class NibeGmData:
     switch_today: int
     switch_week: int
     defrosts_today: int
+    defrosts_week: int
+    cold_per_day: float | None
+    after_defrost_per_day: float | None
+    switch_per_day: float | None
+    defrosts_per_day: float | None
+    # Average length of a run: compressor runtime per cold start, in minutes
+    runtime_per_start: float | None
+    runtime_per_start_today: float | None
     pause: str
     paused_until: datetime | None
     forecast: float | None
@@ -279,7 +288,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         self._zones_saved = dt_util.utcnow()
 
         self._outdoor = StepHistory(MEAN_WINDOW)
-        self._frequency = StepHistory(FREQUENCY_KEEP)
+        self._frequency = StepHistory(RUNTIME_KEEP)
         self._priority = StepHistory(FREQUENCY_KEEP)
         self._energy = StepHistory(FREQUENCY_KEEP)
         self._add_heat = StepHistory(FREQUENCY_KEEP)
@@ -287,7 +296,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         self._tracker = CompressorTracker()
         self._histories: dict[str, tuple[StepHistory, timedelta]] = {
             CONF_OUTDOOR: (self._outdoor, MEAN_WINDOW),
-            CONF_FREQUENCY: (self._frequency, FREQUENCY_KEEP),
+            CONF_FREQUENCY: (self._frequency, RUNTIME_KEEP),
             CONF_PRIORITY: (self._priority, FREQUENCY_KEEP),
             CONF_ENERGY: (self._energy, FREQUENCY_KEEP),
             CONF_ADD_HEAT: (self._add_heat, FREQUENCY_KEEP),
@@ -310,7 +319,8 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         for key, (target, keep) in self._histories.items():
             for state in await self._async_recorded(key, keep):
                 target.add(state.last_updated, self._convert(key, parse_number(state)))
-        if stored is None:
+        if stored is None or self._tracker.classified_since is None:
+            # Data of version 1.4 and older has no kinds for recorded starts.
             await self._async_seed_tracker()
         self._zones.energy_kind = self.energy_kind
         if self.evaluates_zones and (
@@ -441,14 +451,32 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         return result.get(entity_id, [])
 
     async def _async_seed_tracker(self) -> None:
-        """Fill the counters from the recorder on first setup."""
-        for state in await self._async_recorded(CONF_NUMBER_OF_STARTS, STARTS_WINDOW):
-            if (value := parse_number(state)) is not None:
-                # Old steps stay unclassified, the kind is only known live.
-                self._tracker.update_count(state.last_updated, value, classify=False)
-        for state in await self._async_recorded(CONF_DEFROST, timedelta(days=2)):
-            if (value := parse_number(state)) is not None:
-                self._tracker.update_defrost(state.last_updated, value)
+        """Count and classify the recorded starts and defrosts.
+
+        Defrost and compressor status are replayed in time order, so every
+        recorded start gets its kind just like a live one.
+        """
+        events: list[tuple[datetime, int, str, float]] = []
+        for order, key in enumerate(
+            (CONF_DEFROST, CONF_COMPRESSOR_STATUS, CONF_NUMBER_OF_STARTS)
+        ):
+            events.extend(
+                (state.last_updated, order, key, value)
+                for state in await self._async_recorded(key, STARTS_WINDOW)
+                if (value := parse_number(state)) is not None
+            )
+        tracker = CompressorTracker()
+        for timestamp, _order, key, value in sorted(events):
+            if key == CONF_DEFROST:
+                tracker.update_defrost(timestamp, value)
+            elif key == CONF_COMPRESSOR_STATUS:
+                tracker.update_status(timestamp, value)
+            else:
+                tracker.update_count(timestamp, value, classify=True)
+        if tracker.classified_since is None:
+            # Nothing recorded: classification starts with the first reading.
+            tracker.classified_since = dt_util.utcnow()
+        self._tracker = tracker
 
     def _zone_keys(self) -> list[str]:
         """Return every source the evaluation per start value reads."""
@@ -547,7 +575,10 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             self._tracker.update_status(since, value)
         elif key == CONF_NUMBER_OF_STARTS:
             changed = self._tracker.update_count(
-                timestamp, value, classify=parse_number(old) is not None
+                timestamp,
+                value,
+                # After an outage the kind of the missed starts is unknown.
+                classify=parse_number(old) is not None,
             )
             if changed and self.evaluates_zones:
                 for _ in range(self._tracker.new_cold_starts(timestamp)):
@@ -728,6 +759,9 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
 
         day = compressor_day(self._frequency, self._priority, today, now)
         tracker = self._tracker
+        run_length = self._run_length_window(now)
+        cold_per_day = tracker.per_day(now, StartKind.COLD)
+        defrosts_per_day = tracker.per_day(now, defrosts=True)
         counted = tracker.last_count is not None
         per_day = tracker.starts_per_day(now)
         return NibeGmData(
@@ -761,6 +795,15 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             switch_today=tracker.count_starts(today, StartKind.MODE_SWITCH),
             switch_week=tracker.count_starts(week, StartKind.MODE_SWITCH),
             defrosts_today=tracker.count_defrosts(today),
+            defrosts_week=tracker.count_defrosts(week),
+            cold_per_day=cold_per_day,
+            after_defrost_per_day=tracker.per_day(now, StartKind.AFTER_DEFROST),
+            switch_per_day=tracker.per_day(now, StartKind.MODE_SWITCH),
+            defrosts_per_day=defrosts_per_day,
+            runtime_per_start=run_length,
+            runtime_per_start_today=self._run_length(
+                day.runtime, tracker.count_starts(today, StartKind.COLD)
+            ),
             pause=self.pause,
             paused_until=self.paused_until,
             forecast=(
@@ -779,8 +822,9 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             **self._summary(
                 snapshot,
                 status,
-                runtime=day.runtime,
-                per_day=per_day,
+                cold_per_day=cold_per_day,
+                run_length=run_length,
+                defrosts_per_day=defrosts_per_day,
                 cop_today=cop_today,
                 add_heat=add_heat,
             ),
@@ -791,22 +835,19 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         snapshot: Snapshot,
         status: CheckResult,
         *,
-        runtime: float,
-        per_day: float | None,
+        cold_per_day: float | None,
+        run_length: float | None,
+        defrosts_per_day: float | None,
         cop_today: float | None,
         add_heat: float | None,
     ) -> dict[str, Any]:
         """Rate the values and describe the situation in simple sentences."""
-        tracker = self._tracker
-        starts_today = (
-            tracker.count_starts(dt_util.start_of_local_day())
-            if tracker.last_count is not None
-            else None
-        )
         rows = rate_checks(
-            starts_per_day=per_day,
-            starts_today=starts_today,
-            runtime_today=runtime if CONF_FREQUENCY in self.entities else 0,
+            cold_per_day=cold_per_day,
+            run_length=run_length,
+            runtime_min=self.settings.runtime_min,
+            runtime_good=self.settings.runtime_good,
+            defrosts_per_day=defrosts_per_day,
             room=self.value(CONF_ROOM),
             cop_today=cop_today,
             add_heat_hours=add_heat,
@@ -833,6 +874,29 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             "checks": [row.as_dict() for row in rows],
             "pump_type": self.pump_type,
         }
+
+    @staticmethod
+    def _run_length(runtime: float, cold_starts: int) -> float | None:
+        """Return the minutes per cold start or None without a start."""
+        return round(runtime / cold_starts / 60) if cold_starts else None
+
+    def _run_length_window(self, now: datetime) -> float | None:
+        """Return the average run length of the last 14 days.
+
+        Starts after a defrost or a mode switch continue a run, so only cold
+        starts count. The window is cut to the readings that are available.
+        """
+        start = self._tracker.window_start(now)
+        first = self._frequency.first
+        if start is None or first is None:
+            return None
+        start = max(start, first)
+        if now - start < timedelta(days=1):
+            return None
+        runtime = hours_above_zero(self._frequency, start, now) * 3600
+        return self._run_length(
+            runtime, self._tracker.count_starts(start, StartKind.COLD)
+        )
 
     def _limit_date(self, per_day: float | None) -> date | None:
         """Estimate when the configured number of starts is reached."""
