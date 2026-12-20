@@ -1,7 +1,8 @@
 {
   "entity": {
     "button": {
-      "check_now": { "default": "mdi:clipboard-check-outline" }
+      "check_now": { "default": "mdi:clipboard-check-outline" },
+      "reset_zones": { "default": "mdi:restart" }
     },
     "number": {
       "hysteresis": { "default": "mdi:arrow-expand-vertical" },
@@ -9,7 +10,13 @@
       "stage_mild": { "default": "mdi:thermometer" },
       "stage_warm": { "default": "mdi:sun-thermometer" }
     },
+    "select": {
+      "pause": { "default": "mdi:pause-circle-outline" }
+    },
     "sensor": {
+      "decision_basis": { "default": "mdi:scale-balance" },
+      "paused_until": { "default": "mdi:timer-pause-outline" },
+      "zone_evaluation": { "default": "mdi:chart-box-outline" },
       "after_defrost_today": { "default": "mdi:snowflake-melt" },
       "after_defrost_week": { "default": "mdi:snowflake-melt" },
       "cold_today": { "default": "mdi:snowflake" },
@@ -32,7 +39,8 @@
       "writes": { "default": "mdi:memory" }
     },
     "switch": {
-      "automation": { "default": "mdi:robot" }
+      "automation": { "default": "mdi:robot" },
+      "forecast": { "default": "mdi:weather-partly-snowy" }
     }
   },
   "services": {

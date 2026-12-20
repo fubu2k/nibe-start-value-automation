@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime
+from typing import Any
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -28,7 +29,7 @@ from .const import (
     CONF_NUMBER_OF_STARTS,
     UNIT_DEGREE_MINUTES,
 )
-from .coordinator import NibeGmConfigEntry, NibeGmData
+from .coordinator import DecisionBasis, NibeGmConfigEntry, NibeGmData
 from .entity import NibeGmEntity
 from .logic import CheckResult
 
@@ -224,6 +225,40 @@ SENSORS: tuple[NibeGmSensorDescription, ...] = (
     _counter("switch_today", lambda data: data.switch_today),
     _counter("switch_week", lambda data: data.switch_week),
     _counter("defrosts_today", lambda data: data.defrosts_today, None),
+    NibeGmSensorDescription(
+        key="paused_until",
+        translation_key="paused_until",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        value_fn=lambda data: data.paused_until,
+    ),
+)
+
+FORECAST_SENSORS: tuple[NibeGmSensorDescription, ...] = (
+    NibeGmSensorDescription(
+        key="forecast_mean",
+        translation_key="forecast_mean",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        suggested_display_precision=1,
+        value_fn=lambda data: data.forecast,
+    ),
+    NibeGmSensorDescription(
+        key="decision_basis",
+        translation_key="decision_basis",
+        device_class=SensorDeviceClass.ENUM,
+        options=[basis.value for basis in DecisionBasis],
+        value_fn=lambda data: data.basis,
+    ),
+)
+
+ZONE_SENSOR = NibeGmSensorDescription(
+    key="zone_evaluation",
+    translation_key="zone_evaluation",
+    device_class=SensorDeviceClass.DURATION,
+    native_unit_of_measurement=UnitOfTime.DAYS,
+    suggested_display_precision=1,
+    value_fn=lambda data: data.zone_days,
 )
 
 
@@ -239,6 +274,12 @@ async def async_setup_entry(
         for description in SENSORS
         if description.source is None or description.source in coordinator.entities
     )
+    if coordinator.weather is not None:
+        async_add_entities(
+            NibeGmSensor(coordinator, description) for description in FORECAST_SENSORS
+        )
+    if coordinator.evaluates_zones:
+        async_add_entities([NibeGmZoneSensor(coordinator, ZONE_SENSOR)])
 
 
 class NibeGmSensor(NibeGmEntity, SensorEntity):
@@ -250,3 +291,17 @@ class NibeGmSensor(NibeGmEntity, SensorEntity):
     def native_value(self) -> date | datetime | float | str | None:
         """Return the value."""
         return self.entity_description.value_fn(self.coordinator.data)
+
+
+class NibeGmZoneSensor(NibeGmSensor):
+    """Shows the evaluated days, the key figures are in the attributes."""
+
+    _unrecorded_attributes = frozenset({"by_start_value", "comparison"})
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return the key figures per start value."""
+        return {
+            "by_start_value": self.coordinator.data.zones,
+            "comparison": self.coordinator.data.zone_comparison,
+        }

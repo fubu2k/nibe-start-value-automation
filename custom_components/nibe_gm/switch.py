@@ -1,4 +1,4 @@
-"""Switch that turns the automation on and off."""
+"""Switches for the automation and the weather forecast."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ from .entity import NibeGmEntity
 PARALLEL_UPDATES = 0
 
 AUTOMATION = SwitchEntityDescription(key="automation", translation_key="automation")
+FORECAST = SwitchEntityDescription(key="forecast", translation_key="forecast")
 
 
 async def async_setup_entry(
@@ -21,8 +22,11 @@ async def async_setup_entry(
     entry: NibeGmConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Set up the switch."""
-    async_add_entities([NibeGmSwitch(entry.runtime_data, AUTOMATION)])
+    """Set up the switches."""
+    coordinator = entry.runtime_data
+    async_add_entities([NibeGmSwitch(coordinator, AUTOMATION)])
+    if coordinator.weather is not None:
+        async_add_entities([NibeGmForecastSwitch(coordinator, FORECAST)])
 
 
 class NibeGmSwitch(NibeGmEntity, SwitchEntity):
@@ -40,3 +44,20 @@ class NibeGmSwitch(NibeGmEntity, SwitchEntity):
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn the automation off."""
         await self.coordinator.async_set_enabled(False)
+
+
+class NibeGmForecastSwitch(NibeGmEntity, SwitchEntity):
+    """Lets the weather forecast take part in the decision."""
+
+    @property
+    def is_on(self) -> bool:
+        """Return whether the forecast is used."""
+        return self.coordinator.uses_forecast
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Use the forecast."""
+        await self.coordinator.async_set_use_forecast(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Decide by the measured mean only."""
+        await self.coordinator.async_set_use_forecast(False)

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
+from enum import StrEnum
 import logging
 import math
 from typing import Any
@@ -20,8 +21,12 @@ from homeassistant.components.number import (
     SERVICE_SET_VALUE,
 )
 from homeassistant.components.recorder import get_instance, history
+from homeassistant.components.weather import (
+    DOMAIN as WEATHER_DOMAIN,
+    SERVICE_GET_FORECASTS,
+)
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import ATTR_ENTITY_ID, STATE_ON
+from homeassistant.const import ATTR_ENTITY_ID, STATE_ON, UnitOfTemperature
 from homeassistant.core import (
     CALLBACK_TYPE,
     Context,
@@ -42,12 +47,14 @@ from homeassistant.helpers.script import Script, async_validate_actions_config
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
+from homeassistant.util.unit_conversion import TemperatureConverter
 
 from .const import (
     CONF_COMPRESSOR_STATUS,
     CONF_CONNECTIVITY,
     CONF_DEFROST,
     CONF_DEGREE_MINUTES,
+    CONF_EVALUATE_ZONES,
     CONF_FREQUENCY,
     CONF_HEATING_STOP,
     CONF_INITIAL_WRITES,
@@ -59,7 +66,13 @@ from .const import (
     CONF_START_VALUE,
     CONF_SUPPLY,
     CONF_SUPPLY_CALC,
+    CONF_USE_FORECAST,
+    CONF_WEATHER,
     DOMAIN,
+    FORECAST_MAX_AGE,
+    FORECAST_REFRESH,
+    FORECAST_RETRY,
+    FORECAST_TIMEOUT,
     FREQUENCY_KEEP,
     FREQUENCY_VERY_HIGH,
     FREQUENCY_WINDOW,
@@ -68,12 +81,17 @@ from .const import (
     MEAN_MIN_COVERAGE,
     MEAN_WINDOW,
     OPTIONAL_ENTITIES,
+    PAUSE_DAYS,
+    PAUSE_OFF,
     REQUIRED_ENTITIES,
     STARTS_WINDOW,
     STORAGE_KEY,
     STORAGE_SAVE_DELAY,
     STORAGE_VERSION,
     UPDATE_INTERVAL,
+    ZONE_KEYS,
+    ZONES_BACKFILL,
+    ZONES_SAVE_INTERVAL,
 )
 from .history import (
     CompressorDay,
@@ -83,11 +101,28 @@ from .history import (
     compressor_day,
     frequency_mean_max,
 )
-from .logic import CheckResult, Evaluation, Settings, Snapshot, evaluate, stage_errors
+from .logic import (
+    CheckResult,
+    Evaluation,
+    Settings,
+    Snapshot,
+    evaluate,
+    expected_temperature,
+    stage_errors,
+)
+from .zones import Event as ZoneEvent, ZoneEvaluation, replay
 
 _LOGGER = logging.getLogger(__name__)
 
 type NibeGmConfigEntry = ConfigEntry[NibeGmCoordinator]
+
+
+class DecisionBasis(StrEnum):
+    """Temperature that decides about the stage."""
+
+    MEASURED = "measured"
+    FORECAST = "forecast"
+    FORECAST_MISSING = "forecast_missing"
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,6 +157,13 @@ class NibeGmData:
     switch_today: int
     switch_week: int
     defrosts_today: int
+    pause: str
+    paused_until: datetime | None
+    forecast: float | None
+    basis: DecisionBasis
+    zone_days: float
+    zones: list[dict[str, Any]]
+    zone_comparison: list[dict[str, Any]]
 
 
 def parse_number(state: State | None) -> float | None:
@@ -181,6 +223,21 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         self.last_check: datetime | None = None
         self.last_result: CheckResult | None = None
 
+        self.pause = PAUSE_OFF
+        self.paused_until: datetime | None = None
+
+        self.weather: str | None = entry.options.get(CONF_WEATHER)
+        self._forecast: list[tuple[datetime, float]] = []
+        self._forecast_fetched: datetime | None = None
+        self._forecast_tried: datetime | None = None
+
+        self.evaluates_zones = bool(
+            entry.options.get(CONF_EVALUATE_ZONES, True)
+            and all(key in self.entities for key in ZONE_KEYS)
+        )
+        self._zones = ZoneEvaluation()
+        self._zones_saved = dt_util.utcnow()
+
         self._outdoor = StepHistory(MEAN_WINDOW)
         self._frequency = StepHistory(FREQUENCY_KEEP)
         self._priority = StepHistory(FREQUENCY_KEEP)
@@ -208,6 +265,8 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
                 target.add(state.last_updated, parse_number(state))
         if stored is None:
             await self._async_seed_tracker()
+        if self.evaluates_zones and (stored is None or "zones" not in stored):
+            await self._async_seed_zones()
 
         now = dt_util.utcnow()
         for key in self.entities:
@@ -283,11 +342,16 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         if self.last_attempt is not None and self.last_attempt > now:
             self.last_attempt = now
         self._tracker = CompressorTracker.from_dict(stored["tracker"])
+        # These keys are missing in data stored before version 1.2.
+        self.pause = stored.get("pause", PAUSE_OFF)
+        self.paused_until = dt_util.parse_datetime(stored.get("paused_until") or "")
+        if "zones" in stored:
+            self._zones = ZoneEvaluation.from_dict(stored["zones"])
 
     @callback
     def _stored_data(self) -> dict[str, Any]:
         """Return everything that has to survive a restart."""
-        return {
+        data = {
             "enabled": self.enabled,
             "errors": self.errors,
             "writes": self.writes,
@@ -297,7 +361,16 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             "last_check": self.last_check.isoformat() if self.last_check else None,
             "last_result": self.last_result,
             "tracker": self._tracker.as_dict(),
+            "pause": self.pause,
+            "paused_until": (
+                self.paused_until.isoformat() if self.paused_until else None
+            ),
         }
+        # Without the key, the evaluation is filled from the recorder once it is
+        # switched on.
+        if self.evaluates_zones or self._zones.buckets:
+            data["zones"] = self._zones.as_dict()
+        return data
 
     async def _async_recorded(self, key: str, span: timedelta) -> list[State]:
         """Return the recorded states of an entity, empty without recorder."""
@@ -323,6 +396,19 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         for state in await self._async_recorded(CONF_DEFROST, timedelta(days=2)):
             if (value := parse_number(state)) is not None:
                 self._tracker.update_defrost(state.last_updated, value)
+
+    async def _async_seed_zones(self) -> None:
+        """Evaluate the recorded days, so the first result is there at once."""
+        events: list[ZoneEvent] = [
+            (state.last_updated, key, parse_number(state))
+            for key in ZONE_KEYS
+            for state in await self._async_recorded(key, ZONES_BACKFILL)
+        ]
+        if events:
+            now = dt_util.utcnow()
+            self._zones = await self.hass.async_add_executor_job(
+                replay, events, now - ZONES_BACKFILL, now
+            )
 
     # --- Readings -----------------------------------------------------------
 
@@ -356,6 +442,9 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             changed = self._tracker.update_count(
                 timestamp, value, classify=parse_number(old) is not None
             )
+            if changed and self.evaluates_zones:
+                for _ in range(self._tracker.new_cold_starts(timestamp)):
+                    self._zones.add_start(timestamp)
         if changed:
             self._store.async_delay_save(self._stored_data, STORAGE_SAVE_DELAY)
 
@@ -363,6 +452,19 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
     def _async_tick(self, _now: datetime) -> None:
         """Recalculate time-dependent values every minute."""
         self._async_check_conflicts()
+        now = dt_util.utcnow()
+        if self.paused_until is not None and now >= self.paused_until:
+            self._clear_pause()
+            self._store.async_delay_save(self._stored_data, STORAGE_SAVE_DELAY)
+        if self.evaluates_zones:
+            self._zones.tick(now, {key: self.number(key) for key in ZONE_KEYS})
+            if now - self._zones_saved >= ZONES_SAVE_INTERVAL:
+                self._zones_saved = now
+                self._store.async_delay_save(self._stored_data, STORAGE_SAVE_DELAY)
+        if self._forecast_due(now):
+            self.config_entry.async_create_background_task(
+                self.hass, self._async_update_forecast(), f"{DOMAIN} forecast"
+            )
         self.async_refresh_data()
 
     @callback
@@ -374,6 +476,81 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         """Return the calculated values."""
         self._async_check_conflicts()
         return self._calculate()
+
+    # --- Weather forecast ---------------------------------------------------
+
+    @property
+    def uses_forecast(self) -> bool:
+        """Return whether the forecast takes part in the decision."""
+        return self.weather is not None and bool(
+            self.config_entry.options.get(CONF_USE_FORECAST, False)
+        )
+
+    def _forecast_due(self, now: datetime) -> bool:
+        """Return whether a new forecast should be fetched."""
+        if not self.uses_forecast:
+            return False
+        if self._forecast_tried is None:
+            return True
+        failed = self._forecast_fetched != self._forecast_tried
+        interval = FORECAST_RETRY if failed else FORECAST_REFRESH
+        return now - self._forecast_tried >= interval
+
+    async def _async_update_forecast(self) -> None:
+        """Fetch the hourly forecast. Errors only disable the forecast."""
+        weather = self.weather
+        if weather is None:
+            return
+        now = dt_util.utcnow()
+        self._forecast_tried = now
+        try:
+            async with asyncio.timeout(FORECAST_TIMEOUT):
+                response = await self.hass.services.async_call(
+                    WEATHER_DOMAIN,
+                    SERVICE_GET_FORECASTS,
+                    {ATTR_ENTITY_ID: weather, "type": "hourly"},
+                    blocking=True,
+                    return_response=True,
+                )
+            self._forecast = self._parse_forecast(weather, response)
+            self._forecast_fetched = now
+        except Exception as err:  # noqa: BLE001
+            # Weather integrations can raise anything. Without a forecast the
+            # measured mean decides alone.
+            _LOGGER.debug("No forecast available: %s", err)
+        self.async_refresh_data()
+
+    def _parse_forecast(
+        self, weather: str, response: Any
+    ) -> list[tuple[datetime, float]]:
+        """Return the valid points of a forecast in degrees Celsius."""
+        state = self.hass.states.get(weather)
+        unit = state.attributes.get("temperature_unit") if state else None
+        points: list[tuple[datetime, float]] = []
+        for item in response[weather]["forecast"]:
+            timestamp = dt_util.parse_datetime(str(item.get("datetime")))
+            value = item.get("temperature")
+            if timestamp is None or not isinstance(value, (int, float)):
+                continue
+            celsius = TemperatureConverter.convert(
+                value, unit or UnitOfTemperature.CELSIUS, UnitOfTemperature.CELSIUS
+            )
+            points.append((dt_util.as_utc(timestamp), celsius))
+        if not points:
+            raise ValueError("The forecast contains no temperatures")
+        return points
+
+    def _expected_temperature(self, now: datetime) -> float | None:
+        """Return the expected temperature if the forecast is usable."""
+        if (
+            not self.uses_forecast
+            or self._forecast_fetched is None
+            or now - self._forecast_fetched > FORECAST_MAX_AGE
+        ):
+            return None
+        return expected_temperature(
+            self._forecast, self.number(CONF_OUTDOOR), now, self.settings.forecast
+        )
 
     def _snapshot(self, now: datetime) -> Snapshot:
         """Collect all readings for a decision."""
@@ -396,6 +573,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             last_attempt=self.last_attempt,
             minimum=parse_attribute(start_state, ATTR_MIN),
             maximum=parse_attribute(start_state, ATTR_MAX),
+            forecast=self._expected_temperature(now),
         )
 
     def _calculate(self) -> NibeGmData:
@@ -412,6 +590,14 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             status = CheckResult.WAITING
         elif not self.enabled:
             status = CheckResult.DISABLED
+        elif self._is_paused(now):
+            status = CheckResult.PAUSED
+
+        basis = DecisionBasis.MEASURED
+        if snapshot.forecast_decides:
+            basis = DecisionBasis.FORECAST
+        elif self.uses_forecast and snapshot.forecast is None:
+            basis = DecisionBasis.FORECAST_MISSING
 
         mean, maximum = frequency_mean_max(self._frequency, now - FREQUENCY_WINDOW, now)
         frequency = self.number(CONF_FREQUENCY)
@@ -453,6 +639,15 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             switch_today=tracker.count_starts(today, StartKind.MODE_SWITCH),
             switch_week=tracker.count_starts(week, StartKind.MODE_SWITCH),
             defrosts_today=tracker.count_defrosts(today),
+            pause=self.pause,
+            paused_until=self.paused_until,
+            forecast=(
+                None if snapshot.forecast is None else round(snapshot.forecast, 1)
+            ),
+            basis=basis,
+            zone_days=self._zones.days,
+            zones=self._zones.by_start_value(),
+            zone_comparison=self._zones.comparison(),
         )
 
     def _limit_date(self, per_day: float | None) -> date | None:
@@ -467,8 +662,10 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         return dt_util.now().date() + timedelta(days=remaining)
 
     def _next_check(self) -> datetime:
-        """Return the next scheduled check."""
+        """Return the next scheduled check that is not paused."""
         now = dt_util.now()
+        if self.paused_until is not None:
+            now = max(now, dt_util.as_local(self.paused_until))
         return min(
             candidate
             for offset in (0, 1)
@@ -495,8 +692,40 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         await self._store.async_save(self._stored_data())
         self.async_refresh_data()
 
+    def _is_paused(self, now: datetime) -> bool:
+        """Return whether a pause is active."""
+        return self.paused_until is not None and now < self.paused_until
+
     @callback
-    def async_change_setting(self, key: str, value: float) -> None:
+    def _clear_pause(self) -> None:
+        """End the pause."""
+        self.pause = PAUSE_OFF
+        self.paused_until = None
+
+    async def async_set_pause(self, option: str) -> None:
+        """Start a pause of the given length or end it."""
+        if option == PAUSE_OFF:
+            self._clear_pause()
+        else:
+            self.pause = option
+            self.paused_until = dt_util.utcnow() + timedelta(days=PAUSE_DAYS[option])
+        await self._store.async_save(self._stored_data())
+        self.async_refresh_data()
+
+    async def async_set_use_forecast(self, enabled: bool) -> None:
+        """Let the forecast take part in the decision or not."""
+        self.async_change_setting(CONF_USE_FORECAST, enabled)
+        if enabled:
+            await self._async_update_forecast()
+
+    async def async_reset_zones(self) -> None:
+        """Start the evaluation per start value from scratch."""
+        self._zones = ZoneEvaluation()
+        await self._store.async_save(self._stored_data())
+        self.async_refresh_data()
+
+    @callback
+    def async_change_setting(self, key: str, value: float | bool) -> None:
         """Save a setting. This alone never writes to the heat pump.
 
         The options stay the only source, so form and sliders always agree.
@@ -515,7 +744,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
     @callback
     def _async_scheduled_check(self, _now: datetime) -> None:
         """Start a scheduled check."""
-        if self.enabled:
+        if self.enabled and not self._is_paused(dt_util.utcnow()):
             self.async_start_check()
 
     @callback
@@ -533,16 +762,20 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
     async def _async_check(self) -> None:
         """Run all safety checks and write if necessary."""
         try:
+            if self.uses_forecast:
+                await self._async_update_forecast()
             now = dt_util.utcnow()
             snapshot = self._snapshot(now)
             evaluation = evaluate(snapshot, self.settings)
             self.last_check = now
             self.last_result = evaluation.result
             if evaluation.result is CheckResult.READY:
-                if self.enabled:
-                    await self._async_write(snapshot, evaluation)
-                else:
+                if not self.enabled:
                     self.last_result = CheckResult.DISABLED
+                elif self._is_paused(now):
+                    self.last_result = CheckResult.PAUSED
+                else:
+                    await self._async_write(snapshot, evaluation)
             _LOGGER.debug(
                 "Check finished: %s (target %s)", self.last_result, evaluation.target
             )
@@ -566,10 +799,16 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         if await self._async_set_and_confirm(target):
             self.errors = 0
             self.last_result = CheckResult.CHANGED
+            reason = f"Außentemperatur 6-h-Mittel {snapshot.mean:.1f} °C"
+            if snapshot.forecast_decides:
+                hours = round(self.settings.forecast / timedelta(hours=1))
+                reason += (
+                    f", Prognose nächste {hours} h entscheidet: "
+                    f"{snapshot.forecast:.1f} °C"
+                )
             await self._async_notify(
                 "Nibe: Start Verdichter geändert",
-                f"{snapshot.current} → {target} GM "
-                f"(Außentemperatur 6-h-Mittel {snapshot.mean:.1f} °C)",
+                f"{snapshot.current} → {target} GM ({reason})",
             )
             return
 

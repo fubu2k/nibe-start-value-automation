@@ -112,6 +112,61 @@ def _section(*blocks: list[Card | None]) -> Card | None:
     return {"type": "grid", "cards": cards} if cards else None
 
 
+def _date_row(entity: str | None, name: str) -> Card | None:
+    """Build a row with the full date. Tiles only show a relative time."""
+    if entity is None:
+        return None
+    return {
+        "type": "entities",
+        "entities": [{"entity": entity, "name": name, "format": "datetime"}],
+        "grid_options": {"columns": "full"},
+    }
+
+
+ZONE_TABLE = """\
+{%- macro show(value, digits=1) -%}
+{{ '–' if value is none else value | round(digits) | string | replace('.', ',') }}
+{%- endmacro -%}
+{%- set rows = state_attr(entity, 'by_start_value') or [] -%}
+{%- set pairs = state_attr(entity, 'comparison') or [] -%}
+{%- if not rows -%}
+Noch keine Daten. Gezählt wird nur in der Heizzeit.
+{%- else -%}
+| Startwert | Starts/Tag | min/Start | Ø außen | Tage |
+|---:|---:|---:|---:|---:|
+{% for row in rows -%}
+| **{{ row.start_value }}** | {{ show(row.starts_per_day) }} \
+| {{ show(row.runtime_per_start, 0) | replace(',0', '') }} \
+| {{ show(row.outdoor) }} °C | {{ show(row.days) }} |
+{% endfor %}
+**Fairer Vergleich bei gleicher Außentemperatur**
+
+{% if pairs -%}
+| Außen | Startwert | Starts/Tag | min/Start | Tage |
+|:--|---:|---:|---:|---:|
+{% for row in pairs -%}
+| {{ row.from }} bis {{ row.to }} °C | **{{ row.start_value }}** \
+| {{ show(row.starts_per_day) }} \
+| {{ show(row.runtime_per_start, 0) | replace(',0', '') }} | {{ show(row.days) }} |
+{% endfor %}
+{%- else -%}
+Dafür müssen zwei Startwerte je einen Tag im selben Temperaturbereich gelaufen sein.
+{%- endif -%}
+{%- endif -%}
+"""
+
+
+def _zone_table(entity: str | None) -> Card | None:
+    """Build the table with the key figures per start value."""
+    if entity is None:
+        return None
+    return {
+        "type": "markdown",
+        "content": f"{{% set entity = '{entity}' %}}\n{ZONE_TABLE}",
+        "grid_options": {"columns": "full"},
+    }
+
+
 @callback
 def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card:
     """Return the complete dashboard configuration."""
@@ -191,6 +246,13 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
             _tile(sensor("last_result"), "Letztes Ergebnis"),
             _tile(sensor("errors"), "Fehler in Folge"),
             _tile(sensor("writes"), "Schreibzugriffe", color="deep-purple"),
+            _tile(
+                own(Platform.SELECT, "pause"),
+                "Pause",
+                12,
+                features=[{"type": "select-options"}],
+            ),
+            _date_row(sensor("paused_until"), "Pause bis"),
             _tile(button, "Jetzt prüfen", 12, tap_action=press, icon_tap_action=press),
         ],
         [
@@ -210,35 +272,24 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
             _tile(source(CONF_NIBE_AVG), "NIBE-Mittel", 6, color="teal"),
         ],
         [
-            _heading("Heizkreis", "mdi:water-pump"),
+            _heading("Wetterprognose", "mdi:weather-partly-snowy"),
             _tile(
-                source(CONF_FLOW),
-                "Durchfluss BF1",
-                icon="mdi:waves-arrow-right",
-                color="cyan",
+                own(Platform.SWITCH, "forecast"),
+                "Prognose nutzen (an / aus)",
+                12,
+                color="light-blue",
+                features=[{"type": "toggle"}],
             ),
-            _tile(
-                source(CONF_PUMP_SPEED), "Pumpe GP1 (%)", icon="mdi:pump", color="cyan"
-            ),
-            _tile(source(CONF_SUPPLY), "Vorlauf BT2", color="red"),
-            _tile(source(CONF_RETURN), "Rücklauf BT3", color="blue"),
-            _history(
-                "Durchfluss und Pumpe (24 h)",
-                24,
-                (source(CONF_FLOW), "Durchfluss BF1 (l/min)", "cyan"),
-                (source(CONF_PUMP_SPEED), "Pumpe GP1 (%)", "grey"),
-            ),
-            _history(
-                "Vor- und Rücklauf (24 h)",
-                24,
-                (source(CONF_SUPPLY), "Vorlauf", "red"),
-                (source(CONF_RETURN), "Rücklauf", "blue"),
-                (source(CONF_SUPPLY_CALC), "Vorlauf-Soll", "orange"),
-            ),
+            _tile(sensor("forecast_mean"), "Erwartet außen", color="light-blue"),
+            _tile(sensor("decision_basis"), "Es entscheidet"),
         ],
     )
 
     compressor = _section(
+        [
+            _heading("Auswertung je Startwert", "mdi:chart-box-outline", "title"),
+            _zone_table(sensor("zone_evaluation")),
+        ],
         [
             _heading("Verdichterfrequenz", "mdi:sine-wave", "title"),
             _tile(source(CONF_FREQUENCY), "Frequenz aktuell", color="green"),
@@ -276,6 +327,33 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 days=14,
                 stat_types=["mean", "max"],
                 chart_type="line",
+            ),
+        ],
+        [
+            _heading("Heizkreis", "mdi:water-pump"),
+            _tile(
+                source(CONF_FLOW),
+                "Durchfluss BF1",
+                icon="mdi:waves-arrow-right",
+                color="cyan",
+            ),
+            _tile(
+                source(CONF_PUMP_SPEED), "Pumpe GP1 (%)", icon="mdi:pump", color="cyan"
+            ),
+            _tile(source(CONF_SUPPLY), "Vorlauf BT2", color="red"),
+            _tile(source(CONF_RETURN), "Rücklauf BT3", color="blue"),
+            _history(
+                "Durchfluss und Pumpe (24 h)",
+                24,
+                (source(CONF_FLOW), "Durchfluss BF1 (l/min)", "cyan"),
+                (source(CONF_PUMP_SPEED), "Pumpe GP1 (%)", "grey"),
+            ),
+            _history(
+                "Vor- und Rücklauf (24 h)",
+                24,
+                (source(CONF_SUPPLY), "Vorlauf", "red"),
+                (source(CONF_RETURN), "Rücklauf", "blue"),
+                (source(CONF_SUPPLY_CALC), "Vorlauf-Soll", "orange"),
             ),
         ],
     )

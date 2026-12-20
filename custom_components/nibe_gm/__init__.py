@@ -14,7 +14,11 @@ from homeassistant.core import (
     callback,
 )
 from homeassistant.exceptions import ServiceValidationError
-from homeassistant.helpers import config_validation as cv, issue_registry as ir
+from homeassistant.helpers import (
+    config_validation as cv,
+    entity_registry as er,
+    issue_registry as ir,
+)
 from homeassistant.helpers.entity_registry import EventEntityRegistryUpdatedData
 from homeassistant.helpers.event import async_track_entity_registry_updated_event
 from homeassistant.helpers.storage import Store
@@ -22,6 +26,7 @@ from homeassistant.helpers.typing import ConfigType
 
 from .const import (
     CONF_SHOW_DASHBOARD,
+    CONF_WEATHER,
     DOMAIN,
     ISSUE_CONFLICT,
     ISSUE_SELF_DISABLED,
@@ -44,6 +49,7 @@ PLATFORMS = [
     Platform.BINARY_SENSOR,
     Platform.BUTTON,
     Platform.NUMBER,
+    Platform.SELECT,
     Platform.SENSOR,
     Platform.SWITCH,
 ]
@@ -78,12 +84,37 @@ async def async_setup_entry(hass: HomeAssistant, entry: NibeGmConfigEntry) -> bo
     coordinator = NibeGmCoordinator(hass, entry)
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
+    _async_remove_unused(hass, entry)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     _async_follow_renames(hass, entry)
     if entry.options.get(CONF_SHOW_DASHBOARD, True):
         _async_add_dashboard(hass, entry)
     return True
+
+
+@callback
+def _async_remove_unused(hass: HomeAssistant, entry: NibeGmConfigEntry) -> None:
+    """Remove the entities of extras that have been switched off."""
+    unused: list[tuple[Platform, str]] = []
+    if entry.runtime_data.weather is None:
+        unused += [
+            (Platform.SWITCH, "forecast"),
+            (Platform.SENSOR, "forecast_mean"),
+            (Platform.SENSOR, "decision_basis"),
+        ]
+    if not entry.runtime_data.evaluates_zones:
+        unused += [
+            (Platform.SENSOR, "zone_evaluation"),
+            (Platform.BUTTON, "reset_zones"),
+        ]
+    registry = er.async_get(hass)
+    for platform, key in unused:
+        entity_id = registry.async_get_entity_id(
+            platform, DOMAIN, f"{entry.entry_id}_{key}"
+        )
+        if entity_id is not None:
+            registry.async_remove(entity_id)
 
 
 @callback
@@ -114,13 +145,17 @@ def _async_follow_renames(hass: HomeAssistant, entry: NibeGmConfigEntry) -> None
             key: event.data["entity_id"] if value == old_entity_id else value
             for key, value in entry.data.items()
         }
-        hass.config_entries.async_update_entry(entry, data=data)
+        options = dict(entry.options)
+        if options.get(CONF_WEATHER) == old_entity_id:
+            options[CONF_WEATHER] = event.data["entity_id"]
+        hass.config_entries.async_update_entry(entry, data=data, options=options)
         hass.config_entries.async_schedule_reload(entry.entry_id)
 
+    tracked = list(entry.runtime_data.entities.values())
+    if entry.runtime_data.weather is not None:
+        tracked.append(entry.runtime_data.weather)
     entry.async_on_unload(
-        async_track_entity_registry_updated_event(
-            hass, list(entry.runtime_data.entities.values()), registry_updated
-        )
+        async_track_entity_registry_updated_event(hass, tracked, registry_updated)
     )
 
 

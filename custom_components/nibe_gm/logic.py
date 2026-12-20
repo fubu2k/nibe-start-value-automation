@@ -5,7 +5,7 @@ The formulas match the blueprint ``startwert_verdichter.yaml``.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from enum import StrEnum
@@ -13,6 +13,7 @@ from typing import Any, Self
 
 from .const import (
     CONF_CONFIRM_MINUTES,
+    CONF_FORECAST_HOURS,
     CONF_HYSTERESIS,
     CONF_LOCK_HOURS,
     CONF_MAX_DEVIATION,
@@ -28,12 +29,16 @@ from .const import (
     TIME_KEYS,
 )
 
+# A bigger change within a day points to broken data.
+MAX_FORECAST_CHANGE = 20.0
+
 
 class CheckResult(StrEnum):
     """Outcome of a check, also used as sensor state."""
 
     READY = "ready"
     DISABLED = "disabled"
+    PAUSED = "paused"
     NO_CHANGE = "no_change"
     OFFLINE = "offline"
     MISSING_DATA = "missing_data"
@@ -65,6 +70,7 @@ class Settings:
     max_deviation: float
     supply_tolerance: float
     starts_limit: int
+    forecast: timedelta
 
     @classmethod
     def from_options(cls, options: Mapping[str, Any]) -> Self:
@@ -87,6 +93,7 @@ class Settings:
             max_deviation=float(values[CONF_MAX_DEVIATION]),
             supply_tolerance=float(values[CONF_SUPPLY_TOLERANCE]),
             starts_limit=int(values[CONF_STARTS_LIMIT]),
+            forecast=timedelta(hours=float(values[CONF_FORECAST_HOURS])),
         )
 
 
@@ -119,6 +126,46 @@ def compute_target(temperature: float, current: int, settings: Settings) -> int:
     return stages[min(max(new, index - 1), index + 1)]
 
 
+def _value_at(points: Sequence[tuple[datetime, float]], now: datetime) -> float | None:
+    """Return the forecast for this moment, interpolated between the hours."""
+    reach = timedelta(minutes=90)
+    before = max(
+        (point for point in points if now - reach <= point[0] <= now), default=None
+    )
+    after = min(
+        (point for point in points if now < point[0] <= now + reach), default=None
+    )
+    if before is None or after is None:
+        nearest = before or after
+        return nearest[1] if nearest else None
+    share = (now - before[0]) / (after[0] - before[0])
+    return before[1] + (after[1] - before[1]) * share
+
+
+def expected_temperature(
+    points: Sequence[tuple[datetime, float]],
+    outdoor: float | None,
+    now: datetime,
+    span: timedelta,
+) -> float | None:
+    """Return the mean outdoor temperature expected for the coming hours.
+
+    Only the announced change is taken from the forecast and applied to the own
+    sensor. A constant offset between weather station and house drops out.
+    """
+    if outdoor is None or not points:
+        return None
+    base = _value_at(points, now)
+    coming = [value for time_, value in points if now <= time_ <= now + span]
+    # Hourly values are expected. Too few of them would distort the mean.
+    if base is None or len(coming) < span / timedelta(hours=1) * 0.75:
+        return None
+    change = sum(coming) / len(coming) - base
+    if abs(change) > MAX_FORECAST_CHANGE:
+        return None
+    return outdoor + change
+
+
 @dataclass(frozen=True, slots=True)
 class Snapshot:
     """All readings needed for one decision. None means no valid reading."""
@@ -138,6 +185,17 @@ class Snapshot:
     last_attempt: datetime | None
     minimum: float | None
     maximum: float | None
+    # Expected outdoor temperature, None if the forecast is off or unusable
+    forecast: float | None = None
+
+    @property
+    def forecast_decides(self) -> bool:
+        """Return whether the forecast is colder than the measured mean."""
+        return (
+            self.mean is not None
+            and self.forecast is not None
+            and self.forecast < self.mean
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -164,7 +222,12 @@ def evaluate(snap: Snapshot, settings: Settings) -> Evaluation:
     ):
         return Evaluation(CheckResult.MISSING_DATA)
 
-    target = compute_target(snap.mean, snap.current, settings)
+    # The forecast can only bring a colder stage forward. It never delays one, and
+    # all safety checks keep using the measured values.
+    temperature = snap.mean
+    if snap.forecast is not None:
+        temperature = min(snap.mean, snap.forecast)
+    target = compute_target(temperature, snap.current, settings)
     result = _first_blocker(snap, settings, target)
     return Evaluation(result or CheckResult.READY, target)
 

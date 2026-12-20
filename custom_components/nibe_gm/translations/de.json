@@ -100,6 +100,7 @@
         "menu_options": {
           "stages": "Stufen und Schwellen",
           "timing": "Zeiten und Sicherheit",
+          "extras": "Auswertung und Wetterprognose",
           "notify": "Benachrichtigung",
           "dashboard": "Dashboard"
         }
@@ -133,6 +134,19 @@
           "supply_tolerance": "Gilt nur bei laufendem Verdichter."
         }
       },
+      "extras": {
+        "title": "Auswertung und Wetterprognose",
+        "description": "Nach der Auswahl einer Wetter-Entität erscheint der Schalter „Wetterprognose“. Er ist zuerst **aus**. Die Prognose kann eine kältere Zone nur vorziehen, nie hinauszögern.",
+        "data": {
+          "evaluate_zones": "Auswertung je Startwert",
+          "weather": "Wetter-Entität",
+          "forecast_hours": "Vorausschau"
+        },
+        "data_description": {
+          "evaluate_zones": "Braucht Verdichterfrequenz und Anzahl Starts.",
+          "weather": "Nur Entitäten mit stündlicher Prognose. Leer lassen, wenn du keine Prognose willst."
+        }
+      },
       "notify": {
         "title": "Benachrichtigung",
         "description": "Diese Aktionen laufen nach jeder Änderung und bei Fehlern. In Textfeldern stehen dir die Variablen `nachricht_titel` und `nachricht_text` zur Verfügung, wie im Blueprint.",
@@ -158,11 +172,30 @@
     "switch": {
       "automation": {
         "name": "GM-Automatik"
+      },
+      "forecast": {
+        "name": "Wetterprognose"
+      }
+    },
+    "select": {
+      "pause": {
+        "name": "Pause",
+        "state": {
+          "off": "Keine Pause",
+          "1_day": "1 Tag",
+          "3_days": "3 Tage",
+          "7_days": "7 Tage",
+          "14_days": "14 Tage",
+          "30_days": "30 Tage"
+        }
       }
     },
     "button": {
       "check_now": {
         "name": "Jetzt prüfen"
+      },
+      "reset_zones": {
+        "name": "Auswertung zurücksetzen"
       }
     },
     "number": {
@@ -208,6 +241,7 @@
           "defrost": "Wartet: Abtauung",
           "compressor_starting": "Wartet: Verdichter startet",
           "supply_deviation": "Wartet: Vorlauf weicht ab",
+          "paused": "Pausiert",
           "locked": "Sperrzeit läuft",
           "out_of_range": "Zielwert nicht erlaubt",
           "waiting": "Wartet auf Bestätigung",
@@ -230,6 +264,7 @@
           "defrost": "Wartet: Abtauung",
           "compressor_starting": "Wartet: Verdichter startet",
           "supply_deviation": "Wartet: Vorlauf weicht ab",
+          "paused": "Pausiert",
           "locked": "Sperrzeit läuft",
           "out_of_range": "Zielwert nicht erlaubt",
           "waiting": "Wartet auf Bestätigung",
@@ -331,6 +366,23 @@
       "defrosts_today": {
         "name": "Abtauungen heute",
         "unit_of_measurement": "Abtauungen"
+      },
+      "paused_until": {
+        "name": "Pause bis"
+      },
+      "forecast_mean": {
+        "name": "Erwartete Außentemperatur"
+      },
+      "decision_basis": {
+        "name": "Entscheidungsgrundlage",
+        "state": {
+          "measured": "6-h-Mittel",
+          "forecast": "Prognose",
+          "forecast_missing": "6-h-Mittel (Prognose fehlt)"
+        }
+      },
+      "zone_evaluation": {
+        "name": "Auswertung je Startwert"
       }
     }
   },

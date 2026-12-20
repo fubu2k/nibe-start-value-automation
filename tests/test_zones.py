@@ -1,0 +1,190 @@
+"""Evaluation per start value."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+import json
+
+from freezegun.api import FrozenDateTimeFactory
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_fire_time_changed,
+)
+from pytest_homeassistant_custom_component.components.recorder.common import (
+    async_wait_recording_done,
+)
+
+from homeassistant.components.recorder import Recorder
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.template import Template
+
+from custom_components.nibe_gm.dashboard_config import async_build_dashboard
+from custom_components.nibe_gm.zones import ZoneEvaluation, replay
+
+from .conftest import ENTITIES, HeatPump
+from .test_control import entity_id, setup, value
+
+T0 = datetime(2026, 12, 1, tzinfo=UTC)
+
+
+def winter(
+    start: datetime, days: int, start_value: int, outdoor: float, every: float
+) -> list[tuple[datetime, str, float | None]]:
+    """Simulate days with one 30-minute heating run every few hours.
+
+    Every day also has one hot water run at 12:00, which must not count.
+    """
+    events: list[tuple[datetime, str, float | None]] = [
+        (start, "start_value", start_value),
+        (start, "heating_stop", 11),
+        (start, "outdoor_raw", outdoor),
+        (start, "nibe_avg", outdoor),
+        (start, "defrost", 0),
+        (start, "compressor_status", 20),
+        (start, "frequency", 0),
+        (start, "priority", 10),
+    ]
+    count = 1000 + round((start - T0).total_seconds())
+    events.append((start, "number_of_starts", count))
+    runs = [(timedelta(hours=1 + k * every), 30) for k in range(int(days * 24 / every))]
+    runs += [(timedelta(days=k, hours=12, minutes=10), 20) for k in range(days)]
+    for offset, mode in sorted(runs):
+        at, end = start + offset, start + offset + timedelta(minutes=30)
+        count += 1
+        # The counter moves first, the operating mode follows with a delay.
+        events += [
+            (at, "number_of_starts", count),
+            (at + timedelta(seconds=20), "priority", mode),
+            (at + timedelta(seconds=20), "frequency", 50),
+            (at + timedelta(seconds=20), "compressor_status", 60),
+            (end, "frequency", 0),
+            (end, "compressor_status", 20),
+            (end, "priority", 10),
+        ]
+    return events
+
+
+def test_fair_comparison() -> None:
+    """Start values are compared within the same temperature band."""
+    second, third = T0 + timedelta(days=2), T0 + timedelta(days=4)
+    events = [
+        *winter(T0, 2, -300, 4.0, 6),
+        *winter(second, 2, -220, 4.5, 3),
+        *winter(third, 2, -220, -1.0, 2),
+    ]
+    result = replay(events, T0, T0 + timedelta(days=6))
+    rows = {row["start_value"]: row for row in result.by_start_value()}
+    assert rows[-300] == {
+        "start_value": -300,
+        "days": 2.0,
+        "starts_per_day": 4.0,
+        "runtime_per_start": 29,
+        "outdoor": 4.0,
+    }
+    assert rows[-220]["starts_per_day"] == 10.0
+    # The colder days do not distort the comparison.
+    assert [
+        (row["from"], row["to"], row["start_value"], row["starts_per_day"])
+        for row in result.comparison()
+    ] == [(3, 6, -300, 4.0), (3, 6, -220, 8.0)]
+    restored = ZoneEvaluation.from_dict(json.loads(json.dumps(result.as_dict())))
+    assert restored.buckets == result.buckets
+
+
+def test_gaps_and_summer_are_left_out() -> None:
+    """Outages and the time above the heating stop do not count."""
+    events = winter(T0, 2, -300, 4.0, 6)
+    events += [
+        (T0 + timedelta(hours=10), key, None) for key in ("outdoor_raw", "priority")
+    ]
+    events += [(T0 + timedelta(hours=34), "outdoor_raw", 4.0)]
+    events += [(T0 + timedelta(hours=40), "nibe_avg", 12.0)]
+    result = replay(events, T0, T0 + timedelta(days=2))
+    assert 0.6 <= result.days <= 0.7
+    assert result.by_start_value()[0]["starts_per_day"] is None
+
+
+async def test_live_evaluation(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """The evaluation grows every minute, survives a reload and can be reset."""
+    await setup(hass, entry)
+
+    async def minutes(count: int) -> None:
+        for _ in range(count):
+            freezer.tick(60)
+            async_fire_time_changed(hass)
+            await hass.async_block_till_done()
+
+    await minutes(2)
+    pump.set("number_of_starts", 21946.0)
+    pump.set("priority", 30)
+    pump.set("frequency", 45)
+    await minutes(20)
+    buckets = entry.runtime_data._zones.buckets
+    assert list(buckets) == [(-300, 0)]
+    assert buckets[-300, 0].starts == 1
+    assert 19 * 60 <= buckets[-300, 0].runtime <= 21 * 60
+
+    await hass.config_entries.async_unload(entry.entry_id)
+    await setup(hass, entry)
+    assert entry.runtime_data._zones.buckets[-300, 0].starts == 1
+    await hass.services.async_call(
+        "button",
+        "press",
+        {"entity_id": entity_id(hass, entry, "button", "reset_zones")},
+        blocking=True,
+    )
+    assert entry.runtime_data._zones.buckets == {}
+    assert value(hass, entry, "zone_evaluation") == "0.0"
+
+
+async def test_table(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """The dashboard table renders with and without data."""
+    coordinator = await setup(hass, entry)
+
+    def render() -> str:
+        views = async_build_dashboard(hass, entry)["views"]
+        cards = [card for section in views[0]["sections"] for card in section["cards"]]
+        table = next(card for card in cards if card["type"] == "markdown")
+        return Template(table["content"], hass).async_render(parse_result=False)
+
+    assert "Noch keine Daten" in render()
+    later = T0 + timedelta(days=2)
+    events = [*winter(T0, 2, -300, 4.0, 6), *winter(later, 2, -220, 4.5, 3)]
+    coordinator._zones = replay(events, T0, T0 + timedelta(days=4))
+    coordinator.async_refresh_data()
+    await hass.async_block_till_done()
+    lines = render().splitlines()
+    assert "| **-300** | 4,0 | 29 | 4,0 °C | 2,0 |" in lines
+    assert "| 3 bis 6 °C | **-220** | 8,0 | 29 | 2,0 |" in lines
+
+
+async def test_backfill_from_recorder(
+    recorder_mock: Recorder,
+    hass: HomeAssistant,
+    now: datetime,
+    freezer: FrozenDateTimeFactory,
+    entry: MockConfigEntry,
+) -> None:
+    """Recorded days are evaluated during the first setup."""
+    freezer.move_to(now - timedelta(days=2))
+    pump = HeatPump(hass)
+    for timestamp, key, reading in winter(now - timedelta(days=2), 2, -300, 4.0, 6):
+        if timestamp <= now:
+            freezer.move_to(max(timestamp, now - timedelta(days=2)))
+            pump.set(key, reading)
+            assert ENTITIES[key]
+    await hass.async_block_till_done()
+    await async_wait_recording_done(hass)
+    freezer.move_to(now)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    row = entry.runtime_data.data.zones[0]
+    assert row["starts_per_day"] == 4.0
+    assert row["runtime_per_start"] == 29

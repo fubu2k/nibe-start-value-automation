@@ -7,6 +7,7 @@ from typing import Any
 
 import voluptuous as vol
 
+from homeassistant.components.weather import DOMAIN as WEATHER_DOMAIN
 from homeassistant.config_entries import (
     ConfigEntry,
     ConfigFlow,
@@ -29,6 +30,8 @@ from homeassistant.helpers.selector import (
 
 from .const import (
     CONF_CONFIRM_MINUTES,
+    CONF_EVALUATE_ZONES,
+    CONF_FORECAST_HOURS,
     CONF_HYSTERESIS,
     CONF_INITIAL_WRITES,
     CONF_LOCK_HOURS,
@@ -44,6 +47,7 @@ from .const import (
     CONF_SUPPLY_TOLERANCE,
     CONF_T_HIGH,
     CONF_T_LOW,
+    CONF_WEATHER,
     DEFAULT_OPTIONS,
     DOMAIN,
     HYSTERESIS_RANGE,
@@ -101,6 +105,22 @@ TIMING_SCHEMA = vol.Schema(
     }
 )
 NOTIFY_SCHEMA = vol.Schema({vol.Optional(CONF_NOTIFY_ACTIONS): ActionSelector()})
+EXTRAS_SCHEMA = vol.Schema(
+    {
+        vol.Required(CONF_EVALUATE_ZONES): BooleanSelector(),
+        vol.Optional(CONF_WEATHER): EntitySelector(
+            EntitySelectorConfig(
+                filter={
+                    "domain": WEATHER_DOMAIN,
+                    "supported_features": [
+                        "weather.WeatherEntityFeature.FORECAST_HOURLY"
+                    ],
+                }
+            )
+        ),
+        vol.Required(CONF_FORECAST_HOURS): _number(6, 24, 1, "h"),
+    }
+)
 DASHBOARD_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_SHOW_DASHBOARD): BooleanSelector(),
@@ -283,7 +303,8 @@ class NibeGmOptionsFlow(OptionsFlowWithReload):
     ) -> ConfigFlowResult:
         """Show the menu."""
         return self.async_show_menu(
-            step_id="init", menu_options=["stages", "timing", "notify", "dashboard"]
+            step_id="init",
+            menu_options=["stages", "timing", "extras", "notify", "dashboard"],
         )
 
     def _show(
@@ -321,6 +342,15 @@ class NibeGmOptionsFlow(OptionsFlowWithReload):
         if user_input is not None:
             return self._save(user_input)
         return self._show("timing", TIMING_SCHEMA, None)
+
+    async def async_step_extras(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Change the evaluation and the weather forecast."""
+        if user_input is not None:
+            # A cleared field is missing in the input and has to be removed.
+            return self._save({CONF_WEATHER: None, **user_input})
+        return self._show("extras", EXTRAS_SCHEMA, None)
 
     async def async_step_notify(
         self, user_input: dict[str, Any] | None = None

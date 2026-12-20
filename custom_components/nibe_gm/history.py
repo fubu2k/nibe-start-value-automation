@@ -204,6 +204,13 @@ class CompressorTracker:
             if timestamp >= start and (kind is None or event_kind is kind)
         )
 
+    def new_cold_starts(self, timestamp: datetime) -> int:
+        """Return the cold starts that were counted at exactly this time."""
+        if not self.starts or self.starts[-1][0] != timestamp:
+            return 0
+        _timestamp, count, kind = self.starts[-1]
+        return count if kind is StartKind.COLD else 0
+
     def count_defrosts(self, start: datetime) -> int:
         """Return the number of defrosts since a point in time."""
         return sum(timestamp >= start for timestamp in self.defrosts)

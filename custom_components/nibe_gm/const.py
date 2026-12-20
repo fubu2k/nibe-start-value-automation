@@ -107,6 +107,11 @@ HYSTERESIS_RANGE: Final = (0.25, 3.0, 0.25)
 # with the same unit into one chart.
 UNIT_DEGREE_MINUTES: Final = "DM"
 
+CONF_EVALUATE_ZONES: Final = "evaluate_zones"
+CONF_WEATHER: Final = "weather"
+CONF_FORECAST_HOURS: Final = "forecast_hours"
+CONF_USE_FORECAST: Final = "use_forecast"
+
 TIME_KEYS: Final = (CONF_TIME_1, CONF_TIME_1_RETRY, CONF_TIME_2, CONF_TIME_2_RETRY)
 
 DEFAULT_OPTIONS: Final[dict[str, object]] = {
@@ -128,6 +133,10 @@ DEFAULT_OPTIONS: Final[dict[str, object]] = {
     CONF_NOTIFY_ACTIONS: [],
     CONF_SHOW_DASHBOARD: True,
     CONF_STARTS_LIMIT: 50000,
+    CONF_EVALUATE_ZONES: True,
+    CONF_WEATHER: None,
+    CONF_FORECAST_HOURS: 12,
+    CONF_USE_FORECAST: False,
 }
 
 # --- Windows and limits -----------------------------------------------------
@@ -143,6 +152,35 @@ UPDATE_INTERVAL: Final = timedelta(minutes=1)
 FREQUENCY_LOW: Final = 30.0
 FREQUENCY_PEAK: Final = 50.0
 FREQUENCY_VERY_HIGH: Final = 75.0
+
+ZONES_BACKFILL: Final = timedelta(days=10)
+ZONES_SAVE_INTERVAL: Final = timedelta(minutes=15)
+# Everything the evaluation per start value needs
+ZONE_KEYS: Final = (
+    CONF_START_VALUE,
+    CONF_HEATING_STOP,
+    CONF_OUTDOOR,
+    CONF_NIBE_AVG,
+    CONF_PRIORITY,
+    CONF_COMPRESSOR_STATUS,
+    CONF_DEFROST,
+    CONF_FREQUENCY,
+    CONF_NUMBER_OF_STARTS,
+)
+
+FORECAST_REFRESH: Final = timedelta(minutes=30)
+FORECAST_RETRY: Final = timedelta(minutes=5)
+FORECAST_MAX_AGE: Final = timedelta(hours=3)
+FORECAST_TIMEOUT: Final = 20
+
+PAUSE_OFF: Final = "off"
+PAUSE_DAYS: Final[dict[str, int]] = {
+    "1_day": 1,
+    "3_days": 3,
+    "7_days": 7,
+    "14_days": 14,
+    "30_days": 30,
+}
 
 STORAGE_VERSION: Final = 1
 STORAGE_KEY: Final = DOMAIN

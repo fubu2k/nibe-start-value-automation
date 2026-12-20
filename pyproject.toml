@@ -23,6 +23,7 @@ ignore = [
 "tests/*" = ["ARG", "D103", "D107", "INP001", "PLR2004", "S101", "SLF001"]
 "custom_components/nibe_gm/logic.py" = ["C901", "S101", "PLR2004", "PLR0911"]
 "custom_components/nibe_gm/history.py" = ["PLR2004"]
+"custom_components/nibe_gm/zones.py" = ["C901", "PLR0912", "PLR2004"]
 "custom_components/nibe_gm/coordinator.py" = ["S101", "PLR2004"]
 "custom_components/nibe_gm/config_flow.py" = ["PLR2004"]
 

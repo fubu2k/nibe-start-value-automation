@@ -56,6 +56,31 @@ Im Dashboard stellst du die drei Startwerte, die beiden Grenzen und den Puffer m
 - Die Regler begrenzen sich gegenseitig. „Mild“ kann zum Beispiel nie über „Übergang“ liegen.
 - Regler und Formular (*Konfigurieren → Stufen und Schwellen*) zeigen immer dieselben Werte.
 
+## Auswertung je Startwert
+
+Die Tabelle im Dashboard zeigt je Startwert: Starts pro Tag, Laufzeit pro Start, mittlere Außentemperatur und die ausgewerteten Tage. Beim ersten Start liest die Integration bis zu 10 Tage aus dem Recorder ein, soweit sie dort noch vorhanden sind.
+
+- Gezählt werden nur **Kaltstarts im Heizbetrieb** und nur in der Heizzeit. Starts für Warmwasser, nach einer Abtauung oder bei einem Wechsel bleiben draußen, denn darauf hat der Startwert keinen Einfluss.
+- **Vergleiche nur die untere Tabelle.** In der oberen läuft −150 immer bei Kälte und −300 immer bei Milde, der Unterschied kommt also auch vom Wetter. Unten stehen nur Startwerte, die im selben Temperaturbereich (3 Grad breit) je mindestens einen Tag gelaufen sind.
+- Damit unten etwas erscheint, muss derselbe Bereich mit zwei Startwerten laufen. Verschiebe dafür zum Beispiel eine Grenze für ein bis zwei Wochen.
+- „Auswertung zurücksetzen“ findest du auf der Geräteseite der Integration.
+
+## Pause
+
+Wähle 1, 3, 7, 14 oder 30 Tage. Bis zum Ablaufdatum schreibt die Automatik nichts, danach läuft sie von selbst weiter. „Keine Pause“ beendet sie sofort. Die Pause übersteht einen Neustart.
+
+## Wetterprognose (freiwillig)
+
+1. *Konfigurieren → Auswertung und Wetterprognose*: eine Wetter-Entität mit stündlicher Prognose auswählen, zum Beispiel vom DWD.
+2. Im Dashboard **Prognose nutzen** einschalten. Nach der Auswahl ist der Schalter zuerst aus.
+
+So rechnet sie: Aus der Prognose zählt nur die **angekündigte Änderung** der nächsten 12 Stunden (6 bis 24 einstellbar). Sie wird auf deinen eigenen Außenfühler übertragen. Misst die Wetterstation immer 1 Grad weniger als dein Fühler, stört das also nicht.
+
+- Es entscheidet der kältere Wert: 6-Stunden-Mittel oder Prognose. Die Prognose kann eine kältere Zone nur vorziehen, nie hinauszögern.
+- Höchstens eine Stufe pro Änderung, Sperrzeit und alle Prüfungen gelten weiter.
+- Fehlt die Prognose oder ist sie älter als 3 Stunden, entscheidet das 6-Stunden-Mittel allein.
+- „Es entscheidet“ zeigt, welcher Wert gerade gilt. In der Meldung steht es auch.
+
 ## So arbeitet die Integration
 
 Regeln und Sicherheiten sind die des Blueprints ([Abschnitt 1](#1-was-macht-die-automation)). Dazu kommt:

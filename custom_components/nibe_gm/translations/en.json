@@ -100,6 +100,7 @@
         "menu_options": {
           "stages": "Stages and thresholds",
           "timing": "Times and safety",
+          "extras": "Evaluation and weather forecast",
           "notify": "Notification",
           "dashboard": "Dashboard"
         }
@@ -133,6 +134,19 @@
           "supply_tolerance": "Only applies while the compressor is running."
         }
       },
+      "extras": {
+        "title": "Evaluation and weather forecast",
+        "description": "After you select a weather entity, the switch \"Weather forecast\" appears. It is **off** at first. The forecast can only bring a colder zone forward, never delay it.",
+        "data": {
+          "evaluate_zones": "Evaluation per start value",
+          "weather": "Weather entity",
+          "forecast_hours": "Look-ahead"
+        },
+        "data_description": {
+          "evaluate_zones": "Needs compressor frequency and number of starts.",
+          "weather": "Only entities with an hourly forecast. Leave empty for no forecast."
+        }
+      },
       "notify": {
         "title": "Notification",
         "description": "These actions run after every change and on errors. The variables `nachricht_titel` (title) and `nachricht_text` (message) are available in templates, as in the blueprint.",
@@ -158,11 +172,30 @@
     "switch": {
       "automation": {
         "name": "Automation"
+      },
+      "forecast": {
+        "name": "Weather forecast"
+      }
+    },
+    "select": {
+      "pause": {
+        "name": "Pause",
+        "state": {
+          "off": "No pause",
+          "1_day": "1 day",
+          "3_days": "3 days",
+          "7_days": "7 days",
+          "14_days": "14 days",
+          "30_days": "30 days"
+        }
       }
     },
     "button": {
       "check_now": {
         "name": "Check now"
+      },
+      "reset_zones": {
+        "name": "Reset evaluation"
       }
     },
     "number": {
@@ -208,6 +241,7 @@
           "defrost": "Waiting: defrosting",
           "compressor_starting": "Waiting: compressor starting",
           "supply_deviation": "Waiting: supply deviates",
+          "paused": "Paused",
           "locked": "Lock time active",
           "out_of_range": "Target not allowed",
           "waiting": "Waiting for confirmation",
@@ -230,6 +264,7 @@
           "defrost": "Waiting: defrosting",
           "compressor_starting": "Waiting: compressor starting",
           "supply_deviation": "Waiting: supply deviates",
+          "paused": "Paused",
           "locked": "Lock time active",
           "out_of_range": "Target not allowed",
           "waiting": "Waiting for confirmation",
@@ -331,6 +366,23 @@
       "defrosts_today": {
         "name": "Defrosts today",
         "unit_of_measurement": "defrosts"
+      },
+      "paused_until": {
+        "name": "Paused until"
+      },
+      "forecast_mean": {
+        "name": "Expected outdoor temperature"
+      },
+      "decision_basis": {
+        "name": "Decision basis",
+        "state": {
+          "measured": "6 h mean",
+          "forecast": "Forecast",
+          "forecast_missing": "6 h mean (forecast missing)"
+        }
+      },
+      "zone_evaluation": {
+        "name": "Evaluation per start value"
       }
     }
   },
