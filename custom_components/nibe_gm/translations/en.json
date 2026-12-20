@@ -136,15 +136,23 @@
       },
       "extras": {
         "title": "Evaluation and weather forecast",
-        "description": "After you select a weather entity, the switch \"Weather forecast\" appears. It is **off** at first. The forecast can only bring a colder zone forward, never delay it.",
+        "description": "All sources are optional. Suggestions come from your heat pump. New sources re-evaluate the last 10 days from the recorder.\n\nAfter you select a weather entity, the switch \"Weather forecast\" appears. It is **off** at first. The forecast can only bring a colder zone forward, never delay it.",
         "data": {
           "evaluate_zones": "Evaluation per start value",
+          "energy": "Electricity",
+          "heat_output": "Heat output",
+          "add_heat": "Additional heat",
+          "room": "Room temperature",
           "weather": "Weather entity",
           "forecast_hours": "Look-ahead"
         },
         "data_description": {
           "evaluate_zones": "Needs compressor frequency and number of starts.",
-          "weather": "Only entities with an hourly forecast. Leave empty for no forecast."
+          "weather": "Only entities with an hourly forecast. Leave empty for no forecast.",
+          "energy": "Ideally a meter in kWh. A power in kW works as well, the integration then integrates it.",
+          "heat_output": "Heat output of the compressor in kW, e.g. \"Heat capacity (EB101)\". Gives the performance factor.",
+          "add_heat": "Power of the immersion heater in kW.",
+          "room": "A room that is typical for the house."
         }
       },
       "notify": {
@@ -383,6 +391,18 @@
       },
       "zone_evaluation": {
         "name": "Evaluation per start value"
+      },
+      "energy_today": {
+        "name": "Electricity today"
+      },
+      "add_heat_today": {
+        "name": "Additional heat today"
+      },
+      "add_heat_energy_today": {
+        "name": "Additional heat energy today"
+      },
+      "cop_today": {
+        "name": "Performance factor today"
       }
     }
   },

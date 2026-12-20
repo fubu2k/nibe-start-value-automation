@@ -29,15 +29,19 @@ from homeassistant.helpers.selector import (
 )
 
 from .const import (
+    CONF_ADD_HEAT,
     CONF_CONFIRM_MINUTES,
+    CONF_ENERGY,
     CONF_EVALUATE_ZONES,
     CONF_FORECAST_HOURS,
+    CONF_HEAT_OUTPUT,
     CONF_HYSTERESIS,
     CONF_INITIAL_WRITES,
     CONF_LOCK_HOURS,
     CONF_MAX_DEVIATION,
     CONF_MAX_ERRORS,
     CONF_NOTIFY_ACTIONS,
+    CONF_ROOM,
     CONF_SHOW_DASHBOARD,
     CONF_STAGE_COLD,
     CONF_STAGE_MILD,
@@ -50,6 +54,8 @@ from .const import (
     CONF_WEATHER,
     DEFAULT_OPTIONS,
     DOMAIN,
+    EXTRA_ENTITIES,
+    EXTRA_PARAMETER_IDS,
     HYSTERESIS_RANGE,
     MYUPLINK_DOMAIN,
     OPTIONAL_ENTITIES,
@@ -119,6 +125,18 @@ EXTRAS_SCHEMA = vol.Schema(
             )
         ),
         vol.Required(CONF_FORECAST_HOURS): _number(6, 24, 1, "h"),
+        vol.Optional(CONF_ENERGY): EntitySelector(
+            EntitySelectorConfig(domain="sensor", device_class=["energy", "power"])
+        ),
+        vol.Optional(CONF_HEAT_OUTPUT): EntitySelector(
+            EntitySelectorConfig(domain="sensor", device_class="power")
+        ),
+        vol.Optional(CONF_ADD_HEAT): EntitySelector(
+            EntitySelectorConfig(domain="sensor", device_class="power")
+        ),
+        vol.Optional(CONF_ROOM): EntitySelector(
+            EntitySelectorConfig(domain="sensor", device_class="temperature")
+        ),
     }
 )
 DASHBOARD_SCHEMA = vol.Schema(
@@ -168,6 +186,31 @@ def async_detect_entities(hass: HomeAssistant) -> tuple[dict[str, str], list[str
     found = {key: item.entity_id for key, item in best.items() if not item.disabled}
     disabled = sorted(item.entity_id for item in best.values() if item.disabled)
     return found, disabled
+
+
+@callback
+def async_suggest_extras(hass: HomeAssistant, device_id: str | None) -> dict[str, str]:
+    """Suggest the optional sources of the heat pump device.
+
+    A meter in kWh on the same device (e.g. an integral helper) beats the
+    current power of myUplink, because it does not depend on polling.
+    """
+    suggestions: dict[str, str] = {}
+    if device_id is None:
+        return suggestions
+    for entity in er.async_entries_for_device(er.async_get(hass), device_id):
+        if entity.disabled or entity.domain != "sensor":
+            continue
+        device_class = entity.device_class or entity.original_device_class
+        if entity.platform != MYUPLINK_DOMAIN and device_class == "energy":
+            suggestions[CONF_ENERGY] = entity.entity_id
+            continue
+        for key, parameter_id in EXTRA_PARAMETER_IDS.items():
+            if entity.platform == MYUPLINK_DOMAIN and entity.unique_id.endswith(
+                f"-{parameter_id}"
+            ):
+                suggestions.setdefault(key, entity.entity_id)
+    return suggestions
 
 
 class NibeGmConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -349,8 +392,24 @@ class NibeGmOptionsFlow(OptionsFlowWithReload):
         """Change the evaluation and the weather forecast."""
         if user_input is not None:
             # A cleared field is missing in the input and has to be removed.
-            return self._save({CONF_WEATHER: None, **user_input})
-        return self._show("extras", EXTRAS_SCHEMA, None)
+            cleared = dict.fromkeys((CONF_WEATHER, *EXTRA_ENTITIES))
+            return self._save({**cleared, **user_input})
+        # Suggest only what has never been set. A cleared field stays empty.
+        start = er.async_get(self.hass).async_get(
+            self.config_entry.data[CONF_START_VALUE]
+        )
+        suggestions = {
+            key: entity_id
+            for key, entity_id in async_suggest_extras(
+                self.hass, start.device_id if start else None
+            ).items()
+            if key not in self.config_entry.options
+        }
+        values = {**DEFAULT_OPTIONS, **suggestions, **self.config_entry.options}
+        return self.async_show_form(
+            step_id="extras",
+            data_schema=self.add_suggested_values_to_schema(EXTRAS_SCHEMA, values),
+        )
 
     async def async_step_notify(
         self, user_input: dict[str, Any] | None = None

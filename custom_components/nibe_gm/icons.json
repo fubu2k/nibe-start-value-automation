@@ -14,6 +14,9 @@
       "pause": { "default": "mdi:pause-circle-outline" }
     },
     "sensor": {
+      "add_heat_energy_today": { "default": "mdi:heating-coil" },
+      "add_heat_today": { "default": "mdi:heating-coil" },
+      "cop_today": { "default": "mdi:gauge" },
       "decision_basis": { "default": "mdi:scale-balance" },
       "paused_until": { "default": "mdi:timer-pause-outline" },
       "zone_evaluation": { "default": "mdi:chart-box-outline" },

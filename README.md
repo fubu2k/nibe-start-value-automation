@@ -65,6 +65,25 @@ Die Tabelle im Dashboard zeigt je Startwert: Starts pro Tag, Laufzeit pro Start,
 - Damit unten etwas erscheint, muss derselbe Bereich mit zwei Startwerten laufen. Verschiebe dafür zum Beispiel eine Grenze für ein bis zwei Wochen.
 - „Auswertung zurücksetzen“ findest du auf der Geräteseite der Integration.
 
+### Strom, Arbeitszahl, Raum und Heizstab (freiwillig)
+
+Unter *Konfigurieren → Auswertung und Wetterprognose* trägst du bis zu vier weitere Quellen ein. Die Integration schlägt passende Entitäten deiner Wärmepumpe vor.
+
+| Quelle | Wofür | Beispiel |
+|---|---|---|
+| Stromverbrauch | kWh pro Tag je Startwert | ein Zähler in kWh (besser) oder die Leistung in kW |
+| Heizleistung | Arbeitszahl (AZ) = Wärme durch Strom | „Heat capacity (EB101)“ |
+| Zusatzheizung | Minuten und kWh des Heizstabs pro Tag | „Power internal add. heat“ |
+| Raumtemperatur | Komfortkontrolle | „Room temperature (BT50)“ oder ein eigener Fühler |
+
+Mit Gradminuten zeigt die Tabelle zusätzlich den tiefsten Wert je Startwert. Kommt eine Quelle dazu, rechnet die Integration die letzten 10 Tage aus dem Recorder neu durch.
+
+**So liest du die Werte**
+
+- Gut ist ein Startwert, der **weniger Strom** braucht, die **Arbeitszahl hält oder steigert**, die **Raumtemperatur hält** und den **Heizstab bei null** lässt. Weniger Starts allein reichen nicht.
+- Die Arbeitszahl ist grob: Der Strom enthält Lüftung und Steuerung, die Heizleistung ist ein Schätzwert der Wärmepumpe. Zum Vergleichen der Startwerte untereinander taugt sie trotzdem.
+- Der Strom enthält auch Warmwasser. Im fairen Vergleich gleicht sich das über mehrere Tage aus.
+
 ## Pause
 
 Wähle 1, 3, 7, 14 oder 30 Tage. Bis zum Ablaufdatum schreibt die Automatik nichts, danach läuft sie von selbst weiter. „Keine Pause“ beendet sie sofort. Die Pause übersteht einen Neustart.

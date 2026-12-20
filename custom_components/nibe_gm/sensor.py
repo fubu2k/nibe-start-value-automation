@@ -16,6 +16,7 @@ from homeassistant.components.sensor import (
 from homeassistant.const import (
     PERCENTAGE,
     EntityCategory,
+    UnitOfEnergy,
     UnitOfFrequency,
     UnitOfTemperature,
     UnitOfTime,
@@ -24,8 +25,11 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import (
+    CONF_ADD_HEAT,
     CONF_DEGREE_MINUTES,
+    CONF_ENERGY,
     CONF_FREQUENCY,
+    CONF_HEAT_OUTPUT,
     CONF_NUMBER_OF_STARTS,
     UNIT_DEGREE_MINUTES,
 )
@@ -225,6 +229,44 @@ SENSORS: tuple[NibeGmSensorDescription, ...] = (
     _counter("switch_today", lambda data: data.switch_today),
     _counter("switch_week", lambda data: data.switch_week),
     _counter("defrosts_today", lambda data: data.defrosts_today, None),
+    NibeGmSensorDescription(
+        key="energy_today",
+        translation_key="energy_today",
+        device_class=SensorDeviceClass.ENERGY,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+        suggested_display_precision=1,
+        value_fn=lambda data: data.energy_today,
+        source=CONF_ENERGY,
+    ),
+    NibeGmSensorDescription(
+        key="add_heat_today",
+        translation_key="add_heat_today",
+        device_class=SensorDeviceClass.DURATION,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        native_unit_of_measurement=UnitOfTime.HOURS,
+        suggested_display_precision=1,
+        value_fn=lambda data: data.add_heat_today,
+        source=CONF_ADD_HEAT,
+    ),
+    NibeGmSensorDescription(
+        key="add_heat_energy_today",
+        translation_key="add_heat_energy_today",
+        device_class=SensorDeviceClass.ENERGY,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+        suggested_display_precision=1,
+        value_fn=lambda data: data.add_heat_energy_today,
+        source=CONF_ADD_HEAT,
+    ),
+    NibeGmSensorDescription(
+        key="cop_today",
+        translation_key="cop_today",
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value_fn=lambda data: data.cop_today,
+        source=CONF_HEAT_OUTPUT,
+    ),
     NibeGmSensorDescription(
         key="paused_until",
         translation_key="paused_until",

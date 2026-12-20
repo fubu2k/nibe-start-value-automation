@@ -108,6 +108,19 @@ HYSTERESIS_RANGE: Final = (0.25, 3.0, 0.25)
 UNIT_DEGREE_MINUTES: Final = "DM"
 
 CONF_EVALUATE_ZONES: Final = "evaluate_zones"
+# Optional sources for efficiency and comfort (stored in entry.options)
+CONF_ENERGY: Final = "energy"
+CONF_ROOM: Final = "room"
+CONF_ADD_HEAT: Final = "add_heat"
+CONF_HEAT_OUTPUT: Final = "heat_output"
+EXTRA_ENTITIES: Final = (CONF_ENERGY, CONF_ROOM, CONF_ADD_HEAT, CONF_HEAT_OUTPUT)
+# myUplink parameter IDs used for suggestions
+EXTRA_PARAMETER_IDS: Final[dict[str, str]] = {
+    CONF_ENERGY: "32486",
+    CONF_ROOM: "40033",
+    CONF_ADD_HEAT: "43084",
+    CONF_HEAT_OUTPUT: "50312",
+}
 CONF_WEATHER: Final = "weather"
 CONF_FORECAST_HOURS: Final = "forecast_hours"
 CONF_USE_FORECAST: Final = "use_forecast"

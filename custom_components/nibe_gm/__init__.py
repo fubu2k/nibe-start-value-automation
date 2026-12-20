@@ -25,8 +25,10 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 
 from .const import (
+    CONF_ADD_HEAT,
+    CONF_ENERGY,
+    CONF_HEAT_OUTPUT,
     CONF_SHOW_DASHBOARD,
-    CONF_WEATHER,
     DOMAIN,
     ISSUE_CONFLICT,
     ISSUE_SELF_DISABLED,
@@ -103,6 +105,16 @@ def _async_remove_unused(hass: HomeAssistant, entry: NibeGmConfigEntry) -> None:
             (Platform.SENSOR, "forecast_mean"),
             (Platform.SENSOR, "decision_basis"),
         ]
+    sources = entry.runtime_data.entities
+    if CONF_ENERGY not in sources:
+        unused.append((Platform.SENSOR, "energy_today"))
+    if CONF_ADD_HEAT not in sources:
+        unused += [
+            (Platform.SENSOR, "add_heat_today"),
+            (Platform.SENSOR, "add_heat_energy_today"),
+        ]
+    if CONF_HEAT_OUTPUT not in sources:
+        unused.append((Platform.SENSOR, "cop_today"))
     if not entry.runtime_data.evaluates_zones:
         unused += [
             (Platform.SENSOR, "zone_evaluation"),
@@ -145,9 +157,10 @@ def _async_follow_renames(hass: HomeAssistant, entry: NibeGmConfigEntry) -> None
             key: event.data["entity_id"] if value == old_entity_id else value
             for key, value in entry.data.items()
         }
-        options = dict(entry.options)
-        if options.get(CONF_WEATHER) == old_entity_id:
-            options[CONF_WEATHER] = event.data["entity_id"]
+        options = {
+            key: event.data["entity_id"] if value == old_entity_id else value
+            for key, value in entry.options.items()
+        }
         hass.config_entries.async_update_entry(entry, data=data, options=options)
         hass.config_entries.async_schedule_reload(entry.entry_id)
 

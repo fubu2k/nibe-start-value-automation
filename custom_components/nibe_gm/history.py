@@ -7,6 +7,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import StrEnum
+from itertools import pairwise
 from typing import Any, Self
 
 from .const import (
@@ -55,6 +56,16 @@ class StepHistory:
             seg_end = min(following, end)
             if value is not None and seg_end > seg_start:
                 yield seg_start, seg_end, value
+
+    def values(self, start: datetime, end: datetime) -> list[float]:
+        """Return the valid value at start and every later reading up to end."""
+        result: list[float] = []
+        for timestamp, value in self._samples:
+            if timestamp <= start:
+                result = [] if value is None else [value]
+            elif timestamp <= end and value is not None:
+                result.append(value)
+        return result
 
     def mean(
         self, start: datetime, end: datetime, min_coverage: timedelta
@@ -120,6 +131,48 @@ def frequency_mean_max(
             area += value * span
             seconds += span
     return (area / seconds if seconds else None), maximum
+
+
+# Larger jumps of an energy meter come from a reset or a replaced meter.
+MAX_ENERGY_STEP = 50.0
+
+
+def energy_between(
+    history: StepHistory, kind: str | None, start: datetime, end: datetime
+) -> float | None:
+    """Return the energy in kWh for a time span.
+
+    kind "power": the history holds kW and is integrated.
+    kind "energy": the history holds a meter in kWh, its increases are summed.
+    """
+    if kind == "power":
+        segments = list(history.segments(start, end))
+        if not segments:
+            return None
+        return sum(
+            value * (seg_end - seg_start).total_seconds() / 3600
+            for seg_start, seg_end, value in segments
+        )
+    if kind != "energy":
+        return None
+    # The newest reading counts as well, even though no time has passed since.
+    readings = history.values(start, end)
+    if not readings:
+        return None
+    total = 0.0
+    for before, after in pairwise(readings):
+        if 0 < after - before <= MAX_ENERGY_STEP:
+            total += after - before
+    return total
+
+
+def hours_above_zero(history: StepHistory, start: datetime, end: datetime) -> float:
+    """Return the hours in which a power value was above zero."""
+    return sum(
+        (seg_end - seg_start).total_seconds() / 3600
+        for seg_start, seg_end, value in history.segments(start, end)
+        if value > 0
+    )
 
 
 class StartKind(StrEnum):

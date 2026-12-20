@@ -7,23 +7,28 @@ value, and starts after a defrost or a mode switch are no cycling.
 from __future__ import annotations
 
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime, timedelta
 import math
 from typing import Any, Self
 
 from .const import (
+    CONF_ADD_HEAT,
     CONF_COMPRESSOR_STATUS,
     CONF_DEFROST,
+    CONF_DEGREE_MINUTES,
+    CONF_ENERGY,
     CONF_FREQUENCY,
+    CONF_HEAT_OUTPUT,
     CONF_HEATING_STOP,
     CONF_NIBE_AVG,
     CONF_NUMBER_OF_STARTS,
     CONF_OUTDOOR,
     CONF_PRIORITY,
+    CONF_ROOM,
     CONF_START_VALUE,
 )
-from .history import CompressorTracker
+from .history import MAX_ENERGY_STEP, CompressorTracker
 
 TEMPERATURE_BAND = 3
 # Longer gaps (restart, outage) are left out instead of guessed.
@@ -33,29 +38,52 @@ MAX_GAP = timedelta(minutes=5)
 SETTLE_TIME = timedelta(seconds=90)
 PENDING_TIMEOUT = timedelta(minutes=10)
 MIN_DAYS = 1.0
+DAY = 86400
 
 type Event = tuple[datetime, str, float | None]
 
 
 @dataclass(slots=True)
 class Bucket:
-    """Sums for one start value within one temperature band."""
+    """Sums for one start value within one temperature band.
+
+    Every optional value has its own time base: a room sensor added later must
+    not dilute the figures of the days before.
+    """
 
     seconds: float = 0.0
     outdoor: float = 0.0
     runtime: float = 0.0
     starts: int = 0
+    energy: float = 0.0
+    energy_seconds: float = 0.0
+    room: float = 0.0
+    room_seconds: float = 0.0
+    add_heat_on: float = 0.0
+    add_heat_kwh: float = 0.0
+    add_heat_seconds: float = 0.0
+    # Heat and electricity of the same ticks, for the coefficient of performance
+    cop_heat: float = 0.0
+    cop_energy: float = 0.0
+    gm_min: float | None = None
 
     def add(self, other: Bucket) -> None:
         """Add the sums of another bucket."""
-        self.seconds += other.seconds
-        self.outdoor += other.outdoor
-        self.runtime += other.runtime
-        self.starts += other.starts
+        for item in fields(self):
+            if item.name != "gm_min":
+                setattr(
+                    self,
+                    item.name,
+                    getattr(self, item.name) + getattr(other, item.name),
+                )
+        if other.gm_min is not None:
+            self.gm_min = (
+                other.gm_min if self.gm_min is None else min(self.gm_min, other.gm_min)
+            )
 
     def row(self) -> dict[str, float | None]:
         """Return the key figures. None means not enough data yet."""
-        days = self.seconds / 86400
+        days = self.seconds / DAY
         enough = days >= MIN_DAYS
         return {
             "days": round(days, 1),
@@ -66,6 +94,30 @@ class Bucket:
                 else None
             ),
             "outdoor": round(self.outdoor / self.seconds, 1) if self.seconds else None,
+            "kwh_per_day": (
+                round(self.energy / self.energy_seconds * DAY, 1)
+                if self.energy_seconds >= MIN_DAYS * DAY
+                else None
+            ),
+            "room": round(self.room / self.room_seconds, 1)
+            if self.room_seconds
+            else None,
+            "add_heat_min_per_day": (
+                round(self.add_heat_on / self.add_heat_seconds * DAY / 60)
+                if self.add_heat_seconds >= MIN_DAYS * DAY
+                else None
+            ),
+            "add_heat_kwh_per_day": (
+                round(self.add_heat_kwh / self.add_heat_seconds * DAY, 1)
+                if self.add_heat_seconds >= MIN_DAYS * DAY
+                else None
+            ),
+            "cop": (
+                round(self.cop_heat / self.cop_energy, 1)
+                if enough and self.cop_energy > 1
+                else None
+            ),
+            "gm_min": None if self.gm_min is None else round(self.gm_min),
         }
 
 
@@ -76,14 +128,29 @@ class ZoneEvaluation:
     buckets: dict[tuple[int, int], Bucket] = field(default_factory=dict)
     last_tick: datetime | None = None
     pending: list[datetime] = field(default_factory=list)
+    # "energy" for a meter in kWh, "power" for kW, None without a source
+    energy_kind: str | None = None
+    last_energy: float | None = None
+    # Which optional sources the stored figures are based on
+    sources: str = ""
 
     def add_start(self, timestamp: datetime) -> None:
         """Remember a cold start until its operating mode is known."""
         self.pending.append(timestamp)
 
+    def _energy_step(self, readings: dict[str, float | None]) -> float | None:
+        """Return the electricity of the last tick in kWh for a meter."""
+        meter = readings.get(CONF_ENERGY) if self.energy_kind == "energy" else None
+        previous, self.last_energy = self.last_energy, meter
+        if meter is None or previous is None:
+            return None
+        step = meter - previous
+        return step if 0 <= step <= MAX_ENERGY_STEP else None
+
     def tick(self, now: datetime, readings: dict[str, float | None]) -> None:
         """Add the time since the last call to the matching bucket."""
         previous, self.last_tick = self.last_tick, now
+        meter_step = self._energy_step(readings)
         value = readings.get(CONF_START_VALUE)
         outdoor = readings.get(CONF_OUTDOOR)
         average = readings.get(CONF_NIBE_AVG)
@@ -113,6 +180,7 @@ class ZoneEvaluation:
         bucket.outdoor += seconds * outdoor
         if heating and frequency > 0:
             bucket.runtime += seconds
+        self._add_extras(bucket, seconds, readings, meter_step)
 
         waiting: list[datetime] = []
         for timestamp in self.pending:
@@ -124,11 +192,45 @@ class ZoneEvaluation:
                 waiting.append(timestamp)
         self.pending = waiting
 
+    def _add_extras(
+        self,
+        bucket: Bucket,
+        seconds: float,
+        readings: dict[str, float | None],
+        meter_step: float | None,
+    ) -> None:
+        """Add electricity, room temperature, add heat and degree minutes."""
+        energy = meter_step
+        power = readings.get(CONF_ENERGY) if self.energy_kind == "power" else None
+        if power is not None and power >= 0:
+            energy = power * seconds / 3600
+        if energy is not None:
+            bucket.energy += energy
+            bucket.energy_seconds += seconds
+            heat = readings.get(CONF_HEAT_OUTPUT)
+            if heat is not None and heat >= 0:
+                bucket.cop_heat += heat * seconds / 3600
+                bucket.cop_energy += energy
+        if (room := readings.get(CONF_ROOM)) is not None:
+            bucket.room += room * seconds
+            bucket.room_seconds += seconds
+        if (add_heat := readings.get(CONF_ADD_HEAT)) is not None and add_heat >= 0:
+            bucket.add_heat_seconds += seconds
+            bucket.add_heat_kwh += add_heat * seconds / 3600
+            if add_heat > 0:
+                bucket.add_heat_on += seconds
+        if (degree_minutes := readings.get(CONF_DEGREE_MINUTES)) is not None:
+            bucket.gm_min = (
+                degree_minutes
+                if bucket.gm_min is None
+                else min(bucket.gm_min, degree_minutes)
+            )
+
     @property
     def days(self) -> float:
         """Return the number of evaluated days."""
         total = sum(bucket.seconds for bucket in self.buckets.values())
-        return round(total / 86400, 1)
+        return round(total / DAY, 1)
 
     def by_start_value(self) -> list[dict[str, Any]]:
         """Return the key figures per start value."""
@@ -160,25 +262,34 @@ class ZoneEvaluation:
     def as_dict(self) -> dict[str, Any]:
         """Return a JSON-serializable representation."""
         return {
+            "sources": self.sources,
             "buckets": [
-                [*key, item.seconds, item.outdoor, item.runtime, item.starts]
-                for key, item in self.buckets.items()
-            ]
+                {"key": list(key), **asdict(item)} for key, item in self.buckets.items()
+            ],
         }
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Self:
-        """Restore from the stored representation."""
-        return cls(
-            buckets={
-                (value, band): Bucket(*sums) for value, band, *sums in data["buckets"]
-            }
-        )
+        """Restore from the stored representation, also from version 1.2."""
+        buckets: dict[tuple[int, int], Bucket] = {}
+        for item in data["buckets"]:
+            if isinstance(item, list):
+                value, band, *sums = item
+                buckets[value, band] = Bucket(*sums)
+            else:
+                value, band = item.pop("key")
+                buckets[value, band] = Bucket(**item)
+        return cls(buckets=buckets, sources=data.get("sources", ""))
 
 
-def replay(events: Iterable[Event], start: datetime, end: datetime) -> ZoneEvaluation:
+def replay(
+    events: Iterable[Event],
+    start: datetime,
+    end: datetime,
+    energy_kind: str | None = None,
+) -> ZoneEvaluation:
     """Build the evaluation from recorded readings, minute by minute."""
-    result = ZoneEvaluation()
+    result = ZoneEvaluation(energy_kind=energy_kind)
     tracker = CompressorTracker()
     readings: dict[str, float | None] = {}
     ordered = sorted(events, key=lambda event: event[0])
@@ -204,4 +315,5 @@ def replay(events: Iterable[Event], start: datetime, end: datetime) -> ZoneEvalu
         now += timedelta(minutes=1)
     result.pending.clear()
     result.last_tick = None
+    result.last_energy = None
     return result

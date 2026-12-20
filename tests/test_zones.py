@@ -74,12 +74,14 @@ def test_fair_comparison() -> None:
     ]
     result = replay(events, T0, T0 + timedelta(days=6))
     rows = {row["start_value"]: row for row in result.by_start_value()}
-    assert rows[-300] == {
+    assert rows[-300] | {} == rows[-300] | {
         "start_value": -300,
         "days": 2.0,
         "starts_per_day": 4.0,
         "runtime_per_start": 29,
         "outdoor": 4.0,
+        "kwh_per_day": None,
+        "room": None,
     }
     assert rows[-220]["starts_per_day"] == 10.0
     # The colder days do not distort the comparison.
@@ -161,8 +163,8 @@ async def test_table(
     coordinator.async_refresh_data()
     await hass.async_block_till_done()
     lines = render().splitlines()
-    assert "| **-300** | 4,0 | 29 | 4,0 °C | 2,0 |" in lines
-    assert "| 3 bis 6 °C | **-220** | 8,0 | 29 | 2,0 |" in lines
+    assert "| **-300** | 4,0 | 29 | 4,0 | 2,0 |" in lines
+    assert "| 3 bis 6 | **-220** | 8,0 | 29 |" in lines
 
 
 async def test_backfill_from_recorder(

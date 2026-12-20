@@ -136,15 +136,23 @@
       },
       "extras": {
         "title": "Auswertung und Wetterprognose",
-        "description": "Nach der Auswahl einer Wetter-Entität erscheint der Schalter „Wetterprognose“. Er ist zuerst **aus**. Die Prognose kann eine kältere Zone nur vorziehen, nie hinauszögern.",
+        "description": "Alle Quellen sind freiwillig. Vorschläge kommen von deiner Wärmepumpe. Neue Quellen rechnen die letzten 10 Tage aus dem Recorder neu ein.\n\nNach der Auswahl einer Wetter-Entität erscheint der Schalter „Wetterprognose“. Er ist zuerst **aus**. Die Prognose kann eine kältere Zone nur vorziehen, nie hinauszögern.",
         "data": {
           "evaluate_zones": "Auswertung je Startwert",
+          "energy": "Stromverbrauch",
+          "heat_output": "Heizleistung",
+          "add_heat": "Zusatzheizung",
+          "room": "Raumtemperatur",
           "weather": "Wetter-Entität",
           "forecast_hours": "Vorausschau"
         },
         "data_description": {
           "evaluate_zones": "Braucht Verdichterfrequenz und Anzahl Starts.",
-          "weather": "Nur Entitäten mit stündlicher Prognose. Leer lassen, wenn du keine Prognose willst."
+          "weather": "Nur Entitäten mit stündlicher Prognose. Leer lassen, wenn du keine Prognose willst.",
+          "energy": "Am besten ein Zähler in kWh. Eine Leistung in kW geht auch, dann rechnet die Integration selbst hoch.",
+          "heat_output": "Heizleistung des Verdichters in kW, z. B. „Heat capacity (EB101)“. Damit gibt es die Arbeitszahl.",
+          "add_heat": "Leistung des Heizstabs in kW.",
+          "room": "Ein Raum, der typisch für das Haus ist."
         }
       },
       "notify": {
@@ -383,6 +391,18 @@
       },
       "zone_evaluation": {
         "name": "Auswertung je Startwert"
+      },
+      "energy_today": {
+        "name": "Strom heute"
+      },
+      "add_heat_today": {
+        "name": "Zusatzheizung heute"
+      },
+      "add_heat_energy_today": {
+        "name": "Zusatzheizung Energie heute"
+      },
+      "cop_today": {
+        "name": "Arbeitszahl heute"
       }
     }
   },

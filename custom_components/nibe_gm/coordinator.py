@@ -26,7 +26,14 @@ from homeassistant.components.weather import (
     SERVICE_GET_FORECASTS,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import ATTR_ENTITY_ID, STATE_ON, UnitOfTemperature
+from homeassistant.const import (
+    ATTR_ENTITY_ID,
+    ATTR_UNIT_OF_MEASUREMENT,
+    STATE_ON,
+    UnitOfEnergy,
+    UnitOfPower,
+    UnitOfTemperature,
+)
 from homeassistant.core import (
     CALLBACK_TYPE,
     Context,
@@ -47,15 +54,22 @@ from homeassistant.helpers.script import Script, async_validate_actions_config
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
-from homeassistant.util.unit_conversion import TemperatureConverter
+from homeassistant.util.unit_conversion import (
+    EnergyConverter,
+    PowerConverter,
+    TemperatureConverter,
+)
 
 from .const import (
+    CONF_ADD_HEAT,
     CONF_COMPRESSOR_STATUS,
     CONF_CONNECTIVITY,
     CONF_DEFROST,
     CONF_DEGREE_MINUTES,
+    CONF_ENERGY,
     CONF_EVALUATE_ZONES,
     CONF_FREQUENCY,
+    CONF_HEAT_OUTPUT,
     CONF_HEATING_STOP,
     CONF_INITIAL_WRITES,
     CONF_NIBE_AVG,
@@ -69,6 +83,7 @@ from .const import (
     CONF_USE_FORECAST,
     CONF_WEATHER,
     DOMAIN,
+    EXTRA_ENTITIES,
     FORECAST_MAX_AGE,
     FORECAST_REFRESH,
     FORECAST_RETRY,
@@ -99,7 +114,9 @@ from .history import (
     StartKind,
     StepHistory,
     compressor_day,
+    energy_between,
     frequency_mean_max,
+    hours_above_zero,
 )
 from .logic import (
     CheckResult,
@@ -164,6 +181,10 @@ class NibeGmData:
     zone_days: float
     zones: list[dict[str, Any]]
     zone_comparison: list[dict[str, Any]]
+    energy_today: float | None
+    add_heat_today: float | None
+    add_heat_energy_today: float | None
+    cop_today: float | None
 
 
 def parse_number(state: State | None) -> float | None:
@@ -211,6 +232,17 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             for key in (*REQUIRED_ENTITIES, *OPTIONAL_ENTITIES)
             if entry.data.get(key)
         }
+        # Optional sources for efficiency and comfort live in the options.
+        self.entities.update(
+            {
+                key: entry.options[key]
+                for key in EXTRA_ENTITIES
+                if entry.options.get(key)
+            }
+        )
+        # Factor to kWh (meter) or kW (power), set up once the states are known
+        self._factors: dict[str, float] = {}
+        self.energy_kind: str | None = None
         self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, STORAGE_KEY)
         self._script: Script | None = None
         self._busy = False
@@ -241,11 +273,17 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         self._outdoor = StepHistory(MEAN_WINDOW)
         self._frequency = StepHistory(FREQUENCY_KEEP)
         self._priority = StepHistory(FREQUENCY_KEEP)
+        self._energy = StepHistory(FREQUENCY_KEEP)
+        self._add_heat = StepHistory(FREQUENCY_KEEP)
+        self._heat = StepHistory(FREQUENCY_KEEP)
         self._tracker = CompressorTracker()
         self._histories: dict[str, tuple[StepHistory, timedelta]] = {
             CONF_OUTDOOR: (self._outdoor, MEAN_WINDOW),
             CONF_FREQUENCY: (self._frequency, FREQUENCY_KEEP),
             CONF_PRIORITY: (self._priority, FREQUENCY_KEEP),
+            CONF_ENERGY: (self._energy, FREQUENCY_KEEP),
+            CONF_ADD_HEAT: (self._add_heat, FREQUENCY_KEEP),
+            CONF_HEAT_OUTPUT: (self._heat, FREQUENCY_KEEP),
         }
 
     # --- Setup and teardown -------------------------------------------------
@@ -259,13 +297,20 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             self._restore(stored)
 
         await self._async_setup_notifications()
+        self._setup_units()
 
         for key, (target, keep) in self._histories.items():
             for state in await self._async_recorded(key, keep):
-                target.add(state.last_updated, parse_number(state))
+                target.add(state.last_updated, self._convert(key, parse_number(state)))
         if stored is None:
             await self._async_seed_tracker()
-        if self.evaluates_zones and (stored is None or "zones" not in stored):
+        self._zones.energy_kind = self.energy_kind
+        if self.evaluates_zones and (
+            stored is None
+            or "zones" not in stored
+            or self._zones.sources != self._zone_sources()
+        ):
+            # New optional sources: evaluate the recorded days again with them.
             await self._async_seed_zones()
 
         now = dt_util.utcnow()
@@ -397,18 +442,72 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             if (value := parse_number(state)) is not None:
                 self._tracker.update_defrost(state.last_updated, value)
 
+    def _zone_keys(self) -> list[str]:
+        """Return every source the evaluation per start value reads."""
+        optional = (CONF_DEGREE_MINUTES, *EXTRA_ENTITIES)
+        return [*ZONE_KEYS, *(key for key in optional if key in self.entities)]
+
+    def _zone_sources(self) -> str:
+        """Return a fingerprint of the optional sources of the evaluation."""
+        keys = [key for key in self._zone_keys() if key not in ZONE_KEYS]
+        return ",".join(f"{key}={self.entities[key]}" for key in keys)
+
     async def _async_seed_zones(self) -> None:
         """Evaluate the recorded days, so the first result is there at once."""
         events: list[ZoneEvent] = [
-            (state.last_updated, key, parse_number(state))
-            for key in ZONE_KEYS
+            (state.last_updated, key, self._convert(key, parse_number(state)))
+            for key in self._zone_keys()
             for state in await self._async_recorded(key, ZONES_BACKFILL)
         ]
+        now = dt_util.utcnow()
         if events:
-            now = dt_util.utcnow()
             self._zones = await self.hass.async_add_executor_job(
-                replay, events, now - ZONES_BACKFILL, now
+                replay, events, now - ZONES_BACKFILL, now, self.energy_kind
             )
+        else:
+            self._zones = ZoneEvaluation(energy_kind=self.energy_kind)
+        self._zones.sources = self._zone_sources()
+
+    def _setup_units(self) -> None:
+        """Find out the units of the energy and power sources."""
+        for key in (CONF_ENERGY, CONF_ADD_HEAT, CONF_HEAT_OUTPUT):
+            state = self._state(key)
+            unit = state.attributes.get(ATTR_UNIT_OF_MEASUREMENT) if state else None
+            if key == CONF_ENERGY and unit in EnergyConverter.VALID_UNITS:
+                self.energy_kind = "energy"
+                self._factors[key] = EnergyConverter.convert(
+                    1, unit, UnitOfEnergy.KILO_WATT_HOUR
+                )
+            elif unit in PowerConverter.VALID_UNITS:
+                if key == CONF_ENERGY:
+                    self.energy_kind = "power"
+                self._factors[key] = PowerConverter.convert(
+                    1, unit, UnitOfPower.KILO_WATT
+                )
+            elif key in self.entities:
+                _LOGGER.warning(
+                    "%s has no energy or power unit and is ignored", self.entities[key]
+                )
+
+    def _convert(self, key: str, value: float | None) -> float | None:
+        """Convert energy to kWh and power to kW. Unknown units give None."""
+        if (
+            value is None
+            or key not in self._histories
+            or key
+            in (
+                CONF_OUTDOOR,
+                CONF_FREQUENCY,
+                CONF_PRIORITY,
+            )
+        ):
+            return value
+        factor = self._factors.get(key)
+        return None if factor is None else value * factor
+
+    def value(self, key: str) -> float | None:
+        """Return the current value of a source in kWh, kW or its own unit."""
+        return self._convert(key, self.number(key))
 
     # --- Readings -----------------------------------------------------------
 
@@ -428,7 +527,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         """Feed a reading into the histories and counters."""
         value = parse_number(new)
         if key in self._histories:
-            self._histories[key][0].add(timestamp, value)
+            self._histories[key][0].add(timestamp, self._convert(key, value))
         if value is None:
             return
         changed = False
@@ -457,7 +556,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             self._clear_pause()
             self._store.async_delay_save(self._stored_data, STORAGE_SAVE_DELAY)
         if self.evaluates_zones:
-            self._zones.tick(now, {key: self.number(key) for key in ZONE_KEYS})
+            self._zones.tick(now, {key: self.value(key) for key in self._zone_keys()})
             if now - self._zones_saved >= ZONES_SAVE_INTERVAL:
                 self._zones_saved = now
                 self._store.async_delay_save(self._stored_data, STORAGE_SAVE_DELAY)
@@ -605,6 +704,14 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         mode = None if snapshot.priority is None else round(snapshot.priority)
         mode_known = very_high is not None and mode is not None
 
+        energy = energy_between(self._energy, self.energy_kind, today, now)
+        heat = energy_between(self._heat, "power", today, now)
+        add_heat = None
+        add_heat_energy = None
+        if CONF_ADD_HEAT in self._factors:
+            add_heat = round(hours_above_zero(self._add_heat, today, now), 2)
+            add_heat_energy = energy_between(self._add_heat, "power", today, now)
+
         tracker = self._tracker
         counted = tracker.last_count is not None
         per_day = tracker.starts_per_day(now)
@@ -648,6 +755,16 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             zone_days=self._zones.days,
             zones=self._zones.by_start_value(),
             zone_comparison=self._zones.comparison(),
+            energy_today=None if energy is None else round(energy, 2),
+            add_heat_today=add_heat,
+            add_heat_energy_today=(
+                None if add_heat_energy is None else round(add_heat_energy, 2)
+            ),
+            cop_today=(
+                round(heat / energy, 1)
+                if heat is not None and energy and energy >= 1
+                else None
+            ),
         )
 
     def _limit_date(self, per_day: float | None) -> date | None:
@@ -720,7 +837,9 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
 
     async def async_reset_zones(self) -> None:
         """Start the evaluation per start value from scratch."""
-        self._zones = ZoneEvaluation()
+        self._zones = ZoneEvaluation(
+            energy_kind=self.energy_kind, sources=self._zone_sources()
+        )
         await self._store.async_save(self._stored_data())
         self.async_refresh_data()
 
