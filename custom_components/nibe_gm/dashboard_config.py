@@ -14,14 +14,20 @@ from .const import (
     CONF_FLOW,
     CONF_FREQUENCY,
     CONF_FREQUENCY_REQUESTED,
+    CONF_HYSTERESIS,
     CONF_NIBE_AVG,
     CONF_NUMBER_OF_STARTS,
     CONF_OUTDOOR,
     CONF_PUMP_SPEED,
     CONF_RETURN,
+    CONF_STAGE_COLD,
+    CONF_STAGE_MILD,
+    CONF_STAGE_WARM,
     CONF_START_VALUE,
     CONF_SUPPLY,
     CONF_SUPPLY_CALC,
+    CONF_T_HIGH,
+    CONF_T_LOW,
     DASHBOARD_ICON,
     DASHBOARD_TITLE,
     DOMAIN,
@@ -128,6 +134,17 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
         """Return the entity ID of an own sensor."""
         return own(Platform.SENSOR, key)
 
+    def slider(key: str, name: str, icon: str, color: str) -> Card | None:
+        """Build a tile with a slider."""
+        return _tile(
+            own(Platform.NUMBER, key),
+            name,
+            12,
+            icon=icon,
+            color=color,
+            features=[{"type": "numeric-input", "style": "slider"}],
+        )
+
     button = own(Platform.BUTTON, "check_now")
     press = {
         "action": "perform-action",
@@ -175,6 +192,16 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
             _tile(sensor("errors"), "Fehler in Folge"),
             _tile(sensor("writes"), "Schreibzugriffe", color="deep-purple"),
             _tile(button, "Jetzt prüfen", 12, tap_action=press, icon_tap_action=press),
+        ],
+        [
+            # Ordered from warm to cold, like on a thermometer.
+            _heading("Temperaturzonen", "mdi:tune-vertical"),
+            slider(CONF_STAGE_WARM, "Startwert mild", "mdi:sun-thermometer", "orange"),
+            slider(CONF_T_HIGH, "Grenze mild / Übergang", "mdi:arrow-up", "grey"),
+            slider(CONF_STAGE_MILD, "Startwert Übergang", "mdi:thermometer", "teal"),
+            slider(CONF_T_LOW, "Grenze Übergang / kalt", "mdi:arrow-down", "grey"),
+            slider(CONF_STAGE_COLD, "Startwert kalt", "mdi:snowflake", "blue"),
+            slider(CONF_HYSTERESIS, "Puffer (±)", "mdi:arrow-expand-vertical", "grey"),
         ],
         [
             _heading("Außentemperatur", "mdi:thermometer"),

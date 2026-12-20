@@ -165,6 +165,26 @@
         "name": "Check now"
       }
     },
+    "number": {
+      "stage_warm": {
+        "name": "Start value mild"
+      },
+      "stage_mild": {
+        "name": "Start value transition"
+      },
+      "stage_cold": {
+        "name": "Start value cold"
+      },
+      "t_high": {
+        "name": "Mild threshold"
+      },
+      "t_low": {
+        "name": "Cold threshold"
+      },
+      "hysteresis": {
+        "name": "Threshold hysteresis"
+      }
+    },
     "binary_sensor": {
       "very_high_heating": {
         "name": "Above 75 Hz heating"
@@ -315,6 +335,12 @@
     }
   },
   "exceptions": {
+    "stages_not_ascending": {
+      "message": "The start values must ascend, for example −300, −220, −150."
+    },
+    "thresholds_too_close": {
+      "message": "The gap between the thresholds must exceed twice the hysteresis."
+    },
     "check_running": {
       "message": "A check is already running."
     },

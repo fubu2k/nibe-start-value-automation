@@ -97,6 +97,16 @@ CONF_NOTIFY_ACTIONS: Final = "notify_actions"
 CONF_SHOW_DASHBOARD: Final = "show_dashboard"
 CONF_STARTS_LIMIT: Final = "starts_limit"
 
+# (minimum, maximum, step), shared by the forms and the sliders
+STAGE_RANGE: Final = (-600, -30, 10)
+T_HIGH_RANGE: Final = (-10.0, 20.0, 0.5)
+T_LOW_RANGE: Final = (-15.0, 15.0, 0.5)
+HYSTERESIS_RANGE: Final = (0.25, 3.0, 0.25)
+
+# Same unit as "start compressor" in myUplink. History graphs only draw values
+# with the same unit into one chart.
+UNIT_DEGREE_MINUTES: Final = "DM"
+
 TIME_KEYS: Final = (CONF_TIME_1, CONF_TIME_1_RETRY, CONF_TIME_2, CONF_TIME_2_RETRY)
 
 DEFAULT_OPTIONS: Final[dict[str, object]] = {

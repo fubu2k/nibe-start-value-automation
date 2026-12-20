@@ -11,6 +11,7 @@ import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
 from custom_components.nibe_gm.const import DEFAULT_OPTIONS, DOMAIN
@@ -101,8 +102,10 @@ async def now(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> datetime:
 
 
 @pytest.fixture
-def pump(hass: HomeAssistant, now: datetime) -> HeatPump:
+async def pump(hass: HomeAssistant, now: datetime) -> HeatPump:
     """Return the simulated heat pump."""
+    # Load "number" first, otherwise it would replace the simulated action later.
+    assert await async_setup_component(hass, "number", {})
     return HeatPump(hass)
 
 

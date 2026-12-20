@@ -46,11 +46,16 @@ from .const import (
     CONF_T_LOW,
     DEFAULT_OPTIONS,
     DOMAIN,
+    HYSTERESIS_RANGE,
     MYUPLINK_DOMAIN,
     OPTIONAL_ENTITIES,
     PARAMETER_IDS,
     REQUIRED_ENTITIES,
+    STAGE_RANGE,
+    T_HIGH_RANGE,
+    T_LOW_RANGE,
     TIME_KEYS,
+    UNIT_DEGREE_MINUTES,
 )
 from .coordinator import async_create_notify_script
 from .logic import stage_errors
@@ -70,16 +75,16 @@ def _number(
     return NumberSelector(config)
 
 
-STAGE = _number(-600, -30, 10, "GM")
+STAGE = _number(*STAGE_RANGE, UNIT_DEGREE_MINUTES)
 
 STAGES_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_STAGE_WARM): STAGE,
         vol.Required(CONF_STAGE_MILD): STAGE,
         vol.Required(CONF_STAGE_COLD): STAGE,
-        vol.Required(CONF_T_HIGH): _number(-10, 20, 0.5, "°C"),
-        vol.Required(CONF_T_LOW): _number(-15, 15, 0.5, "°C"),
-        vol.Required(CONF_HYSTERESIS): _number(0.25, 3, 0.25, "K"),
+        vol.Required(CONF_T_HIGH): _number(*T_HIGH_RANGE, "°C"),
+        vol.Required(CONF_T_LOW): _number(*T_LOW_RANGE, "°C"),
+        vol.Required(CONF_HYSTERESIS): _number(*HYSTERESIS_RANGE, "K"),
     }
 )
 INITIAL_STAGES_SCHEMA = STAGES_SCHEMA.extend(

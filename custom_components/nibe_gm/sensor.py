@@ -22,16 +22,17 @@ from homeassistant.const import (
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import CONF_DEGREE_MINUTES, CONF_FREQUENCY, CONF_NUMBER_OF_STARTS
+from .const import (
+    CONF_DEGREE_MINUTES,
+    CONF_FREQUENCY,
+    CONF_NUMBER_OF_STARTS,
+    UNIT_DEGREE_MINUTES,
+)
 from .coordinator import NibeGmConfigEntry, NibeGmData
 from .entity import NibeGmEntity
 from .logic import CheckResult
 
 PARALLEL_UPDATES = 0
-
-# Same unit as "start compressor" in myUplink. History graphs only draw values
-# with the same unit into one chart.
-UNIT_DEGREE_MINUTES = "DM"
 
 RESULTS = [result.value for result in CheckResult]
 

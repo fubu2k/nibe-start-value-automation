@@ -3,6 +3,12 @@
     "button": {
       "check_now": { "default": "mdi:clipboard-check-outline" }
     },
+    "number": {
+      "hysteresis": { "default": "mdi:arrow-expand-vertical" },
+      "stage_cold": { "default": "mdi:snowflake" },
+      "stage_mild": { "default": "mdi:thermometer" },
+      "stage_warm": { "default": "mdi:sun-thermometer" }
+    },
     "sensor": {
       "after_defrost_today": { "default": "mdi:snowflake-melt" },
       "after_defrost_week": { "default": "mdi:snowflake-melt" },

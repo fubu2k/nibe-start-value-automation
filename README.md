@@ -47,6 +47,15 @@ Beide rechnen mit derselben Formel und denselben Standardwerten.
 
 Es lässt sich nicht direkt bearbeiten. Willst du es anpassen, führe unter *Entwicklerwerkzeuge → Aktionen* die Aktion `nibe_gm.get_dashboard` aus und füge das Ergebnis in ein eigenes Dashboard ein. Ausblenden kannst du es unter *Konfigurieren → Dashboard*.
 
+## Temperaturzonen per Schieberegler
+
+Im Dashboard stellst du die drei Startwerte, die beiden Grenzen und den Puffer mit Schiebereglern ein. Die Kachel **Zielwert** zeigt sofort, was dabei herauskommt.
+
+- Ein Regler schreibt **nie direkt** in die Wärmepumpe. Die Änderung wirkt bei der nächsten Prüfung oder über „Jetzt prüfen“, und auch dann nur nach Ablauf der Sperrzeit.
+- Änderst du den Startwert der Zone, die gerade gilt, kostet das einen Schreibzugriff. Probiere also ruhig am Regler, aber nicht jeden Tag an der Wärmepumpe.
+- Die Regler begrenzen sich gegenseitig. „Mild“ kann zum Beispiel nie über „Übergang“ liegen.
+- Regler und Formular (*Konfigurieren → Stufen und Schwellen*) zeigen immer dieselben Werte.
+
 ## So arbeitet die Integration
 
 Regeln und Sicherheiten sind die des Blueprints ([Abschnitt 1](#1-was-macht-die-automation)). Dazu kommt:

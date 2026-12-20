@@ -165,6 +165,26 @@
         "name": "Jetzt prüfen"
       }
     },
+    "number": {
+      "stage_warm": {
+        "name": "Startwert mild"
+      },
+      "stage_mild": {
+        "name": "Startwert Übergang"
+      },
+      "stage_cold": {
+        "name": "Startwert kalt"
+      },
+      "t_high": {
+        "name": "Grenze mild"
+      },
+      "t_low": {
+        "name": "Grenze kalt"
+      },
+      "hysteresis": {
+        "name": "Puffer an den Grenzen"
+      }
+    },
     "binary_sensor": {
       "very_high_heating": {
         "name": "Über 75 Hz Heizung"
@@ -315,6 +335,12 @@
     }
   },
   "exceptions": {
+    "stages_not_ascending": {
+      "message": "Die Startwerte müssen aufsteigen, zum Beispiel −300, −220, −150."
+    },
+    "thresholds_too_close": {
+      "message": "Der Abstand der Schwellen muss größer sein als die doppelte Hysterese."
+    },
     "check_running": {
       "message": "Es läuft schon eine Prüfung."
     },

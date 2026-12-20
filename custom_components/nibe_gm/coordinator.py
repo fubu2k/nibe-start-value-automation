@@ -31,7 +31,7 @@ from homeassistant.core import (
     State,
     callback,
 )
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv, issue_registry as ir
 from homeassistant.helpers.event import (
     async_track_state_change_event,
@@ -83,7 +83,7 @@ from .history import (
     compressor_day,
     frequency_mean_max,
 )
-from .logic import CheckResult, Evaluation, Settings, Snapshot, evaluate
+from .logic import CheckResult, Evaluation, Settings, Snapshot, evaluate, stage_errors
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -494,6 +494,23 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         self._async_check_conflicts()
         await self._store.async_save(self._stored_data())
         self.async_refresh_data()
+
+    @callback
+    def async_change_setting(self, key: str, value: float) -> None:
+        """Save a setting. This alone never writes to the heat pump.
+
+        The options stay the only source, so form and sliders always agree.
+        """
+        options = {**self.config_entry.options, key: value}
+        if errors := stage_errors(options):
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key=errors["base"]
+            )
+        self.hass.config_entries.async_update_entry(self.config_entry, options=options)
+        self.settings = Settings.from_options(options)
+        self.async_refresh_data()
+        # The calculated data may be unchanged, but the limits have moved.
+        self.async_update_listeners()
 
     @callback
     def _async_scheduled_check(self, _now: datetime) -> None:
