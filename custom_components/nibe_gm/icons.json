@@ -1,0 +1,35 @@
+{
+  "entity": {
+    "button": {
+      "check_now": { "default": "mdi:clipboard-check-outline" }
+    },
+    "sensor": {
+      "after_defrost_today": { "default": "mdi:snowflake-melt" },
+      "after_defrost_week": { "default": "mdi:snowflake-melt" },
+      "cold_today": { "default": "mdi:snowflake" },
+      "cold_week": { "default": "mdi:snowflake" },
+      "defrosts_today": { "default": "mdi:snowflake-melt" },
+      "degree_minutes": { "default": "mdi:timer-sand" },
+      "errors": { "default": "mdi:alert-circle-outline" },
+      "last_result": { "default": "mdi:clipboard-text-clock-outline" },
+      "limit_date": { "default": "mdi:calendar-clock" },
+      "share_low": { "default": "mdi:speedometer-slow" },
+      "share_peak": { "default": "mdi:speedometer" },
+      "starts_14_days": { "default": "mdi:counter" },
+      "starts_per_day": { "default": "mdi:counter" },
+      "starts_today": { "default": "mdi:counter" },
+      "starts_week": { "default": "mdi:counter" },
+      "status": { "default": "mdi:shield-check-outline" },
+      "switch_today": { "default": "mdi:swap-horizontal" },
+      "switch_week": { "default": "mdi:swap-horizontal" },
+      "target": { "default": "mdi:target" },
+      "writes": { "default": "mdi:memory" }
+    },
+    "switch": {
+      "automation": { "default": "mdi:robot" }
+    }
+  },
+  "services": {
+    "get_dashboard": { "service": "mdi:view-dashboard-outline" }
+  }
+}

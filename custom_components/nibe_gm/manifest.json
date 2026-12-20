@@ -1,0 +1,15 @@
+{
+  "domain": "nibe_gm",
+  "name": "NIBE Startwert-Automatik",
+  "after_dependencies": ["automation", "myuplink", "recorder"],
+  "codeowners": ["@fubu2k"],
+  "config_flow": true,
+  "dependencies": ["frontend", "lovelace"],
+  "documentation": "https://github.com/fubu2k/nibe-vvm320-startwert-automation",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/fubu2k/nibe-vvm320-startwert-automation/issues",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "1.0.0"
+}

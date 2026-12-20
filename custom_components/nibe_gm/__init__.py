@@ -1,0 +1,133 @@
+"""Adapts the compressor start value of a NIBE heat pump to the outdoor temperature."""
+
+from __future__ import annotations
+
+import logging
+
+from homeassistant.const import Platform
+from homeassistant.core import (
+    Event,
+    HomeAssistant,
+    ServiceCall,
+    ServiceResponse,
+    SupportsResponse,
+    callback,
+)
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import config_validation as cv, issue_registry as ir
+from homeassistant.helpers.entity_registry import EventEntityRegistryUpdatedData
+from homeassistant.helpers.event import async_track_entity_registry_updated_event
+from homeassistant.helpers.storage import Store
+from homeassistant.helpers.typing import ConfigType
+
+from .const import (
+    CONF_SHOW_DASHBOARD,
+    DOMAIN,
+    ISSUE_CONFLICT,
+    ISSUE_SELF_DISABLED,
+    SERVICE_GET_DASHBOARD,
+    STORAGE_KEY,
+    STORAGE_VERSION,
+)
+from .coordinator import NibeGmConfigEntry, NibeGmCoordinator
+from .dashboard_config import async_build_dashboard
+
+try:
+    from .dashboard import async_register_dashboard
+except ImportError:
+    # Lovelace internals changed. The control must keep working regardless.
+    async_register_dashboard = None
+
+_LOGGER = logging.getLogger(__name__)
+
+PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.SENSOR, Platform.SWITCH]
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Register the action."""
+
+    @callback
+    def get_dashboard(call: ServiceCall) -> ServiceResponse:
+        """Return the dashboard configuration for copying."""
+        entries = hass.config_entries.async_loaded_entries(DOMAIN)
+        if not entries:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="not_loaded"
+            )
+        return async_build_dashboard(hass, entries[0])
+
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_GET_DASHBOARD,
+        get_dashboard,
+        supports_response=SupportsResponse.ONLY,
+    )
+    return True
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: NibeGmConfigEntry) -> bool:
+    """Set up the integration."""
+    coordinator = NibeGmCoordinator(hass, entry)
+    await coordinator.async_config_entry_first_refresh()
+    entry.runtime_data = coordinator
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+
+    _async_follow_renames(hass, entry)
+    if entry.options.get(CONF_SHOW_DASHBOARD, True):
+        _async_add_dashboard(hass, entry)
+    return True
+
+
+@callback
+def _async_add_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> None:
+    """Register the dashboard. Problems here never stop the control."""
+    if async_register_dashboard is None:
+        _LOGGER.warning("This Home Assistant version does not support the dashboard")
+        return
+    try:
+        async_register_dashboard(hass, entry)
+    except (AttributeError, KeyError, TypeError, ValueError) as err:
+        _LOGGER.warning("Could not add the dashboard: %s", err)
+
+
+@callback
+def _async_follow_renames(hass: HomeAssistant, entry: NibeGmConfigEntry) -> None:
+    """Adjust the configuration when a source entity gets a new entity ID."""
+
+    @callback
+    def registry_updated(event: Event[EventEntityRegistryUpdatedData]) -> None:
+        """Take over the new entity ID."""
+        if event.data["action"] != "update":
+            return
+        old_entity_id = event.data.get("old_entity_id")
+        if old_entity_id is None:
+            return
+        data = {
+            key: event.data["entity_id"] if value == old_entity_id else value
+            for key, value in entry.data.items()
+        }
+        hass.config_entries.async_update_entry(entry, data=data)
+        hass.config_entries.async_schedule_reload(entry.entry_id)
+
+    entry.async_on_unload(
+        async_track_entity_registry_updated_event(
+            hass, list(entry.runtime_data.entities.values()), registry_updated
+        )
+    )
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: NibeGmConfigEntry) -> bool:
+    """Unload the integration."""
+    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        return False
+    await entry.runtime_data.async_close()
+    return True
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: NibeGmConfigEntry) -> None:
+    """Delete the stored data and open repair issues."""
+    await Store(hass, STORAGE_VERSION, STORAGE_KEY).async_remove()
+    for issue_id in (ISSUE_CONFLICT, ISSUE_SELF_DISABLED):
+        ir.async_delete_issue(hass, DOMAIN, issue_id)

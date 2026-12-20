@@ -1,0 +1,253 @@
+"""Time-weighted evaluation of readings, free of Home Assistant imports."""
+
+from __future__ import annotations
+
+from collections import deque
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from enum import StrEnum
+from typing import Any, Self
+
+from .const import (
+    FREQUENCY_LOW,
+    FREQUENCY_PEAK,
+    FREQUENCY_VERY_HIGH,
+    STARTS_WINDOW,
+)
+
+# A bigger jump comes from a replaced or reset counter, not from real starts.
+MAX_PLAUSIBLE_INCREMENT = 100
+# Steps after an outage are counted, but their kind cannot be determined.
+MAX_CLASSIFIED_INCREMENT = 5
+DEFROST_FOLLOW_UP = timedelta(minutes=12)
+RUNNING_BEFORE_SWITCH = timedelta(minutes=7)
+
+
+class StepHistory:
+    """Readings that stay valid until the next one. None marks a gap."""
+
+    def __init__(self, keep: timedelta) -> None:
+        """Initialize with the time span to keep."""
+        self._keep = keep
+        self._samples: deque[tuple[datetime, float | None]] = deque()
+
+    def add(self, timestamp: datetime, value: float | None) -> None:
+        """Append a reading. Older and unchanged readings are ignored."""
+        if self._samples:
+            last_timestamp, last_value = self._samples[-1]
+            if timestamp < last_timestamp or value == last_value:
+                return
+        self._samples.append((timestamp, value))
+        cutoff = timestamp - self._keep
+        # The last sample before the cutoff still defines the value at the cutoff.
+        while len(self._samples) > 1 and self._samples[1][0] <= cutoff:
+            self._samples.popleft()
+
+    def segments(
+        self, start: datetime, end: datetime
+    ) -> Iterator[tuple[datetime, datetime, float]]:
+        """Yield (start, end, value) for every span with a valid value."""
+        samples = list(self._samples)
+        for index, (timestamp, value) in enumerate(samples):
+            following = samples[index + 1][0] if index + 1 < len(samples) else end
+            seg_start = max(timestamp, start)
+            seg_end = min(following, end)
+            if value is not None and seg_end > seg_start:
+                yield seg_start, seg_end, value
+
+    def mean(
+        self, start: datetime, end: datetime, min_coverage: timedelta
+    ) -> float | None:
+        """Return the time-weighted mean or None without enough readings."""
+        area = 0.0
+        covered = 0.0
+        for seg_start, seg_end, value in self.segments(start, end):
+            seconds = (seg_end - seg_start).total_seconds()
+            area += seconds * value
+            covered += seconds
+        if covered <= 0 or covered < min_coverage.total_seconds():
+            return None
+        return area / covered
+
+
+@dataclass(frozen=True, slots=True)
+class CompressorDay:
+    """Compressor runtime since midnight in seconds."""
+
+    runtime: float = 0.0
+    low: float = 0.0
+    peak: float = 0.0
+    very_high_heating: float = 0.0
+    very_high_hot_water: float = 0.0
+
+
+def compressor_day(
+    frequency: StepHistory, priority: StepHistory, start: datetime, end: datetime
+) -> CompressorDay:
+    """Sum up the runtimes per frequency range and operating mode."""
+    runtime = low = peak = heating = hot_water = 0.0
+    for seg_start, seg_end, value in frequency.segments(start, end):
+        if value <= 0:
+            continue
+        seconds = (seg_end - seg_start).total_seconds()
+        runtime += seconds
+        if value <= FREQUENCY_LOW:
+            low += seconds
+        if value > FREQUENCY_PEAK:
+            peak += seconds
+        if value <= FREQUENCY_VERY_HIGH:
+            continue
+        for mode_start, mode_end, mode in priority.segments(seg_start, seg_end):
+            mode_seconds = (mode_end - mode_start).total_seconds()
+            if round(mode) == 30:
+                heating += mode_seconds
+            elif round(mode) == 20:
+                hot_water += mode_seconds
+    return CompressorDay(runtime, low, peak, heating, hot_water)
+
+
+def frequency_mean_max(
+    frequency: StepHistory, start: datetime, end: datetime
+) -> tuple[float | None, float | None]:
+    """Return the mean while running and the maximum of a time span."""
+    area = seconds = 0.0
+    maximum: float | None = None
+    for seg_start, seg_end, value in frequency.segments(start, end):
+        maximum = value if maximum is None else max(maximum, value)
+        if value > 0:
+            span = (seg_end - seg_start).total_seconds()
+            area += value * span
+            seconds += span
+    return (area / seconds if seconds else None), maximum
+
+
+class StartKind(StrEnum):
+    """Kind of a compressor start."""
+
+    COLD = "cold"
+    AFTER_DEFROST = "after_defrost"
+    MODE_SWITCH = "mode_switch"
+
+
+@dataclass(slots=True)
+class CompressorTracker:
+    """Counts and classifies starts and defrosts. Survives restarts."""
+
+    last_count: int | None = None
+    since: datetime | None = None
+    starts: list[tuple[datetime, int, StartKind | None]] = field(default_factory=list)
+    defrosts: list[datetime] = field(default_factory=list)
+    defrost_active: bool | None = None
+    defrost_ended: datetime | None = None
+    status: int | None = None
+    status_changed: datetime | None = None
+
+    def update_defrost(self, timestamp: datetime, value: float) -> bool:
+        """Process the defrost signal. Return True if it changed."""
+        active = value >= 0.5
+        if active == self.defrost_active:
+            return False
+        if active and self.defrost_active is not None:
+            self.defrosts.append(timestamp)
+        elif not active and self.defrost_active:
+            self.defrost_ended = timestamp
+        self.defrost_active = active
+        self._prune(timestamp)
+        return True
+
+    def update_status(self, timestamp: datetime, value: float) -> None:
+        """Process the compressor status (20 off, 40 starting, 60 running)."""
+        if (status := round(value)) != self.status:
+            self.status = status
+            self.status_changed = timestamp
+
+    def update_count(
+        self, timestamp: datetime, value: float, *, classify: bool
+    ) -> bool:
+        """Process the start counter. Return True if it changed."""
+        count = round(value)
+        if count == self.last_count:
+            return False
+        previous, self.last_count = self.last_count, count
+        if previous is None:
+            self.since = timestamp
+            return True
+        if 0 < (increment := count - previous) <= MAX_PLAUSIBLE_INCREMENT:
+            kind = None
+            if classify and increment <= MAX_CLASSIFIED_INCREMENT:
+                kind = self._classify(timestamp)
+            self.starts.append((timestamp, increment, kind))
+        self._prune(timestamp)
+        return True
+
+    def _classify(self, timestamp: datetime) -> StartKind:
+        """Determine the kind of a start from defrost and compressor status."""
+        if self.defrost_active or (
+            self.defrost_ended is not None
+            and timestamp - self.defrost_ended < DEFROST_FOLLOW_UP
+        ):
+            return StartKind.AFTER_DEFROST
+        if (
+            self.status in (40, 60)
+            and self.status_changed is not None
+            and timestamp - self.status_changed > RUNNING_BEFORE_SWITCH
+        ):
+            return StartKind.MODE_SWITCH
+        return StartKind.COLD
+
+    def count_starts(self, start: datetime, kind: StartKind | None = None) -> int:
+        """Return the number of starts since a point in time."""
+        return sum(
+            count
+            for timestamp, count, event_kind in self.starts
+            if timestamp >= start and (kind is None or event_kind is kind)
+        )
+
+    def count_defrosts(self, start: datetime) -> int:
+        """Return the number of defrosts since a point in time."""
+        return sum(timestamp >= start for timestamp in self.defrosts)
+
+    def starts_per_day(self, now: datetime) -> float | None:
+        """Return the daily average, based on the span actually observed."""
+        if self.since is None:
+            return None
+        start = max(self.since, now - STARTS_WINDOW)
+        days = (now - start) / timedelta(days=1)
+        return self.count_starts(start) / days if days >= 1 else None
+
+    def _prune(self, now: datetime) -> None:
+        """Drop events that no evaluation needs any more."""
+        cutoff = now - STARTS_WINDOW - timedelta(days=1)
+        self.starts = [event for event in self.starts if event[0] >= cutoff]
+        self.defrosts = [event for event in self.defrosts if event >= cutoff]
+
+    def as_dict(self) -> dict[str, Any]:
+        """Return a JSON-serializable representation."""
+        return {
+            "last_count": self.last_count,
+            "since": self.since.isoformat() if self.since else None,
+            "starts": [[ts.isoformat(), n, kind] for ts, n, kind in self.starts],
+            "defrosts": [ts.isoformat() for ts in self.defrosts],
+            "defrost_active": self.defrost_active,
+            "defrost_ended": (
+                self.defrost_ended.isoformat() if self.defrost_ended else None
+            ),
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> Self:
+        """Restore from the stored representation."""
+        since = data.get("since")
+        ended = data.get("defrost_ended")
+        return cls(
+            last_count=data.get("last_count"),
+            since=datetime.fromisoformat(since) if since else None,
+            starts=[
+                (datetime.fromisoformat(ts), n, StartKind(kind) if kind else None)
+                for ts, n, kind in data.get("starts", [])
+            ],
+            defrosts=[datetime.fromisoformat(ts) for ts in data.get("defrosts", [])],
+            defrost_active=data.get("defrost_active"),
+            defrost_ended=datetime.fromisoformat(ended) if ended else None,
+        )

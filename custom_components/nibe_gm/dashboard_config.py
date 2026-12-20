@@ -1,0 +1,336 @@
+"""Builds the dashboard from the configured and the own entities."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from homeassistant.const import Platform
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
+
+from .const import (
+    CONF_DEFROST,
+    CONF_DEGREE_MINUTES,
+    CONF_FLOW,
+    CONF_FREQUENCY,
+    CONF_FREQUENCY_REQUESTED,
+    CONF_NIBE_AVG,
+    CONF_NUMBER_OF_STARTS,
+    CONF_OUTDOOR,
+    CONF_PUMP_SPEED,
+    CONF_RETURN,
+    CONF_START_VALUE,
+    CONF_SUPPLY,
+    CONF_SUPPLY_CALC,
+    DASHBOARD_ICON,
+    DASHBOARD_TITLE,
+    DOMAIN,
+)
+from .coordinator import NibeGmConfigEntry
+
+type Card = dict[str, Any]
+
+
+def _heading(text: str, icon: str, style: str = "subtitle") -> Card:
+    """Build a heading."""
+    return {"type": "heading", "heading": text, "heading_style": style, "icon": icon}
+
+
+def _tile(
+    entity: str | None, name: str, columns: int | str = 6, **extra: Any
+) -> Card | None:
+    """Build a tile or None if the entity does not exist."""
+    if entity is None:
+        return None
+    return {
+        "type": "tile",
+        "entity": entity,
+        "name": name,
+        "grid_options": {"columns": columns},
+        **extra,
+    }
+
+
+def _history(
+    title: str, hours: int, *entities: tuple[str | None, str, str | None]
+) -> Card | None:
+    """Build a history graph from (entity, name, color)."""
+    rows = [
+        {"entity": entity, "name": name, **({"color": color} if color else {})}
+        for entity, name, color in entities
+        if entity is not None
+    ]
+    if not rows:
+        return None
+    return {
+        "type": "history-graph",
+        "title": title,
+        "hours_to_show": hours,
+        "entities": rows,
+        "grid_options": {"columns": "full"},
+    }
+
+
+def _statistics(
+    title: str,
+    entity: str | None,
+    *,
+    days: int,
+    stat_types: list[str],
+    period: str = "day",
+    chart_type: str = "bar",
+) -> Card | None:
+    """Build a statistics graph."""
+    if entity is None:
+        return None
+    return {
+        "type": "statistics-graph",
+        "title": title,
+        "entities": [entity],
+        "stat_types": stat_types,
+        "period": period,
+        "chart_type": chart_type,
+        "days_to_show": days,
+        "hide_legend": chart_type == "bar",
+        "grid_options": {"columns": "full"},
+    }
+
+
+def _section(*blocks: list[Card | None]) -> Card | None:
+    """Build a section. Blocks that only hold a heading are left out."""
+    cards: list[Card] = []
+    for block in blocks:
+        present = [card for card in block if card is not None]
+        if any(card["type"] != "heading" for card in present):
+            cards.extend(present)
+    return {"type": "grid", "cards": cards} if cards else None
+
+
+@callback
+def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card:
+    """Return the complete dashboard configuration."""
+    registry = er.async_get(hass)
+    source = entry.runtime_data.entities.get
+
+    def own(platform: Platform, key: str) -> str | None:
+        """Return the current entity ID of an own entity."""
+        entity_id = registry.async_get_entity_id(
+            platform, DOMAIN, f"{entry.entry_id}_{key}"
+        )
+        if entity_id is None:
+            return None
+        registry_entry = registry.async_get(entity_id)
+        if registry_entry is None or registry_entry.disabled:
+            return None
+        return entity_id
+
+    def sensor(key: str) -> str | None:
+        """Return the entity ID of an own sensor."""
+        return own(Platform.SENSOR, key)
+
+    button = own(Platform.BUTTON, "check_now")
+    press = {
+        "action": "perform-action",
+        "perform_action": "button.press",
+        "target": {"entity_id": button},
+    }
+
+    control = _section(
+        [
+            _heading("Gradminuten", "mdi:sigma", "title"),
+            _tile(
+                source(CONF_START_VALUE),
+                "Startwert",
+                icon="mdi:target",
+                color="red",
+            ),
+            _tile(
+                source(CONF_DEGREE_MINUTES),
+                "Gradminuten",
+                icon="mdi:timer-sand",
+                color="blue",
+            ),
+            _history(
+                "Gradminuten und Startwert (12 h)",
+                12,
+                (sensor("degree_minutes"), "Gradminuten", None),
+                (source(CONF_START_VALUE), "Startwert", None),
+            ),
+        ],
+        [
+            _heading("GM-Automatik", "mdi:robot"),
+            _tile(
+                own(Platform.SWITCH, "automation"),
+                "GM-Automatik (an / aus)",
+                12,
+                icon="mdi:robot",
+                color="green",
+                features=[{"type": "toggle"}],
+            ),
+            _tile(sensor("status"), "Status", 12),
+            _tile(sensor("target"), "Zielwert"),
+            _tile(sensor("next_check"), "Nächste Prüfung"),
+            _tile(sensor("last_attempt"), "Letzte Änderung"),
+            _tile(sensor("last_result"), "Letztes Ergebnis"),
+            _tile(sensor("errors"), "Fehler in Folge"),
+            _tile(sensor("writes"), "Schreibzugriffe", color="deep-purple"),
+            _tile(button, "Jetzt prüfen", 12, tap_action=press, icon_tap_action=press),
+        ],
+        [
+            _heading("Außentemperatur", "mdi:thermometer"),
+            _tile(source(CONF_OUTDOOR), "Außen aktuell", 12, color="teal"),
+            _tile(sensor("outdoor_mean"), "6-h-Mittel", 6, color="teal"),
+            _tile(source(CONF_NIBE_AVG), "NIBE-Mittel", 6, color="teal"),
+        ],
+        [
+            _heading("Heizkreis", "mdi:water-pump"),
+            _tile(
+                source(CONF_FLOW),
+                "Durchfluss BF1",
+                icon="mdi:waves-arrow-right",
+                color="cyan",
+            ),
+            _tile(
+                source(CONF_PUMP_SPEED), "Pumpe GP1 (%)", icon="mdi:pump", color="cyan"
+            ),
+            _tile(source(CONF_SUPPLY), "Vorlauf BT2", color="red"),
+            _tile(source(CONF_RETURN), "Rücklauf BT3", color="blue"),
+            _history(
+                "Durchfluss und Pumpe (24 h)",
+                24,
+                (source(CONF_FLOW), "Durchfluss BF1 (l/min)", "cyan"),
+                (source(CONF_PUMP_SPEED), "Pumpe GP1 (%)", "grey"),
+            ),
+            _history(
+                "Vor- und Rücklauf (24 h)",
+                24,
+                (source(CONF_SUPPLY), "Vorlauf", "red"),
+                (source(CONF_RETURN), "Rücklauf", "blue"),
+                (source(CONF_SUPPLY_CALC), "Vorlauf-Soll", "orange"),
+            ),
+        ],
+    )
+
+    compressor = _section(
+        [
+            _heading("Verdichterfrequenz", "mdi:sine-wave", "title"),
+            _tile(source(CONF_FREQUENCY), "Frequenz aktuell", color="green"),
+            _tile(sensor("frequency_max"), "Maximum (24 h)", color="red"),
+            _tile(sensor("frequency_mean"), "Ø Betrieb (24 h)", color="green"),
+            _tile(sensor("runtime_today"), "Laufzeit heute", color="green"),
+            _tile(sensor("share_low"), "Bis 30 Hz heute", color="blue"),
+            _tile(sensor("share_peak"), "Über 50 Hz heute", color="red"),
+        ],
+        [
+            _heading("Über 75 Hz heute", "mdi:speedometer"),
+            _tile(sensor("very_high_heating_today"), "Heizung", color="deep-orange"),
+            _tile(sensor("very_high_hot_water_today"), "Warmwasser", color="amber"),
+            _history(
+                "Über 75 Hz (48 h)",
+                48,
+                (own(Platform.BINARY_SENSOR, "very_high_heating"), "Heizung", None),
+                (
+                    own(Platform.BINARY_SENSOR, "very_high_hot_water"),
+                    "Warmwasser",
+                    None,
+                ),
+            ),
+        ],
+        [
+            _history(
+                "Verdichterfrequenz (24 h)",
+                24,
+                (source(CONF_FREQUENCY), "Ist", None),
+                (source(CONF_FREQUENCY_REQUESTED), "Soll", None),
+            ),
+            _statistics(
+                "Verdichterfrequenz pro Tag (14 Tage, Ø und Max)",
+                source(CONF_FREQUENCY),
+                days=14,
+                stat_types=["mean", "max"],
+                chart_type="line",
+            ),
+        ],
+    )
+
+    starts = _section(
+        [
+            _heading("Verdichterstarts", "mdi:counter", "title"),
+            _tile(sensor("starts_today"), "Heute", color="orange"),
+            _tile(sensor("starts_week"), "Diese Woche", color="orange"),
+            _tile(sensor("starts_14_days"), "14 Tage", color="orange"),
+            _tile(sensor("starts_per_day"), "Ø pro Tag", color="orange"),
+            _tile(source(CONF_NUMBER_OF_STARTS), "Gesamt", 12),
+        ],
+        [
+            _heading("Art der Starts", "mdi:call-split"),
+            _tile(sensor("cold_today"), "Kalt heute", color="blue"),
+            _tile(sensor("cold_week"), "Kalt Woche", color="blue"),
+            _tile(sensor("after_defrost_today"), "Abtauung heute", color="light-blue"),
+            _tile(sensor("after_defrost_week"), "Abtauung Woche", color="light-blue"),
+            _tile(sensor("switch_today"), "Wechsel heute", color="grey"),
+            _tile(sensor("switch_week"), "Wechsel Woche", color="grey"),
+            _history(
+                "Starts nach Art (7 Tage)",
+                168,
+                (sensor("cold_today"), "Kalt", None),
+                (sensor("after_defrost_today"), "Nach Abtauung", None),
+                (sensor("switch_today"), "Wechsel", None),
+            ),
+        ],
+        [
+            _tile(
+                sensor("limit_date"),
+                f"Prognose: {entry.runtime_data.settings.starts_limit:,} Starts "
+                "erreicht".replace(",", "."),
+                "full",
+                color="purple",
+            ),
+            _statistics(
+                "Starts pro Tag (14 Tage)",
+                sensor("starts_today"),
+                days=14,
+                stat_types=["change"],
+            ),
+            _statistics(
+                "Starts pro Woche (8 Wochen)",
+                sensor("starts_week"),
+                days=56,
+                stat_types=["change"],
+                period="week",
+            ),
+            _history(
+                "Starts gesamt (14 Tage)",
+                336,
+                (source(CONF_NUMBER_OF_STARTS), "Starts gesamt", None),
+            ),
+        ],
+        [
+            _heading("Abtauungen", "mdi:snowflake-melt", "title"),
+            _tile(source(CONF_DEFROST), "Aktiv (1 = ja)", icon="mdi:snowflake-melt"),
+            _tile(sensor("defrosts_today"), "Heute", color="light-blue"),
+            _statistics(
+                "Abtauungen pro Tag (14 Tage)",
+                sensor("defrosts_today"),
+                days=14,
+                stat_types=["change"],
+            ),
+        ],
+    )
+
+    return {
+        "views": [
+            {
+                "title": DASHBOARD_TITLE,
+                "path": "waermepumpe",
+                "icon": DASHBOARD_ICON,
+                "type": "sections",
+                "max_columns": 3,
+                "sections": [
+                    section
+                    for section in (control, compressor, starts)
+                    if section is not None
+                ],
+            }
+        ]
+    }

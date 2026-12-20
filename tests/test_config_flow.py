@@ -1,0 +1,171 @@
+"""Setup, reconfiguration, options and translations."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from homeassistant.config_entries import SOURCE_USER
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import entity_registry as er
+
+from custom_components.nibe_gm.binary_sensor import BINARY_SENSORS
+from custom_components.nibe_gm.const import DEFAULT_OPTIONS, DOMAIN, PARAMETER_IDS
+from custom_components.nibe_gm.logic import CheckResult
+from custom_components.nibe_gm.sensor import SENSORS
+
+from .conftest import ENTITIES, HeatPump
+
+REQUIRED = dict(list(ENTITIES.items())[:10])
+OPTIONAL = dict(list(ENTITIES.items())[10:])
+STAGES = {
+    key: DEFAULT_OPTIONS[key]
+    for key in ("stage_warm", "stage_mild", "stage_cold", "t_high", "hysteresis")
+} | {"t_low": 2.0}
+
+
+def suggested(result: dict[str, Any]) -> dict[str, Any]:
+    """Return the prefilled values of a form."""
+    return {
+        str(marker): marker.description["suggested_value"]
+        for marker in result["data_schema"].schema
+        if marker.description and "suggested_value" in marker.description
+    }
+
+
+async def test_setup_with_detection(hass: HomeAssistant) -> None:
+    """Entities are detected by parameter ID, disabled ones are listed."""
+    registry = er.async_get(hass)
+    for key, entity_id in ENTITIES.items():
+        domain, object_id = entity_id.split(".")
+        registry.async_get_or_create(
+            domain,
+            "myuplink",
+            f"emmy-r-123-{PARAMETER_IDS[key]}",
+            suggested_object_id=object_id,
+            disabled_by=(
+                er.RegistryEntryDisabler.INTEGRATION if key == "heating_stop" else None
+            ),
+        )
+    HeatPump(hass)
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    assert result["step_id"] == "user"
+    expected = {k: v for k, v in REQUIRED.items() if k != "heating_stop"}
+    assert suggested(result) == expected
+    assert ENTITIES["heating_stop"] in result["description_placeholders"]["disabled"]
+
+    async def submit(data: dict[str, Any]) -> dict[str, Any]:
+        """Submit the current form."""
+        return await hass.config_entries.flow.async_configure(result["flow_id"], data)
+
+    result = await submit({**REQUIRED, "defrost": "sensor.gibt_es_nicht"})
+    assert result["errors"] == {"defrost": "entity_missing"}
+    result = await submit(REQUIRED)
+    assert result["step_id"] == "statistics"
+    assert suggested(result) == OPTIONAL
+    result = await submit(OPTIONAL)
+    assert result["step_id"] == "stages"
+    assert result["description_placeholders"] == {"current": "-300.0"}
+    result = await submit({**STAGES, "stage_cold": -400, "initial_writes": 18})
+    assert result["errors"] == {"base": "stages_not_ascending"}
+    result = await submit({**STAGES, "initial_writes": 18})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"] == {**ENTITIES, "initial_writes": 18}
+    assert result["options"] == {**DEFAULT_OPTIONS, **STAGES}
+    await hass.async_block_till_done()
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    assert result["reason"] == "single_instance_allowed"
+
+
+async def test_reconfigure_removes_cleared_fields(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """A cleared optional entity is really gone."""
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    result = await entry.start_reconfigure_flow(hass)
+    assert suggested(result) == REQUIRED
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], REQUIRED)
+    optional = {key: item for key, item in OPTIONAL.items() if key != "flow"}
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], optional)
+    assert result["reason"] == "reconfigure_successful"
+    assert "flow" not in entry.data
+    assert entry.data["initial_writes"] == 18
+    await hass.async_block_till_done()
+
+
+async def test_options(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """Every menu item saves its own settings only."""
+    assert await hass.config_entries.async_setup(entry.entry_id)
+
+    async def change(step: str, data: dict[str, Any]) -> dict[str, Any]:
+        """Open a menu item and submit the form."""
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {"next_step_id": step}
+        )
+        assert result["step_id"] == step
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], data
+        )
+        await hass.async_block_till_done()
+        return result
+
+    timing = {
+        key: DEFAULT_OPTIONS[key]
+        for key in (
+            *("time_1", "time_1_retry", "time_2", "time_2_retry", "lock_hours"),
+            *("max_errors", "confirm_minutes", "max_deviation", "supply_tolerance"),
+        )
+    }
+    await change("stages", STAGES)
+    await change("timing", {**timing, "time_1": "05:30:00"})
+    result = await change("notify", {"notify_actions": [{"action": 5, "x": 1}]})
+    assert result["errors"] == {"base": "invalid_actions"}
+    actions = [{"action": "notify.test", "data": {"message": "{{ nachricht_text }}"}}]
+    await change("notify", {"notify_actions": actions})
+    await change("dashboard", {"show_dashboard": False, "starts_limit": 60000})
+    assert entry.options == {
+        **DEFAULT_OPTIONS,
+        **STAGES,
+        "time_1": "05:30:00",
+        "notify_actions": actions,
+        "show_dashboard": False,
+        "starts_limit": 60000,
+    }
+    assert entry.runtime_data.settings.thresholds == (5.0, 2.0)
+    await change("notify", {})
+    assert entry.options["notify_actions"] == []
+
+
+def test_translations_are_complete() -> None:
+    """Both languages cover all entities and states."""
+    folder = Path("custom_components/nibe_gm/translations")
+    languages = {
+        path.stem: json.loads(path.read_text(encoding="utf-8"))
+        for path in folder.glob("*.json")
+    }
+
+    def keys(node: Any, prefix: str = "") -> set[str]:
+        """Return all paths of a nested dictionary."""
+        if not isinstance(node, dict):
+            return {prefix}
+        return {
+            path for key, item in node.items() for path in keys(item, f"{prefix}/{key}")
+        }
+
+    assert keys(languages["de"]) == keys(languages["en"])
+    entities = languages["de"]["entity"]
+    assert set(entities["sensor"]) == {item.key for item in SENSORS}
+    assert set(entities["binary_sensor"]) == {item.key for item in BINARY_SENSORS}
+    assert set(entities["sensor"]["status"]["state"]) == set(CheckResult)

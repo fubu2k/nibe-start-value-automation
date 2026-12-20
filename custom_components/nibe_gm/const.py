@@ -1,0 +1,148 @@
+"""Constants for the NIBE start value automation."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+from typing import Final
+
+DOMAIN: Final = "nibe_gm"
+MYUPLINK_DOMAIN: Final = "myuplink"
+
+# --- Source entities (stored in entry.data) ---------------------------------
+CONF_START_VALUE: Final = "start_value"
+CONF_HEATING_STOP: Final = "heating_stop"
+CONF_OUTDOOR: Final = "outdoor_raw"
+CONF_NIBE_AVG: Final = "nibe_avg"
+CONF_CONNECTIVITY: Final = "connectivity"
+CONF_PRIORITY: Final = "priority"
+CONF_COMPRESSOR_STATUS: Final = "compressor_status"
+CONF_DEFROST: Final = "defrost"
+CONF_SUPPLY: Final = "supply_actual"
+CONF_SUPPLY_CALC: Final = "supply_calc"
+
+CONF_DEGREE_MINUTES: Final = "degree_minutes"
+CONF_FREQUENCY: Final = "frequency"
+CONF_FREQUENCY_REQUESTED: Final = "frequency_requested"
+CONF_NUMBER_OF_STARTS: Final = "number_of_starts"
+CONF_FLOW: Final = "flow"
+CONF_PUMP_SPEED: Final = "pump_speed"
+CONF_RETURN: Final = "return_line"
+
+# Config key -> entity domain
+REQUIRED_ENTITIES: Final[dict[str, str]] = {
+    CONF_START_VALUE: "number",
+    CONF_HEATING_STOP: "number",
+    CONF_OUTDOOR: "sensor",
+    CONF_NIBE_AVG: "sensor",
+    CONF_CONNECTIVITY: "binary_sensor",
+    CONF_PRIORITY: "sensor",
+    CONF_COMPRESSOR_STATUS: "sensor",
+    CONF_DEFROST: "sensor",
+    CONF_SUPPLY: "sensor",
+    CONF_SUPPLY_CALC: "sensor",
+}
+OPTIONAL_ENTITIES: Final[dict[str, str]] = {
+    CONF_DEGREE_MINUTES: "sensor",
+    CONF_FREQUENCY: "sensor",
+    CONF_FREQUENCY_REQUESTED: "sensor",
+    CONF_NUMBER_OF_STARTS: "sensor",
+    CONF_FLOW: "sensor",
+    CONF_PUMP_SPEED: "sensor",
+    CONF_RETURN: "sensor",
+}
+
+# myUplink builds unique IDs as "<device id>-<parameter id>". The parameter ID
+# neither depends on the language nor on renamed entities.
+PARAMETER_IDS: Final[dict[str, str]] = {
+    CONF_START_VALUE: "47206",
+    CONF_HEATING_STOP: "47375",
+    CONF_OUTDOOR: "40004",
+    CONF_NIBE_AVG: "40067",
+    CONF_CONNECTIVITY: "connection_state",
+    CONF_PRIORITY: "49994",
+    CONF_COMPRESSOR_STATUS: "44064",
+    CONF_DEFROST: "44703",
+    CONF_SUPPLY: "40008",
+    CONF_SUPPLY_CALC: "43009",
+    CONF_DEGREE_MINUTES: "40941",
+    CONF_FREQUENCY: "44701",
+    CONF_FREQUENCY_REQUESTED: "40782",
+    CONF_NUMBER_OF_STARTS: "44069",
+    CONF_FLOW: "40072",
+    CONF_PUMP_SPEED: "44396",
+    CONF_RETURN: "40012",
+}
+
+CONF_INITIAL_WRITES: Final = "initial_writes"
+
+# --- Settings (stored in entry.options) -------------------------------------
+CONF_STAGE_WARM: Final = "stage_warm"
+CONF_STAGE_MILD: Final = "stage_mild"
+CONF_STAGE_COLD: Final = "stage_cold"
+CONF_T_HIGH: Final = "t_high"
+CONF_T_LOW: Final = "t_low"
+CONF_HYSTERESIS: Final = "hysteresis"
+
+CONF_TIME_1: Final = "time_1"
+CONF_TIME_1_RETRY: Final = "time_1_retry"
+CONF_TIME_2: Final = "time_2"
+CONF_TIME_2_RETRY: Final = "time_2_retry"
+CONF_LOCK_HOURS: Final = "lock_hours"
+CONF_MAX_ERRORS: Final = "max_errors"
+CONF_CONFIRM_MINUTES: Final = "confirm_minutes"
+CONF_MAX_DEVIATION: Final = "max_deviation"
+CONF_SUPPLY_TOLERANCE: Final = "supply_tolerance"
+
+CONF_NOTIFY_ACTIONS: Final = "notify_actions"
+CONF_SHOW_DASHBOARD: Final = "show_dashboard"
+CONF_STARTS_LIMIT: Final = "starts_limit"
+
+TIME_KEYS: Final = (CONF_TIME_1, CONF_TIME_1_RETRY, CONF_TIME_2, CONF_TIME_2_RETRY)
+
+DEFAULT_OPTIONS: Final[dict[str, object]] = {
+    CONF_STAGE_WARM: -300,
+    CONF_STAGE_MILD: -220,
+    CONF_STAGE_COLD: -150,
+    CONF_T_HIGH: 5.0,
+    CONF_T_LOW: -3.0,
+    CONF_HYSTERESIS: 0.75,
+    CONF_TIME_1: "00:00:00",
+    CONF_TIME_1_RETRY: "01:00:00",
+    CONF_TIME_2: "12:00:00",
+    CONF_TIME_2_RETRY: "13:00:00",
+    CONF_LOCK_HOURS: 11,
+    CONF_MAX_ERRORS: 2,
+    CONF_CONFIRM_MINUTES: 5,
+    CONF_MAX_DEVIATION: 6,
+    CONF_SUPPLY_TOLERANCE: 5,
+    CONF_NOTIFY_ACTIONS: [],
+    CONF_SHOW_DASHBOARD: True,
+    CONF_STARTS_LIMIT: 50000,
+}
+
+# --- Windows and limits -----------------------------------------------------
+MEAN_WINDOW: Final = timedelta(hours=6)
+# At least half of the window needs real readings, otherwise nothing is written.
+MEAN_MIN_COVERAGE: Final = timedelta(hours=3)
+FREQUENCY_WINDOW: Final = timedelta(hours=24)
+# A local day lasts up to 25 hours when daylight saving time ends.
+FREQUENCY_KEEP: Final = timedelta(hours=26)
+STARTS_WINDOW: Final = timedelta(days=14)
+UPDATE_INTERVAL: Final = timedelta(minutes=1)
+
+FREQUENCY_LOW: Final = 30.0
+FREQUENCY_PEAK: Final = 50.0
+FREQUENCY_VERY_HIGH: Final = 75.0
+
+STORAGE_VERSION: Final = 1
+STORAGE_KEY: Final = DOMAIN
+STORAGE_SAVE_DELAY: Final = 30
+
+DASHBOARD_URL_PATH: Final = "nibe-startwert"
+DASHBOARD_TITLE: Final = "NIBE Wärmepumpe"
+DASHBOARD_ICON: Final = "mdi:heat-pump"
+
+ISSUE_SELF_DISABLED: Final = "self_disabled"
+ISSUE_CONFLICT: Final = "conflicting_automation"
+
+SERVICE_GET_DASHBOARD: Final = "get_dashboard"

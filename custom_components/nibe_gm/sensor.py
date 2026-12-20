@@ -1,0 +1,251 @@
+"""Sensors for the automation and the compressor statistics."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import date, datetime
+
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorEntityDescription,
+    SensorStateClass,
+)
+from homeassistant.const import (
+    PERCENTAGE,
+    EntityCategory,
+    UnitOfFrequency,
+    UnitOfTemperature,
+    UnitOfTime,
+)
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+
+from .const import CONF_DEGREE_MINUTES, CONF_FREQUENCY, CONF_NUMBER_OF_STARTS
+from .coordinator import NibeGmConfigEntry, NibeGmData
+from .entity import NibeGmEntity
+from .logic import CheckResult
+
+PARALLEL_UPDATES = 0
+
+# Same unit as "start compressor" in myUplink. History graphs only draw values
+# with the same unit into one chart.
+UNIT_DEGREE_MINUTES = "DM"
+
+RESULTS = [result.value for result in CheckResult]
+
+
+@dataclass(frozen=True, kw_only=True)
+class NibeGmSensorDescription(SensorEntityDescription):
+    """Describes a sensor."""
+
+    value_fn: Callable[[NibeGmData], date | datetime | float | str | None]
+    # The sensor is only created if this optional source entity is configured.
+    source: str | None = None
+
+
+def _counter(
+    key: str,
+    value_fn: Callable[[NibeGmData], int | None],
+    source: str | None = CONF_NUMBER_OF_STARTS,
+) -> NibeGmSensorDescription:
+    """Describe a counter that resets every day or week."""
+    return NibeGmSensorDescription(
+        key=key,
+        translation_key=key,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        value_fn=value_fn,
+        source=source,
+    )
+
+
+def _duration(
+    key: str, value_fn: Callable[[NibeGmData], float]
+) -> NibeGmSensorDescription:
+    """Describe a daily runtime in hours."""
+    return NibeGmSensorDescription(
+        key=key,
+        translation_key=key,
+        device_class=SensorDeviceClass.DURATION,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        native_unit_of_measurement=UnitOfTime.HOURS,
+        suggested_display_precision=1,
+        value_fn=lambda data: round(value_fn(data) / 3600, 2),
+        source=CONF_FREQUENCY,
+    )
+
+
+def _share(part: float, total: float) -> int | None:
+    """Return a share in percent or None without runtime."""
+    return round(part / total * 100) if total > 0 else None
+
+
+SENSORS: tuple[NibeGmSensorDescription, ...] = (
+    NibeGmSensorDescription(
+        key="status",
+        translation_key="status",
+        device_class=SensorDeviceClass.ENUM,
+        options=RESULTS,
+        value_fn=lambda data: data.status,
+    ),
+    NibeGmSensorDescription(
+        key="last_result",
+        translation_key="last_result",
+        device_class=SensorDeviceClass.ENUM,
+        options=RESULTS,
+        value_fn=lambda data: data.last_result,
+    ),
+    NibeGmSensorDescription(
+        key="target",
+        translation_key="target",
+        native_unit_of_measurement=UNIT_DEGREE_MINUTES,
+        value_fn=lambda data: data.target,
+    ),
+    NibeGmSensorDescription(
+        key="outdoor_mean",
+        translation_key="outdoor_mean",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        suggested_display_precision=1,
+        value_fn=lambda data: data.mean,
+    ),
+    NibeGmSensorDescription(
+        key="last_attempt",
+        translation_key="last_attempt",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        value_fn=lambda data: data.last_attempt,
+    ),
+    NibeGmSensorDescription(
+        key="last_check",
+        translation_key="last_check",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda data: data.last_check,
+    ),
+    NibeGmSensorDescription(
+        key="next_check",
+        translation_key="next_check",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        value_fn=lambda data: data.next_check,
+    ),
+    NibeGmSensorDescription(
+        key="errors",
+        translation_key="errors",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda data: data.errors,
+    ),
+    NibeGmSensorDescription(
+        key="writes",
+        translation_key="writes",
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda data: data.writes,
+    ),
+    # myUplink reports degree minutes without a state class, so Home Assistant
+    # keeps no long-term statistics for them. This sensor fills that gap.
+    NibeGmSensorDescription(
+        key="degree_minutes",
+        translation_key="degree_minutes",
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UNIT_DEGREE_MINUTES,
+        value_fn=lambda data: data.degree_minutes,
+        source=CONF_DEGREE_MINUTES,
+    ),
+    _duration("runtime_today", lambda data: data.day.runtime),
+    _duration("very_high_heating_today", lambda data: data.day.very_high_heating),
+    _duration("very_high_hot_water_today", lambda data: data.day.very_high_hot_water),
+    NibeGmSensorDescription(
+        key="share_low",
+        translation_key="share_low",
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=PERCENTAGE,
+        value_fn=lambda data: _share(data.day.low, data.day.runtime),
+        source=CONF_FREQUENCY,
+    ),
+    NibeGmSensorDescription(
+        key="share_peak",
+        translation_key="share_peak",
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=PERCENTAGE,
+        value_fn=lambda data: _share(data.day.peak, data.day.runtime),
+        source=CONF_FREQUENCY,
+    ),
+    NibeGmSensorDescription(
+        key="frequency_mean",
+        translation_key="frequency_mean",
+        device_class=SensorDeviceClass.FREQUENCY,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UnitOfFrequency.HERTZ,
+        suggested_display_precision=0,
+        value_fn=lambda data: data.frequency_mean,
+        source=CONF_FREQUENCY,
+    ),
+    NibeGmSensorDescription(
+        key="frequency_max",
+        translation_key="frequency_max",
+        device_class=SensorDeviceClass.FREQUENCY,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UnitOfFrequency.HERTZ,
+        suggested_display_precision=0,
+        value_fn=lambda data: data.frequency_max,
+        source=CONF_FREQUENCY,
+    ),
+    _counter("starts_today", lambda data: data.starts_today),
+    _counter("starts_week", lambda data: data.starts_week),
+    NibeGmSensorDescription(
+        key="starts_14_days",
+        translation_key="starts_14_days",
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda data: data.starts_14_days,
+        source=CONF_NUMBER_OF_STARTS,
+    ),
+    NibeGmSensorDescription(
+        key="starts_per_day",
+        translation_key="starts_per_day",
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value_fn=lambda data: data.starts_per_day,
+        source=CONF_NUMBER_OF_STARTS,
+    ),
+    NibeGmSensorDescription(
+        key="limit_date",
+        translation_key="limit_date",
+        device_class=SensorDeviceClass.DATE,
+        value_fn=lambda data: data.limit_date,
+        source=CONF_NUMBER_OF_STARTS,
+    ),
+    _counter("cold_today", lambda data: data.cold_today),
+    _counter("cold_week", lambda data: data.cold_week),
+    _counter("after_defrost_today", lambda data: data.after_defrost_today),
+    _counter("after_defrost_week", lambda data: data.after_defrost_week),
+    _counter("switch_today", lambda data: data.switch_today),
+    _counter("switch_week", lambda data: data.switch_week),
+    _counter("defrosts_today", lambda data: data.defrosts_today, None),
+)
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: NibeGmConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    """Set up the sensors."""
+    coordinator = entry.runtime_data
+    async_add_entities(
+        NibeGmSensor(coordinator, description)
+        for description in SENSORS
+        if description.source is None or description.source in coordinator.entities
+    )
+
+
+class NibeGmSensor(NibeGmEntity, SensorEntity):
+    """Shows a calculated value."""
+
+    entity_description: NibeGmSensorDescription
+
+    @property
+    def native_value(self) -> date | datetime | float | str | None:
+        """Return the value."""
+        return self.entity_description.value_fn(self.coordinator.data)

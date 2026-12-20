@@ -1,0 +1,6 @@
+pytest-homeassistant-custom-component==0.13.375
+fnv-hash-fast
+home-assistant-frontend
+psutil-home-assistant
+sqlalchemy
+ruff==0.17.8

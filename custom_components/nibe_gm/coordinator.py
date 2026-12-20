@@ -1,0 +1,670 @@
+"""Coordinator: collects readings, checks on schedule and writes rarely."""
+
+from __future__ import annotations
+
+import asyncio
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+import logging
+import math
+from typing import Any
+
+import voluptuous as vol
+
+from homeassistant.components.automation import automations_with_entity
+from homeassistant.components.number import (
+    ATTR_MAX,
+    ATTR_MIN,
+    ATTR_VALUE,
+    DOMAIN as NUMBER_DOMAIN,
+    SERVICE_SET_VALUE,
+)
+from homeassistant.components.recorder import get_instance, history
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import ATTR_ENTITY_ID, STATE_ON
+from homeassistant.core import (
+    CALLBACK_TYPE,
+    Context,
+    Event,
+    EventStateChangedData,
+    HomeAssistant,
+    State,
+    callback,
+)
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import config_validation as cv, issue_registry as ir
+from homeassistant.helpers.event import (
+    async_track_state_change_event,
+    async_track_time_change,
+    async_track_time_interval,
+)
+from homeassistant.helpers.script import Script, async_validate_actions_config
+from homeassistant.helpers.storage import Store
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from homeassistant.util import dt as dt_util
+
+from .const import (
+    CONF_COMPRESSOR_STATUS,
+    CONF_CONNECTIVITY,
+    CONF_DEFROST,
+    CONF_DEGREE_MINUTES,
+    CONF_FREQUENCY,
+    CONF_HEATING_STOP,
+    CONF_INITIAL_WRITES,
+    CONF_NIBE_AVG,
+    CONF_NOTIFY_ACTIONS,
+    CONF_NUMBER_OF_STARTS,
+    CONF_OUTDOOR,
+    CONF_PRIORITY,
+    CONF_START_VALUE,
+    CONF_SUPPLY,
+    CONF_SUPPLY_CALC,
+    DOMAIN,
+    FREQUENCY_KEEP,
+    FREQUENCY_VERY_HIGH,
+    FREQUENCY_WINDOW,
+    ISSUE_CONFLICT,
+    ISSUE_SELF_DISABLED,
+    MEAN_MIN_COVERAGE,
+    MEAN_WINDOW,
+    OPTIONAL_ENTITIES,
+    REQUIRED_ENTITIES,
+    STARTS_WINDOW,
+    STORAGE_KEY,
+    STORAGE_SAVE_DELAY,
+    STORAGE_VERSION,
+    UPDATE_INTERVAL,
+)
+from .history import (
+    CompressorDay,
+    CompressorTracker,
+    StartKind,
+    StepHistory,
+    compressor_day,
+    frequency_mean_max,
+)
+from .logic import CheckResult, Evaluation, Settings, Snapshot, evaluate
+
+_LOGGER = logging.getLogger(__name__)
+
+type NibeGmConfigEntry = ConfigEntry[NibeGmCoordinator]
+
+
+@dataclass(frozen=True, slots=True)
+class NibeGmData:
+    """Calculated values for the entities."""
+
+    status: CheckResult
+    target: int | None
+    mean: float | None
+    next_check: datetime | None
+    last_attempt: datetime | None
+    last_check: datetime | None
+    last_result: CheckResult | None
+    errors: int
+    writes: int
+    enabled: bool
+    degree_minutes: float | None
+    day: CompressorDay
+    frequency_mean: float | None
+    frequency_max: float | None
+    very_high_heating: bool | None
+    very_high_hot_water: bool | None
+    starts_today: int | None
+    starts_week: int | None
+    starts_14_days: int | None
+    starts_per_day: float | None
+    limit_date: date | None
+    cold_today: int
+    cold_week: int
+    after_defrost_today: int
+    after_defrost_week: int
+    switch_today: int
+    switch_week: int
+    defrosts_today: int
+
+
+def parse_number(state: State | None) -> float | None:
+    """Return the finite numeric value of a state or None."""
+    if state is None:
+        return None
+    try:
+        value = float(state.state)
+    except ValueError:
+        return None
+    return value if math.isfinite(value) else None
+
+
+def parse_attribute(state: State | None, attribute: str) -> float | None:
+    """Return a numeric attribute or None."""
+    value = state.attributes.get(attribute) if state else None
+    return float(value) if isinstance(value, (int, float)) else None
+
+
+async def async_create_notify_script(
+    hass: HomeAssistant, actions: list[dict[str, Any]]
+) -> Script | None:
+    """Validate the notification actions and turn them into a script."""
+    if not actions:
+        return None
+    sequence = await async_validate_actions_config(hass, cv.SCRIPT_SCHEMA(actions))
+    return Script(
+        hass, sequence, "Notification", DOMAIN, script_mode="queued", logger=_LOGGER
+    )
+
+
+class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
+    """Holds all state of the start value automation."""
+
+    config_entry: NibeGmConfigEntry
+
+    def __init__(self, hass: HomeAssistant, entry: NibeGmConfigEntry) -> None:
+        """Initialize the coordinator."""
+        super().__init__(
+            hass, _LOGGER, config_entry=entry, name=DOMAIN, always_update=False
+        )
+        self.settings = Settings.from_options(entry.options)
+        self.entities: dict[str, str] = {
+            key: entry.data[key]
+            for key in (*REQUIRED_ENTITIES, *OPTIONAL_ENTITIES)
+            if entry.data.get(key)
+        }
+        self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, STORAGE_KEY)
+        self._script: Script | None = None
+        self._busy = False
+        self._check_task: asyncio.Task[None] | None = None
+
+        self.enabled = False
+        self.errors = 0
+        self.writes = 0
+        self.last_attempt: datetime | None = None
+        self.last_check: datetime | None = None
+        self.last_result: CheckResult | None = None
+
+        self._outdoor = StepHistory(MEAN_WINDOW)
+        self._frequency = StepHistory(FREQUENCY_KEEP)
+        self._priority = StepHistory(FREQUENCY_KEEP)
+        self._tracker = CompressorTracker()
+        self._histories: dict[str, tuple[StepHistory, timedelta]] = {
+            CONF_OUTDOOR: (self._outdoor, MEAN_WINDOW),
+            CONF_FREQUENCY: (self._frequency, FREQUENCY_KEEP),
+            CONF_PRIORITY: (self._priority, FREQUENCY_KEEP),
+        }
+
+    # --- Setup and teardown -------------------------------------------------
+
+    async def _async_setup(self) -> None:
+        """Load stored data, read the recorder and start the listeners."""
+        stored = await self._store.async_load()
+        if stored is None:
+            self.writes = int(self.config_entry.data.get(CONF_INITIAL_WRITES, 0))
+        else:
+            self._restore(stored)
+
+        await self._async_setup_notifications()
+
+        for key, (target, keep) in self._histories.items():
+            for state in await self._async_recorded(key, keep):
+                target.add(state.last_updated, parse_number(state))
+        if stored is None:
+            await self._async_seed_tracker()
+
+        now = dt_util.utcnow()
+        for key in self.entities:
+            self._process(key, None, self._state(key), now)
+
+        entry = self.config_entry
+        keys = {entity_id: key for key, entity_id in self.entities.items()}
+
+        @callback
+        def state_changed(event: Event[EventStateChangedData]) -> None:
+            """Process a new reading."""
+            new_state = event.data["new_state"]
+            self._process(
+                keys[event.data["entity_id"]],
+                event.data["old_state"],
+                new_state,
+                new_state.last_updated if new_state else dt_util.utcnow(),
+            )
+            self.async_refresh_data()
+
+        entry.async_on_unload(
+            async_track_state_change_event(self.hass, list(keys), state_changed)
+        )
+        entry.async_on_unload(
+            async_track_time_interval(
+                self.hass, self._async_tick, UPDATE_INTERVAL, cancel_on_shutdown=True
+            )
+        )
+        for check_time in self.settings.check_times:
+            entry.async_on_unload(
+                async_track_time_change(
+                    self.hass,
+                    self._async_scheduled_check,
+                    check_time.hour,
+                    check_time.minute,
+                    check_time.second,
+                )
+            )
+
+    async def _async_setup_notifications(self) -> None:
+        """Prepare the notifications. Errors here never stop the control."""
+        actions = self.config_entry.options.get(CONF_NOTIFY_ACTIONS) or []
+        try:
+            self._script = await async_create_notify_script(self.hass, actions)
+        except (vol.Invalid, HomeAssistantError) as err:
+            _LOGGER.warning("Notification actions are invalid and not used: %s", err)
+
+    async def async_close(self) -> None:
+        """Stop a running check and save the data when the entry is unloaded."""
+        if self._check_task is not None and not self._check_task.done():
+            self._check_task.cancel()
+            await asyncio.wait([self._check_task])
+        if self._script is not None:
+            await self._script.async_stop()
+        # Saving right away also drops a pending delayed save. Otherwise it
+        # could overwrite the data of the next instance after a reload.
+        await self._store.async_save(self._stored_data())
+
+    def _restore(self, stored: dict[str, Any]) -> None:
+        """Take over stored data."""
+        self.enabled = stored["enabled"]
+        self.errors = stored["errors"]
+        self.writes = stored["writes"]
+        self.last_attempt = dt_util.parse_datetime(stored["last_attempt"] or "")
+        self.last_check = dt_util.parse_datetime(stored["last_check"] or "")
+        if stored["last_result"] is not None:
+            self.last_result = CheckResult(stored["last_result"])
+        # Home Assistant was stopped while waiting for the confirmation.
+        if self.last_result is CheckResult.WAITING:
+            self.last_result = CheckResult.NOT_CONFIRMED
+        # A clock that was set wrong must not lock the automation for ages.
+        now = dt_util.utcnow()
+        if self.last_attempt is not None and self.last_attempt > now:
+            self.last_attempt = now
+        self._tracker = CompressorTracker.from_dict(stored["tracker"])
+
+    @callback
+    def _stored_data(self) -> dict[str, Any]:
+        """Return everything that has to survive a restart."""
+        return {
+            "enabled": self.enabled,
+            "errors": self.errors,
+            "writes": self.writes,
+            "last_attempt": (
+                self.last_attempt.isoformat() if self.last_attempt else None
+            ),
+            "last_check": self.last_check.isoformat() if self.last_check else None,
+            "last_result": self.last_result,
+            "tracker": self._tracker.as_dict(),
+        }
+
+    async def _async_recorded(self, key: str, span: timedelta) -> list[State]:
+        """Return the recorded states of an entity, empty without recorder."""
+        entity_id = self.entities.get(key)
+        if entity_id is None or "recorder" not in self.hass.config.components:
+            return []
+        result = await get_instance(self.hass).async_add_executor_job(
+            history.state_changes_during_period,
+            self.hass,
+            dt_util.utcnow() - span,
+            None,
+            entity_id,
+            True,
+        )
+        return result.get(entity_id, [])
+
+    async def _async_seed_tracker(self) -> None:
+        """Fill the counters from the recorder on first setup."""
+        for state in await self._async_recorded(CONF_NUMBER_OF_STARTS, STARTS_WINDOW):
+            if (value := parse_number(state)) is not None:
+                # Old steps stay unclassified, the kind is only known live.
+                self._tracker.update_count(state.last_updated, value, classify=False)
+        for state in await self._async_recorded(CONF_DEFROST, timedelta(days=2)):
+            if (value := parse_number(state)) is not None:
+                self._tracker.update_defrost(state.last_updated, value)
+
+    # --- Readings -----------------------------------------------------------
+
+    def _state(self, key: str) -> State | None:
+        """Return the current state of a source entity."""
+        entity_id = self.entities.get(key)
+        return self.hass.states.get(entity_id) if entity_id else None
+
+    def number(self, key: str) -> float | None:
+        """Return the current numeric value of a source entity."""
+        return parse_number(self._state(key))
+
+    @callback
+    def _process(
+        self, key: str, old: State | None, new: State | None, timestamp: datetime
+    ) -> None:
+        """Feed a reading into the histories and counters."""
+        value = parse_number(new)
+        if key in self._histories:
+            self._histories[key][0].add(timestamp, value)
+        if value is None:
+            return
+        changed = False
+        if key == CONF_DEFROST:
+            changed = self._tracker.update_defrost(timestamp, value)
+        elif key == CONF_COMPRESSOR_STATUS:
+            # At startup the state may have been valid for a while already.
+            since = new.last_changed if old is None and new else timestamp
+            self._tracker.update_status(since, value)
+        elif key == CONF_NUMBER_OF_STARTS:
+            changed = self._tracker.update_count(
+                timestamp, value, classify=parse_number(old) is not None
+            )
+        if changed:
+            self._store.async_delay_save(self._stored_data, STORAGE_SAVE_DELAY)
+
+    @callback
+    def _async_tick(self, _now: datetime) -> None:
+        """Recalculate time-dependent values every minute."""
+        self._async_check_conflicts()
+        self.async_refresh_data()
+
+    @callback
+    def async_refresh_data(self) -> None:
+        """Recalculate all values and update the entities."""
+        self.async_set_updated_data(self._calculate())
+
+    async def _async_update_data(self) -> NibeGmData:
+        """Return the calculated values."""
+        self._async_check_conflicts()
+        return self._calculate()
+
+    def _snapshot(self, now: datetime) -> Snapshot:
+        """Collect all readings for a decision."""
+        start_state = self._state(CONF_START_VALUE)
+        current = parse_number(start_state)
+        connectivity = self._state(CONF_CONNECTIVITY)
+        return Snapshot(
+            now=now,
+            mean=self._outdoor.mean(now - MEAN_WINDOW, now, MEAN_MIN_COVERAGE),
+            current=int(current) if current is not None else None,
+            heating_stop=self.number(CONF_HEATING_STOP),
+            connected=connectivity is not None and connectivity.state == STATE_ON,
+            outdoor=self.number(CONF_OUTDOOR),
+            nibe_avg=self.number(CONF_NIBE_AVG),
+            priority=self.number(CONF_PRIORITY),
+            compressor_status=self.number(CONF_COMPRESSOR_STATUS),
+            defrost=self.number(CONF_DEFROST),
+            supply=self.number(CONF_SUPPLY),
+            supply_calc=self.number(CONF_SUPPLY_CALC),
+            last_attempt=self.last_attempt,
+            minimum=parse_attribute(start_state, ATTR_MIN),
+            maximum=parse_attribute(start_state, ATTR_MAX),
+        )
+
+    def _calculate(self) -> NibeGmData:
+        """Calculate the values of all entities."""
+        now = dt_util.utcnow()
+        today = dt_util.start_of_local_day()
+        week = dt_util.start_of_local_day(
+            today.date() - timedelta(days=today.weekday())
+        )
+        snapshot = self._snapshot(now)
+        evaluation = evaluate(snapshot, self.settings)
+        status = evaluation.result
+        if self._busy:
+            status = CheckResult.WAITING
+        elif not self.enabled:
+            status = CheckResult.DISABLED
+
+        mean, maximum = frequency_mean_max(self._frequency, now - FREQUENCY_WINDOW, now)
+        frequency = self.number(CONF_FREQUENCY)
+        very_high = None if frequency is None else frequency > FREQUENCY_VERY_HIGH
+        mode = None if snapshot.priority is None else round(snapshot.priority)
+        mode_known = very_high is not None and mode is not None
+
+        tracker = self._tracker
+        counted = tracker.last_count is not None
+        per_day = tracker.starts_per_day(now)
+        return NibeGmData(
+            status=status,
+            target=evaluation.target,
+            mean=None if snapshot.mean is None else round(snapshot.mean, 2),
+            next_check=self._next_check() if self.enabled else None,
+            last_attempt=self.last_attempt,
+            last_check=self.last_check,
+            last_result=self.last_result,
+            errors=self.errors,
+            writes=self.writes,
+            enabled=self.enabled,
+            degree_minutes=self.number(CONF_DEGREE_MINUTES),
+            day=compressor_day(self._frequency, self._priority, today, now),
+            frequency_mean=None if mean is None else round(mean, 1),
+            frequency_max=maximum,
+            very_high_heating=(very_high and mode == 30) if mode_known else None,
+            very_high_hot_water=(very_high and mode == 20) if mode_known else None,
+            starts_today=tracker.count_starts(today) if counted else None,
+            starts_week=tracker.count_starts(week) if counted else None,
+            starts_14_days=(
+                tracker.count_starts(now - STARTS_WINDOW) if counted else None
+            ),
+            starts_per_day=None if per_day is None else round(per_day, 1),
+            limit_date=self._limit_date(per_day),
+            cold_today=tracker.count_starts(today, StartKind.COLD),
+            cold_week=tracker.count_starts(week, StartKind.COLD),
+            after_defrost_today=tracker.count_starts(today, StartKind.AFTER_DEFROST),
+            after_defrost_week=tracker.count_starts(week, StartKind.AFTER_DEFROST),
+            switch_today=tracker.count_starts(today, StartKind.MODE_SWITCH),
+            switch_week=tracker.count_starts(week, StartKind.MODE_SWITCH),
+            defrosts_today=tracker.count_defrosts(today),
+        )
+
+    def _limit_date(self, per_day: float | None) -> date | None:
+        """Estimate when the configured number of starts is reached."""
+        total = self._tracker.last_count
+        if total is None or not per_day:
+            return None
+        remaining = max(self.settings.starts_limit - total, 0) / per_day
+        # Beyond a century the forecast is meaningless (and dates overflow).
+        if remaining > 36500:
+            return None
+        return dt_util.now().date() + timedelta(days=remaining)
+
+    def _next_check(self) -> datetime:
+        """Return the next scheduled check."""
+        now = dt_util.now()
+        return min(
+            candidate
+            for offset in (0, 1)
+            for check_time in self.settings.check_times
+            if (
+                candidate := datetime.combine(
+                    now.date() + timedelta(days=offset),
+                    check_time,
+                    tzinfo=dt_util.get_default_time_zone(),
+                )
+            )
+            > now
+        )
+
+    # --- Control ------------------------------------------------------------
+
+    async def async_set_enabled(self, enabled: bool) -> None:
+        """Turn the automation on or off."""
+        self.enabled = enabled
+        if enabled:
+            self.errors = 0
+            ir.async_delete_issue(self.hass, DOMAIN, ISSUE_SELF_DISABLED)
+        self._async_check_conflicts()
+        await self._store.async_save(self._stored_data())
+        self.async_refresh_data()
+
+    @callback
+    def _async_scheduled_check(self, _now: datetime) -> None:
+        """Start a scheduled check."""
+        if self.enabled:
+            self.async_start_check()
+
+    @callback
+    def async_start_check(self) -> bool:
+        """Check in the background. Return False if a check is already running."""
+        if self._busy:
+            return False
+        # Set right here so that two triggers in a row cannot both get through.
+        self._busy = True
+        self._check_task = self.config_entry.async_create_background_task(
+            self.hass, self._async_check(), f"{DOMAIN} check"
+        )
+        return True
+
+    async def _async_check(self) -> None:
+        """Run all safety checks and write if necessary."""
+        try:
+            now = dt_util.utcnow()
+            snapshot = self._snapshot(now)
+            evaluation = evaluate(snapshot, self.settings)
+            self.last_check = now
+            self.last_result = evaluation.result
+            if evaluation.result is CheckResult.READY:
+                if self.enabled:
+                    await self._async_write(snapshot, evaluation)
+                else:
+                    self.last_result = CheckResult.DISABLED
+            _LOGGER.debug(
+                "Check finished: %s (target %s)", self.last_result, evaluation.target
+            )
+        finally:
+            self._busy = False
+            self._store.async_delay_save(self._stored_data, STORAGE_SAVE_DELAY)
+            self.async_refresh_data()
+
+    async def _async_write(self, snapshot: Snapshot, evaluation: Evaluation) -> None:
+        """Send exactly one write command and wait for the confirmation."""
+        target = evaluation.target
+        assert target is not None
+        # Persist the lock before writing: neither an error nor a crash may
+        # lead to a second write within the lock time.
+        self.last_attempt = snapshot.now
+        self.last_result = CheckResult.WAITING
+        self.writes += 1
+        await self._store.async_save(self._stored_data())
+        self.async_refresh_data()
+
+        if await self._async_set_and_confirm(target):
+            self.errors = 0
+            self.last_result = CheckResult.CHANGED
+            await self._async_notify(
+                "Nibe: Start Verdichter geändert",
+                f"{snapshot.current} → {target} GM "
+                f"(Außentemperatur 6-h-Mittel {snapshot.mean:.1f} °C)",
+            )
+            return
+
+        self.errors += 1
+        state = self._state(CONF_START_VALUE)
+        reported = state.state if state else "nichts"
+        max_errors = self.settings.max_errors
+        if self.errors < max_errors:
+            self.last_result = CheckResult.NOT_CONFIRMED
+            await self._async_notify(
+                "⚠️ Nibe: GM-Startwert NICHT bestätigt",
+                f"Soll {target} GM, Wärmepumpe meldet weiter {reported}. "
+                f"Fehler {self.errors} von {max_errors}. Kein erneuter Versuch vor "
+                "Ablauf der Sperrzeit – bitte in myUplink oder am Display prüfen.",
+            )
+            return
+
+        self.enabled = False
+        self.last_result = CheckResult.SELF_DISABLED
+        await self._store.async_save(self._stored_data())
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            ISSUE_SELF_DISABLED,
+            is_fixable=False,
+            is_persistent=True,
+            severity=ir.IssueSeverity.ERROR,
+            translation_key=ISSUE_SELF_DISABLED,
+            translation_placeholders={
+                "errors": str(self.errors),
+                "target": str(target),
+                "reported": reported,
+            },
+        )
+        await self._async_notify(
+            "⛔ Nibe: GM-Automatik deaktiviert",
+            f"{self.errors} Schreibfehler in Folge (Soll {target} GM, Wärmepumpe "
+            f"meldet {reported}). Die Automatik hat sich selbst abgeschaltet. Bitte "
+            "myUplink/Display prüfen und danach von Hand wieder einschalten.",
+        )
+
+    async def _async_set_and_confirm(self, target: int) -> bool:
+        """Write the value and wait until the heat pump reports it."""
+        entity_id = self.entities[CONF_START_VALUE]
+        confirmed = asyncio.Event()
+
+        @callback
+        def check_state(event: Event[EventStateChangedData]) -> None:
+            """Compare the reported value with the target."""
+            if parse_number(event.data["new_state"]) == target:
+                confirmed.set()
+
+        unsubscribe: CALLBACK_TYPE = async_track_state_change_event(
+            self.hass, entity_id, check_state
+        )
+        try:
+            async with asyncio.timeout(self.settings.confirm_timeout.total_seconds()):
+                try:
+                    await self.hass.services.async_call(
+                        NUMBER_DOMAIN,
+                        SERVICE_SET_VALUE,
+                        {ATTR_ENTITY_ID: entity_id, ATTR_VALUE: target},
+                        blocking=True,
+                        context=Context(),
+                    )
+                except Exception as err:  # noqa: BLE001
+                    # Whatever went wrong in the cloud integration: the command
+                    # may have arrived anyway, so keep waiting. A missing
+                    # confirmation is counted as an error afterwards.
+                    _LOGGER.warning("Writing the start value failed: %s", err)
+                if self.number(CONF_START_VALUE) == target:
+                    return True
+                await confirmed.wait()
+        except TimeoutError:
+            return False
+        finally:
+            unsubscribe()
+        return True
+
+    async def _async_notify(self, title: str, message: str) -> None:
+        """Run the notification actions. Errors never stop the control."""
+        if self._script is None:
+            return
+        try:
+            await self._script.async_run(
+                {"nachricht_titel": title, "nachricht_text": message}, Context()
+            )
+        except Exception:
+            # User-defined actions can raise anything.
+            _LOGGER.exception("Notification failed")
+
+    @callback
+    def _async_check_conflicts(self) -> None:
+        """Warn if another active automation also uses the start value."""
+        automations = [
+            entity_id
+            for entity_id in automations_with_entity(
+                self.hass, self.entities[CONF_START_VALUE]
+            )
+            if self.hass.states.is_state(entity_id, STATE_ON)
+        ]
+        if not self.enabled or not automations:
+            ir.async_delete_issue(self.hass, DOMAIN, ISSUE_CONFLICT)
+            return
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            ISSUE_CONFLICT,
+            is_fixable=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=ISSUE_CONFLICT,
+            translation_placeholders={
+                "automations": "\n".join(f"- `{item}`" for item in sorted(automations))
+            },
+        )

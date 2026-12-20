@@ -1,5 +1,78 @@
 # NIBE Wärmepumpe: Startwert automatisch an die Außentemperatur anpassen
 
+> ⚠️ **Nutzung auf eigene Verantwortung.** Dieses Projekt ändert einen Wert in deiner Wärmepumpe. Die Standardwerte kommen von **einer** Anlage (VVM 320 E mit Außeneinheit F2040). Sie sind **nicht** für jedes Haus richtig. Es gibt **keine Garantie und keine Haftung** (siehe [LICENSE](LICENSE)). Dieses Projekt hat nichts mit NIBE zu tun.
+
+Es gibt zwei Wege. Nimm **einen** davon, nie beide gleichzeitig:
+
+| Weg | Für wen |
+|---|---|
+| **[Integration](#integration-empfohlen)** (empfohlen) | Alles über die Oberfläche, ohne YAML und ohne Hilfs-Entitäten. Das Dashboard ist dabei. |
+| **[Blueprint](#blueprint)** | Du willst die Automation selbst sehen und umbauen. |
+
+Beide rechnen mit derselben Formel und denselben Standardwerten.
+
+---
+
+# Integration (empfohlen)
+
+**Du brauchst:** Home Assistant ab 2026.10, die myUplink-Integration und myUplink Premium (ohne Premium kann niemand Werte schreiben).
+
+## Installieren
+
+**Mit HACS:** *HACS → drei Punkte → Benutzerdefinierte Repositories*, diese Repository-Adresse eintragen, Typ „Integration“. Danach herunterladen und Home Assistant neu starten.
+
+**Von Hand:** Den Ordner `custom_components/nibe_gm` nach `/config/custom_components/nibe_gm` kopieren und Home Assistant neu starten.
+
+## Einrichten
+
+1. Schalte die Entitäten der Wärmepumpe in myUplink ein ([Liste](#3-schritt-1-entitäten-der-wärmepumpe-einschalten)).
+2. *Einstellungen → Geräte & Dienste → Integration hinzufügen → NIBE Startwert-Automatik*.
+3. Die Entitäten sind schon eingetragen. Die Integration erkennt sie an der myUplink-Parameternummer, deshalb sind Sprache und eigene Namen egal. Was noch deaktiviert ist, steht als Liste im Formular.
+4. Prüfe Stufen und Schwellen. **Schreib dir deinen aktuellen Startwert auf**, er steht im Formular.
+5. Nach der Einrichtung ist die Automatik **aus**. Sieh dir „Zielwert“ an und schalte erst dann **GM-Automatik** ein.
+
+## Umstieg vom Blueprint
+
+1. Schalte die alte Automation **aus**, bevor du die GM-Automatik einschaltest. Sonst schreiben beide. Läuft noch eine aktive Automation, die den Startwert verwendet, meldet das die Integration unter *Reparaturen*.
+2. Trage bei der Einrichtung deine eigenen Stufen und Schwellen ein und unter „Bisherige Schreibzugriffe“ den Stand deines alten Zählers.
+3. Die alte Sperrzeit wird nicht übernommen. Hat die alte Automation gerade erst geschrieben, warte 11 Stunden mit dem Einschalten.
+4. Deine Benachrichtigung trägst du unter *Konfigurieren → Benachrichtigung* ein. Die Variablen `nachricht_titel` und `nachricht_text` gibt es weiterhin.
+5. Läuft alles ein paar Tage gut, kannst du Automation, Hilfs-Paket und altes Dashboard löschen.
+
+## Dashboard
+
+![Dashboard mit simulierten Werten](docs/dashboard.png)
+
+„NIBE Wärmepumpe“ erscheint von selbst in der Seitenleiste. Karten für Entitäten, die du nicht ausgewählt hast, fehlen einfach. Benennst du eine Entität um, stimmt das Dashboard trotzdem.
+
+Es lässt sich nicht direkt bearbeiten. Willst du es anpassen, führe unter *Entwicklerwerkzeuge → Aktionen* die Aktion `nibe_gm.get_dashboard` aus und füge das Ergebnis in ein eigenes Dashboard ein. Ausblenden kannst du es unter *Konfigurieren → Dashboard*.
+
+## So arbeitet die Integration
+
+Regeln und Sicherheiten sind die des Blueprints ([Abschnitt 1](#1-was-macht-die-automation)). Dazu kommt:
+
+- Die Sperrzeit wird **vor** dem Schreiben gespeichert. Auch ein Absturz führt nicht zu einem zweiten Schreibbefehl.
+- Der 6-Stunden-Mittelwert braucht mindestens **3 Stunden echte Messwerte**. Nach einem längeren Ausfall wird nichts geschrieben.
+- Geschrieben wird nur, was die Zahl-Entität der Wärmepumpe laut Minimum und Maximum erlaubt.
+- „Jetzt prüfen“ durchläuft **alle** Prüfungen, anders als „Aktionen ausführen“ bei einer Automation.
+- Nach zwei Fehlern in Folge schaltet sich die Automatik ab und meldet das zusätzlich unter *Reparaturen*.
+
+Der Sensor **Status** zeigt, was ein Schreiben gerade verhindert, zum Beispiel „Wartet: Warmwasser“ oder „Sperrzeit läuft“.
+
+**Gut zu wissen**
+
+- Mittelwerte, Laufzeiten und Starts liest die Integration beim ersten Start aus dem Recorder. Die **Art** der Starts (kalt, nach Abtauung, Wechsel) zählt sie erst ab der Einrichtung.
+- „Ø pro Tag“ und die Prognose erscheinen, sobald Werte für mindestens einen Tag vorliegen.
+- „Gradminuten Langzeit“ hebt die Gradminuten dauerhaft auf. Der Sensor von myUplink kann das nicht.
+
+## Netzwerk und Sicherheit
+
+Die Integration öffnet keine eigenen Verbindungen und kennt keine Zugangsdaten. Sie liest Zustände in Home Assistant und ruft `number.set_value` auf. Mit der Cloud spricht nur myUplink. Zusätzliche Firewall-Regeln brauchst du nicht.
+
+---
+
+# Blueprint
+
 [![Blueprint in Home Assistant importieren](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Ffubu2k%2Fnibe-vvm320-startwert-automation%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fnibe_gm%2Fstartwert_verdichter.yaml)
 
 > ⚠️ **Nutzung auf eigene Verantwortung.** Diese Automation ändert einen Wert in deiner Wärmepumpe. Die Standardwerte kommen von **einer** Anlage (VVM 320 E mit Außeneinheit F2040). Sie sind **nicht** für jedes Haus richtig. Es gibt **keine Garantie und keine Haftung**. Lies Abschnitt 0 und die Datei [LICENSE](LICENSE). Dieses Projekt hat nichts mit NIBE zu tun.
@@ -9,6 +82,7 @@
 | Datei | Wofür |
 |---|---|
 | `blueprints/automation/nibe_gm/startwert_verdichter.yaml` | Die Automation (Blueprint) |
+| `custom_components/nibe_gm/` | Die Integration (ersetzt die drei YAML-Dateien) |
 | `packages/nibe_gm.yaml` | Die Hilfs-Entitäten, die die Automation braucht |
 | `dashboard/nibe_waermepumpe_dashboard.yaml` | Ein Dashboard mit An/Aus-Schalter |
 | `LICENSE` | Lizenz und Haftungsausschluss |
