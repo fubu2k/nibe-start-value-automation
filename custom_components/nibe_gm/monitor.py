@@ -44,6 +44,8 @@ MIN_BAND_DAYS = 0.25
 MAX_DEFROST_GAP = timedelta(hours=12)
 # Above this an air source heat pump hardly needs to defrost.
 WARM_DEFROST = 7.0
+# The F2040 ends a defrost after 8 min 20 s. Longer means a gap in the readings.
+MAX_DEFROST_SECONDS = 15 * 60
 
 DAY_FIELDS = (
     "energy",
@@ -223,13 +225,28 @@ class Monitor:
         step = meter - previous
         return step if 0 <= step <= MAX_ENERGY_STEP else None
 
-    def defrost(self, timestamp: datetime, active: bool, outdoor: float | None) -> None:
-        """Record the start or the end of a defrost."""
+    def defrost(
+        self,
+        timestamp: datetime,
+        active: bool,
+        outdoor: float | None,
+        *,
+        known_end: bool = True,
+    ) -> None:
+        """Record the start or the end of a defrost.
+
+        A defrost whose end is unknown (restart, gap in the readings) or that
+        lasted implausibly long is dropped instead of counted with a wrong length.
+        """
         last = self.defrosts[-1] if self.defrosts else None
         if active and (last is None or last.seconds is not None):
             self.defrosts.append(Defrost(timestamp, None, outdoor))
         elif not active and last is not None and last.seconds is None:
-            last.seconds = (timestamp - last.start).total_seconds()
+            seconds = (timestamp - last.start).total_seconds()
+            if known_end and 0 <= seconds <= MAX_DEFROST_SECONDS:
+                last.seconds = seconds
+            else:
+                self.defrosts.pop()
         cutoff = timestamp - DEFROST_WINDOW - timedelta(days=1)
         self.defrosts = [item for item in self.defrosts if item.start >= cutoff]
 
@@ -332,7 +349,8 @@ class Monitor:
                 energy += used
         current = _ratio(now_heat, now_energy) if now_energy >= 1 else None
         earlier = _ratio(heat, energy) if energy >= MIN_REFERENCE_KWH else None
-        return current, earlier
+        # Without heat (e.g. a broken sensor) there is nothing to compare with.
+        return current, earlier or None
 
     def defrost_stats(self, now: datetime) -> dict[str, float | None]:
         """Return length and spacing of the defrosts of the last 14 days."""

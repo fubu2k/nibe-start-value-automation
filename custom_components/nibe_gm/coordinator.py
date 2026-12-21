@@ -671,9 +671,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         if key == CONF_DEFROST:
             changed = self._tracker.update_defrost(timestamp, value)
             if changed:
-                active = value >= DEFROST_ON
-                self._monitor.defrost(timestamp, active, self.number(CONF_OUTDOOR))
-                self._async_defrost_alert(timestamp, active=active)
+                self._record_defrost(timestamp, value, startup=old is None)
         elif key == CONF_COMPRESSOR_STATUS:
             # At startup the state may have been valid for a while already.
             since = new.last_changed if old is None and new else timestamp
@@ -690,6 +688,22 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
                     self._zones.add_start(timestamp)
         if changed:
             self._store.async_delay_save(self._stored_data, STORAGE_SAVE_DELAY)
+
+    @callback
+    def _record_defrost(
+        self, timestamp: datetime, value: float, *, startup: bool
+    ) -> None:
+        """Record a defrost in the monitor and warn if it is unusual.
+
+        At startup the end of a defrost that ran during a restart is unknown.
+        Counting it would add the downtime to its length.
+        """
+        active = value >= DEFROST_ON
+        self._monitor.defrost(
+            timestamp, active, self.number(CONF_OUTDOOR), known_end=not startup
+        )
+        if not startup:
+            self._async_defrost_alert(timestamp, active=active)
 
     @callback
     def _async_tick(self, _now: datetime) -> None:

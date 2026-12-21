@@ -359,7 +359,8 @@ def _efficiency(values: Values) -> list[Check]:
         )
     if values.cop_month is not None and values.cop_band is not None:
         band = f"{values.cop_band} bis {values.cop_band + 3} °C"
-        if values.cop_earlier is None:
+        # Zero would divide by zero and says nothing: treat it like no value.
+        if not values.cop_earlier:
             level, guide, hint = None, "noch kein Vergleich", ""
         else:
             change = values.cop_month / values.cop_earlier - 1

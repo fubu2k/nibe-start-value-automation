@@ -12,8 +12,10 @@ from pytest_homeassistant_custom_component.common import (
 )
 
 from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.util import dt as dt_util
 
 from custom_components.nibe_gm.monitor import HEATING, HOT_WATER, Monitor
+from custom_components.nibe_gm.ratings import Values, checks
 
 from .conftest import HeatPump
 from .test_control import press, setup, switch, value
@@ -233,3 +235,54 @@ def test_defrosts() -> None:
     stats = monitor.defrost_stats(start + timedelta(hours=3))
     assert stats == {"duration_min": 4.5, "longest_min": 4.5, "interval_min": 60}
     assert monitor.warm_defrosts(start + timedelta(hours=3)) == 1
+
+
+def test_defrost_without_known_end_is_dropped() -> None:
+    """A restart or a gap during a defrost must not count as a long defrost."""
+    monitor = Monitor()
+    start = datetime(2026, 12, 1, 6, tzinfo=UTC)
+    monitor.defrost(start, True, -1.0)
+    monitor.defrost(start + timedelta(minutes=20), False, -1.0, known_end=False)
+    assert monitor.defrosts == []
+    monitor.defrost(start + timedelta(hours=1), True, -1.0)
+    monitor.defrost(start + timedelta(hours=1, minutes=40), False, -1.0)
+    assert monitor.defrosts == []
+    stats = monitor.defrost_stats(start + timedelta(hours=2))
+    assert stats["longest_min"] is None
+
+
+async def test_restart_during_defrost(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """After a restart during a defrost no length and no alert is recorded."""
+    calls = notifications(hass)
+    hass.config_entries.async_update_entry(
+        entry,
+        options={**entry.options, "notify_actions": [{"action": "notify.test"}]},
+    )
+    await setup(hass, entry)
+    pump.set("defrost", 1)
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    # Short enough to pass as a real defrost if the restart were counted
+    freezer.tick(timedelta(minutes=5))
+    pump.set("defrost", 0)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    coordinator = entry.runtime_data
+    assert coordinator._monitor.defrosts == []
+    assert coordinator._monitor.defrost_stats(dt_util.utcnow())["longest_min"] is None
+    assert calls == []
+
+
+def test_cop_without_earlier_heat() -> None:
+    """Earlier months without heat give no comparison instead of a crash."""
+    monitor = Monitor()
+    monitor.cop[("2026-11", 0, HEATING)] = [0.0, 30.0]
+    monitor.cop[("2026-12", 0, HEATING)] = [35.0, 10.0]
+    assert monitor.cop_compared("2026-12", 0) == (3.5, None)
+    rows = checks(Values(cop_month=3.5, cop_earlier=0.0, cop_band=0))
+    assert rows[0].level is None

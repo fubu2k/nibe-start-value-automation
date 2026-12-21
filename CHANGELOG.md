@@ -22,6 +22,11 @@
 - „Prognose: 50.000 Starts erreicht“ ersetzt durch „Kaltstarts pro Jahr (hochgerechnet)“ mit dem Richtwert 5.500 (Fraunhofer ISE). Die alte Entität wird entfernt, die Option „Startgrenze“ entfällt.
 - Hinweis zum Anteil bis 30 Hz: Die F2040 hebt bei Frost ihre Mindestfrequenz an.
 
+**Behoben (Code-Review)**
+
+- Eine Abtauung, die während eines Neustarts lief, zählt nicht mehr mit der Ausfallzeit als Dauer und löst keine falsche Warnung aus. Abtauungen über 15 Minuten gelten als Messlücke und werden verworfen.
+- Lieferte die Heizleistung in früheren Monaten 0, brach die Berechnung aller Werte ab (Division durch null). Ohne Wärme gibt es jetzt einfach keinen Vergleich.
+
 ## 1.5.0
 
 - Laufzeit pro Kaltstart mit einstellbaren Richtwerten (1,5 und 2 Stunden).
