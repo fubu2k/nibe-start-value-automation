@@ -13,53 +13,31 @@ from homeassistant.helpers.template import Template
 
 from custom_components.nibe_gm.dashboard_config import async_build_dashboard
 from custom_components.nibe_gm.logic import CheckResult
-from custom_components.nibe_gm.ratings import Level, checks, summary
+from custom_components.nibe_gm.ratings import Level, Values, checks, summary
 
 from .conftest import HeatPump
 from .test_control import setup, value
 
 NOW = datetime(2026, 12, 16, 10, 30, tzinfo=ZoneInfo("Europe/Berlin"))
 STAGES = (-300, -220, -150)
-BASE = {
-    "cold_per_day": None,
-    "run_length": None,
-    "runtime_min": 90,
-    "runtime_good": 120,
-    "defrosts_per_day": None,
-    "room": None,
-    "cop_today": None,
-    "add_heat_hours": None,
-}
 
 
-def rate(**values: float | None) -> dict[str, str]:
+def rate(**values: object) -> dict[str, str]:
     """Return name -> icon for the given values."""
-    defaults = {
-        "cold_per_day": None,
-        "run_length": None,
-        "runtime_min": 90,
-        "runtime_good": 120,
-        "defrosts_per_day": None,
-        "room": None,
-        "cop_today": None,
-        "add_heat_hours": None,
-    }
-    return {row.name: row.as_dict()["icon"] for row in checks(**defaults | values)}
+    return {row.name: row.as_dict()["icon"] for row in checks(Values(**values))}
 
 
 def test_guide_values() -> None:
     """Values are rated against the guide values."""
-    assert rate(cold_per_day=8) == {"Kaltstarts pro Tag (Ø 14 Tage)": "✅"}
-    assert rate(cold_per_day=16) == {"Kaltstarts pro Tag (Ø 14 Tage)": "⚠️"}
-    assert rate(cold_per_day=30) == {"Kaltstarts pro Tag (Ø 14 Tage)": "❗"}
-    name = "Laufzeit pro Kaltstart (Ø 14 Tage)"
-    assert rate(run_length=130) == {name: "✅"}
-    assert rate(run_length=100) == {name: "⚠️"}
-    assert rate(run_length=45) == {name: "❗"}
+    per_day = "Kaltstarts pro Tag (Ø 14 Tage)"
+    per_year = "Kaltstarts pro Jahr (hochgerechnet)"
+    assert rate(cold_per_day=8) == {per_day: "✅", per_year: "✅"}
+    assert rate(cold_per_day=16) == {per_day: "⚠️", per_year: "⚠️"}
+    assert rate(cold_per_day=30) == {per_day: "❗", per_year: "❗"}
+    row = checks(Values(cold_per_day=16))[1].as_dict()
+    assert row["value"] == "5.840"
+    assert row["guide"] == "unter 5.500"
     assert rate(defrosts_per_day=6.5) == {"Abtauungen pro Tag (Ø 14 Tage)": "ℹ️"}
-    row = checks(**(BASE | {"run_length": 45}))[0].as_dict()
-    assert row["value"] == "45 min"
-    assert row["guide"] == "mind. 1,5 h, besser 2 h"
     assert rate(room=20.4)["Raumtemperatur"] == "✅"
     assert rate(room=22.3)["Raumtemperatur"] == "⚠️"
     assert rate(add_heat_hours=0.0)["Heizstab (heute)"] == "✅"
@@ -67,30 +45,74 @@ def test_guide_values() -> None:
 
 
 @pytest.mark.parametrize(
-    ("pump_type", "cop", "icon"),
+    ("length", "outdoor", "icon"),
     [
-        ("air_water", 3.1, "✅"),
-        ("air_water", 2.4, "⚠️"),
-        ("brine_water", 3.1, "⚠️"),
-        ("brine_water", 4.0, "✅"),
-        ("water_water", 2.9, "❗"),
-        ("water_water", 4.2, "✅"),
+        (130, 0.0, "✅"),
+        (100, 0.0, "⚠️"),
+        (45, 0.0, "❗"),
+        # Mild weather: short runs are hard to avoid, only harmful ones are red.
+        (45, 8.0, "⚠️"),
+        (75, 8.0, "⚠️"),
+        (8, 8.0, "❗"),
+        (130, 8.0, "✅"),
     ],
 )
-def test_cop_depends_on_pump_type(pump_type: str, cop: float, icon: str) -> None:
-    """Ground source heat pumps are held to a higher standard."""
-    rows = checks(
-        **(
-            BASE
-            | {
-                "room": None,
-                "cop_today": cop,
-                "add_heat_hours": None,
-                "pump_type": pump_type,
-            }
-        )
-    )
-    assert rows[0].as_dict()["icon"] == icon
+def test_runtime_by_weather(length: float, outdoor: float, icon: str) -> None:
+    """The runtime is rated by the outdoor temperature."""
+    name = "Laufzeit pro Kaltstart (Ø 14 Tage)"
+    assert rate(run_length=length, outdoor_mean=outdoor) == {name: icon}
+    row = checks(Values(run_length=45, outdoor_mean=0.0))[0].as_dict()
+    assert row["value"] == "45 min"
+    assert row["guide"] == "mind. 1,5 h, Ziel 2 h"
+
+
+@pytest.mark.parametrize("pump_type", ["air_water", "brine_water", "water_water"])
+def test_cop_today_is_not_rated(pump_type: str) -> None:
+    """A single day is never rated against an annual mean."""
+    row = checks(Values(cop_today=2.1, pump_type=pump_type))[0]
+    assert row.level is None
+    assert "Schätzung" in row.name
+
+
+@pytest.mark.parametrize(
+    ("current", "earlier", "icon"),
+    [(3.6, 3.7, "✅"), (3.3, 3.7, "⚠️"), (3.0, 3.7, "❗"), (3.0, None, "ℹ️")],
+)
+def test_cop_within_band(current: float, earlier: float | None, icon: str) -> None:
+    """The performance factor is only compared within the same outdoor band."""
+    result = rate(cop_month=current, cop_earlier=earlier, cop_band=0)
+    assert result == {"Arbeitszahl Heizen bei 0 bis 3 °C (Schätzung)": icon}
+
+
+def test_monitoring_values() -> None:
+    """Margin, spread, flow, hot water, heating curve and defrosts."""
+    margin = "Abstand zum Heizstab (knappster heute)"
+    assert rate(add_heat_margin_min=450) == {margin: "✅"}
+    assert rate(add_heat_margin_min=200) == {margin: "⚠️"}
+    assert rate(add_heat_margin_min=60) == {margin: "❗"}
+    spread = "Spreizung beim Heizen (heute)"
+    assert rate(spread=6.0) == {spread: "✅"}
+    assert rate(spread=3.5) == {spread: "⚠️"}
+    assert rate(spread=11.0) == {spread: "❗"}
+    flow = "Durchfluss beim Heizen (heute)"
+    assert rate(flow=7.5) == {flow: "✅"}
+    assert rate(flow=6.2) == {flow: "⚠️"}
+    assert rate(flow=5.0) == {flow: "❗"}
+    assert rate(hot_water_top=45.0) == {"Warmwasser oben (BT7)": "✅"}
+    assert rate(hot_water_top=36.0) == {"Warmwasser oben (BT7)": "⚠️"}
+    assert rate(legionella_days=3.0) == {"Legionellenschutz zuletzt": "✅"}
+    assert rate(legionella_days=20.0) == {"Legionellenschutz zuletzt": "⚠️"}
+    curve = "Heizkurve (Raum Ø 7 Tage)"
+    assert rate(room_7d=21.2) == {curve: "✅"}
+    assert rate(room_7d=21.8) == {curve: "⚠️"}
+    assert "senken" in checks(Values(room_7d=21.8))[0].hint
+    assert "anheben" in checks(Values(room_7d=20.2))[0].hint
+    longest = "Längste Abtauung (14 Tage)"
+    assert rate(defrost_longest=4.5) == {longest: "✅"}
+    assert rate(defrost_longest=8.3) == {longest: "❗"}
+    assert rate(defrosts_warm=2) == {"Abtauungen über +7 °C (14 Tage)": "⚠️"}
+    assert rate(alarm=True) == {"Alarm der Wärmepumpe": "❗"}
+    assert rate(kwh_per_kd=0.62) == {"Strom pro Heizgradtag (Monat)": "ℹ️"}
 
 
 def describe(**values: object) -> tuple[Level, str]:
@@ -129,44 +151,21 @@ def test_sentences() -> None:
     level, text = describe(status=CheckResult.OFFLINE)
     assert level is Level.PROBLEM
     assert text.startswith("Die Wärmepumpe ist gerade nicht erreichbar")
+    for status in (CheckResult.STALE, CheckResult.ALARM):
+        assert describe(status=status)[0] is Level.PROBLEM
+    level, text = describe(status=CheckResult.BLOCKED)
+    assert level is Level.NOTICE
+    assert "Netzbetreiber" in text
     level, text = describe(enabled=False, last_result=CheckResult.SELF_DISABLED)
     assert level is Level.PROBLEM
     assert "selbst abgeschaltet" in text
-    rows = checks(
-        **(
-            BASE
-            | {
-                "cold_per_day": 25,
-                "room": None,
-                "cop_today": None,
-                "add_heat_hours": None,
-            }
-        )
-    )
+    rows = checks(Values(cold_per_day=25))
     level, text = describe(rows=rows)
     assert level is Level.PROBLEM
     assert "springt öfter aus dem Stillstand an als nötig" in text
-    warm = checks(
-        **(
-            BASE
-            | {
-                "room": 22.5,
-                "cop_today": None,
-                "add_heat_hours": None,
-            }
-        )
-    )
+    warm = checks(Values(room=22.5))
     assert describe(rows=warm)[0] is Level.GOOD
-    cold = checks(
-        **(
-            BASE
-            | {
-                "room": 16.0,
-                "cop_today": None,
-                "add_heat_hours": None,
-            }
-        )
-    )
+    cold = checks(Values(room=16.0))
     assert describe(rows=cold) == (
         Level.PROBLEM,
         describe(rows=cold)[1],

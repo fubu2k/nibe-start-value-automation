@@ -32,20 +32,33 @@ from homeassistant.helpers.selector import (
 )
 
 from .const import (
+    ALERTS,
     CONF_ADD_HEAT,
+    CONF_ADD_HEAT_DIFF,
+    CONF_ALARM,
+    CONF_ALARM_COUNT,
+    CONF_ALERTS,
+    CONF_BLOCK,
     CONF_CONFIRM_MINUTES,
     CONF_ENERGY,
     CONF_EVALUATE_ZONES,
     CONF_FORECAST_HOURS,
     CONF_HEAT_OUTPUT,
+    CONF_HOT_WATER_CHARGING,
+    CONF_HOT_WATER_MIN,
+    CONF_HOT_WATER_TOP,
     CONF_HYSTERESIS,
     CONF_INITIAL_WRITES,
+    CONF_LEGIONELLA,
+    CONF_LEGIONELLA_DAYS,
+    CONF_LEGIONELLA_TEMP,
     CONF_LOCK_HOURS,
     CONF_MAX_DEVIATION,
     CONF_MAX_ERRORS,
     CONF_NOTIFY_ACTIONS,
     CONF_PUMP_TYPE,
     CONF_ROOM,
+    CONF_ROOM_TARGET,
     CONF_RUNTIME_GOOD,
     CONF_RUNTIME_MIN,
     CONF_SHOW_DASHBOARD,
@@ -53,13 +66,13 @@ from .const import (
     CONF_STAGE_MILD,
     CONF_STAGE_WARM,
     CONF_START_VALUE,
-    CONF_STARTS_LIMIT,
     CONF_SUPPLY_TOLERANCE,
     CONF_T_HIGH,
     CONF_T_LOW,
     CONF_WEATHER,
     DEFAULT_OPTIONS,
     DOMAIN,
+    EXTRA_DOMAINS,
     EXTRA_ENTITIES,
     EXTRA_PARAMETER_IDS,
     HYSTERESIS_RANGE,
@@ -151,12 +164,46 @@ EXTRAS_SCHEMA = vol.Schema(
         vol.Optional(CONF_ROOM): EntitySelector(
             EntitySelectorConfig(domain="sensor", device_class="temperature")
         ),
+        vol.Optional(CONF_HOT_WATER_CHARGING): EntitySelector(
+            EntitySelectorConfig(domain="sensor", device_class="temperature")
+        ),
+        vol.Optional(CONF_HOT_WATER_TOP): EntitySelector(
+            EntitySelectorConfig(domain="sensor", device_class="temperature")
+        ),
+        vol.Optional(CONF_LEGIONELLA): EntitySelector(
+            EntitySelectorConfig(domain=EXTRA_DOMAINS[CONF_LEGIONELLA])
+        ),
+        vol.Optional(CONF_ALARM): EntitySelector(
+            EntitySelectorConfig(domain=EXTRA_DOMAINS[CONF_ALARM])
+        ),
+        vol.Optional(CONF_ALARM_COUNT): EntitySelector(
+            EntitySelectorConfig(domain="sensor")
+        ),
+        vol.Optional(CONF_BLOCK): EntitySelector(
+            EntitySelectorConfig(domain=EXTRA_DOMAINS[CONF_BLOCK])
+        ),
+    }
+)
+MONITORING_SCHEMA = vol.Schema(
+    {
+        vol.Required(CONF_ADD_HEAT_DIFF): _number(100, 3000, 10, UNIT_DEGREE_MINUTES),
+        vol.Required(CONF_ROOM_TARGET): _number(16, 26, 0.5, "°C"),
+        vol.Required(CONF_HOT_WATER_MIN): _number(30, 55, 1, "°C"),
+        vol.Required(CONF_LEGIONELLA_TEMP): _number(50, 70, 1, "°C"),
+        vol.Required(CONF_LEGIONELLA_DAYS): _number(1, 90, 1, "d"),
+        vol.Optional(CONF_ALERTS): SelectSelector(
+            SelectSelectorConfig(
+                options=list(ALERTS),
+                translation_key=CONF_ALERTS,
+                multiple=True,
+                mode=SelectSelectorMode.LIST,
+            )
+        ),
     }
 )
 DASHBOARD_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_SHOW_DASHBOARD): BooleanSelector(),
-        vol.Required(CONF_STARTS_LIMIT): _number(1000, 500000, 1000),
         vol.Required(CONF_RUNTIME_MIN): _number(15, 480, 5, "min"),
         vol.Required(CONF_RUNTIME_GOOD): _number(15, 480, 5, "min"),
     }
@@ -215,15 +262,22 @@ def async_suggest_extras(hass: HomeAssistant, device_id: str | None) -> dict[str
     if device_id is None:
         return suggestions
     for entity in er.async_entries_for_device(er.async_get(hass), device_id):
-        if entity.disabled or entity.domain != "sensor":
+        if entity.disabled:
             continue
         device_class = entity.device_class or entity.original_device_class
-        if entity.platform != MYUPLINK_DOMAIN and device_class == "energy":
+        if (
+            entity.platform != MYUPLINK_DOMAIN
+            and entity.domain == "sensor"
+            and device_class == "energy"
+        ):
             suggestions[CONF_ENERGY] = entity.entity_id
             continue
         for key, parameter_id in EXTRA_PARAMETER_IDS.items():
-            if entity.platform == MYUPLINK_DOMAIN and entity.unique_id.endswith(
-                f"-{parameter_id}"
+            domains = EXTRA_DOMAINS.get(key, ["sensor"])
+            if (
+                entity.platform == MYUPLINK_DOMAIN
+                and entity.domain == domains[0]
+                and entity.unique_id.endswith(f"-{parameter_id}")
             ):
                 suggestions.setdefault(key, entity.entity_id)
     return suggestions
@@ -363,7 +417,14 @@ class NibeGmOptionsFlow(OptionsFlowWithReload):
         """Show the menu."""
         return self.async_show_menu(
             step_id="init",
-            menu_options=["stages", "timing", "extras", "notify", "dashboard"],
+            menu_options=[
+                "stages",
+                "timing",
+                "extras",
+                "monitoring",
+                "notify",
+                "dashboard",
+            ],
         )
 
     def _show(
@@ -426,6 +487,14 @@ class NibeGmOptionsFlow(OptionsFlowWithReload):
             step_id="extras",
             data_schema=self.add_suggested_values_to_schema(EXTRAS_SCHEMA, values),
         )
+
+    async def async_step_monitoring(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Change the limits of the monitoring and the push messages."""
+        if user_input is not None:
+            return self._save({CONF_ALERTS: [], **user_input})
+        return self._show("monitoring", MONITORING_SCHEMA, None)
 
     async def async_step_notify(
         self, user_input: dict[str, Any] | None = None

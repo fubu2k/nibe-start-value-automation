@@ -31,19 +31,28 @@ Beide rechnen mit derselben Formel und denselben Standardwerten.
 | Wert | Richtwert | Quelle |
 |---|---|---|
 | Kaltstarts pro Tag | bis 12 | Herstellerangaben |
+| Kaltstarts pro Jahr (hochgerechnet) | unter 5.500 | Fraunhofer ISE: 9 von 10 Anlagen liegen darunter |
+| Laufzeit pro Kaltstart | unter 10 Minuten immer ❗ (schadet nachweislich). Bei Kälte unter 1,5 Stunden ❗, ab 2 Stunden ✅. Bei mildem Wetter dazwischen nur ⚠️, weil kurze Läufe dann kaum vermeidbar sind | 10 Minuten: EA Technology, BWP. 1,5 und 2 Stunden: eigene Vorgabe, einstellbar |
 | Abtauungen pro Tag | nur zur Information, hängt vom Wetter ab | |
-| Laufzeit pro Kaltstart | mindestens 1,5 Stunden, besser 2 Stunden (einstellbar) | eigene Vorgabe, strenger als die Hersteller (30 bis 60 Minuten) |
+| Längste Abtauung | unter 8 Minuten (die F2040 bricht nach 8:20 ab) | NIBE |
+| Abtauungen über +7 °C | keine | |
 | Raumtemperatur | etwa 20 °C, jedes Grad mehr kostet rund 6 % Heizenergie | Umweltbundesamt |
-| Arbeitszahl Luft/Wasser | 3,4 im Jahresmittel | Fraunhofer ISE, Feldtest 2025 |
-| Arbeitszahl Erdwärme (Sole/Wasser) | 4,3 im Jahresmittel | Fraunhofer ISE, Feldtest 2025 |
-| Arbeitszahl Grundwasser (Wasser/Wasser) | 4,5 bis 5,0 im Jahresmittel | Fachpresse, kein großer Feldtest |
+| Heizkurve | Raum im 7-Tage-Mittel ± 0,5 °C um deinen Wunschwert | |
+| Arbeitszahl | nur Vergleich mit früheren Monaten **bei gleicher Außentemperatur**: bis −5 % ✅, bis −15 % ⚠️, darüber ❗ | eigene Vorgabe |
+| Abstand zum Heizstab | knappster Wert des Tages mindestens 300 GM, unter 100 GM ❗ | NIBE: Heizstab startet 700 GM unter dem Startwert |
+| Spreizung beim Heizen | 5 bis 7 K bei Fußbodenheizung | BWP, VdZ |
+| Durchfluss beim Heizen | mindestens 6,7 l/min (400 l/h) | NIBE, Installateurhandbuch VVM 320 |
+| Warmwasser oben (BT7) | mindestens 38 °C (einstellbar) | |
+| Legionellenschutz | spätestens alle 14 Tage (einstellbar) | |
 | Heizstab | 0 Stunden | |
+
+Als Orientierung, nicht als Bewertung: Die Arbeitszahl liegt im Jahresmittel bei 3,4 (Luft/Wasser) und 4,3 (Erdwärme), beides Fraunhofer ISE, Feldtest 2025. Für Grundwasser nennt die Fachpresse 4,5 bis 5,0. Ein einzelner Wintertag liegt immer darunter, deshalb vergleicht die Integration einen Tag nicht mit dem Jahresmittel.
 
 **Kaltstart und Warmstart:** Ein Kaltstart heißt, der Verdichter stand still und springt neu an. Ein Warmstart kommt direkt nach einer Abtauung oder beim Wechsel zwischen Warmwasser und Heizen. Die Wärmepumpe zählt beides als Start, aber nur der Kaltstart beginnt einen neuen Lauf. Deshalb rechnet die Laufzeit pro Start nur mit Kaltstarts, und die Statistiken zeigen Kalt- und Warmstarts sowie die Abtauungen getrennt. Die Art der Starts aus dem Recorder wird beim ersten Start nachträglich bestimmt.
 
 Die Richtwerte für die Laufzeit stellst du unter *Konfigurieren → Dashboard und Richtwerte* ein.
 
-Die Art deiner Wärmepumpe wählst du unter *Konfigurieren → Auswertung und Wetterprognose*. Die Arbeitszahl ist ein Jahresmittel. An kalten Tagen liegt sie darunter, deshalb ist die Bewertung im Winter großzügiger. Eine etwas wärmere Wohnung zeigt die Tabelle an, sie färbt die Ampel aber erst bei einer deutlichen Abweichung, denn das ist Geschmackssache.
+Die Art deiner Wärmepumpe wählst du unter *Konfigurieren → Quellen, Auswertung und Wetterprognose*. Eine etwas wärmere Wohnung zeigt die Tabelle an, sie färbt die Ampel aber erst bei einer deutlichen Abweichung, denn das ist Geschmackssache.
 
 Alle Richtwerte gelten für typische Häuser. Dein Haus kann davon abweichen, ohne dass etwas falsch ist.
 
@@ -80,8 +89,8 @@ Alle Richtwerte gelten für typische Häuser. Dein Haus kann davon abweichen, oh
 Das Dashboard hat drei Ansichten:
 
 - **Übersicht:** Ampel, einfache Sätze, Richtwerte. Für alle im Haus.
-- **Details:** alle Kacheln, Regler, Auswertung je Startwert, Kalt- und Warmstarts, Abtauungen.
-- **Verlauf:** Heute (24 und 48 Stunden) und Langzeit (30 Tage und 12 Monate). Dazu gehören Vorlauf Ist und Soll mit Rücklauf übereinander, Verdichterfrequenz Ist und Soll, Ø und Maximum der Frequenz, Starts nach Art, Abtauungen, Laufzeit pro Kaltstart, Strom und Außentemperatur.
+- **Details:** alle Kacheln, Regler, Abstand zum Heizstab, Auswertung je Startwert, Kalt- und Warmstarts, Abtauungen mit Dauer und Abstand, Warmwasser, Effizienz über Monate, Heizkurve, Änderungsprotokoll und Sicherheit.
+- **Verlauf:** Heute (24 und 48 Stunden) und Langzeit (30 Tage und 12 Monate). Dazu gehören Vorlauf Ist und Soll mit Rücklauf übereinander, Verdichterfrequenz Ist und Soll, Ø und Maximum der Frequenz, Starts nach Art, Abtauungen, Laufzeit pro Kaltstart, Warmwasser, Strom und Außentemperatur.
 
 ![Dashboard mit simulierten Werten](docs/dashboard.png)
 
@@ -109,14 +118,18 @@ Die Tabelle im Dashboard zeigt je Startwert: Starts pro Tag, Laufzeit pro Start,
 
 ### Strom, Arbeitszahl, Raum und Heizstab (freiwillig)
 
-Unter *Konfigurieren → Auswertung und Wetterprognose* trägst du bis zu vier weitere Quellen ein. Die Integration schlägt passende Entitäten deiner Wärmepumpe vor.
+Unter *Konfigurieren → Quellen, Auswertung und Wetterprognose* trägst du weitere Quellen ein. Die Integration schlägt passende Entitäten deiner Wärmepumpe vor.
 
 | Quelle | Wofür | Beispiel |
 |---|---|---|
 | Stromverbrauch | kWh pro Tag je Startwert | ein Zähler in kWh (besser) oder die Leistung in kW |
 | Heizleistung | Arbeitszahl (AZ) = Wärme durch Strom | „Heat capacity (EB101)“ |
 | Zusatzheizung | Minuten und kWh des Heizstabs pro Tag | „Power internal add. heat“ |
-| Raumtemperatur | Komfortkontrolle | „Room temperature (BT50)“ oder ein eigener Fühler |
+| Raumtemperatur | Komfortkontrolle und Heizkurven-Hinweis | „Room temperature (BT50)“ oder ein eigener Fühler |
+| Warmwasser laden und oben | Warmwasser-Auswertung und Warnung | „Hot water charging (BT6)“, „Hot water top (BT7)“ |
+| Legionellenschutz | Temperatur der periodischen Erhöhung | „Stop temp. per. increase“ |
+| Alarm, Anzahl Alarme | Schreibschutz, Anzeige und Push | „Alarm“, „Alarms“ |
+| Sperrzeit des Netzbetreibers | Schreibschutz | eigene Entität |
 
 Mit Gradminuten zeigt die Tabelle zusätzlich den tiefsten Wert je Startwert. Kommt eine Quelle dazu, rechnet die Integration die letzten 10 Tage aus dem Recorder neu durch.
 
@@ -126,13 +139,70 @@ Mit Gradminuten zeigt die Tabelle zusätzlich den tiefsten Wert je Startwert. Ko
 - Die Arbeitszahl ist grob: Der Strom enthält Lüftung und Steuerung, die Heizleistung ist ein Schätzwert der Wärmepumpe. Zum Vergleichen der Startwerte untereinander taugt sie trotzdem.
 - Der Strom enthält auch Warmwasser. Im fairen Vergleich gleicht sich das über mehrere Tage aus.
 
+## Überwachung
+
+### Schreibschutz
+
+Die Automatik schreibt nichts, solange
+
+- die Wärmepumpe einen **Alarm** meldet,
+- seit über **30 Minuten** keine neuen Messwerte kommen, obwohl myUplink „verbunden“ meldet,
+- der **Netzbetreiber sperrt** (nur mit eigener Sperr-Entität, siehe unten).
+
+Der Zielwert bleibt dabei sichtbar. Die Ampel in der Übersicht zeigt den Grund.
+
+### Push-Meldungen
+
+Unter *Konfigurieren → Überwachung und Push-Meldungen* wählst du aus. Gesendet wird über die Aktionen unter *Benachrichtigung*, jede Meldung einmal pro Ereignis.
+
+| Meldung | Wann |
+|---|---|
+| Alarm der Wärmepumpe | Alarm länger als 5 Minuten aktiv, dazu eine Meldung, wenn er endet |
+| Keine neuen Messwerte | eine Stunde lang nichts Neues |
+| Heizstab läuft | Heizstab 15 Minuten aktiv, aber nicht beim Warmwasser (Legionellenschutz) |
+| Heizstab kurz vor dem Einsatz | Gradminuten 10 Minuten lang weniger als 100 GM über dem Einsatzpunkt |
+| Warmwasser zu kalt | oben im Speicher (BT7) 2 Stunden unter dem Mindestwert |
+| Auffällige Abtauung | Abtauung über +7 °C oder bis an die Zeitgrenze, höchstens alle 6 Stunden |
+
+Hast du schon eine eigene Automation „Warmwasser zu kalt“, schalte eine der beiden ab, sonst kommt die Meldung doppelt.
+
+### Abstand zum Heizstab
+
+Der Heizstab springt ein, wenn die Gradminuten um die Startdifferenz (NIBE-Standard 700 GM, Menü 4.9.3) unter den Startwert des Verdichters fallen. Die Integration zeigt den Einsatzpunkt, den Abstand jetzt und den knappsten Abstand des Tages. Liegt der knappste Abstand unter 300 GM, solltest du den kalten Startwert nicht weiter absenken. Stell die Startdifferenz in den Optionen ein, wenn du sie an der Wärmepumpe geändert hast.
+
+### Warmwasser
+
+Mit den Fühlern BT6 (laden) und BT7 (oben) zeigt die Integration Ladungen, Laufzeit und Strom fürs Warmwasser pro Tag, den Anteil am Strom und wann der Speicher zuletzt die Legionellen-Temperatur erreicht hat. Die Temperatur liest sie aus „Stopptemperatur periodische Erhöhung“, sonst gilt der Wert aus den Optionen.
+
+### Effizienz über Monate
+
+- **Strom pro Heizgradtag:** Heizgradtage messen, wie kalt ein Monat war (20 °C innen, Heizgrenze 15 °C, VDI 3807). Teilt man den Strom dadurch, werden Monate mit anderem Wetter vergleichbar. Gezählt werden nur vollständige Tage.
+- **Arbeitszahl je Monat** getrennt nach Heizen und Warmwasser, dazu eine Tabelle je Außentemperatur (3 Grad breit). Das ist eine **Schätzung, für Trends**: Der Strom enthält Lüftung und Steuerung, die Heizleistung ist ein Schätzwert der Wärmepumpe. Bewertet wird nur der laufende Monat gegen frühere Monate im selben Temperaturbereich.
+- Beim ersten Start füllt die Integration die Tabellen mit den letzten 10 Tagen aus dem Recorder. Danach hebt sie Tage bis gut ein Jahr und Monate zwei Jahre lang auf.
+
+### Heizkurve
+
+Mit Raumtemperatur vergleicht die Integration das 7-Tage-Mittel mit deinem Wunschwert. Ist es ein halbes Grad oder mehr zu warm, steht dort „um 1 senken prüfen“, bei zu kalt „um 1 anheben prüfen“ (Menü 1.30.1). Die Integration ändert die Heizkurve nie selbst.
+
+### Änderungsprotokoll
+
+Die letzten 100 Schreibvorgänge mit Zeit, altem und neuem Startwert, Außentemperatur, ob die Prognose entschieden hat, und dem Ergebnis. In den Details stehen die letzten 30.
+
+### Sperrzeit des Netzbetreibers
+
+myUplink liefert Werte, die nach EVU-Sperre aussehen (zum Beispiel „Blocked compressors“), ihre Bedeutung ist aber nicht dokumentiert. Deshalb erkennt die Integration die Sperre **nicht von selbst**. Hast du ein Signal dafür, etwa einen Kontakt am Rundsteuerempfänger als `binary_sensor`, trag es unter *Quellen* als „Sperrzeit des Netzbetreibers“ ein.
+
+### Bewusst weggelassen
+
+Druck- und Kältekreiswerte als Rohzahlen, Smart Price Adaption und Geräuschmessung. Rohwerte ohne Bezug helfen beim Einstellen nicht, und die anderen beiden haben mit dem Startwert nichts zu tun.
+
 ## Pause
 
 Wähle 1, 3, 7, 14 oder 30 Tage. Bis zum Ablaufdatum schreibt die Automatik nichts, danach läuft sie von selbst weiter. „Keine Pause“ beendet sie sofort. Die Pause übersteht einen Neustart.
 
 ## Wetterprognose (freiwillig)
 
-1. *Konfigurieren → Auswertung und Wetterprognose*: eine Wetter-Entität mit stündlicher Prognose auswählen, zum Beispiel vom DWD.
+1. *Konfigurieren → Quellen, Auswertung und Wetterprognose*: eine Wetter-Entität mit stündlicher Prognose auswählen, zum Beispiel vom DWD.
 2. Im Dashboard **Prognose nutzen** einschalten. Nach der Auswahl ist der Schalter zuerst aus.
 
 So rechnet sie: Aus der Prognose zählt nur die **angekündigte Änderung** der nächsten 12 Stunden (6 bis 24 einstellbar). Sie wird auf deinen eigenen Außenfühler übertragen. Misst die Wetterstation immer 1 Grad weniger als dein Fühler, stört das also nicht.
@@ -157,12 +227,12 @@ Der Sensor **Status** zeigt, was ein Schreiben gerade verhindert, zum Beispiel �
 **Gut zu wissen**
 
 - Mittelwerte, Laufzeiten und Starts liest die Integration beim ersten Start aus dem Recorder. Die **Art** der Starts (kalt, nach Abtauung, Wechsel) zählt sie erst ab der Einrichtung.
-- „Ø pro Tag“ und die Prognose erscheinen, sobald Werte für mindestens einen Tag vorliegen.
+- „Ø pro Tag“ und „Kaltstarts pro Jahr“ erscheinen, sobald Werte für mindestens einen Tag vorliegen.
 - „Gradminuten Langzeit“ hebt die Gradminuten dauerhaft auf. Der Sensor von myUplink kann das nicht.
 
 ## Netzwerk und Sicherheit
 
-Die Integration öffnet keine eigenen Verbindungen und kennt keine Zugangsdaten. Sie liest Zustände in Home Assistant und ruft `number.set_value` auf. Mit der Cloud spricht nur myUplink. Zusätzliche Firewall-Regeln brauchst du nicht.
+Die Integration öffnet keine eigenen Verbindungen und kennt keine Zugangsdaten. Sie liest Zustände in Home Assistant, ruft `number.set_value` auf und schickt Push-Meldungen nur über die Aktionen, die du selbst einträgst. Mit der Cloud spricht nur myUplink. Zusätzliche Firewall-Regeln brauchst du nicht.
 
 ---
 

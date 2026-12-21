@@ -28,12 +28,16 @@ from .const import (
     CONF_ADD_HEAT,
     CONF_DEGREE_MINUTES,
     CONF_ENERGY,
+    CONF_FLOW,
     CONF_FREQUENCY,
     CONF_HEAT_OUTPUT,
+    CONF_HOT_WATER_CHARGING,
     CONF_NUMBER_OF_STARTS,
+    CONF_RETURN,
+    CONF_ROOM,
     UNIT_DEGREE_MINUTES,
 )
-from .coordinator import DecisionBasis, NibeGmConfigEntry, NibeGmData
+from .coordinator import DecisionBasis, Monitoring, NibeGmConfigEntry, NibeGmData
 from .entity import NibeGmEntity
 from .logic import CheckResult
 from .ratings import PUMP_TYPES
@@ -250,10 +254,10 @@ SENSORS: tuple[NibeGmSensorDescription, ...] = (
         source=CONF_NUMBER_OF_STARTS,
     ),
     NibeGmSensorDescription(
-        key="limit_date",
-        translation_key="limit_date",
-        device_class=SensorDeviceClass.DATE,
-        value_fn=lambda data: data.limit_date,
+        key="cold_per_year",
+        translation_key="cold_per_year",
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda data: data.monitoring.cold_per_year,
         source=CONF_NUMBER_OF_STARTS,
     ),
     _counter("cold_today", lambda data: data.cold_today),
@@ -343,6 +347,169 @@ SUMMARY_SENSOR = NibeGmSensorDescription(
     value_fn=lambda data: data.summary,
 )
 
+
+def _monitored(
+    key: str,
+    value_fn: Callable[[Monitoring], date | datetime | float | str | None],
+    source: str | None = None,
+    **kwargs: Any,
+) -> NibeGmSensorDescription:
+    """Describe a value of the long-term monitoring."""
+    return NibeGmSensorDescription(
+        key=key,
+        translation_key=key,
+        value_fn=lambda data: value_fn(data.monitoring),
+        source=source,
+        **kwargs,
+    )
+
+
+def _gm(
+    key: str, value_fn: Callable[[Monitoring], float | None], source: str | None
+) -> NibeGmSensorDescription:
+    """Describe a value in degree minutes."""
+    return _monitored(
+        key,
+        value_fn,
+        source,
+        native_unit_of_measurement=UNIT_DEGREE_MINUTES,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
+    )
+
+
+def _minutes(
+    key: str, value_fn: Callable[[Monitoring], float | None]
+) -> NibeGmSensorDescription:
+    """Describe a duration in minutes."""
+    return _monitored(
+        key,
+        value_fn,
+        device_class=SensorDeviceClass.DURATION,
+        native_unit_of_measurement=UnitOfTime.MINUTES,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+    )
+
+
+# Step of the heating curve: -1 lower, +1 raise
+CURVE_HINTS = {-1: "lower", 0: "ok", 1: "raise"}
+MONITORING_SENSORS: tuple[NibeGmSensorDescription, ...] = (
+    _gm("add_heat_threshold", lambda data: data.add_heat_threshold, None),
+    _gm("add_heat_margin", lambda data: data.add_heat_margin, CONF_DEGREE_MINUTES),
+    _gm(
+        "add_heat_margin_min",
+        lambda data: data.add_heat_margin_min,
+        CONF_DEGREE_MINUTES,
+    ),
+    _monitored(
+        "spread_today",
+        lambda data: data.spread_today,
+        CONF_RETURN,
+        device_class=SensorDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.KELVIN,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+    ),
+    _monitored(
+        "flow_today",
+        lambda data: data.flow_today,
+        CONF_FLOW,
+        native_unit_of_measurement="l/min",
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+    ),
+    _monitored(
+        "hot_water_charges_today",
+        lambda data: data.hw_charges_today,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+    ),
+    _monitored(
+        "hot_water_runtime_today",
+        lambda data: data.hw_runtime_today,
+        CONF_FREQUENCY,
+        device_class=SensorDeviceClass.DURATION,
+        native_unit_of_measurement=UnitOfTime.MINUTES,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+    ),
+    _monitored(
+        "hot_water_energy_today",
+        lambda data: data.hw_energy_today,
+        CONF_ENERGY,
+        device_class=SensorDeviceClass.ENERGY,
+        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        suggested_display_precision=2,
+    ),
+    _monitored(
+        "hot_water_share",
+        lambda data: None if data.hw_share_today is None else data.hw_share_today * 100,
+        CONF_ENERGY,
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
+    ),
+    _monitored(
+        "legionella_last",
+        lambda data: data.legionella_last,
+        CONF_HOT_WATER_CHARGING,
+        device_class=SensorDeviceClass.TIMESTAMP,
+    ),
+    _minutes("defrost_duration", lambda data: data.defrost_duration),
+    _minutes("defrost_longest", lambda data: data.defrost_longest),
+    _minutes("defrost_interval", lambda data: data.defrost_interval),
+    _monitored(
+        "kwh_per_degree_day",
+        lambda data: data.kwh_per_kd,
+        CONF_ENERGY,
+        native_unit_of_measurement="kWh/Kd",
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=2,
+    ),
+    _monitored(
+        "cop_heating_band",
+        lambda data: data.cop_month,
+        CONF_HEAT_OUTPUT,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+    ),
+    _monitored(
+        "room_7d",
+        lambda data: data.room_7d,
+        CONF_ROOM,
+        device_class=SensorDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+    ),
+    _monitored(
+        "heating_curve",
+        lambda data: CURVE_HINTS[data.curve_step] if data.room_7d is not None else None,
+        CONF_ROOM,
+        device_class=SensorDeviceClass.ENUM,
+        options=list(CURVE_HINTS.values()),
+    ),
+    _monitored(
+        "data_age",
+        lambda data: data.data_age,
+        device_class=SensorDeviceClass.DURATION,
+        native_unit_of_measurement=UnitOfTime.MINUTES,
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+)
+LOG_SENSOR = NibeGmSensorDescription(
+    key="long_term",
+    translation_key="long_term",
+    native_unit_of_measurement=UnitOfTime.DAYS,
+    value_fn=lambda data: data.monitoring.days,
+)
+CHANGES_SENSOR = NibeGmSensorDescription(
+    key="change_log",
+    translation_key="change_log",
+    device_class=SensorDeviceClass.TIMESTAMP,
+    value_fn=lambda data: data.last_attempt,
+)
+
 ZONE_SENSOR = NibeGmSensorDescription(
     key="zone_evaluation",
     translation_key="zone_evaluation",
@@ -366,6 +533,17 @@ async def async_setup_entry(
         if description.source is None or description.source in coordinator.entities
     )
     async_add_entities([NibeGmSummarySensor(coordinator, SUMMARY_SENSOR)])
+    async_add_entities(
+        NibeGmSensor(coordinator, description)
+        for description in MONITORING_SENSORS
+        if description.source is None or description.source in coordinator.entities
+    )
+    async_add_entities(
+        [
+            NibeGmLongTermSensor(coordinator, LOG_SENSOR),
+            NibeGmChangesSensor(coordinator, CHANGES_SENSOR),
+        ]
+    )
     if coordinator.weather is not None:
         async_add_entities(
             NibeGmSensor(coordinator, description) for description in FORECAST_SENSORS
@@ -397,6 +575,33 @@ class NibeGmZoneSensor(NibeGmSensor):
             "by_start_value": self.coordinator.data.zones,
             "comparison": self.coordinator.data.zone_comparison,
         }
+
+
+class NibeGmLongTermSensor(NibeGmSensor):
+    """Days of the long-term monitoring, the tables are in the attributes."""
+
+    _unrecorded_attributes = frozenset({"months", "cop_bands", "defrost_bands"})
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return the monthly values and the bands."""
+        monitoring = self.coordinator.data.monitoring
+        return {
+            "months": monitoring.months,
+            "cop_bands": monitoring.cop_bands,
+            "defrost_bands": monitoring.defrost_bands,
+        }
+
+
+class NibeGmChangesSensor(NibeGmSensor):
+    """Time of the last write, all writes are in the attributes."""
+
+    _unrecorded_attributes = frozenset({"changes"})
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return the change log, newest first."""
+        return {"changes": self.coordinator.data.monitoring.changes}
 
 
 class NibeGmSummarySensor(NibeGmSensor):

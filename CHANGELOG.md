@@ -1,0 +1,49 @@
+# Änderungen
+
+## 1.6.0
+
+**Neu**
+
+- Schreibschutz: kein Schreiben bei Alarm der Wärmepumpe, bei Messwerten älter als 30 Minuten oder während einer Sperrzeit des Netzbetreibers (eigene Entität). Der Zielwert bleibt sichtbar.
+- Push-Meldungen, einzeln abschaltbar: Alarm (und Ende), keine neuen Messwerte, Heizstab außerhalb des Legionellenschutzes, Heizstab kurz vor dem Einsatz, Warmwasser zu kalt, auffällige Abtauung.
+- Abstand zum Heizstab: Einsatzpunkt (Startwert minus Startdifferenz, Standard 700 GM), Abstand jetzt und knappster Abstand des Tages, mit Bewertung.
+- Spreizung und Durchfluss, nur gemessen, solange der Verdichter heizt. Richtwerte 5 bis 7 K und mindestens 6,7 l/min.
+- Warmwasser: BT6, BT7, Ladungen, Laufzeit, Strom und Anteil pro Tag, letzter Legionellenschutz.
+- Abtauungen genauer: Dauer, längste Abtauung, Abstand und eine Tabelle je Außentemperatur.
+- Effizienz über Monate: Strom pro Heizgradtag, Arbeitszahl je Monat getrennt nach Heizen und Warmwasser und je Außentemperatur.
+- Heizkurven-Hinweis aus dem 7-Tage-Mittel der Raumtemperatur.
+- Änderungsprotokoll der letzten 100 Schreibvorgänge.
+- Neue Optionsseite „Überwachung und Push-Meldungen“.
+
+**Geändert**
+
+- Laufzeit-Ampel nach Außentemperatur: unter 10 Minuten immer ❗, bei mildem Wetter sonst höchstens ⚠️.
+- Die Arbeitszahl heißt jetzt „Schätzung“. Ein Tag wird nicht mehr gegen das Jahresmittel bewertet, nur noch der Monat gegen frühere Monate im selben Temperaturbereich.
+- „Prognose: 50.000 Starts erreicht“ ersetzt durch „Kaltstarts pro Jahr (hochgerechnet)“ mit dem Richtwert 5.500 (Fraunhofer ISE). Die alte Entität wird entfernt, die Option „Startgrenze“ entfällt.
+- Hinweis zum Anteil bis 30 Hz: Die F2040 hebt bei Frost ihre Mindestfrequenz an.
+
+## 1.5.0
+
+- Laufzeit pro Kaltstart mit einstellbaren Richtwerten (1,5 und 2 Stunden).
+- Kaltstarts, Warmstarts nach Abtauung, Starts durch Umschaltung und Abtauungen getrennt gezählt, auch rückwirkend aus dem Recorder.
+- Ansicht „Verlauf“ mit Tages- und Langzeitgrafiken.
+
+## 1.4.0
+
+- Ansichten „Übersicht“ für alle und „Details“ für Fachleute, Richtwerte je Wärmepumpentyp.
+
+## 1.3.0
+
+- Strom, Arbeitszahl, Raumtemperatur und Zusatzheizung je Startwert.
+
+## 1.2.0
+
+- Auswertung je Startwert, Pause mit Ablaufdatum, Wetterprognose.
+
+## 1.1.0
+
+- Schieberegler für Startwerte, Grenzen und Puffer.
+
+## 1.0.0
+
+- Custom Integration mit Dashboard, abgeleitet vom Blueprint.

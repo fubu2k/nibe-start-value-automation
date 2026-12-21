@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 from collections.abc import Generator
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP
+from homeassistant.core import HomeAssistant, ServiceCall, callback
+from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
@@ -68,6 +70,16 @@ class HeatPump:
         for key, value in STATES.items():
             self.set(key, value)
         hass.services.async_register("number", "set_value", self._set_value)
+        # myUplink polls every minute and reports unchanged values as well.
+        stop = async_track_time_interval(hass, self.poll, timedelta(minutes=1))
+        hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, lambda _: stop())
+
+    @callback
+    def poll(self, _now: datetime | None = None) -> None:
+        """Report all values again, as a poll of myUplink does."""
+        for entity_id in ENTITIES.values():
+            if (state := self.hass.states.get(entity_id)) is not None:
+                self.hass.states.async_set(entity_id, state.state, state.attributes)
 
     def set(self, key: str, value: Any) -> None:
         """Report a reading."""

@@ -10,6 +10,9 @@ from homeassistant.helpers import entity_registry as er
 
 from .const import (
     CONF_ADD_HEAT,
+    CONF_ALARM,
+    CONF_ALARM_COUNT,
+    CONF_BLOCK,
     CONF_DEFROST,
     CONF_DEGREE_MINUTES,
     CONF_ENERGY,
@@ -17,7 +20,10 @@ from .const import (
     CONF_FREQUENCY,
     CONF_FREQUENCY_REQUESTED,
     CONF_HEAT_OUTPUT,
+    CONF_HOT_WATER_CHARGING,
+    CONF_HOT_WATER_TOP,
     CONF_HYSTERESIS,
+    CONF_LEGIONELLA,
     CONF_NIBE_AVG,
     CONF_NUMBER_OF_STARTS,
     CONF_OUTDOOR,
@@ -132,6 +138,11 @@ def _statistics_many(
     }
 
 
+def _decimal(value: float) -> str:
+    """Write a number with one decimal the German way."""
+    return f"{value:.1f}".replace(".", ",")
+
+
 def _minutes(value: float) -> str:
     """Write minutes as hours where it reads better."""
     hours = value / MINUTES_PER_HOUR
@@ -143,11 +154,14 @@ def _minutes(value: float) -> str:
 
 
 def _section(*blocks: list[Card | None]) -> Card | None:
-    """Build a section. Blocks that only hold a heading are left out."""
+    """Build a section. Blocks without values are left out."""
     cards: list[Card] = []
     for block in blocks:
         present = [card for card in block if card is not None]
-        if any(card["type"] != "heading" for card in present):
+        # A heading with an explanation alone shows nothing worth seeing.
+        if any(
+            card["type"] != "heading" and not card.get("text_only") for card in present
+        ):
             cards.extend(present)
     return {"type": "grid", "cards": cards} if cards else None
 
@@ -197,9 +211,10 @@ Noch keine Werte. Sie erscheinen nach einigen Stunden Betrieb.
 <small>Wärmepumpe: {{ state_attr(entity, 'pump_type') }}. \
 Richtwerte: Umweltbundesamt (Raumtemperatur), \
 {{ state_attr(entity, 'cop_source') }} (Arbeitszahl), \
-Herstellerangaben (Starts und Laufzeit). Sie gelten für typische Häuser. \
-Dein Haus kann davon abweichen. Im Winter liegt die Arbeitszahl unter dem \
-Jahresmittel.</small>
+Fraunhofer ISE (Starts pro Jahr), BWP/VdZ (Spreizung), NIBE (Durchfluss, \
+Abtauung, Heizstab). Sie gelten für typische Häuser, dein Haus kann abweichen. \
+Die Arbeitszahl ist eine Schätzung aus den Werten der Wärmepumpe. Sie wird nur \
+mit früheren Monaten bei gleicher Außentemperatur verglichen.</small>
 """
 
 EXPLAINED = """\
@@ -217,6 +232,90 @@ Die Wärmepumpe heizt in jedem Fall weiter, auch wenn die Automatik aus ist.
 **Mehr Zahlen?** Oben auf „Details“ tippen. Dort sind alle Messwerte und \
 Einstellungen für Fachleute.
 """
+
+
+MONTHS = (
+    "{%- set rows = (state_attr(entity, 'months') or [])[:13] -%}\n"
+    "{% if rows -%}\n"
+    "**Strom pro Heizgradtag** (je kälter der Monat, desto mehr Heizgradtage)\n\n"
+    "| Monat | Strom kWh | Heizgradtage | kWh/Kd |\n"
+    "|:--|--:|--:|--:|\n"
+    "{% for row in rows -%}\n"
+    "{% if row.days -%}\n"
+    "| {{ row.month }} | {{ show(row.kwh, 0) }} | {{ show(row.degree_days, 0) }} "
+    "| {{ show(row.kwh_per_kd, 2) }} |\n"
+    "{% else -%}\n"
+    "| {{ row.month }} | – | – | – |\n"
+    "{% endif -%}\n"
+    "{% endfor %}\n"
+    "**Arbeitszahl je Monat** (Schätzung, für Trends)\n\n"
+    "| Monat | Heizen | Warmwasser | gesamt |\n"
+    "|:--|--:|--:|--:|\n"
+    "{% for row in rows -%}\n"
+    "| {{ row.month }} | {{ show(row.cop_heating) }} | {{ show(row.cop_hot_water) }} "
+    "| {{ show(row.cop_total) }} |\n"
+    "{% endfor %}\n"
+    "{%- else -%}\n"
+    "Noch keine vollständigen Tage. Die Tabelle füllt sich ab morgen.\n"
+    "{%- endif %}\n"
+)
+
+COP_BANDS = (
+    "{%- set rows = state_attr(entity, 'cop_bands') or [] -%}\n"
+    "{% if rows -%}\n"
+    "**Arbeitszahl je Außentemperatur** (Schätzung, alle Monate)\n\n"
+    "| außen °C | Heizen | Warmwasser |\n"
+    "|:--|--:|--:|\n"
+    "{% for row in rows -%}\n"
+    "| {{ row.from }} bis {{ row.to }} | {{ show(row.cop_heating) }} "
+    "| {{ show(row.cop_hot_water) }} |\n"
+    "{% endfor %}\n"
+    "{%- endif %}\n"
+)
+
+DEFROST_BANDS = (
+    "{%- set rows = state_attr(entity, 'defrost_bands') or [] -%}\n"
+    "{% if rows -%}\n"
+    "**Abtauungen je Außentemperatur** (14 Tage)\n\n"
+    "| außen °C | pro Tag | Ø Dauer min | Tage |\n"
+    "|:--|--:|--:|--:|\n"
+    "{% for row in rows -%}\n"
+    "| {{ row.from }} bis {{ row.to }} | {{ show(row.per_day) }} "
+    "| {{ show(row.duration_min) }} | {{ show(row.days) }} |\n"
+    "{% endfor %}\n"
+    "{%- else -%}\n"
+    "Noch keine Abtauungen erfasst.\n"
+    "{%- endif %}\n"
+)
+
+CHANGES = (
+    "{%- set rows = (state_attr(entity, 'changes') or [])[:30] -%}\n"
+    "{% if rows -%}\n"
+    "| Zeit | von | auf | außen °C | |\n"
+    "|:--|--:|--:|--:|:-:|\n"
+    "{% for row in rows -%}\n"
+    "| {{ as_timestamp(row.time) | timestamp_custom('%d.%m. %H:%M') }} "
+    "| {{ row['from'] }} | **{{ row.to }}** "
+    "| {{ show(row.outdoor) }}{{ ' (Prognose)' if row.forecast }} "
+    "| {{ {'changed': '✅', 'not_confirmed': '❗'}.get(row.result, '⏳') }} |\n"
+    "{% endfor %}\n"
+    "✅ bestätigt · ❗ nicht bestätigt · ⏳ läuft\n"
+    "{%- else -%}\n"
+    "Noch keine Änderung geschrieben.\n"
+    "{%- endif %}\n"
+)
+
+
+CURVE_NOTE = (
+    "Ist es über eine Woche im Schnitt ein halbes Grad wärmer oder kühler, "
+    "lohnt es sich, die Heizkurve (Menü 1.30.1) um 1 zu ändern. Der Startwert "
+    "ist dafür das falsche Mittel."
+)
+
+
+def _with_macro(entity: str | None, template: str) -> Card | None:
+    """Build a markdown card with the number format macro."""
+    return _template(entity, _MACRO + template)
 
 
 def _template(entity: str | None, template: str) -> Card | None:
@@ -365,6 +464,7 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
         "target": {"entity_id": button},
     }
 
+    settings = entry.runtime_data.settings
     control = _section(
         [
             _heading("Gradminuten", "mdi:sigma", "title"),
@@ -390,6 +490,24 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 "Die Gradminuten zeigen, wie viel Wärme dem Haus gerade fehlt. "
                 "Sinken sie bis auf den Startwert, springt der Verdichter an. "
                 "Je tiefer der Startwert, desto seltener und länger läuft er."
+            ),
+        ],
+        [
+            _heading("Abstand zum Heizstab", "mdi:ruler"),
+            _tile(sensor("add_heat_threshold"), "Heizstab ab", color="red"),
+            _tile(sensor("add_heat_margin"), "Abstand jetzt", color="green"),
+            _tile(
+                sensor("add_heat_margin_min"),
+                "Knappster Abstand heute",
+                12,
+                color="green",
+            ),
+            _note(
+                "Der Heizstab springt ein, wenn die Gradminuten um die "
+                f"Startdifferenz ({settings.add_heat_diff:.0f} GM, NIBE-Menü 4.9.3) "
+                "unter den Startwert fallen. Ziel: mindestens 300 GM Abstand, "
+                "unter 100 GM ist es knapp. Dann den kalten Startwert nicht "
+                "weiter absenken."
             ),
         ],
         [
@@ -479,10 +597,15 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
             _tile(source(CONF_FREQUENCY_REQUESTED), "Frequenz Soll", color="amber"),
             _tile(sensor("frequency_mean"), "Ø Betrieb (24 h)", color="green"),
             _tile(sensor("frequency_max"), "Maximum (24 h)", color="red"),
-            _tile(sensor("share_low"), "Bis 30 Hz heute", color="blue"),
+            _tile(sensor("share_low"), "Anteil ≤ 30 Hz heute", color="blue"),
             _tile(sensor("share_peak"), "Über 50 Hz heute", color="red"),
             _tile(sensor("very_high_heating_today"), "Über 75 Hz Heizung"),
             _tile(sensor("very_high_hot_water_today"), "Über 75 Hz Warmwasser"),
+            _note(
+                "Ein hoher Anteil bis 30 Hz heißt: Der Verdichter läuft ruhig und "
+                "sparsam. Bei Frost hebt die F2040 ihre Mindestfrequenz um 10 bis "
+                "30 Hz an. Dann sinkt dieser Anteil von selbst, das ist kein Fehler."
+            ),
         ],
         [
             _heading("Heizkreis", "mdi:water-pump"),
@@ -498,11 +621,17 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
             _tile(
                 source(CONF_PUMP_SPEED), "Pumpe GP1 (%)", icon="mdi:pump", color="cyan"
             ),
-            _note("Alle Verläufe von heute und die Langzeit stehen unter „Verlauf“."),
+            _tile(sensor("spread_today"), "Spreizung heute", color="purple"),
+            _tile(sensor("flow_today"), "Durchfluss heute", color="cyan"),
+            _note(
+                "Spreizung = Vorlauf minus Rücklauf, nur gemessen, solange der "
+                "Verdichter heizt. Richtwert Fußbodenheizung: 5 bis 7 K. Die VVM 320 "
+                "braucht mindestens 400 l/h (6,7 l/min) Durchfluss. Alle Verläufe "
+                "stehen unter „Verlauf“."
+            ),
         ],
     )
 
-    settings = entry.runtime_data.settings
     starts = _section(
         [
             _heading("Laufzeit pro Start", "mdi:timer-outline", "title"),
@@ -552,9 +681,16 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
             _tile(sensor("defrosts_today"), "Heute", 4, color="light-blue"),
             _tile(sensor("defrosts_week"), "Woche", 4, color="light-blue"),
             _tile(sensor("defrosts_per_day"), "Ø pro Tag", 4, color="light-blue"),
+            _tile(sensor("defrost_duration"), "Ø Dauer", 4, color="light-blue"),
+            _tile(sensor("defrost_longest"), "Längste", 4, color="light-blue"),
+            _tile(sensor("defrost_interval"), "Ø Abstand", 4, color="light-blue"),
+            _with_macro(sensor("long_term"), DEFROST_BANDS),
             _note(
                 "Bei Frost und feuchter Luft vereist die Außeneinheit. Sie taut "
-                "sich dann kurz selbst ab. Das ist normal und hängt vom Wetter ab."
+                "sich dann kurz selbst ab. Das ist normal und hängt vom Wetter ab. "
+                "Die F2040 taut frühestens nach 37 Minuten Lauf ab und bricht nach "
+                "8 Minuten 20 Sekunden ab. Abtauungen über +7 °C oder bis an diese "
+                "Grenze sind auffällig."
             ),
         ],
         [
@@ -564,12 +700,78 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
             _tile(sensor("starts_per_day"), "Ø pro Tag", color="orange"),
             _tile(source(CONF_NUMBER_OF_STARTS), "Zähler", color="orange"),
             _tile(
-                sensor("limit_date"),
-                f"Prognose: {settings.starts_limit:,} Starts erreicht".replace(
-                    ",", "."
-                ),
-                "full",
+                sensor("cold_per_year"),
+                "Kaltstarts pro Jahr (hochgerechnet)",
+                12,
                 color="purple",
+            ),
+            _note(
+                "Im Feldtest des Fraunhofer ISE kamen 9 von 10 Anlagen auf weniger "
+                "als 5.500 Starts im Jahr. Hochgerechnet aus den Kaltstarts der "
+                "letzten 14 Tage, im Winter also eher zu hoch."
+            ),
+        ],
+    )
+
+    hot_water = _section(
+        [
+            _heading("Warmwasser", "mdi:water-boiler", "title"),
+            _tile(source(CONF_HOT_WATER_TOP), "Oben (BT7)", color="red"),
+            _tile(source(CONF_HOT_WATER_CHARGING), "Laden (BT6)", color="orange"),
+            _tile(sensor("hot_water_charges_today"), "Ladungen heute", color="blue"),
+            _tile(sensor("hot_water_runtime_today"), "Laufzeit heute", color="blue"),
+            _tile(sensor("hot_water_energy_today"), "Strom heute", color="amber"),
+            _tile(sensor("hot_water_share"), "Anteil am Strom", color="amber"),
+            _tile(source(CONF_LEGIONELLA), "Legionellen bis", color="purple"),
+            _date_row(sensor("legionella_last"), "Zuletzt heiß genug"),
+            _note(
+                "Warmwasser braucht mehr Strom pro kWh Wärme als Heizen, weil es "
+                "heißer werden muss. Der Legionellenschutz heizt den Speicher "
+                "regelmäßig auf, dabei hilft der Heizstab. Unter "
+                f"{settings.hot_water_min:.0f} °C oben im Speicher kommt eine "
+                "Warnung."
+            ),
+        ],
+    )
+
+    efficiency = _section(
+        [
+            _heading("Effizienz über Monate", "mdi:chart-timeline-variant", "title"),
+            _tile(sensor("kwh_per_degree_day"), "Strom pro Heizgradtag", 12),
+            _tile(sensor("cop_heating_band"), "Arbeitszahl Heizen (Schätzung)", 12),
+            _with_macro(sensor("long_term"), MONTHS),
+            _with_macro(sensor("long_term"), COP_BANDS),
+            _note(
+                "Heizgradtage messen, wie kalt ein Monat war (20 °C innen, Heizgrenze "
+                "15 °C). Strom pro Heizgradtag macht Monate mit anderem Wetter "
+                "vergleichbar: Sinkt der Wert, läuft die Anlage sparsamer. Die "
+                "Arbeitszahl ist eine Schätzung aus den Werten der Wärmepumpe und "
+                "nur für Trends gedacht. Vergleiche nur Zeilen mit gleicher "
+                "Außentemperatur."
+            ),
+        ],
+        [
+            _heading("Heizkurve", "mdi:chart-bell-curve-cumulative"),
+            _tile(sensor("room_7d"), "Raum Ø 7 Tage", color="deep-orange"),
+            _tile(sensor("heating_curve"), "Heizkurve", color="deep-orange"),
+            _note(f"Gewünscht sind {_decimal(settings.room_target)} °C. " + CURVE_NOTE),
+        ],
+    )
+
+    safety = _section(
+        [
+            _heading("Änderungsprotokoll", "mdi:history", "title"),
+            _with_macro(sensor("change_log"), CHANGES),
+        ],
+        [
+            _heading("Sicherheit", "mdi:shield-check-outline"),
+            _tile(source(CONF_ALARM), "Alarm", color="red"),
+            _tile(source(CONF_ALARM_COUNT), "Aktive Alarme", color="red"),
+            _tile(source(CONF_BLOCK), "Sperrzeit Netzbetreiber", color="grey"),
+            _tile(sensor("data_age"), "Alter der Messwerte", color="grey"),
+            _note(
+                "Die Automatik schreibt nichts, solange ein Alarm aktiv ist, die "
+                "Messwerte älter als 30 Minuten sind oder der Netzbetreiber sperrt."
             ),
         ],
     )
@@ -672,6 +874,12 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                     (source(CONF_PUMP_SPEED), "Pumpe GP1 (%)", "grey"),
                 ),
                 _history(
+                    "Warmwasser (48 h)",
+                    48,
+                    (source(CONF_HOT_WATER_TOP), "Oben (BT7)", "red"),
+                    (source(CONF_HOT_WATER_CHARGING), "Laden (BT6)", "orange"),
+                ),
+                _history(
                     "Raum und außen (48 h)",
                     48,
                     (source(CONF_ROOM), "Raum", "deep-orange"),
@@ -718,6 +926,8 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 _tile(sensor("energy_today"), "Strom heute", color="amber"),
                 _tile(sensor("cold_today"), "Kaltstarts heute", color="blue"),
                 _tile(sensor("defrosts_today"), "Abtauungen heute", color="light-blue"),
+                _tile(source(CONF_HOT_WATER_TOP), "Warmwasser", color="red"),
+                _tile(source(CONF_ALARM), "Alarm", color="red"),
             ]
         ),
         _section(
@@ -729,7 +939,12 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
         _section(
             [
                 _heading("Kurz erklärt", "mdi:help-circle-outline", "title"),
-                _note(EXPLAINED),
+                # A card with a frame: a block of notes alone would be left out.
+                {
+                    "type": "markdown",
+                    "content": EXPLAINED,
+                    "grid_options": {"columns": "full"},
+                },
             ]
         ),
     ]
@@ -750,7 +965,14 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 "max_columns": 3,
                 "sections": [
                     section
-                    for section in (control, compressor, starts)
+                    for section in (
+                        control,
+                        compressor,
+                        starts,
+                        hot_water,
+                        efficiency,
+                        safety,
+                    )
                     if section is not None
                 ],
             },

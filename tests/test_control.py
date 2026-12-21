@@ -156,6 +156,7 @@ async def test_schedule(
     pump.set("priority", 20)
 
     freezer.move_to("2026-12-16T11:00:00+00:00")
+    pump.poll()
     async_fire_time_changed(hass)
     await hass.async_block_till_done(wait_background_tasks=True)
     assert pump.writes == []
@@ -163,6 +164,8 @@ async def test_schedule(
 
     pump.set("priority", 30)
     freezer.move_to("2026-12-16T12:00:00+00:00")
+    # The poll of myUplink must not come after the check by chance.
+    pump.poll()
     async_fire_time_changed(hass)
     await hass.async_block_till_done(wait_background_tasks=True)
     assert pump.writes == [-220]

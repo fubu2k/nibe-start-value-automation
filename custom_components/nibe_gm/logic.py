@@ -12,18 +12,23 @@ from enum import StrEnum
 from typing import Any, Self
 
 from .const import (
+    CONF_ADD_HEAT_DIFF,
+    CONF_ALERTS,
     CONF_CONFIRM_MINUTES,
     CONF_FORECAST_HOURS,
+    CONF_HOT_WATER_MIN,
     CONF_HYSTERESIS,
+    CONF_LEGIONELLA_DAYS,
+    CONF_LEGIONELLA_TEMP,
     CONF_LOCK_HOURS,
     CONF_MAX_DEVIATION,
     CONF_MAX_ERRORS,
+    CONF_ROOM_TARGET,
     CONF_RUNTIME_GOOD,
     CONF_RUNTIME_MIN,
     CONF_STAGE_COLD,
     CONF_STAGE_MILD,
     CONF_STAGE_WARM,
-    CONF_STARTS_LIMIT,
     CONF_SUPPLY_TOLERANCE,
     CONF_T_HIGH,
     CONF_T_LOW,
@@ -43,6 +48,9 @@ class CheckResult(StrEnum):
     PAUSED = "paused"
     NO_CHANGE = "no_change"
     OFFLINE = "offline"
+    STALE = "stale"
+    ALARM = "alarm"
+    BLOCKED = "blocked"
     MISSING_DATA = "missing_data"
     IMPLAUSIBLE = "implausible"
     ABOVE_HEATING_STOP = "above_heating_stop"
@@ -71,10 +79,15 @@ class Settings:
     confirm_timeout: timedelta
     max_deviation: float
     supply_tolerance: float
-    starts_limit: int
     forecast: timedelta
     runtime_min: float
     runtime_good: float
+    add_heat_diff: float
+    room_target: float
+    hot_water_min: float
+    legionella_temp: float
+    legionella_days: int
+    alerts: frozenset[str]
 
     @classmethod
     def from_options(cls, options: Mapping[str, Any]) -> Self:
@@ -96,10 +109,15 @@ class Settings:
             confirm_timeout=timedelta(minutes=float(values[CONF_CONFIRM_MINUTES])),
             max_deviation=float(values[CONF_MAX_DEVIATION]),
             supply_tolerance=float(values[CONF_SUPPLY_TOLERANCE]),
-            starts_limit=int(values[CONF_STARTS_LIMIT]),
             forecast=timedelta(hours=float(values[CONF_FORECAST_HOURS])),
             runtime_min=float(values[CONF_RUNTIME_MIN]),
             runtime_good=float(values[CONF_RUNTIME_GOOD]),
+            add_heat_diff=float(values[CONF_ADD_HEAT_DIFF]),
+            room_target=float(values[CONF_ROOM_TARGET]),
+            hot_water_min=float(values[CONF_HOT_WATER_MIN]),
+            legionella_temp=float(values[CONF_LEGIONELLA_TEMP]),
+            legionella_days=int(values[CONF_LEGIONELLA_DAYS]),
+            alerts=frozenset(values[CONF_ALERTS]),
         )
 
 
@@ -193,6 +211,10 @@ class Snapshot:
     maximum: float | None
     # Expected outdoor temperature, None if the forecast is off or unusable
     forecast: float | None = None
+    # Safety beyond the connectivity: alarm, outdated readings, utility lock
+    alarm: bool = False
+    stale: bool = False
+    blocked: bool = False
 
     @property
     def forecast_decides(self) -> bool:
@@ -251,6 +273,15 @@ def _first_blocker(
     assert snap.compressor_status is not None
     assert snap.defrost is not None
 
+    # The target stays visible, but nothing is written while the readings are
+    # old, the heat pump reports an alarm or the utility locks it.
+    for flag, result in (
+        (snap.stale, CheckResult.STALE),
+        (snap.alarm, CheckResult.ALARM),
+        (snap.blocked, CheckResult.BLOCKED),
+    ):
+        if flag:
+            return result
     if (
         not -40 < snap.outdoor < 50
         or abs(snap.mean - snap.nibe_avg) >= settings.max_deviation

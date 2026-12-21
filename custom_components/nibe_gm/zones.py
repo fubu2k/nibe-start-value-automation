@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field, fields
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, tzinfo
 import math
 from typing import Any, Self
 
@@ -29,6 +29,7 @@ from .const import (
     CONF_START_VALUE,
 )
 from .history import MAX_ENERGY_STEP, CompressorTracker
+from .monitor import Monitor
 
 TEMPERATURE_BAND = 3
 # Longer gaps (restart, outage) are left out instead of guessed.
@@ -287,8 +288,15 @@ def replay(
     start: datetime,
     end: datetime,
     energy_kind: str | None = None,
+    *,
+    monitor: Monitor | None = None,
+    time_zone: tzinfo | None = None,
+    legionella_temp: float = 55.0,
 ) -> ZoneEvaluation:
-    """Build the evaluation from recorded readings, minute by minute."""
+    """Build the evaluation from recorded readings, minute by minute.
+
+    A given monitor is filled from the same readings.
+    """
     result = ZoneEvaluation(energy_kind=energy_kind)
     tracker = CompressorTracker()
     readings: dict[str, float | None] = {}
@@ -304,7 +312,8 @@ def replay(
             if value is None:
                 continue
             if key == CONF_DEFROST:
-                tracker.update_defrost(timestamp, value)
+                if tracker.update_defrost(timestamp, value) and monitor is not None:
+                    monitor.defrost(timestamp, value >= 0.5, readings.get(CONF_OUTDOOR))
             elif key == CONF_COMPRESSOR_STATUS:
                 tracker.update_status(timestamp, value)
             elif key == CONF_NUMBER_OF_STARTS:
@@ -312,8 +321,12 @@ def replay(
                 for _ in range(tracker.new_cold_starts(timestamp)):
                     result.add_start(timestamp)
         result.tick(now, readings)
+        if monitor is not None:
+            monitor.tick(now, now.astimezone(time_zone), readings, legionella_temp)
         now += timedelta(minutes=1)
     result.pending.clear()
     result.last_tick = None
     result.last_energy = None
+    if monitor is not None:
+        monitor.last_tick = monitor.last_energy = monitor.last_mode = None
     return result

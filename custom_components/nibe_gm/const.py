@@ -95,9 +95,22 @@ CONF_SUPPLY_TOLERANCE: Final = "supply_tolerance"
 
 CONF_NOTIFY_ACTIONS: Final = "notify_actions"
 CONF_SHOW_DASHBOARD: Final = "show_dashboard"
-CONF_STARTS_LIMIT: Final = "starts_limit"
 CONF_RUNTIME_MIN: Final = "runtime_min"
 CONF_RUNTIME_GOOD: Final = "runtime_good"
+CONF_ADD_HEAT_DIFF: Final = "add_heat_diff"
+CONF_ROOM_TARGET: Final = "room_target"
+CONF_HOT_WATER_MIN: Final = "hot_water_min"
+CONF_LEGIONELLA_TEMP: Final = "legionella_temp"
+CONF_LEGIONELLA_DAYS: Final = "legionella_days"
+CONF_ALERTS: Final = "alerts"
+ALERTS: Final = (
+    "alarm",
+    "stale",
+    "add_heat",
+    "add_heat_margin",
+    "hot_water_cold",
+    "defrost",
+)
 
 # (minimum, maximum, step), shared by the forms and the sliders
 STAGE_RANGE: Final = (-600, -30, 10)
@@ -117,13 +130,40 @@ CONF_ENERGY: Final = "energy"
 CONF_ROOM: Final = "room"
 CONF_ADD_HEAT: Final = "add_heat"
 CONF_HEAT_OUTPUT: Final = "heat_output"
-EXTRA_ENTITIES: Final = (CONF_ENERGY, CONF_ROOM, CONF_ADD_HEAT, CONF_HEAT_OUTPUT)
+CONF_HOT_WATER_CHARGING: Final = "hot_water_charging"
+CONF_HOT_WATER_TOP: Final = "hot_water_top"
+CONF_ALARM: Final = "alarm"
+CONF_BLOCK: Final = "block"
+CONF_ALARM_COUNT: Final = "alarm_count"
+CONF_LEGIONELLA: Final = "legionella"
+EXTRA_ENTITIES: Final = (
+    CONF_ENERGY,
+    CONF_ROOM,
+    CONF_ADD_HEAT,
+    CONF_HEAT_OUTPUT,
+    CONF_HOT_WATER_CHARGING,
+    CONF_HOT_WATER_TOP,
+    CONF_ALARM,
+    CONF_ALARM_COUNT,
+    CONF_LEGIONELLA,
+    CONF_BLOCK,
+)
+EXTRA_DOMAINS: Final[dict[str, list[str]]] = {
+    CONF_ALARM: ["binary_sensor"],
+    CONF_BLOCK: ["binary_sensor", "input_boolean", "switch"],
+    CONF_LEGIONELLA: ["number", "sensor", "input_number"],
+}
 # myUplink parameter IDs used for suggestions
 EXTRA_PARAMETER_IDS: Final[dict[str, str]] = {
     CONF_ENERGY: "32486",
     CONF_ROOM: "40033",
     CONF_ADD_HEAT: "43084",
     CONF_HEAT_OUTPUT: "50312",
+    CONF_HOT_WATER_CHARGING: "40014",
+    CONF_HOT_WATER_TOP: "40013",
+    CONF_ALARM: "has_alarm",
+    CONF_ALARM_COUNT: "45001",
+    CONF_LEGIONELLA: "47046",
 }
 CONF_WEATHER: Final = "weather"
 CONF_FORECAST_HOURS: Final = "forecast_hours"
@@ -149,9 +189,14 @@ DEFAULT_OPTIONS: Final[dict[str, object]] = {
     CONF_SUPPLY_TOLERANCE: 5,
     CONF_NOTIFY_ACTIONS: [],
     CONF_SHOW_DASHBOARD: True,
-    CONF_STARTS_LIMIT: 50000,
     CONF_RUNTIME_MIN: 90,
     CONF_RUNTIME_GOOD: 120,
+    CONF_ADD_HEAT_DIFF: 700,
+    CONF_ROOM_TARGET: 21.0,
+    CONF_HOT_WATER_MIN: 38.0,
+    CONF_LEGIONELLA_TEMP: 55.0,
+    CONF_LEGIONELLA_DAYS: 14,
+    CONF_ALERTS: list(ALERTS),
     CONF_EVALUATE_ZONES: True,
     CONF_PUMP_TYPE: "air_water",
     CONF_WEATHER: None,
@@ -189,6 +234,15 @@ ZONE_KEYS: Final = (
     CONF_FREQUENCY,
     CONF_NUMBER_OF_STARTS,
 )
+
+# Readings older than this are treated as missing: nothing is written.
+STALE_AFTER: Final = timedelta(minutes=30)
+# Readings myUplink reports on every poll, used to judge the data age
+FRESH_KEYS: Final = ("outdoor_raw", "supply_actual", "degree_minutes")
+# Belegte Untergrenze: Laufzeiten darunter schaden (EA Technology, BWP).
+RUNTIME_HARMFUL: Final = 10
+MONITOR_DAYS: Final = 400
+CHANGE_LOG_SIZE: Final = 100
 
 FORECAST_REFRESH: Final = timedelta(minutes=30)
 FORECAST_RETRY: Final = timedelta(minutes=5)

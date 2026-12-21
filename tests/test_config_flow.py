@@ -18,7 +18,10 @@ from custom_components.nibe_gm.const import DEFAULT_OPTIONS, DOMAIN, PARAMETER_I
 from custom_components.nibe_gm.logic import CheckResult
 from custom_components.nibe_gm.number import NUMBERS
 from custom_components.nibe_gm.sensor import (
+    CHANGES_SENSOR,
     FORECAST_SENSORS,
+    LOG_SENSOR,
+    MONITORING_SENSORS,
     SENSORS,
     SUMMARY_SENSOR,
     ZONE_SENSOR,
@@ -141,22 +144,34 @@ async def test_options(
     actions = [{"action": "notify.test", "data": {"message": "{{ nachricht_text }}"}}]
     await change("notify", {"notify_actions": actions})
     guide = {"runtime_min": 90, "runtime_good": 60}
-    base = {"show_dashboard": False, "starts_limit": 60000}
-    result = await change("dashboard", {**base, **guide})
+    result = await change("dashboard", {"show_dashboard": False, **guide})
     assert result["errors"] == {"base": "runtime_order"}
     guide = {"runtime_min": 100, "runtime_good": 150}
-    await change("dashboard", {"show_dashboard": False, "starts_limit": 60000, **guide})
+    await change("dashboard", {"show_dashboard": False, **guide})
+    monitoring = {
+        "add_heat_diff": 600,
+        "room_target": 20.5,
+        "hot_water_min": 40,
+        "legionella_temp": 57,
+        "legionella_days": 7,
+        "alerts": ["alarm", "stale"],
+    }
+    await change("monitoring", monitoring)
     assert entry.options == {
         **DEFAULT_OPTIONS,
         **STAGES,
         "time_1": "05:30:00",
         "notify_actions": actions,
         "show_dashboard": False,
-        "starts_limit": 60000,
+        **monitoring,
         "runtime_min": 100,
         "runtime_good": 150,
     }
     assert entry.runtime_data.settings.thresholds == (5.0, 2.0)
+    assert entry.runtime_data.settings.alerts == {"alarm", "stale"}
+    # Switching every push message off leaves an empty list.
+    await change("monitoring", {key: monitoring[key] for key in list(monitoring)[:5]})
+    assert entry.options["alerts"] == []
     await change("notify", {})
     assert entry.options["notify_actions"] == []
 
@@ -180,7 +195,16 @@ def test_translations_are_complete() -> None:
     assert keys(languages["de"]) == keys(languages["en"])
     entities = languages["de"]["entity"]
     assert set(entities["sensor"]) == {
-        item.key for item in (*SENSORS, *FORECAST_SENSORS, ZONE_SENSOR, SUMMARY_SENSOR)
+        item.key
+        for item in (
+            *SENSORS,
+            *FORECAST_SENSORS,
+            *MONITORING_SENSORS,
+            ZONE_SENSOR,
+            SUMMARY_SENSOR,
+            LOG_SENSOR,
+            CHANGES_SENSOR,
+        )
     }
     assert set(entities["number"]) == {item.key for item in NUMBERS}
     assert set(entities["binary_sensor"]) == {item.key for item in BINARY_SENSORS}

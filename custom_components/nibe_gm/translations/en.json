@@ -100,7 +100,8 @@
         "menu_options": {
           "stages": "Stages and thresholds",
           "timing": "Times and safety",
-          "extras": "Evaluation and weather forecast",
+          "extras": "Sources, evaluation and weather forecast",
+          "monitoring": "Monitoring and push messages",
           "notify": "Notification",
           "dashboard": "Dashboard and guide values"
         }
@@ -144,6 +145,12 @@
           "heat_output": "Heat output",
           "add_heat": "Additional heat",
           "room": "Room temperature",
+          "hot_water_charging": "Hot water charging (BT6)",
+          "hot_water_top": "Hot water top (BT7)",
+          "legionella": "Legionella protection temperature",
+          "alarm": "Heat pump alarm",
+          "alarm_count": "Number of active alarms",
+          "block": "Utility lock",
           "weather": "Weather entity",
           "forecast_hours": "Look-ahead"
         },
@@ -154,12 +161,31 @@
           "energy": "Ideally a meter in kWh. A power in kW works as well, the integration then integrates it.",
           "heat_output": "Heat output of the compressor in kW, e.g. \"Heat capacity (EB101)\". Gives the performance factor.",
           "add_heat": "Power of the immersion heater in kW.",
-          "room": "A room that is typical for the house."
+          "room": "A room that is typical for the house.",
+          "legionella": "E.g. \"Stop temp. per. increase\". Otherwise the value under \"Monitoring\" applies.",
+          "alarm": "While an alarm is active, the automation writes nothing.",
+          "block": "Optional. myUplink does not report the utility lock in a documented way. Use e.g. a contact on the ripple control receiver. While on, the automation writes nothing."
+        }
+      },
+      "monitoring": {
+        "title": "Monitoring and push messages",
+        "description": "Push messages use the actions under \"Notification\". Each message comes once per event.",
+        "data": {
+          "add_heat_diff": "Start difference additional heat (menu 4.9.3)",
+          "room_target": "Desired room temperature",
+          "hot_water_min": "Hot water top at least",
+          "legionella_temp": "Legionella protection temperature",
+          "legionella_days": "Legionella protection at least every",
+          "alerts": "Push messages"
+        },
+        "data_description": {
+          "add_heat_diff": "NIBE default 700 DM below the compressor start value.",
+          "room_target": "For the heating curve hint."
         }
       },
       "notify": {
         "title": "Notification",
-        "description": "These actions run after every change and on errors. The variables `nachricht_titel` (title) and `nachricht_text` (message) are available in templates, as in the blueprint.",
+        "description": "These actions run after every change, on errors and for the push messages under \"Monitoring\". The variables `nachricht_titel` (title) and `nachricht_text` (message) are available in templates, as in the blueprint.",
         "data": {
           "notify_actions": "Actions"
         }
@@ -168,7 +194,6 @@
         "title": "Dashboard and guide values",
         "data": {
           "show_dashboard": "Show dashboard in the sidebar",
-          "starts_limit": "Start limit for the forecast",
           "runtime_min": "Runtime per cold start: at least",
           "runtime_good": "Runtime per cold start: good from"
         },
@@ -262,6 +287,9 @@
           "locked": "Waiting for the next allowed change",
           "out_of_range": "Target not allowed by the heat pump",
           "waiting": "Waiting for the heat pump to confirm",
+          "stale": "Readings outdated, no change",
+          "alarm": "Heat pump alarm, no change",
+          "blocked": "Utility lock, no change",
           "changed": "Start value changed",
           "not_confirmed": "Heat pump did not confirm",
           "self_disabled": "Turned itself off after errors"
@@ -285,6 +313,9 @@
           "locked": "Waiting for the next allowed change",
           "out_of_range": "Target not allowed by the heat pump",
           "waiting": "Waiting for the heat pump to confirm",
+          "stale": "Readings outdated, no change",
+          "alarm": "Heat pump alarm, no change",
+          "blocked": "Utility lock, no change",
           "changed": "Start value changed",
           "not_confirmed": "Heat pump did not confirm",
           "self_disabled": "Turned itself off after errors"
@@ -353,8 +384,9 @@
         "name": "Compressor starts per day",
         "unit_of_measurement": "starts"
       },
-      "limit_date": {
-        "name": "Forecast start limit"
+      "cold_per_year": {
+        "name": "Cold starts per year (projected)",
+        "unit_of_measurement": "starts"
       },
       "cold_today": {
         "name": "Cold starts today",
@@ -445,7 +477,73 @@
         "name": "Additional heat energy today"
       },
       "cop_today": {
-        "name": "Performance factor today"
+        "name": "Performance factor today (estimate)"
+      },
+      "add_heat_threshold": {
+        "name": "Additional heat from"
+      },
+      "add_heat_margin": {
+        "name": "Margin to additional heat"
+      },
+      "add_heat_margin_min": {
+        "name": "Smallest margin to additional heat today"
+      },
+      "spread_today": {
+        "name": "Spread while heating today"
+      },
+      "flow_today": {
+        "name": "Flow while heating today"
+      },
+      "hot_water_charges_today": {
+        "name": "Hot water charges today",
+        "unit_of_measurement": "charges"
+      },
+      "hot_water_runtime_today": {
+        "name": "Hot water runtime today"
+      },
+      "hot_water_energy_today": {
+        "name": "Hot water electricity today"
+      },
+      "hot_water_share": {
+        "name": "Hot water share of electricity"
+      },
+      "legionella_last": {
+        "name": "Last legionella protection"
+      },
+      "defrost_duration": {
+        "name": "Defrost mean duration"
+      },
+      "defrost_longest": {
+        "name": "Longest defrost"
+      },
+      "defrost_interval": {
+        "name": "Defrost mean interval"
+      },
+      "kwh_per_degree_day": {
+        "name": "Electricity per degree day"
+      },
+      "cop_heating_band": {
+        "name": "Heating performance factor in band (estimate)"
+      },
+      "room_7d": {
+        "name": "Room temperature 7-day mean"
+      },
+      "heating_curve": {
+        "name": "Heating curve",
+        "state": {
+          "lower": "check lowering by 1",
+          "ok": "fine",
+          "raise": "check raising by 1"
+        }
+      },
+      "data_age": {
+        "name": "Age of readings"
+      },
+      "long_term": {
+        "name": "Long-term evaluation"
+      },
+      "change_log": {
+        "name": "Change log"
       }
     }
   },
@@ -474,6 +572,16 @@
     }
   },
   "selector": {
+    "alerts": {
+      "options": {
+        "alarm": "Heat pump alarm",
+        "stale": "No new readings",
+        "add_heat": "Add heat outside legionella protection",
+        "add_heat_margin": "Add heat close to starting",
+        "hot_water_cold": "Hot water too cold (2 h)",
+        "defrost": "Unusual defrost"
+      }
+    },
     "pump_type": {
       "options": {
         "air_water": "Air to water (outdoor unit, e.g. F2040)",

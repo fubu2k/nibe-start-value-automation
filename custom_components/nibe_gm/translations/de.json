@@ -100,7 +100,8 @@
         "menu_options": {
           "stages": "Stufen und Schwellen",
           "timing": "Zeiten und Sicherheit",
-          "extras": "Auswertung und Wetterprognose",
+          "extras": "Quellen, Auswertung und Wetterprognose",
+          "monitoring": "Überwachung und Push-Meldungen",
           "notify": "Benachrichtigung",
           "dashboard": "Dashboard und Richtwerte"
         }
@@ -144,6 +145,12 @@
           "heat_output": "Heizleistung",
           "add_heat": "Zusatzheizung",
           "room": "Raumtemperatur",
+          "hot_water_charging": "Warmwasser laden (BT6)",
+          "hot_water_top": "Warmwasser oben (BT7)",
+          "legionella": "Temperatur Legionellenschutz",
+          "alarm": "Alarm der Wärmepumpe",
+          "alarm_count": "Anzahl aktiver Alarme",
+          "block": "Sperrzeit des Netzbetreibers",
           "weather": "Wetter-Entität",
           "forecast_hours": "Vorausschau"
         },
@@ -154,12 +161,31 @@
           "energy": "Am besten ein Zähler in kWh. Eine Leistung in kW geht auch, dann rechnet die Integration selbst hoch.",
           "heat_output": "Heizleistung des Verdichters in kW, z. B. „Heat capacity (EB101)“. Damit gibt es die Arbeitszahl.",
           "add_heat": "Leistung des Heizstabs in kW.",
-          "room": "Ein Raum, der typisch für das Haus ist."
+          "room": "Ein Raum, der typisch für das Haus ist.",
+          "legionella": "Z. B. „Stopptemperatur periodische Erhöhung“. Sonst gilt der Wert unter „Überwachung“.",
+          "alarm": "Solange ein Alarm aktiv ist, schreibt die Automatik nichts.",
+          "block": "Freiwillig. myUplink meldet die EVU-Sperre nicht dokumentiert. Nimm z. B. einen Kontakt am Rundsteuerempfänger. Ist er an, schreibt die Automatik nichts."
+        }
+      },
+      "monitoring": {
+        "title": "Überwachung und Push-Meldungen",
+        "description": "Die Push-Meldungen laufen über die Aktionen unter „Benachrichtigung“. Jede Meldung kommt einmal pro Ereignis.",
+        "data": {
+          "add_heat_diff": "Startdifferenz Zusatzheizung (Menü 4.9.3)",
+          "room_target": "Gewünschte Raumtemperatur",
+          "hot_water_min": "Warmwasser oben mindestens",
+          "legionella_temp": "Temperatur Legionellenschutz",
+          "legionella_days": "Legionellenschutz spätestens alle",
+          "alerts": "Push-Meldungen"
+        },
+        "data_description": {
+          "add_heat_diff": "NIBE-Standard 700 GM unter dem Startwert des Verdichters.",
+          "room_target": "Für den Heizkurven-Hinweis."
         }
       },
       "notify": {
         "title": "Benachrichtigung",
-        "description": "Diese Aktionen laufen nach jeder Änderung und bei Fehlern. In Textfeldern stehen dir die Variablen `nachricht_titel` und `nachricht_text` zur Verfügung, wie im Blueprint.",
+        "description": "Diese Aktionen laufen nach jeder Änderung, bei Fehlern und für die Push-Meldungen unter „Überwachung“. In Textfeldern stehen dir die Variablen `nachricht_titel` und `nachricht_text` zur Verfügung, wie im Blueprint.",
         "data": {
           "notify_actions": "Aktionen"
         }
@@ -168,7 +194,6 @@
         "title": "Dashboard und Richtwerte",
         "data": {
           "show_dashboard": "Dashboard in der Seitenleiste anzeigen",
-          "starts_limit": "Startgrenze für die Prognose",
           "runtime_min": "Laufzeit pro Kaltstart: mindestens",
           "runtime_good": "Laufzeit pro Kaltstart: gut ab"
         },
@@ -262,6 +287,9 @@
           "locked": "Wartet bis zur nächsten erlaubten Änderung",
           "out_of_range": "Zielwert von der Wärmepumpe nicht erlaubt",
           "waiting": "Wartet auf Bestätigung der Wärmepumpe",
+          "stale": "Messwerte veraltet, keine Änderung",
+          "alarm": "Alarm der Wärmepumpe, keine Änderung",
+          "blocked": "Sperrzeit des Netzbetreibers, keine Änderung",
           "changed": "Startwert geändert",
           "not_confirmed": "Wärmepumpe hat die Änderung nicht bestätigt",
           "self_disabled": "Nach Fehlern selbst abgeschaltet"
@@ -285,6 +313,9 @@
           "locked": "Wartet bis zur nächsten erlaubten Änderung",
           "out_of_range": "Zielwert von der Wärmepumpe nicht erlaubt",
           "waiting": "Wartet auf Bestätigung der Wärmepumpe",
+          "stale": "Messwerte veraltet, keine Änderung",
+          "alarm": "Alarm der Wärmepumpe, keine Änderung",
+          "blocked": "Sperrzeit des Netzbetreibers, keine Änderung",
           "changed": "Startwert geändert",
           "not_confirmed": "Wärmepumpe hat die Änderung nicht bestätigt",
           "self_disabled": "Nach Fehlern selbst abgeschaltet"
@@ -353,8 +384,9 @@
         "name": "Verdichterstarts pro Tag",
         "unit_of_measurement": "Starts"
       },
-      "limit_date": {
-        "name": "Prognose Startgrenze"
+      "cold_per_year": {
+        "name": "Kaltstarts pro Jahr (hochgerechnet)",
+        "unit_of_measurement": "Starts"
       },
       "cold_today": {
         "name": "Kaltstarts heute",
@@ -445,7 +477,73 @@
         "name": "Zusatzheizung Energie heute"
       },
       "cop_today": {
-        "name": "Arbeitszahl heute"
+        "name": "Arbeitszahl heute (Schätzung)"
+      },
+      "add_heat_threshold": {
+        "name": "Heizstab ab"
+      },
+      "add_heat_margin": {
+        "name": "Abstand zum Heizstab"
+      },
+      "add_heat_margin_min": {
+        "name": "Knappster Abstand zum Heizstab heute"
+      },
+      "spread_today": {
+        "name": "Spreizung beim Heizen heute"
+      },
+      "flow_today": {
+        "name": "Durchfluss beim Heizen heute"
+      },
+      "hot_water_charges_today": {
+        "name": "Warmwasser-Ladungen heute",
+        "unit_of_measurement": "Ladungen"
+      },
+      "hot_water_runtime_today": {
+        "name": "Warmwasser-Laufzeit heute"
+      },
+      "hot_water_energy_today": {
+        "name": "Warmwasser-Strom heute"
+      },
+      "hot_water_share": {
+        "name": "Anteil Warmwasser am Strom"
+      },
+      "legionella_last": {
+        "name": "Legionellenschutz zuletzt"
+      },
+      "defrost_duration": {
+        "name": "Abtauung Ø Dauer"
+      },
+      "defrost_longest": {
+        "name": "Längste Abtauung"
+      },
+      "defrost_interval": {
+        "name": "Abtauung Ø Abstand"
+      },
+      "kwh_per_degree_day": {
+        "name": "Strom pro Heizgradtag"
+      },
+      "cop_heating_band": {
+        "name": "Arbeitszahl Heizen im Temperaturbereich (Schätzung)"
+      },
+      "room_7d": {
+        "name": "Raumtemperatur Ø 7 Tage"
+      },
+      "heating_curve": {
+        "name": "Heizkurve",
+        "state": {
+          "lower": "um 1 senken prüfen",
+          "ok": "passt",
+          "raise": "um 1 anheben prüfen"
+        }
+      },
+      "data_age": {
+        "name": "Alter der Messwerte"
+      },
+      "long_term": {
+        "name": "Langzeitauswertung"
+      },
+      "change_log": {
+        "name": "Änderungsprotokoll"
       }
     }
   },
@@ -474,6 +572,16 @@
     }
   },
   "selector": {
+    "alerts": {
+      "options": {
+        "alarm": "Alarm der Wärmepumpe",
+        "stale": "Keine neuen Messwerte",
+        "add_heat": "Heizstab außerhalb Legionellenschutz",
+        "add_heat_margin": "Heizstab kurz vor dem Einsatz",
+        "hot_water_cold": "Warmwasser zu kalt (2 h)",
+        "defrost": "Auffällige Abtauung"
+      }
+    },
     "pump_type": {
       "options": {
         "air_water": "Luft/Wasser (Außeneinheit, z. B. F2040)",

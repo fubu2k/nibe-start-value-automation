@@ -27,7 +27,11 @@ from homeassistant.helpers.typing import ConfigType
 from .const import (
     CONF_ADD_HEAT,
     CONF_ENERGY,
+    CONF_FLOW,
     CONF_HEAT_OUTPUT,
+    CONF_HOT_WATER_CHARGING,
+    CONF_RETURN,
+    CONF_ROOM,
     CONF_SHOW_DASHBOARD,
     DOMAIN,
     ISSUE_CONFLICT,
@@ -98,7 +102,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: NibeGmConfigEntry) -> bo
 @callback
 def _async_remove_unused(hass: HomeAssistant, entry: NibeGmConfigEntry) -> None:
     """Remove the entities of extras that have been switched off."""
-    unused: list[tuple[Platform, str]] = []
+    # Replaced in 1.6 by the cold starts per year
+    unused: list[tuple[Platform, str]] = [(Platform.SENSOR, "limit_date")]
     if entry.runtime_data.weather is None:
         unused += [
             (Platform.SWITCH, "forecast"),
@@ -114,7 +119,24 @@ def _async_remove_unused(hass: HomeAssistant, entry: NibeGmConfigEntry) -> None:
             (Platform.SENSOR, "add_heat_energy_today"),
         ]
     if CONF_HEAT_OUTPUT not in sources:
-        unused.append((Platform.SENSOR, "cop_today"))
+        unused += [
+            (Platform.SENSOR, "cop_today"),
+            (Platform.SENSOR, "cop_heating_band"),
+        ]
+    unused += [
+        (Platform.SENSOR, key)
+        for key, source in (
+            ("spread_today", CONF_RETURN),
+            ("flow_today", CONF_FLOW),
+            ("hot_water_energy_today", CONF_ENERGY),
+            ("hot_water_share", CONF_ENERGY),
+            ("kwh_per_degree_day", CONF_ENERGY),
+            ("legionella_last", CONF_HOT_WATER_CHARGING),
+            ("room_7d", CONF_ROOM),
+            ("heating_curve", CONF_ROOM),
+        )
+        if source not in sources
+    ]
     if not entry.runtime_data.evaluates_zones:
         unused += [
             (Platform.SENSOR, "zone_evaluation"),

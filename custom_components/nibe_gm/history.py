@@ -87,6 +87,10 @@ class StepHistory:
         return self._samples[0][0] if self._samples else None
 
 
+# The defrost signal is 0 or 1; anything from 0.5 counts as active.
+DEFROST_ON = 0.5
+
+
 @dataclass(frozen=True, slots=True)
 class CompressorDay:
     """Compressor runtime since midnight in seconds."""
@@ -205,7 +209,7 @@ class CompressorTracker:
 
     def update_defrost(self, timestamp: datetime, value: float) -> bool:
         """Process the defrost signal. Return True if it changed."""
-        active = value >= 0.5
+        active = value >= DEFROST_ON
         if active == self.defrost_active:
             return False
         if active and self.defrost_active is not None:

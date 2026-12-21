@@ -1,52 +1,188 @@
 {
   "entity": {
     "button": {
-      "check_now": { "default": "mdi:clipboard-check-outline" },
-      "reset_zones": { "default": "mdi:restart" }
+      "check_now": {
+        "default": "mdi:clipboard-check-outline"
+      },
+      "reset_zones": {
+        "default": "mdi:restart"
+      }
     },
     "number": {
-      "hysteresis": { "default": "mdi:arrow-expand-vertical" },
-      "stage_cold": { "default": "mdi:snowflake" },
-      "stage_mild": { "default": "mdi:thermometer" },
-      "stage_warm": { "default": "mdi:sun-thermometer" }
+      "hysteresis": {
+        "default": "mdi:arrow-expand-vertical"
+      },
+      "stage_cold": {
+        "default": "mdi:snowflake"
+      },
+      "stage_mild": {
+        "default": "mdi:thermometer"
+      },
+      "stage_warm": {
+        "default": "mdi:sun-thermometer"
+      }
     },
     "select": {
-      "pause": { "default": "mdi:pause-circle-outline" }
+      "pause": {
+        "default": "mdi:pause-circle-outline"
+      }
     },
     "sensor": {
-      "add_heat_energy_today": { "default": "mdi:heating-coil" },
-      "add_heat_today": { "default": "mdi:heating-coil" },
-      "cop_today": { "default": "mdi:gauge" },
-      "decision_basis": { "default": "mdi:scale-balance" },
-      "paused_until": { "default": "mdi:timer-pause-outline" },
-      "zone_evaluation": { "default": "mdi:chart-box-outline" },
-      "after_defrost_today": { "default": "mdi:snowflake-melt" },
-      "after_defrost_week": { "default": "mdi:snowflake-melt" },
-      "cold_today": { "default": "mdi:snowflake" },
-      "cold_week": { "default": "mdi:snowflake" },
-      "defrosts_today": { "default": "mdi:snowflake-melt" },
-      "degree_minutes": { "default": "mdi:timer-sand" },
-      "errors": { "default": "mdi:alert-circle-outline" },
-      "last_result": { "default": "mdi:clipboard-text-clock-outline" },
-      "limit_date": { "default": "mdi:calendar-clock" },
-      "share_low": { "default": "mdi:speedometer-slow" },
-      "share_peak": { "default": "mdi:speedometer" },
-      "starts_14_days": { "default": "mdi:counter" },
-      "starts_per_day": { "default": "mdi:counter" },
-      "starts_today": { "default": "mdi:counter" },
-      "starts_week": { "default": "mdi:counter" },
-      "status": { "default": "mdi:shield-check-outline" },
-      "switch_today": { "default": "mdi:swap-horizontal" },
-      "switch_week": { "default": "mdi:swap-horizontal" },
-      "target": { "default": "mdi:target" },
-      "writes": { "default": "mdi:memory" }
+      "add_heat_energy_today": {
+        "default": "mdi:heating-coil"
+      },
+      "add_heat_margin": {
+        "default": "mdi:ruler"
+      },
+      "add_heat_margin_min": {
+        "default": "mdi:ruler"
+      },
+      "add_heat_threshold": {
+        "default": "mdi:heating-coil"
+      },
+      "add_heat_today": {
+        "default": "mdi:heating-coil"
+      },
+      "after_defrost_today": {
+        "default": "mdi:snowflake-melt"
+      },
+      "after_defrost_week": {
+        "default": "mdi:snowflake-melt"
+      },
+      "change_log": {
+        "default": "mdi:history"
+      },
+      "cold_per_year": {
+        "default": "mdi:calendar-sync"
+      },
+      "cold_today": {
+        "default": "mdi:snowflake"
+      },
+      "cold_week": {
+        "default": "mdi:snowflake"
+      },
+      "cop_heating_band": {
+        "default": "mdi:gauge"
+      },
+      "cop_today": {
+        "default": "mdi:gauge"
+      },
+      "data_age": {
+        "default": "mdi:clock-alert-outline"
+      },
+      "decision_basis": {
+        "default": "mdi:scale-balance"
+      },
+      "defrost_duration": {
+        "default": "mdi:snowflake-melt"
+      },
+      "defrost_interval": {
+        "default": "mdi:timer-sync-outline"
+      },
+      "defrost_longest": {
+        "default": "mdi:snowflake-alert"
+      },
+      "defrosts_today": {
+        "default": "mdi:snowflake-melt"
+      },
+      "degree_minutes": {
+        "default": "mdi:timer-sand"
+      },
+      "errors": {
+        "default": "mdi:alert-circle-outline"
+      },
+      "flow_today": {
+        "default": "mdi:waves-arrow-right"
+      },
+      "heating_curve": {
+        "default": "mdi:chart-bell-curve-cumulative",
+        "state": {
+          "lower": "mdi:arrow-down-bold",
+          "raise": "mdi:arrow-up-bold"
+        }
+      },
+      "hot_water_charges_today": {
+        "default": "mdi:water-boiler"
+      },
+      "hot_water_energy_today": {
+        "default": "mdi:water-boiler"
+      },
+      "hot_water_runtime_today": {
+        "default": "mdi:water-boiler"
+      },
+      "hot_water_share": {
+        "default": "mdi:chart-pie"
+      },
+      "kwh_per_degree_day": {
+        "default": "mdi:home-thermometer-outline"
+      },
+      "last_result": {
+        "default": "mdi:clipboard-text-clock-outline"
+      },
+      "legionella_last": {
+        "default": "mdi:bacteria-outline"
+      },
+      "long_term": {
+        "default": "mdi:chart-timeline-variant"
+      },
+      "paused_until": {
+        "default": "mdi:timer-pause-outline"
+      },
+      "room_7d": {
+        "default": "mdi:home-thermometer"
+      },
+      "share_low": {
+        "default": "mdi:speedometer-slow"
+      },
+      "share_peak": {
+        "default": "mdi:speedometer"
+      },
+      "spread_today": {
+        "default": "mdi:thermometer-lines"
+      },
+      "starts_14_days": {
+        "default": "mdi:counter"
+      },
+      "starts_per_day": {
+        "default": "mdi:counter"
+      },
+      "starts_today": {
+        "default": "mdi:counter"
+      },
+      "starts_week": {
+        "default": "mdi:counter"
+      },
+      "status": {
+        "default": "mdi:shield-check-outline"
+      },
+      "switch_today": {
+        "default": "mdi:swap-horizontal"
+      },
+      "switch_week": {
+        "default": "mdi:swap-horizontal"
+      },
+      "target": {
+        "default": "mdi:target"
+      },
+      "writes": {
+        "default": "mdi:memory"
+      },
+      "zone_evaluation": {
+        "default": "mdi:chart-box-outline"
+      }
     },
     "switch": {
-      "automation": { "default": "mdi:robot" },
-      "forecast": { "default": "mdi:weather-partly-snowy" }
+      "automation": {
+        "default": "mdi:robot"
+      },
+      "forecast": {
+        "default": "mdi:weather-partly-snowy"
+      }
     }
   },
   "services": {
-    "get_dashboard": { "service": "mdi:view-dashboard-outline" }
+    "get_dashboard": {
+      "service": "mdi:view-dashboard-outline"
+    }
   }
 }
