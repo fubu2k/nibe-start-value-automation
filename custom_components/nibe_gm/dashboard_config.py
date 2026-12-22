@@ -30,6 +30,7 @@ from .const import (
     CONF_NUMBER_OF_STARTS,
     CONF_OUTDOOR,
     CONF_PUMP_SPEED,
+    CONF_REFERENCE_ROOM,
     CONF_RETURN,
     CONF_ROOM,
     CONF_STAGE_COLD,
@@ -289,7 +290,7 @@ Richtwerte: Umweltbundesamt (Heizenergie je Grad), \
 {{ state_attr(entity, 'cop_source') }} (Arbeitszahl), \
 Fraunhofer ISE (Starts pro Jahr), BWP/VdZ (Spreizung), NIBE (Durchfluss, \
 Abtauung, Heizstab). Sie gelten für typische Häuser, dein Haus kann abweichen. \
-Eigene Zielwerte: Laufzeit je Kaltstart und Raumtemperatur. \
+Eigene Zielwerte: Laufzeit je Kaltstart und Raumtemperaturen. \
 Die Arbeitszahl ist eine Schätzung aus den Werten der Wärmepumpe. Sie wird nur \
 mit früheren Monaten bei gleicher Außentemperatur verglichen.||\
 Heat pump: {{ state_attr(entity, 'pump_type') }}. \
@@ -297,7 +298,7 @@ Guide values: German Environment Agency UBA (heating energy per degree), \
 {{ state_attr(entity, 'cop_source') }} (performance factor), \
 Fraunhofer ISE (starts per year), BWP/VdZ (supply and return), NIBE (flow, \
 defrost, additional heat). They are for typical houses, yours can differ. \
-Our own targets: runtime per cold start and room temperature. \
+Our own targets: runtime per cold start and room temperatures. \
 The performance factor is an estimate from the readings of the heat pump. It is \
 only compared with earlier months at the same outdoor temperature.]]
 """
@@ -1131,6 +1132,11 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 sensor("room_7d"), t("Raum 7 Tage", "Room 7 days"), color="deep-orange"
             ),
             _tile(
+                source(CONF_REFERENCE_ROOM),
+                t("Referenzraum", "Reference room"),
+                color="deep-purple",
+            ),
+            _tile(
                 sensor("heating_curve"),
                 t("Heizkurve", "Heating curve"),
                 color="deep-orange",
@@ -1425,6 +1431,11 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
             t("Raum und außen", "Room and outdoor"),
             24,
             (source(CONF_ROOM), t("Raum", "Room"), "deep-orange"),
+            (
+                source(CONF_REFERENCE_ROOM),
+                t("Referenzraum", "Reference room"),
+                "deep-purple",
+            ),
             (source(CONF_OUTDOOR), t("Außen", "Outdoor"), "teal"),
         ),
         _history(
@@ -1487,6 +1498,11 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 *_pairs(
                     _tile(
                         source(CONF_ROOM), t("Im Haus", "Indoors"), color="deep-orange"
+                    ),
+                    _tile(
+                        source(CONF_REFERENCE_ROOM),
+                        t("Referenzraum", "Reference room"),
+                        color="deep-purple",
                     ),
                     _tile(source(CONF_OUTDOOR), t("Draußen", "Outdoors"), color="teal"),
                     _tile(

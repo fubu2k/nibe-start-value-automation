@@ -152,6 +152,7 @@ async def test_options(
     monitoring = {
         "add_heat_diff": 600,
         "room_target": 20.5,
+        "reference_room_target": 23.0,
         "hot_water_min": 40,
         "legionella_temp": 57,
         "legionella_days": 7,
@@ -172,7 +173,7 @@ async def test_options(
     assert entry.runtime_data.settings.thresholds == (5.0, 2.0)
     assert entry.runtime_data.settings.alerts == {"alarm", "stale"}
     # Switching every push message off leaves an empty list.
-    await change("monitoring", {key: monitoring[key] for key in list(monitoring)[:5]})
+    await change("monitoring", {key: monitoring[key] for key in list(monitoring)[:6]})
     assert entry.options["alerts"] == []
     await change("notify", {})
     assert entry.options["notify_actions"] == []

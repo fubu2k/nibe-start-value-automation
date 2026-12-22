@@ -55,6 +55,7 @@ In a German Home Assistant, the integration is called "NIBE Startwert-Automatik"
 | Longest defrost | below 8 minutes (the F2040 stops after 8:20) | NIBE |
 | Defrosts above +7 °C | none | |
 | Room temperature | within 1 °C of the temperature you want ✅, more than 2 °C off ❗. You can adjust the wanted temperature, the 1 and 2 °C are fixed. Each extra degree costs about 6 % more heating energy | our own target. Heating energy: German Environment Agency (UBA) |
+| Reference room (average of 24 hours) | within 1 °C of the temperature you want for this room ✅, otherwise ⚠️. Does not change the traffic light | our own target |
 | Heating curve | 7-day room average within ± 0.5 °C of the temperature you want | |
 | Performance factor | only compared with earlier months **at the same outdoor temperature**: down to −5 % ✅, down to −15 % ⚠️, worse ❗ | our own target |
 | Margin to the additional heat | smallest value of the day at least 300 DM, below 100 DM ❗ | NIBE: additional heat starts 700 DM below the start value |
@@ -188,12 +189,13 @@ Under *Configure → Sources, evaluation and weather forecast* you can add more 
 | Heat output | performance factor = heat divided by electricity | "Heat capacity (EB101)" |
 | Additional heat | minutes and kWh of the immersion heater per day | "Power internal add. heat" |
 | Room temperature | comfort check and heating curve hint | "Room temperature (BT50)" or your own sensor |
+| Reference room | a second room to keep an eye on, for example the bathroom. Only shown, with its own wanted temperature | your own sensor |
 | Hot water charging and top | hot water evaluation and warning | "Hot water charging (BT6)", "Hot water top (BT7)" |
 | Legionella protection temperature | temperature of the regular heat-up | "Stop temp. per. increase" |
 | Heat pump alarm, number of active alarms | write protection, display and push message | "Alarm", "Alarms" |
 | Utility lock | write protection | your own entity |
 
-If you have added the degree minutes, the table also shows the lowest value for each start value. When you add a source, the integration evaluates the last 10 days again.
+If you have added the degree minutes, the table also shows the lowest value for each start value. When you add a source, the integration evaluates the last 10 days again, except for the reference room.
 
 **How to read the values**
 
@@ -245,6 +247,10 @@ With the sensors BT6 (charging) and BT7 (top), the integration shows how often a
 ### Heating curve
 
 If you added a room temperature, the integration compares the 7-day average with the temperature you want. If it is half a degree or more too warm, it suggests to check lowering the heating curve by 1. If it is too cold, it suggests raising it by 1 (menu 1.30.1). The integration never changes the heating curve itself.
+
+### Reference room
+
+You can add the sensor of a second room, for example the bathroom. It has its own wanted temperature, because a bathroom is usually warmer than the rest of the house. The overview compares the average of the last 24 hours with it. If only this room is too warm or too cold, adjust its thermostat first. The value appears once there are 12 hours of readings, with the history of Home Assistant usually at once. The heating curve affects the whole house, so its hint only uses the room temperature above.
 
 ### Change log
 

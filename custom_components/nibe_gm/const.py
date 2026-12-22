@@ -99,6 +99,7 @@ CONF_RUNTIME_MIN: Final = "runtime_min"
 CONF_RUNTIME_GOOD: Final = "runtime_good"
 CONF_ADD_HEAT_DIFF: Final = "add_heat_diff"
 CONF_ROOM_TARGET: Final = "room_target"
+CONF_REFERENCE_ROOM_TARGET: Final = "reference_room_target"
 CONF_HOT_WATER_MIN: Final = "hot_water_min"
 CONF_LEGIONELLA_TEMP: Final = "legionella_temp"
 CONF_LEGIONELLA_DAYS: Final = "legionella_days"
@@ -132,6 +133,7 @@ PUMP_TYPES: Final = ("air_water", "brine_water", "water_water")
 # Optional sources for efficiency and comfort (stored in entry.options)
 CONF_ENERGY: Final = "energy"
 CONF_ROOM: Final = "room"
+CONF_REFERENCE_ROOM: Final = "reference_room"
 CONF_ADD_HEAT: Final = "add_heat"
 CONF_HEAT_OUTPUT: Final = "heat_output"
 CONF_HOT_WATER_CHARGING: Final = "hot_water_charging"
@@ -143,6 +145,7 @@ CONF_LEGIONELLA: Final = "legionella"
 EXTRA_ENTITIES: Final = (
     CONF_ENERGY,
     CONF_ROOM,
+    CONF_REFERENCE_ROOM,
     CONF_ADD_HEAT,
     CONF_HEAT_OUTPUT,
     CONF_HOT_WATER_CHARGING,
@@ -197,6 +200,7 @@ DEFAULT_OPTIONS: Final[dict[str, object]] = {
     CONF_RUNTIME_GOOD: 60,
     CONF_ADD_HEAT_DIFF: 700,
     CONF_ROOM_TARGET: 21.0,
+    CONF_REFERENCE_ROOM_TARGET: 21.0,
     CONF_HOT_WATER_MIN: 38.0,
     CONF_LEGIONELLA_TEMP: 55.0,
     CONF_LEGIONELLA_DAYS: 14,
@@ -216,6 +220,9 @@ MEAN_MIN_COVERAGE: Final = timedelta(hours=3)
 FREQUENCY_WINDOW: Final = timedelta(hours=24)
 # A local day lasts up to 25 hours when daylight saving time ends.
 FREQUENCY_KEEP: Final = timedelta(hours=26)
+# A whole day, so that a hot shower or an open window does not count much
+REFERENCE_ROOM_WINDOW: Final = timedelta(hours=24)
+REFERENCE_ROOM_COVERAGE: Final = timedelta(hours=12)
 STARTS_WINDOW: Final = timedelta(days=14)
 # Runtimes per start need the compressor frequency of the whole window.
 RUNTIME_KEEP: Final = timedelta(days=15)

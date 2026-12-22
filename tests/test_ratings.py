@@ -175,6 +175,18 @@ def test_sentences() -> None:
     assert "kühler als gewünscht" in describe(rows=cold)[1]
 
 
+def test_reference_room() -> None:
+    """The reference room has its own target and never changes the light."""
+    name = "Referenzraum (Ø 24 h)"
+    assert name not in rate(room=22.0)
+    assert rate(reference_room=23.4, reference_room_target=23.0) == {name: "✅"}
+    assert rate(reference_room=24.5, reference_room_target=23.0) == {name: "⚠️"}
+    cold = checks(Values(reference_room=12.0, reference_room_target=23.0))
+    assert cold[0].as_dict()["icon"] == "⚠️"
+    assert "höher" in cold[0].hint
+    assert describe(rows=cold)[0] is Level.GOOD
+
+
 async def test_overview(
     hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
 ) -> None:

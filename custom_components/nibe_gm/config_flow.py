@@ -58,6 +58,8 @@ from .const import (
     CONF_MAX_ERRORS,
     CONF_NOTIFY_ACTIONS,
     CONF_PUMP_TYPE,
+    CONF_REFERENCE_ROOM,
+    CONF_REFERENCE_ROOM_TARGET,
     CONF_ROOM,
     CONF_ROOM_TARGET,
     CONF_RUNTIME_GOOD,
@@ -168,6 +170,9 @@ EXTRAS_SCHEMA = vol.Schema(
         vol.Optional(CONF_ROOM): EntitySelector(
             EntitySelectorConfig(domain="sensor", device_class="temperature")
         ),
+        vol.Optional(CONF_REFERENCE_ROOM): EntitySelector(
+            EntitySelectorConfig(domain="sensor", device_class="temperature")
+        ),
         vol.Optional(CONF_HOT_WATER_CHARGING): EntitySelector(
             EntitySelectorConfig(domain="sensor", device_class="temperature")
         ),
@@ -192,6 +197,7 @@ MONITORING_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_ADD_HEAT_DIFF): _number(100, 3000, 10, UNIT_DEGREE_MINUTES),
         vol.Required(CONF_ROOM_TARGET): _number(16, 26, 0.5, "°C"),
+        vol.Required(CONF_REFERENCE_ROOM_TARGET): _number(16, 26, 0.5, "°C"),
         vol.Required(CONF_HOT_WATER_MIN): _number(30, 55, 1, "°C"),
         vol.Required(CONF_LEGIONELLA_TEMP): _number(50, 70, 1, "°C"),
         vol.Required(CONF_LEGIONELLA_DAYS): _number(1, 90, 1, "d"),
