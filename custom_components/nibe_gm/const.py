@@ -122,6 +122,9 @@ STAGE_RANGE: Final = (-600, -30, 10)
 T_HIGH_RANGE: Final = (-10.0, 20.0, 0.5)
 T_LOW_RANGE: Final = (-15.0, 15.0, 0.5)
 HYSTERESIS_RANGE: Final = (0.25, 3.0, 0.25)
+ROOM_TARGET_RANGE: Final = (16.0, 26.0, 0.5)
+# Readings outside mean that no room sensor is connected to the heat pump.
+ROOM_PLAUSIBLE: Final = (5.0, 40.0)
 
 # Same unit as "start compressor" in myUplink. History graphs only draw values
 # with the same unit into one chart.

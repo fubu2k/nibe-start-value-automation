@@ -30,8 +30,11 @@ from .const import (
     CONF_FLOW,
     CONF_HEAT_OUTPUT,
     CONF_HOT_WATER_CHARGING,
+    CONF_REFERENCE_ROOM,
+    CONF_REFERENCE_ROOM_TARGET,
     CONF_RETURN,
     CONF_ROOM,
+    CONF_ROOM_TARGET,
     CONF_SHOW_DASHBOARD,
     DOMAIN,
     ISSUE_CONFLICT,
@@ -135,6 +138,14 @@ def _async_remove_unused(hass: HomeAssistant, entry: NibeGmConfigEntry) -> None:
             ("legionella_last", CONF_HOT_WATER_CHARGING),
             ("room_7d", CONF_ROOM),
             ("heating_curve", CONF_ROOM),
+        )
+        if source not in sources
+    ]
+    unused += [
+        (Platform.NUMBER, key)
+        for key, source in (
+            (CONF_ROOM_TARGET, CONF_ROOM),
+            (CONF_REFERENCE_ROOM_TARGET, CONF_REFERENCE_ROOM),
         )
         if source not in sources
     ]

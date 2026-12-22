@@ -85,13 +85,15 @@ from .const import (
     PARAMETER_IDS,
     PUMP_TYPES,
     REQUIRED_ENTITIES,
+    ROOM_PLAUSIBLE,
+    ROOM_TARGET_RANGE,
     STAGE_RANGE,
     T_HIGH_RANGE,
     T_LOW_RANGE,
     TIME_KEYS,
     UNIT_DEGREE_MINUTES,
 )
-from .coordinator import async_create_notify_script
+from .coordinator import async_create_notify_script, parse_number
 from .logic import stage_errors
 from .migration import Imported, async_import_settings
 from .texts import select_texts
@@ -196,8 +198,8 @@ EXTRAS_SCHEMA = vol.Schema(
 MONITORING_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_ADD_HEAT_DIFF): _number(100, 3000, 10, UNIT_DEGREE_MINUTES),
-        vol.Required(CONF_ROOM_TARGET): _number(16, 26, 0.5, "°C"),
-        vol.Required(CONF_REFERENCE_ROOM_TARGET): _number(16, 26, 0.5, "°C"),
+        vol.Required(CONF_ROOM_TARGET): _number(*ROOM_TARGET_RANGE, "°C"),
+        vol.Required(CONF_REFERENCE_ROOM_TARGET): _number(*ROOM_TARGET_RANGE, "°C"),
         vol.Required(CONF_HOT_WATER_MIN): _number(30, 55, 1, "°C"),
         vol.Required(CONF_LEGIONELLA_TEMP): _number(50, 70, 1, "°C"),
         vol.Required(CONF_LEGIONELLA_DAYS): _number(1, 90, 1, "d"),
@@ -380,6 +382,8 @@ class NibeGmConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None and not (errors := stage_errors(user_input)):
             options = {**DEFAULT_OPTIONS, **imported, **user_input}
             self._data[CONF_INITIAL_WRITES] = int(options.pop(CONF_INITIAL_WRITES))
+            if room := self._room_sensor():
+                options.setdefault(CONF_ROOM, room)
             return self.async_create_entry(
                 title=select_texts({}, self.hass.config.language)(*TITLE),
                 data=self._data,
@@ -402,6 +406,16 @@ class NibeGmConfigFlow(ConfigFlow, domain=DOMAIN):
                 ),
             },
         )
+
+    def _room_sensor(self) -> str | None:
+        """Return the room sensor of the heat pump if it is connected."""
+        start = er.async_get(self.hass).async_get(self._data[CONF_START_VALUE])
+        room = async_suggest_extras(self.hass, start.device_id if start else None).get(
+            CONF_ROOM
+        )
+        value = parse_number(self.hass.states.get(room)) if room else None
+        low, high = ROOM_PLAUSIBLE
+        return room if value is not None and low <= value <= high else None
 
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None

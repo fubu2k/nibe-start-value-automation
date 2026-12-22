@@ -20,12 +20,17 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from .const import (
     CONF_HYSTERESIS,
     CONF_LOCK_HOURS,
+    CONF_REFERENCE_ROOM,
+    CONF_REFERENCE_ROOM_TARGET,
+    CONF_ROOM,
+    CONF_ROOM_TARGET,
     CONF_STAGE_COLD,
     CONF_STAGE_MILD,
     CONF_STAGE_WARM,
     CONF_T_HIGH,
     CONF_T_LOW,
     HYSTERESIS_RANGE,
+    ROOM_TARGET_RANGE,
     STAGE_RANGE,
     T_HIGH_RANGE,
     T_LOW_RANGE,
@@ -41,6 +46,7 @@ STAGE_MIN, STAGE_MAX, STAGE_STEP = STAGE_RANGE
 HIGH_MIN, HIGH_MAX, HIGH_STEP = T_HIGH_RANGE
 LOW_MIN, LOW_MAX, LOW_STEP = T_LOW_RANGE
 HYST_MIN, HYST_MAX, HYST_STEP = HYSTERESIS_RANGE
+ROOM_MIN, ROOM_MAX, ROOM_STEP = ROOM_TARGET_RANGE
 # Same limits as in the form. The default is 11 hours for checks every 12.
 LOCK_MIN, LOCK_MAX = 1, 24
 
@@ -66,6 +72,25 @@ class NibeGmNumberDescription(NumberEntityDescription):
     value_fn: Callable[[Settings], float]
     min_fn: Callable[[Settings], float]
     max_fn: Callable[[Settings], float]
+    # Optional source without which the slider makes no sense
+    source: str | None = None
+
+
+def _room(
+    key: str, source: str, value_fn: Callable[[Settings], float]
+) -> NibeGmNumberDescription:
+    """Describe the slider of a wanted room temperature."""
+    return NibeGmNumberDescription(
+        key=key,
+        translation_key=key,
+        device_class=NumberDeviceClass.TEMPERATURE,
+        native_step=ROOM_STEP,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        value_fn=value_fn,
+        min_fn=lambda settings: ROOM_MIN,
+        max_fn=lambda settings: ROOM_MAX,
+        source=source,
+    )
 
 
 def _stage(
@@ -155,6 +180,12 @@ NUMBERS: tuple[NibeGmNumberDescription, ...] = (
             ),
         ),
     ),
+    _room(CONF_ROOM_TARGET, CONF_ROOM, lambda settings: settings.room_target),
+    _room(
+        CONF_REFERENCE_ROOM_TARGET,
+        CONF_REFERENCE_ROOM,
+        lambda settings: settings.reference_room_target,
+    ),
 )
 
 
@@ -165,7 +196,10 @@ async def async_setup_entry(
 ) -> None:
     """Set up the sliders."""
     async_add_entities(
-        NibeGmNumber(entry.runtime_data, description) for description in NUMBERS
+        NibeGmNumber(entry.runtime_data, description)
+        for description in NUMBERS
+        if description.source is None
+        or description.source in entry.runtime_data.entities
     )
 
 

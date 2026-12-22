@@ -136,7 +136,7 @@
         }
       },
       "extras": {
-        "title": "Auswertung und Wetterprognose",
+        "title": "Quellen, Auswertung und Wetterprognose",
         "description": "Alle Quellen sind freiwillig. Vorschläge kommen von deiner Wärmepumpe. Neue Quellen rechnen die letzten 10 Tage aus dem Recorder neu ein, außer dem Referenzraum.\n\nNach der Auswahl einer Wetter-Entität erscheint der Schalter „Wetterprognose“. Er ist zuerst **aus**. Die Prognose kann eine kältere Zone nur vorziehen, nie hinauszögern.",
         "data": {
           "pump_type": "Art der Wärmepumpe",
@@ -162,8 +162,8 @@
           "energy": "Am besten ein Zähler in kWh. Eine Leistung in kW geht auch, dann rechnet die Integration selbst hoch.",
           "heat_output": "Heizleistung des Verdichters in kW, z. B. „Heat capacity (EB101)“. Damit gibt es die Arbeitszahl.",
           "add_heat": "Leistung des Heizstabs in kW.",
-          "room": "Ein Raum, der typisch für das Haus ist.",
-          "reference_room": "Freiwillig: ein zweiter Raum, den du im Blick behalten willst, z. B. das Bad. Er wird nur angezeigt und hat unter „Überwachung“ eine eigene Wunschtemperatur.",
+          "room": "Am einfachsten der Raumsensor der Wärmepumpe (BT50). Ein anderer Raum, der typisch für das Haus ist, geht auch.",
+          "reference_room": "Freiwillig: ein zweiter Raum, den du im Blick behalten willst, z. B. das Bad. Er wird nur angezeigt. Seine Wunschtemperatur stellst du im Dashboard unter „Einstellungen“ ein. Ohne ihn zählt nur die Raumtemperatur.",
           "legionella": "Z. B. „Stopptemperatur periodische Erhöhung“. Sonst gilt der Wert unter „Überwachung“.",
           "alarm": "Solange ein Alarm aktiv ist, schreibt die Automatik nichts.",
           "block": "Freiwillig. myUplink meldet die EVU-Sperre nicht dokumentiert. Nimm z. B. einen Kontakt am Rundsteuerempfänger. Ist er an, schreibt die Automatik nichts."
@@ -184,7 +184,7 @@
         "data_description": {
           "add_heat_diff": "NIBE-Standard 700 GM unter dem Startwert des Verdichters.",
           "room_target": "Für die Bewertung der Raumtemperatur und den Heizkurven-Hinweis.",
-          "reference_room_target": "Gilt nur, wenn du unter „Auswertung und Wetterprognose“ einen Referenzraum gewählt hast."
+          "reference_room_target": "Gilt nur, wenn du unter „Quellen, Auswertung und Wetterprognose“ einen Referenzraum gewählt hast."
         }
       },
       "notify": {
@@ -267,6 +267,12 @@
       },
       "lock_hours": {
         "name": "Sperrzeit nach Schreiben"
+      },
+      "room_target": {
+        "name": "Gewünschte Raumtemperatur"
+      },
+      "reference_room_target": {
+        "name": "Gewünschte Temperatur im Referenzraum"
       }
     },
     "time": {

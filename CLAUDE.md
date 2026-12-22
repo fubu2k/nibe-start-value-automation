@@ -118,7 +118,8 @@ pytest
   means for the heat pump.
 - Every change that users notice gets a new version in `manifest.json` and a section at the top of `CHANGELOG.md`
   (English, simple words) in the same pull request. Bug fix: `x.y.Z`. New feature: `x.Y.0`. Breaking change: `X.0.0`.
-- Update `README.md` in the same pull request. It is in English only. New screenshots (`docs/`) show simulated values.
+- Update `README.md` in the same pull request. It is in English only, short, in simple words, with a picture for every
+  function. Technical details belong in `docs/guide.md`. All pictures (`docs/`) show simulated values, never a real home.
 - Merge only when all checks are green and the owner wants it.
 - Release only when the owner asks for it: tag `vX.Y.Z` on `main`, the same version as in `manifest.json`, notes from
   the changelog, not a pre-release. A tag alone is not enough for the Marketplace.
