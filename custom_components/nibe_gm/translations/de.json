@@ -44,10 +44,10 @@
         "data_description": {
           "degree_minutes": "Der aktuelle Stand der Gradminuten. Damit wird der Abstand zur Zusatzheizung berechnet. Geschrieben werden sie nie.",
           "frequency": "Für Laufzeiten, die Statistik des Verdichters und die Auswertung je Startwert.",
-          "frequency_requested": "Wird nur in den Diagrammen neben der aktuellen Frequenz gezeigt.",
+          "frequency_requested": "Wird nur im Dashboard gezeigt, neben der aktuellen Frequenz.",
           "number_of_starts": "Der Zähler der Verdichterstarts. Für Starts pro Tag und die Auswertung je Startwert.",
           "flow": "Durchfluss im Heizkreis in l/min. Für den Richtwert zum Durchfluss.",
-          "pump_speed": "Wird nur in den Diagrammen gezeigt.",
+          "pump_speed": "Wird nur im Dashboard gezeigt.",
           "return_line": "Für den Unterschied zwischen Vorlauf und Rücklauf (Spreizung)."
         }
       },
@@ -116,10 +116,10 @@
         "data_description": {
           "degree_minutes": "Der aktuelle Stand der Gradminuten. Damit wird der Abstand zur Zusatzheizung berechnet. Geschrieben werden sie nie.",
           "frequency": "Für Laufzeiten, die Statistik des Verdichters und die Auswertung je Startwert.",
-          "frequency_requested": "Wird nur in den Diagrammen neben der aktuellen Frequenz gezeigt.",
+          "frequency_requested": "Wird nur im Dashboard gezeigt, neben der aktuellen Frequenz.",
           "number_of_starts": "Der Zähler der Verdichterstarts. Für Starts pro Tag und die Auswertung je Startwert.",
           "flow": "Durchfluss im Heizkreis in l/min. Für den Richtwert zum Durchfluss.",
-          "pump_speed": "Wird nur in den Diagrammen gezeigt.",
+          "pump_speed": "Wird nur im Dashboard gezeigt.",
           "return_line": "Für den Unterschied zwischen Vorlauf und Rücklauf (Spreizung)."
         }
       }

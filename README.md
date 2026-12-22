@@ -342,7 +342,7 @@ The **Status** sensor shows what is stopping a write right now, for example "Hea
 |---|---|
 | The setup form does not find an entity | It is still turned off in myUplink. Turn it on ([how to](#turn-on-the-entities-in-myuplink)), wait a minute and open the form again. |
 | Nothing is written | Look at the sensor *Status*. It names the reason, for example hot water, defrost, lock time or old readings. Most reasons end by themselves. Is the switch *Automation* on, and is no pause active? |
-| Status stays at "offline" or "no new readings" | Check in the myUplink app whether the heat pump is online. Then reload the myUplink integration under *Devices & services*. |
+| Status stays at "Heat pump offline" or "Readings outdated, no change" | Check in the myUplink app whether the heat pump is online. Then reload the myUplink integration under *Devices & services*. |
 | The automation turned itself off | The heat pump did not confirm a new value several times in a row. Home Assistant shows this under *Settings → Repairs*. Check the start value in myUplink or on the display, then turn the switch *Automation* on again. |
 | *Repairs* warns about a second automation | Another automation also uses the start value. Turn it off. Only one may write. |
 | No push messages arrive | Run your actions under *Configure → Notification* once by hand in the developer tools. Check which messages are selected under *Configure → Monitoring and push messages*. |

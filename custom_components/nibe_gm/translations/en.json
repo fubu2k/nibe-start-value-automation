@@ -44,10 +44,10 @@
         "data_description": {
           "degree_minutes": "The current degree minutes. They give the margin to the additional heat. They are never written.",
           "frequency": "For runtimes, the compressor statistics and the evaluation per start value.",
-          "frequency_requested": "Only shown in the charts next to the current frequency.",
+          "frequency_requested": "Only shown on the dashboard, next to the current frequency.",
           "number_of_starts": "The counter of compressor starts. For starts per day and the evaluation per start value.",
           "flow": "Water flow in the heating circuit in l/min. For the guide value of the flow.",
-          "pump_speed": "Only shown in the charts.",
+          "pump_speed": "Only shown on the dashboard.",
           "return_line": "For the difference between supply and return."
         }
       },
@@ -116,10 +116,10 @@
         "data_description": {
           "degree_minutes": "The current degree minutes. They give the margin to the additional heat. They are never written.",
           "frequency": "For runtimes, the compressor statistics and the evaluation per start value.",
-          "frequency_requested": "Only shown in the charts next to the current frequency.",
+          "frequency_requested": "Only shown on the dashboard, next to the current frequency.",
           "number_of_starts": "The counter of compressor starts. For starts per day and the evaluation per start value.",
           "flow": "Water flow in the heating circuit in l/min. For the guide value of the flow.",
-          "pump_speed": "Only shown in the charts.",
+          "pump_speed": "Only shown on the dashboard.",
           "return_line": "For the difference between supply and return."
         }
       }
