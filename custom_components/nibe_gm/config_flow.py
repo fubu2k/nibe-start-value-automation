@@ -49,6 +49,7 @@ from .const import (
     CONF_HOT_WATER_TOP,
     CONF_HYSTERESIS,
     CONF_INITIAL_WRITES,
+    CONF_LANGUAGE,
     CONF_LEGIONELLA,
     CONF_LEGIONELLA_DAYS,
     CONF_LEGIONELLA_TEMP,
@@ -76,6 +77,7 @@ from .const import (
     EXTRA_ENTITIES,
     EXTRA_PARAMETER_IDS,
     HYSTERESIS_RANGE,
+    LANGUAGES,
     MYUPLINK_DOMAIN,
     OPTIONAL_ENTITIES,
     PARAMETER_IDS,
@@ -90,8 +92,9 @@ from .const import (
 from .coordinator import async_create_notify_script
 from .logic import stage_errors
 from .migration import Imported, async_import_settings
+from .texts import select_texts
 
-TITLE = "NIBE Startwert-Automatik"
+TITLE = ("NIBE Startwert-Automatik", "NIBE Start Value Automation")
 
 
 def _number(
@@ -205,6 +208,13 @@ MONITORING_SCHEMA = vol.Schema(
 DASHBOARD_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_SHOW_DASHBOARD): BooleanSelector(),
+        vol.Required(CONF_LANGUAGE): SelectSelector(
+            SelectSelectorConfig(
+                options=list(LANGUAGES),
+                translation_key=CONF_LANGUAGE,
+                mode=SelectSelectorMode.LIST,
+            )
+        ),
         vol.Required(CONF_RUNTIME_MIN): _number(15, 480, 5, "min"),
         vol.Required(CONF_RUNTIME_GOOD): _number(15, 480, 5, "min"),
     }
@@ -365,7 +375,9 @@ class NibeGmConfigFlow(ConfigFlow, domain=DOMAIN):
             options = {**DEFAULT_OPTIONS, **imported, **user_input}
             self._data[CONF_INITIAL_WRITES] = int(options.pop(CONF_INITIAL_WRITES))
             return self.async_create_entry(
-                title=TITLE, data=self._data, options=options
+                title=select_texts({}, self.hass.config.language)(*TITLE),
+                data=self._data,
+                options=options,
             )
         suggested: dict[str, Any] = {**DEFAULT_OPTIONS, **imported}
         if self._imported is not None and self._imported.writes is not None:

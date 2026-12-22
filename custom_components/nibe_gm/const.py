@@ -103,6 +103,10 @@ CONF_HOT_WATER_MIN: Final = "hot_water_min"
 CONF_LEGIONELLA_TEMP: Final = "legionella_temp"
 CONF_LEGIONELLA_DAYS: Final = "legionella_days"
 CONF_ALERTS: Final = "alerts"
+CONF_LANGUAGE: Final = "language"
+LANGUAGE_AUTO: Final = "auto"
+LANGUAGE_DE: Final = "de"
+LANGUAGES: Final = (LANGUAGE_AUTO, LANGUAGE_DE, "en")
 ALERTS: Final = (
     "alarm",
     "stale",
@@ -197,6 +201,7 @@ DEFAULT_OPTIONS: Final[dict[str, object]] = {
     CONF_LEGIONELLA_TEMP: 55.0,
     CONF_LEGIONELLA_DAYS: 14,
     CONF_ALERTS: list(ALERTS),
+    CONF_LANGUAGE: LANGUAGE_AUTO,
     CONF_EVALUATE_ZONES: True,
     CONF_PUMP_TYPE: "air_water",
     CONF_WEATHER: None,
@@ -263,7 +268,7 @@ STORAGE_KEY: Final = DOMAIN
 STORAGE_SAVE_DELAY: Final = 30
 
 DASHBOARD_URL_PATH: Final = "nibe-startwert"
-DASHBOARD_TITLE: Final = "NIBE Wärmepumpe"
+DASHBOARD_TITLE: Final = ("NIBE Wärmepumpe", "NIBE heat pump")
 DASHBOARD_ICON: Final = "mdi:heat-pump"
 
 ISSUE_SELF_DISABLED: Final = "self_disabled"

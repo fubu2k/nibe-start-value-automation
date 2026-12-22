@@ -18,7 +18,7 @@ from custom_components.nibe_gm.monitor import HEATING, HOT_WATER, Monitor
 from custom_components.nibe_gm.ratings import Values, checks
 
 from .conftest import HeatPump
-from .test_control import press, setup, switch, value
+from .test_control import entity_id, press, setup, switch, value
 
 ALARM = "binary_sensor.wp_alarm"
 BLOCK = "input_boolean.evu_sperre"
@@ -167,7 +167,7 @@ async def test_change_log(
     await setup(hass, entry)
     await switch(hass, entry, "turn_on")
     await press(hass, entry)
-    state = hass.states.get("sensor.nibe_startwert_automatik_change_log")
+    state = hass.states.get(entity_id(hass, entry, "sensor", "change_log"))
     assert state is not None
     (change,) = state.attributes["changes"]
     assert change["from"] == -300

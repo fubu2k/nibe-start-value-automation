@@ -103,7 +103,7 @@
           "extras": "Quellen, Auswertung und Wetterprognose",
           "monitoring": "Überwachung und Push-Meldungen",
           "notify": "Benachrichtigung",
-          "dashboard": "Dashboard und Richtwerte"
+          "dashboard": "Dashboard, Sprache und Richtwerte"
         }
       },
       "stages": {
@@ -185,19 +185,21 @@
       },
       "notify": {
         "title": "Benachrichtigung",
-        "description": "Diese Aktionen laufen nach jeder Änderung, bei Fehlern und für die Push-Meldungen unter „Überwachung“. In Textfeldern stehen dir die Variablen `nachricht_titel` und `nachricht_text` zur Verfügung, wie im Blueprint.",
+        "description": "Diese Aktionen laufen nach jeder Änderung, bei Fehlern und für die Push-Meldungen unter „Überwachung“. In Textfeldern stehen dir die Variablen `title` (Titel) und `message` (Text) zur Verfügung. Die alten Namen `nachricht_titel` und `nachricht_text` gelten weiter.",
         "data": {
           "notify_actions": "Aktionen"
         }
       },
       "dashboard": {
-        "title": "Dashboard und Richtwerte",
+        "title": "Dashboard, Sprache und Richtwerte",
         "data": {
           "show_dashboard": "Dashboard in der Seitenleiste anzeigen",
+          "language": "Sprache von Dashboard und Push-Meldungen",
           "runtime_min": "Laufzeit pro Kaltstart: mindestens",
           "runtime_good": "Laufzeit pro Kaltstart: gut ab"
         },
         "data_description": {
+          "language": "Entitätsnamen und Formulare folgen immer der Sprache deines Home-Assistant-Profils. Andere Sprachen als Deutsch bekommen Englisch.",
           "runtime_min": "Darunter zeigt die Übersicht ❗. Standard 90 Minuten.",
           "runtime_good": "Ab hier zeigt die Übersicht ✅. Standard 120 Minuten."
         }
@@ -588,7 +590,15 @@
       "description": "Diese aktiven Automationen verwenden ebenfalls „Start Verdichter“:\n\n{automations}\n\nSchreibt eine davon den Wert, arbeiten beide gegeneinander und belasten den Speicher der Wärmepumpe. Schalte dann eine von beiden ab. Liest sie den Wert nur, kannst du die Meldung ignorieren."
     }
   },
+  "title": "NIBE Startwert-Automatik",
   "selector": {
+    "language": {
+      "options": {
+        "auto": "Wie Home Assistant",
+        "de": "Deutsch",
+        "en": "English"
+      }
+    },
     "alerts": {
       "options": {
         "alarm": "Alarm der Wärmepumpe",

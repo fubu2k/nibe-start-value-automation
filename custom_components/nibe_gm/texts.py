@@ -1,0 +1,61 @@
+"""German and English texts, side by side in the code.
+
+Home Assistant translates names, states and forms from the translation files.
+Sentences on the dashboard, ratings and push messages are put together here in
+the integration. Each of them is written as ``t("Deutsch", "English")``, so a
+text can never exist in one language only.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from datetime import datetime
+import re
+from typing import Any
+
+from .const import CONF_LANGUAGE, LANGUAGE_AUTO, LANGUAGE_DE
+
+# [[Deutsch||English]] inside of longer templates
+_MARKER = re.compile(r"\[\[(.*?)\|\|(.*?)\]\]", re.DOTALL)
+
+
+class Texts:
+    """Picks the language and formats numbers and dates to match."""
+
+    def __init__(self, *, german: bool) -> None:
+        """Initialize for one language."""
+        self.german = german
+
+    def __call__(self, german: str, english: str) -> str:
+        """Return the text in the selected language."""
+        return german if self.german else english
+
+    def template(self, text: str) -> str:
+        """Resolve all [[Deutsch||English]] markers of a template."""
+        return _MARKER.sub(lambda match: self(match[1], match[2]), text)
+
+    def number(self, value: float, digits: int = 1) -> str:
+        """Format a number with the decimal separator of the language."""
+        text = f"{value:.{digits}f}"
+        return text.replace(".", ",") if self.german else text
+
+    def thousands(self, value: float) -> str:
+        """Format a large number with the thousands separator of the language."""
+        text = f"{value:,.0f}"
+        return text.replace(",", ".") if self.german else text
+
+    def day(self, moment: datetime) -> str:
+        """Format a date without the year."""
+        return moment.strftime("%d.%m.") if self.german else moment.strftime("%d %b")
+
+
+GERMAN = Texts(german=True)
+ENGLISH = Texts(german=False)
+
+
+def select_texts(options: Mapping[str, Any], system_language: str) -> Texts:
+    """Return the texts for the option, by default for the system language."""
+    language = options.get(CONF_LANGUAGE, LANGUAGE_AUTO)
+    if language == LANGUAGE_AUTO:
+        language = system_language
+    return GERMAN if language.split("-")[0] == LANGUAGE_DE else ENGLISH

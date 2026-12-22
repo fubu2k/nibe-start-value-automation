@@ -1,64 +1,72 @@
-# Änderungen
+# Changelog
+
+## 1.8.0
+
+- **The whole integration is now available in English and German.** This includes the dashboard, the sentences and ratings in the overview and the push messages. Before, these were German only.
+- New setting for the language: same as Home Assistant (default), German or English.
+- Notification actions can use the variables `title` and `message`. The old names `nachricht_titel` and `nachricht_text` still work.
+- New setups get an English device name if Home Assistant runs in English.
+- README, changelog and disclaimer in simple English.
 
 ## 1.7.0
 
-- Die Einrichtung übernimmt die Werte der laufenden Automation (Blueprint oder handgeschriebene Vorlage): Stufen, Schwellen, Puffer, Prüfzeiten, Sperrzeit, Wartezeit, Grenzen der Plausibilitätsprüfungen und den Zähler der Schreibzugriffe.
-- Prüfzeiten als Zeit-Entitäten und Sperrzeit als Schieberegler im Dashboard. Eine geänderte Zeit gilt sofort.
-- Einfach erklärt, warum selten geschrieben wird: Der Startwert liegt in einem EEPROM mit begrenzter Zahl an Schreibvorgängen.
-- Standard der unteren Grenze jetzt +2 °C statt −3 °C.
-- Bereit für den Marketplace von Home Assistant (ab 2026.11): Kategorie, Lizenz und Anleitung.
-- Der Haftungsausschluss steht jetzt in `DISCLAIMER.md`, die Lizenz ist reines MIT.
-- **Entfernt:** Blueprint, Hilfs-Paket und das alte YAML-Dashboard. Die Integration ersetzt sie. Vorhandene Automationen laufen weiter, die Dateien liegen noch im Stand `v.1.0.0`.
+- The setup copies the values of your running automation (blueprint or hand-written version): stages, thresholds, hysteresis, check times, lock time, waiting time, the limits for the safety checks and the counter of write commands.
+- Check times as time entities and the lock time as a slider on the dashboard. A changed time applies at once.
+- Explains in simple words why the value is changed so rarely: the heat pump stores it in an EEPROM, which only lasts for a limited number of writes.
+- The default lower threshold is now +2 °C instead of −3 °C.
+- Ready for the Home Assistant Marketplace (2026.11 or newer): category, license and instructions.
+- The disclaimer is now in `DISCLAIMER.md`, and the license is plain MIT.
+- **Removed:** the blueprint, the helper package and the old YAML dashboard. The integration replaces them. Existing automations keep running, and the files are still available in version `v.1.0.0`.
 
 ## 1.6.0
 
-**Neu**
+**New**
 
-- Schreibschutz: kein Schreiben bei Alarm der Wärmepumpe, bei Messwerten älter als 30 Minuten oder während einer Sperrzeit des Netzbetreibers (eigene Entität). Der Zielwert bleibt sichtbar.
-- Push-Meldungen, einzeln abschaltbar: Alarm (und Ende), keine neuen Messwerte, Heizstab außerhalb des Legionellenschutzes, Heizstab kurz vor dem Einsatz, Warmwasser zu kalt, auffällige Abtauung.
-- Abstand zum Heizstab: Einsatzpunkt (Startwert minus Startdifferenz, Standard 700 GM), Abstand jetzt und knappster Abstand des Tages, mit Bewertung.
-- Spreizung und Durchfluss, nur gemessen, solange der Verdichter heizt. Richtwerte 5 bis 7 K und mindestens 6,7 l/min.
-- Warmwasser: BT6, BT7, Ladungen, Laufzeit, Strom und Anteil pro Tag, letzter Legionellenschutz.
-- Abtauungen genauer: Dauer, längste Abtauung, Abstand und eine Tabelle je Außentemperatur.
-- Effizienz über Monate: Strom pro Heizgradtag, Arbeitszahl je Monat getrennt nach Heizen und Warmwasser und je Außentemperatur.
-- Heizkurven-Hinweis aus dem 7-Tage-Mittel der Raumtemperatur.
-- Änderungsprotokoll der letzten 100 Schreibvorgänge.
-- Neue Optionsseite „Überwachung und Push-Meldungen“.
+- Write protection: no writes during a heat pump alarm, with readings older than 30 minutes or during a utility lock (your own entity). The target value stays visible.
+- Push messages that you can turn off one by one: alarm (and its end), no new readings, additional heat outside legionella protection, additional heat close to starting, hot water too cold, unusual defrost.
+- Margin to the additional heat: the point where it starts (start value minus start difference, default 700 DM), the margin now and the smallest margin of the day, with a rating.
+- Difference between supply and return and the water flow, only measured while the compressor is heating. Guide values: 5 to 7 K and at least 6.7 l/min.
+- Hot water: BT6, BT7, number of charges, runtime, electricity and share per day, last legionella protection.
+- More about defrosts: duration, longest defrost, time between defrosts and a table by outdoor temperature.
+- Efficiency over months: electricity per degree day, performance factor per month for heating and hot water, and by outdoor temperature.
+- Heating curve hint from the 7-day average of the room temperature.
+- Change log of the last 100 writes.
+- New settings page "Monitoring and push messages".
 
-**Geändert**
+**Changed**
 
-- Laufzeit-Ampel nach Außentemperatur: unter 10 Minuten immer ❗, bei mildem Wetter sonst höchstens ⚠️.
-- Die Arbeitszahl heißt jetzt „Schätzung“. Ein Tag wird nicht mehr gegen das Jahresmittel bewertet, nur noch der Monat gegen frühere Monate im selben Temperaturbereich.
-- „Prognose: 50.000 Starts erreicht“ ersetzt durch „Kaltstarts pro Jahr (hochgerechnet)“ mit dem Richtwert 5.500 (Fraunhofer ISE). Die alte Entität wird entfernt, die Option „Startgrenze“ entfällt.
-- Hinweis zum Anteil bis 30 Hz: Die F2040 hebt bei Frost ihre Mindestfrequenz an.
+- The runtime rating depends on the outdoor temperature: below 10 minutes always ❗, otherwise at most ⚠️ in mild weather.
+- The performance factor is now called an estimate. A single day is no longer rated against the yearly average. Only the month is rated, against earlier months in the same temperature range.
+- The forecast "50,000 starts reached" is replaced by "Cold starts per year (projected)" with a guide value of 5,500 (Fraunhofer ISE). The old entity and the start limit setting are removed.
+- Note on the share up to 30 Hz: the F2040 raises its minimum frequency in frost.
 
-**Behoben (Code-Review)**
+**Fixed (code review)**
 
-- Eine Abtauung, die während eines Neustarts lief, zählt nicht mehr mit der Ausfallzeit als Dauer und löst keine falsche Warnung aus. Abtauungen über 15 Minuten gelten als Messlücke und werden verworfen.
-- Lieferte die Heizleistung in früheren Monaten 0, brach die Berechnung aller Werte ab (Division durch null). Ohne Wärme gibt es jetzt einfach keinen Vergleich.
+- A defrost that was running during a restart no longer counts the downtime and no longer causes a false warning. Defrosts longer than 15 minutes are treated as a gap in the readings and dropped.
+- If the heat output was 0 in earlier months, the calculation of all values stopped (division by zero). Without heat there is now simply no comparison.
 
 ## 1.5.0
 
-- Laufzeit pro Kaltstart mit einstellbaren Richtwerten (1,5 und 2 Stunden).
-- Kaltstarts, Warmstarts nach Abtauung, Starts durch Umschaltung und Abtauungen getrennt gezählt, auch rückwirkend aus dem Recorder.
-- Ansicht „Verlauf“ mit Tages- und Langzeitgrafiken.
+- Runtime per cold start with adjustable guide values (1.5 and 2 hours).
+- Cold starts, warm starts after a defrost, starts from switching and defrosts are counted separately, also for data that is already recorded.
+- New history view with charts for the day and long-term.
 
 ## 1.4.0
 
-- Ansichten „Übersicht“ für alle und „Details“ für Fachleute, Richtwerte je Wärmepumpentyp.
+- An overview for everyone and a details view for experts, with guide values for each type of heat pump.
 
 ## 1.3.0
 
-- Strom, Arbeitszahl, Raumtemperatur und Zusatzheizung je Startwert.
+- Electricity, performance factor, room temperature and additional heat for each start value.
 
 ## 1.2.0
 
-- Auswertung je Startwert, Pause mit Ablaufdatum, Wetterprognose.
+- Evaluation per start value, pause with an end date, weather forecast.
 
 ## 1.1.0
 
-- Schieberegler für Startwerte, Grenzen und Puffer.
+- Sliders for start values, thresholds and hysteresis.
 
 ## 1.0.0
 
-- Custom Integration mit Dashboard, abgeleitet vom Blueprint.
+- Custom integration with dashboard, based on the blueprint.

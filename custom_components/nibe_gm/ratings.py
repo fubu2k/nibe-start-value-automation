@@ -1,7 +1,7 @@
 """Plain-language summary and ratings against guide values.
 
-Free of Home Assistant imports. The texts are German on purpose: they are
-meant for people without technical background and appear on the dashboard.
+Free of Home Assistant imports. The texts are meant for people without technical
+background. They appear on the dashboard in German or English.
 
 Sources of the guide values:
 - Room temperature: Umweltbundesamt, about 20 °C in living areas, every degree
@@ -29,6 +29,7 @@ from enum import IntEnum
 from typing import Any
 
 from .logic import CheckResult
+from .texts import GERMAN, Texts
 
 
 class Level(IntEnum):
@@ -70,39 +71,48 @@ FLOW_MIN, FLOW_ACCEPTABLE = 6.7, 6.0
 class PumpType:
     """Guide values of a heat pump type."""
 
-    name: str
-    cop_guide: str
+    # Texts as (German, English)
+    name: tuple[str, str]
+    cop_guide: tuple[str, str]
     cop_good: float
     cop_acceptable: float
-    source: str
+    source: tuple[str, str]
 
 
 # Daily values in winter are lower than the annual mean, especially with outdoor
 # air as source. The limits are therefore below the annual mean.
 PUMP_TYPES = {
     "air_water": PumpType(
-        "Luft/Wasser", "3,4 im Jahresmittel", 3.0, 2.0, "Fraunhofer ISE, Feldtest 2025"
+        ("Luft/Wasser", "Air to water"),
+        ("3,4 im Jahresmittel", "3.4 as a yearly average"),
+        3.0,
+        2.0,
+        ("Fraunhofer ISE, Feldtest 2025", "Fraunhofer ISE, field test 2025"),
     ),
     "brine_water": PumpType(
-        "Erdwärme (Sole/Wasser)",
-        "4,3 im Jahresmittel",
+        ("Erdwärme (Sole/Wasser)", "Ground source (brine to water)"),
+        ("4,3 im Jahresmittel", "4.3 as a yearly average"),
         3.8,
         3.0,
-        "Fraunhofer ISE, Feldtest 2025",
+        ("Fraunhofer ISE, Feldtest 2025", "Fraunhofer ISE, field test 2025"),
     ),
     "water_water": PumpType(
-        "Grundwasser (Wasser/Wasser)",
-        "4,5 bis 5,0 im Jahresmittel",
+        ("Grundwasser (Wasser/Wasser)", "Ground water (water to water)"),
+        ("4,5 bis 5,0 im Jahresmittel", "4.5 to 5.0 as a yearly average"),
         4.0,
         3.2,
-        "Fachpresse, kein großer Feldtest",
+        ("Fachpresse, kein großer Feldtest", "Trade press, no large field test"),
     ),
 }
 COLD_ZONE = 2
 MINUTES_PER_HOUR = 60
 
 ICONS = {Level.GOOD: "✅", Level.NOTICE: "⚠️", Level.PROBLEM: "❗"}
-ZONES = ("mildes Wetter", "die Übergangszeit", "kaltes Wetter")
+ZONES = (
+    ("mildes Wetter", "mild weather"),
+    ("die Übergangszeit", "the transition between mild and cold"),
+    ("kaltes Wetter", "cold weather"),
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -129,11 +139,6 @@ class Check:
         }
 
 
-def _number(value: float, digits: int = 1) -> str:
-    """Format a number the German way."""
-    return f"{value:.{digits}f}".replace(".", ",")
-
-
 def _rate(good: bool, notice: bool) -> Level:
     """Return the level for the given conditions."""
     if good:
@@ -141,13 +146,13 @@ def _rate(good: bool, notice: bool) -> Level:
     return Level.NOTICE if notice else Level.PROBLEM
 
 
-def _hours(minutes: float) -> str:
+def _hours(minutes: float, t: Texts) -> str:
     """Write a duration the way people say it."""
     if minutes < MINUTES_PER_HOUR:
         return f"{minutes:.0f} min"
     if minutes % MINUTES_PER_HOUR == 0:
         return f"{minutes // MINUTES_PER_HOUR:.0f} h"
-    return f"{_number(minutes / 60)} h"
+    return f"{t.number(minutes / 60)} h"
 
 
 @dataclass(frozen=True, slots=True)
@@ -186,7 +191,7 @@ class Values:
     pump_type: str = "air_water"
 
 
-def _runtime(values: Values) -> Check | None:
+def _runtime(values: Values, t: Texts) -> Check | None:
     """Rate the runtime per cold start, staggered by the weather.
 
     Below 10 minutes harms the compressor, that is proven. Everything above is a
@@ -199,37 +204,65 @@ def _runtime(values: Values) -> Check | None:
     mild = values.outdoor_mean is not None and values.outdoor_mean >= values.mild_from
     if length < RUNTIME_HARMFUL:
         level = Level.PROBLEM
-        hint = (
-            f"Ein Lauf dauert im Schnitt nur {_hours(length)}. So kurze Läufe "
-            "schaden dem Verdichter."
+        hint = t(
+            f"Ein Lauf dauert im Schnitt nur {_hours(length, t)}. So kurze Läufe "
+            "schaden dem Verdichter.",
+            f"On average, a run lasts only {_hours(length, t)}. Runs this short harm "
+            "the compressor.",
         )
     elif length >= values.runtime_good:
         level, hint = Level.GOOD, ""
     elif mild or length >= values.runtime_min:
         level = Level.NOTICE
-        hint = f"Ein Lauf dauert im Schnitt {_hours(length)}. " + (
-            "Bei mildem Wetter ist das kaum zu vermeiden."
+        hint = t(
+            f"Ein Lauf dauert im Schnitt {_hours(length, t)}. ",
+            f"On average, a run lasts {_hours(length, t)}. ",
+        ) + (
+            t(
+                "Bei mildem Wetter ist das kaum zu vermeiden.",
+                "In mild weather this is hard to avoid.",
+            )
             if mild
-            else f"Ziel sind {_hours(values.runtime_good)}."
+            else t(
+                f"Ziel sind {_hours(values.runtime_good, t)}.",
+                f"The target is {_hours(values.runtime_good, t)}.",
+            )
         )
     else:
         level = Level.PROBLEM
-        hint = (
-            f"Ein Lauf dauert im Schnitt nur {_hours(length)}. Ziel sind "
-            f"mindestens {_hours(values.runtime_min)}. Ein tieferer Startwert "
-            "(z. B. 20 GM weniger) verlängert die Läufe."
+        hint = t(
+            f"Ein Lauf dauert im Schnitt nur {_hours(length, t)}. Ziel sind "
+            f"mindestens {_hours(values.runtime_min, t)}. Ein tieferer Startwert "
+            "(z. B. 20 GM weniger) verlängert die Läufe.",
+            f"On average, a run lasts only {_hours(length, t)}. The target is at "
+            f"least {_hours(values.runtime_min, t)}. A lower start value (e.g. "
+            "by 20 DM) makes the runs"
+            " longer.",
         )
     guide = (
-        f"ab {RUNTIME_HARMFUL} min (mild), Ziel {_hours(values.runtime_good)}"
+        t(
+            f"ab {RUNTIME_HARMFUL} min (mild), Ziel {_hours(values.runtime_good, t)}",
+            f"from {RUNTIME_HARMFUL} min (mild), target "
+            f"{_hours(values.runtime_good, t)}",
+        )
         if mild
-        else f"mind. {_hours(values.runtime_min)}, Ziel {_hours(values.runtime_good)}"
+        else t(
+            f"mind. {_hours(values.runtime_min, t)}, Ziel "
+            f"{_hours(values.runtime_good, t)}",
+            f"at least {_hours(values.runtime_min, t)}, target "
+            f"{_hours(values.runtime_good, t)}",
+        )
     )
     return Check(
-        "Laufzeit pro Kaltstart (Ø 14 Tage)", _hours(length), guide, level, hint
+        t("Laufzeit pro Kaltstart (Ø 14 Tage)", "Runtime per cold start (Ø 14 days)"),
+        _hours(length, t),
+        guide,
+        level,
+        hint,
     )
 
 
-def _starts(values: Values) -> list[Check]:
+def _starts(values: Values, t: Texts) -> list[Check]:
     """Rate the cold starts per day and per year."""
     per_day = values.cold_per_day
     if per_day is None:
@@ -237,33 +270,47 @@ def _starts(values: Values) -> list[Check]:
     per_year = per_day * DAYS_PER_YEAR
     return [
         Check(
-            "Kaltstarts pro Tag (Ø 14 Tage)",
-            _number(per_day),
-            f"bis {STARTS_GOOD}",
+            t("Kaltstarts pro Tag (Ø 14 Tage)", "Cold starts per day (Ø 14 days)"),
+            t.number(per_day),
+            t(f"bis {STARTS_GOOD}", f"up to {STARTS_GOOD}"),
             _rate(per_day <= STARTS_GOOD, per_day <= STARTS_ACCEPTABLE),
-            "Die Wärmepumpe springt öfter aus dem Stillstand an als nötig. "
-            "Das kostet Lebensdauer.",
+            t(
+                "Die Wärmepumpe springt öfter aus dem Stillstand an als nötig. "
+                "Das kostet Lebensdauer.",
+                "The heat pump starts from standstill more often than "
+                "necessary. That shortens its life.",
+            ),
         ),
         Check(
-            "Kaltstarts pro Jahr (hochgerechnet)",
-            f"{per_year:,.0f}".replace(",", "."),
-            f"unter {STARTS_PER_YEAR:,}".replace(",", "."),
+            t(
+                "Kaltstarts pro Jahr (hochgerechnet)",
+                "Cold starts per year (projected)",
+            ),
+            t.thousands(per_year),
+            t(
+                f"unter {t.thousands(STARTS_PER_YEAR)}",
+                f"below {t.thousands(STARTS_PER_YEAR)}",
+            ),
             _rate(per_year <= STARTS_PER_YEAR, per_year <= STARTS_PER_YEAR_HIGH),
-            "Mehr Starts als bei 9 von 10 Anlagen im Feldtest. Längere Läufe "
-            "senken die Zahl.",
+            t(
+                "Mehr Starts als bei 9 von 10 Anlagen im Feldtest. Längere Läufe "
+                "senken die Zahl.",
+                "More starts than 9 out of 10 systems in the field test. Longer "
+                "runs bring the number down.",
+            ),
         ),
     ]
 
 
-def _defrosts(values: Values) -> list[Check]:
+def _defrosts(values: Values, t: Texts) -> list[Check]:
     """Show the defrosts and rate their length."""
     rows = []
     if values.defrosts_per_day is not None:
         rows.append(
             Check(
-                "Abtauungen pro Tag (Ø 14 Tage)",
-                _number(values.defrosts_per_day),
-                "je nach Wetter",
+                t("Abtauungen pro Tag (Ø 14 Tage)", "Defrosts per day (Ø 14 days)"),
+                t.number(values.defrosts_per_day),
+                t("je nach Wetter", "depends on the weather"),
                 None,
                 "",
             )
@@ -272,45 +319,59 @@ def _defrosts(values: Values) -> list[Check]:
         longest = values.defrost_longest
         rows.append(
             Check(
-                "Längste Abtauung (14 Tage)",
-                f"{_number(longest)} min",
-                f"unter {_number(DEFROST_NEAR_LIMIT)} min (Grenze 8:20)",
+                t("Längste Abtauung (14 Tage)", "Longest defrost (14 days)"),
+                f"{t.number(longest)} min",
+                t(
+                    f"unter {t.number(DEFROST_NEAR_LIMIT)} min (Grenze 8:20)",
+                    f"below {t.number(DEFROST_NEAR_LIMIT)} min (limit 8:20)",
+                ),
                 _rate(longest < DEFROST_LONG, longest < DEFROST_NEAR_LIMIT),
-                "Eine Abtauung lief bis an die Zeitgrenze. Dann wird das Eis evtl. "
-                "nicht ganz frei: Außengerät auf Eis und Laub prüfen.",
+                t(
+                    "Eine Abtauung lief bis an die Zeitgrenze. Dann wird das Eis evtl. "
+                    "nicht ganz frei: Außengerät auf Eis und Laub prüfen.",
+                    "A defrost ran up to the time limit. Some ice may then "
+                    "remain: check the outdoor unit for ice and leaves.",
+                ),
             )
         )
     if values.defrosts_warm:
         rows.append(
             Check(
-                "Abtauungen über +7 °C (14 Tage)",
+                t("Abtauungen über +7 °C (14 Tage)", "Defrosts above +7 °C (14 days)"),
                 str(values.defrosts_warm),
                 "0",
                 Level.NOTICE,
-                "Über +7 °C muss die Luft-Wärmepumpe kaum abtauen. Lamellen "
-                "verschmutzt oder ein Fühler falsch?",
+                t(
+                    "Über +7 °C muss die Luft-Wärmepumpe kaum abtauen. Lamellen "
+                    "verschmutzt oder ein Fühler falsch?",
+                    "Above +7 °C, an air source heat pump hardly needs to "
+                    "defrost. Are the fins dirty or is a sensor wrong?",
+                ),
             )
         )
     return rows
 
 
-def _comfort(values: Values) -> list[Check]:
+def _comfort(values: Values, t: Texts) -> list[Check]:
     """Rate the room temperature and give the heating curve hint."""
     rows = []
     if values.room is not None:
         room = values.room
         rows.append(
             Check(
-                "Raumtemperatur",
-                f"{_number(room)} °C",
-                "etwa 20 °C",
+                t("Raumtemperatur", "Room temperature"),
+                f"{t.number(room)} °C",
+                t("etwa 20 °C", "about 20 °C"),
                 _rate(
                     ROOM_GOOD[0] <= room <= ROOM_GOOD[1],
                     ROOM_ACCEPTABLE[0] <= room <= ROOM_ACCEPTABLE[1],
                 ),
-                "Jedes Grad mehr kostet rund 6 % mehr Heizenergie."
+                t(
+                    "Jedes Grad mehr kostet rund 6 % mehr Heizenergie.",
+                    "Each extra degree costs about 6 % more heating energy.",
+                )
                 if room > ROOM_GOOD[1]
-                else "Es ist kühler als üblich.",
+                else t("Es ist kühler als üblich.", "It is cooler than usual."),
                 comfort=True,
             )
         )
@@ -318,23 +379,33 @@ def _comfort(values: Values) -> list[Check]:
         diff = values.room_7d - values.room_target
         if diff >= CURVE_STEP:
             level = Level.NOTICE
-            hint = (
+            hint = t(
                 "Es ist im Schnitt wärmer als gewünscht. Heizkurve (Menü 1.30.1) "
-                "um 1 senken prüfen. Das spart Strom."
+                "um 1 senken prüfen. Das spart Strom.",
+                "On average it is warmer than you want. Check lowering the "
+                "heating curve (menu 1.30.1) by 1. That saves electricity.",
             )
         elif diff <= -CURVE_STEP:
             level = Level.NOTICE
-            hint = (
+            hint = t(
                 "Es ist im Schnitt kühler als gewünscht. Heizkurve (Menü 1.30.1) "
-                "um 1 anheben prüfen, nicht den Startwert ändern."
+                "um 1 anheben prüfen, nicht den Startwert ändern.",
+                "On average it is cooler than you want. Check raising the "
+                "heating curve (menu 1.30.1) by 1. Do not change the start "
+                "value for this.",
             )
         else:
             level, hint = Level.GOOD, ""
         rows.append(
             Check(
-                "Heizkurve (Raum Ø 7 Tage)",
-                f"{_number(values.room_7d)} °C",
-                f"Wunsch {_number(values.room_target)} °C ± {_number(CURVE_STEP)}",
+                t("Heizkurve (Raum Ø 7 Tage)", "Heating curve (room Ø 7 days)"),
+                f"{t.number(values.room_7d)} °C",
+                t(
+                    f"Wunsch {t.number(values.room_target)} °C ± "
+                    f"{t.number(CURVE_STEP)}",
+                    f"target {t.number(values.room_target)} °C ± "
+                    f"{t.number(CURVE_STEP)}",
+                ),
                 level,
                 hint,
                 comfort=True,
@@ -343,38 +414,58 @@ def _comfort(values: Values) -> list[Check]:
     return rows
 
 
-def _efficiency(values: Values) -> list[Check]:
+def _efficiency(values: Values, t: Texts) -> list[Check]:
     """Show the performance factor. Only compare like with like."""
     rows = []
     kind = PUMP_TYPES.get(values.pump_type, PUMP_TYPES["air_water"])
     if values.cop_today is not None:
         rows.append(
             Check(
-                "Arbeitszahl heute (Schätzung)",
-                _number(values.cop_today),
-                kind.cop_guide,
+                t(
+                    "Arbeitszahl heute (Schätzung)",
+                    "Performance factor today (estimate)",
+                ),
+                t.number(values.cop_today),
+                t(*kind.cop_guide),
                 None,
                 "",
             )
         )
     if values.cop_month is not None and values.cop_band is not None:
-        band = f"{values.cop_band} bis {values.cop_band + 3} °C"
+        band = t(
+            f"{values.cop_band} bis {values.cop_band + 3} °C",
+            f"{values.cop_band} to {values.cop_band + 3} °C",
+        )
         # Zero would divide by zero and says nothing: treat it like no value.
         if not values.cop_earlier:
-            level, guide, hint = None, "noch kein Vergleich", ""
+            level, guide, hint = (
+                None,
+                t("noch kein Vergleich", "nothing to compare yet"),
+                "",
+            )
         else:
             change = values.cop_month / values.cop_earlier - 1
             level = _rate(change >= -COP_DROP_NOTICE, change >= -COP_DROP_PROBLEM)
-            guide = f"frühere Monate {_number(values.cop_earlier)}"
-            hint = (
+            guide = t(
+                f"frühere Monate {t.number(values.cop_earlier)}",
+                f"earlier months {t.number(values.cop_earlier)}",
+            )
+            hint = t(
                 f"Bei gleicher Außentemperatur ({band}) arbeitet die Anlage "
                 f"{abs(change):.0%} schlechter als früher. Filter, Lamellen und "
-                "Heizkurve prüfen."
+                "Heizkurve prüfen.",
+                f"At the same outdoor temperature ({band}), the system works "
+                f"{abs(change):.0%} worse than before. Check filter, fins and "
+                "heating "
+                "curve.",
             )
         rows.append(
             Check(
-                f"Arbeitszahl Heizen bei {band} (Schätzung)",
-                _number(values.cop_month),
+                t(
+                    f"Arbeitszahl Heizen bei {band} (Schätzung)",
+                    f"Performance factor heating at {band} (estimate)",
+                ),
+                t.number(values.cop_month),
                 guide,
                 level,
                 hint,
@@ -382,14 +473,20 @@ def _efficiency(values: Values) -> list[Check]:
         )
     if values.kwh_per_kd is not None:
         guide = (
-            f"Vormonat {_number(values.kwh_per_kd_previous, 2)}"
+            t(
+                f"Vormonat {t.number(values.kwh_per_kd_previous, 2)}",
+                f"last month {t.number(values.kwh_per_kd_previous, 2)}",
+            )
             if values.kwh_per_kd_previous is not None
-            else "Vergleich mit Vormonaten"
+            else t("Vergleich mit Vormonaten", "compare with earlier months")
         )
         rows.append(
             Check(
-                "Strom pro Heizgradtag (Monat)",
-                f"{_number(values.kwh_per_kd, 2)} kWh/Kd",
+                t(
+                    "Strom pro Heizgradtag (Monat)",
+                    "Electricity per degree day (month)",
+                ),
+                f"{t.number(values.kwh_per_kd, 2)} kWh/Kd",
                 guide,
                 None,
                 "",
@@ -398,80 +495,122 @@ def _efficiency(values: Values) -> list[Check]:
     return rows
 
 
-def _add_heat(values: Values) -> list[Check]:
+def _add_heat(values: Values, t: Texts) -> list[Check]:
     """Rate the electric add heat and how close it is."""
     rows = []
     if values.add_heat_hours is not None:
         rows.append(
             Check(
-                "Heizstab (heute)",
-                f"{_number(values.add_heat_hours)} h",
+                t("Heizstab (heute)", "Additional heat (today)"),
+                f"{t.number(values.add_heat_hours)} h",
                 "0 h",
                 Level.GOOD if values.add_heat_hours == 0 else Level.NOTICE,
-                "Der elektrische Heizstab hilft aus. Er braucht viel Strom.",
+                t(
+                    "Der elektrische Heizstab hilft aus. Er braucht viel Strom.",
+                    "The electric immersion heater is helping out. It uses a "
+                    "lot of electricity.",
+                ),
             )
         )
     margin = values.add_heat_margin_min
     if margin is not None:
         rows.append(
             Check(
-                "Abstand zum Heizstab (knappster heute)",
-                f"{margin:.0f} GM",
-                f"mind. {MARGIN_GOOD} GM",
+                t(
+                    "Abstand zum Heizstab (knappster heute)",
+                    "Margin to the additional heat (smallest today)",
+                ),
+                t(f"{margin:.0f} GM", f"{margin:.0f} DM"),
+                t(f"mind. {MARGIN_GOOD} GM", f"at least {MARGIN_GOOD} DM"),
                 _rate(margin >= MARGIN_GOOD, margin >= MARGIN_PROBLEM),
-                "Die Gradminuten kamen dem Einsatzpunkt des Heizstabs nahe. "
-                "Den kalten Startwert nicht weiter absenken.",
+                t(
+                    "Die Gradminuten kamen dem Einsatzpunkt des Heizstabs nahe. "
+                    "Den kalten Startwert nicht weiter absenken.",
+                    "The degree minutes came close to the point where the "
+                    "additional heat starts. Do not lower the start value for "
+                    "cold weather any further.",
+                ),
             )
         )
     return rows
 
 
-def _circuit(values: Values) -> list[Check]:
+def _circuit(values: Values, t: Texts) -> list[Check]:
     """Rate the spread and the flow while heating."""
     rows = []
     if values.spread is not None:
         spread = values.spread
         rows.append(
             Check(
-                "Spreizung beim Heizen (heute)",
-                f"{_number(spread)} K",
-                f"{SPREAD_GOOD[0]} bis {SPREAD_GOOD[1]} K (Fußbodenheizung)",
+                t(
+                    "Spreizung beim Heizen (heute)",
+                    "Supply minus return while heating (today)",
+                ),
+                f"{t.number(spread)} K",
+                t(
+                    f"{SPREAD_GOOD[0]} bis {SPREAD_GOOD[1]} K (Fußbodenheizung)",
+                    f"{SPREAD_GOOD[0]} to {SPREAD_GOOD[1]} K (underfloor heating)",
+                ),
                 _rate(
                     SPREAD_GOOD[0] <= spread <= SPREAD_GOOD[1],
                     SPREAD_ACCEPTABLE[0] <= spread <= SPREAD_ACCEPTABLE[1],
                 ),
-                "Die Spreizung ist klein: Die Heizungspumpe läuft schneller als nötig."
+                t(
+                    "Die Spreizung ist klein: Die Heizungspumpe läuft schneller "
+                    "als nötig.",
+                    "The difference between supply and return is small: the "
+                    "heating pump runs faster than necessary.",
+                )
                 if spread < SPREAD_GOOD[0]
-                else "Die Spreizung ist groß: Es fließt zu wenig Wasser. Ventile "
-                "und Schmutzfilter prüfen.",
+                else t(
+                    "Die Spreizung ist groß: Es fließt zu wenig Wasser. Ventile "
+                    "und Schmutzfilter prüfen.",
+                    "The difference between supply and return is large: too "
+                    "little water is flowing. Check valves and the dirt filter.",
+                ),
             )
         )
     if values.flow is not None:
         rows.append(
             Check(
-                "Durchfluss beim Heizen (heute)",
-                f"{_number(values.flow)} l/min",
-                f"mind. {_number(FLOW_MIN)} l/min (400 l/h)",
+                t("Durchfluss beim Heizen (heute)", "Water flow while heating (today)"),
+                f"{t.number(values.flow)} l/min",
+                t(
+                    f"mind. {t.number(FLOW_MIN)} l/min (400 l/h)",
+                    f"at least {t.number(FLOW_MIN)} l/min (400 l/h)",
+                ),
                 _rate(values.flow >= FLOW_MIN, values.flow >= FLOW_ACCEPTABLE),
-                "Der Durchfluss liegt unter dem Mindestwert der VVM 320. "
-                "Schmutzfilter und Pumpendrehzahl prüfen.",
+                t(
+                    "Der Durchfluss liegt unter dem Mindestwert der VVM 320. "
+                    "Schmutzfilter und Pumpendrehzahl prüfen.",
+                    "The water flow is below the minimum of the VVM 320. Check "
+                    "the dirt filter and the pump speed.",
+                ),
             )
         )
     return rows
 
 
-def _hot_water(values: Values) -> list[Check]:
+def _hot_water(values: Values, t: Texts) -> list[Check]:
     """Rate the hot water temperature and the legionella protection."""
     rows = []
     if values.hot_water_top is not None:
         top = values.hot_water_top
         rows.append(
             Check(
-                "Warmwasser oben (BT7)",
-                f"{_number(top)} °C",
-                f"mind. {_number(values.hot_water_min, 0)} °C",
+                t("Warmwasser oben (BT7)", "Hot water at the top (BT7)"),
+                f"{t.number(top)} °C",
+                t(
+                    f"mind. {t.number(values.hot_water_min, 0)} °C",
+                    f"at least {t.number(values.hot_water_min, 0)} °C",
+                ),
                 Level.GOOD if top >= values.hot_water_min else Level.NOTICE,
-                "Das Warmwasser ist gerade knapp. Meist lädt die Anlage gleich nach.",
+                t(
+                    "Das Warmwasser ist gerade knapp. Meist lädt die Anlage "
+                    "gleich nach.",
+                    "There is little hot water left right now. Usually the heat "
+                    "pump makes more soon.",
+                ),
                 comfort=True,
             )
         )
@@ -479,20 +618,30 @@ def _hot_water(values: Values) -> list[Check]:
         days = values.legionella_days
         rows.append(
             Check(
-                "Legionellenschutz zuletzt",
-                f"vor {_number(days)} Tagen",
-                f"alle {values.legionella_every} Tage",
+                t("Legionellenschutz zuletzt", "Last legionella protection"),
+                t(f"vor {t.number(days)} Tagen", f"{t.number(days)} days ago"),
+                t(
+                    f"alle {values.legionella_every} Tage",
+                    f"every {values.legionella_every} days",
+                ),
                 Level.GOOD if days <= values.legionella_every else Level.NOTICE,
-                "Der Speicher war länger nicht heiß genug. Periodische Erhöhung "
-                "(Menü 2.9.1) prüfen.",
+                t(
+                    "Der Speicher war länger nicht heiß genug. Periodische Erhöhung "
+                    "(Menü 2.9.1) prüfen.",
+                    "The tank has not been hot enough for a while. Check the "
+                    "periodic increase (menu 2.9.1).",
+                ),
             )
         )
     if values.hot_water_share is not None:
         rows.append(
             Check(
-                "Anteil Warmwasser am Strom (heute)",
+                t(
+                    "Anteil Warmwasser am Strom (heute)",
+                    "Hot water share of electricity (today)",
+                ),
                 f"{values.hot_water_share:.0%}",
-                "je nach Verbrauch",
+                t("je nach Verbrauch", "depends on use"),
                 None,
                 "",
             )
@@ -500,81 +649,138 @@ def _hot_water(values: Values) -> list[Check]:
     return rows
 
 
-def checks(values: Values) -> list[Check]:
+def checks(values: Values, t: Texts = GERMAN) -> list[Check]:
     """Compare the available values with the guide values."""
     result: list[Check] = []
     if values.alarm:
         result.append(
             Check(
-                "Alarm der Wärmepumpe",
-                "aktiv",
-                "kein Alarm",
+                t("Alarm der Wärmepumpe", "Heat pump alarm"),
+                t("aktiv", "active"),
+                t("kein Alarm", "no alarm"),
                 Level.PROBLEM,
-                "Die Wärmepumpe meldet einen Alarm. Schau in die myUplink-App oder "
-                "aufs Display. Die Automatik schreibt solange nichts.",
+                t(
+                    "Die Wärmepumpe meldet einen Alarm. Schau in die myUplink-App oder "
+                    "aufs Display. Die Automatik schreibt solange nichts.",
+                    "The heat pump reports an alarm. Look at the myUplink app "
+                    "or the display. Until then the automation writes nothing.",
+                ),
             )
         )
-    if (row := _runtime(values)) is not None:
+    if (row := _runtime(values, t)) is not None:
         result.append(row)
-    result += _starts(values)
-    result += _defrosts(values)
-    result += _comfort(values)
-    result += _efficiency(values)
-    result += _add_heat(values)
-    result += _circuit(values)
-    result += _hot_water(values)
+    result += _starts(values, t)
+    result += _defrosts(values, t)
+    result += _comfort(values, t)
+    result += _efficiency(values, t)
+    result += _add_heat(values, t)
+    result += _circuit(values, t)
+    result += _hot_water(values, t)
     return result
 
 
-def _when(moment: datetime, now: datetime) -> str:
+def _when(moment: datetime, now: datetime, t: Texts) -> str:
     """Describe a point in time in everyday words."""
     days = (moment.date() - now.date()).days
     clock = moment.strftime("%H:%M")
     if days == 0:
-        return f"heute um {clock} Uhr"
+        return t(f"heute um {clock} Uhr", f"today at {clock}")
     if days == 1:
-        return f"morgen um {clock} Uhr"
-    return f"am {moment.strftime('%d.%m.')} um {clock} Uhr"
+        return t(f"morgen um {clock} Uhr", f"tomorrow at {clock}")
+    return t(f"am {t.day(moment)} um {clock} Uhr", f"on {t.day(moment)} at {clock}")
 
 
-_STATUS_TEXTS: dict[CheckResult, tuple[Level, str]] = {
+_STATUS_TEXTS: dict[CheckResult, tuple[Level, tuple[str, str]]] = {
     CheckResult.OFFLINE: (
         Level.PROBLEM,
         (
-            "Die Wärmepumpe ist gerade nicht erreichbar. Sie heizt trotzdem weiter. "
-            "Prüfe Internet und myUplink-App, wenn das länger als einen Tag dauert."
+            (
+                (
+                    "Die Wärmepumpe ist gerade nicht erreichbar. Sie heizt trotzdem "
+                    "weiter. "
+                    "Prüfe Internet und myUplink-App, wenn das länger als einen Tag "
+                    "dauert."
+                ),
+                (
+                    "The heat pump cannot be reached right now. It keeps heating "
+                    "anyway. If this lasts longer than a day, check your internet "
+                    "and the myUplink app."
+                ),
+            )
         ),
     ),
     CheckResult.STALE: (
         Level.PROBLEM,
         (
-            "Seit über 30 Minuten kommen keine neuen Messwerte. Die Automatik "
-            "ändert solange nichts. Prüfe myUplink und das Internet."
+            (
+                (
+                    "Seit über 30 Minuten kommen keine neuen Messwerte. Die Automatik "
+                    "ändert solange nichts. Prüfe myUplink und das Internet."
+                ),
+                (
+                    "No new readings for more than 30 minutes. Until they come "
+                    "back, the automation changes nothing. Check myUplink and your "
+                    "internet."
+                ),
+            )
         ),
     ),
     CheckResult.ALARM: (
         Level.PROBLEM,
         (
-            "Die Wärmepumpe meldet einen Alarm. Die Automatik ändert solange "
-            "nichts. Details stehen in der myUplink-App und am Display."
+            (
+                (
+                    "Die Wärmepumpe meldet einen Alarm. Die Automatik ändert solange "
+                    "nichts. Details stehen in der myUplink-App und am Display."
+                ),
+                (
+                    "The heat pump reports an alarm. Until it is solved, the "
+                    "automation changes nothing. You find details in the myUplink "
+                    "app and on the display."
+                ),
+            )
         ),
     ),
     CheckResult.BLOCKED: (
         Level.NOTICE,
         (
-            "Der Netzbetreiber sperrt gerade die Wärmepumpe (Sperrzeit). Das ist "
-            "normal und dauert meist bis zu 2 Stunden. Die Automatik wartet."
+            (
+                (
+                    "Der Netzbetreiber sperrt gerade die Wärmepumpe (Sperrzeit). Das "
+                    "ist normal und dauert meist bis zu 2 Stunden. Die Automatik "
+                    "wartet."
+                ),
+                (
+                    "The grid operator is blocking the heat pump right now (utility "
+                    "lock). This is normal and usually lasts up to 2 hours. The "
+                    "automation is waiting."
+                ),
+            )
         ),
     ),
     CheckResult.MISSING_DATA: (
         Level.NOTICE,
-        "Es fehlen gerade Messwerte. Deshalb ändert die Automatik nichts.",
+        (
+            "Es fehlen gerade Messwerte. Deshalb ändert die Automatik nichts.",
+            (
+                "Some readings are missing right now. That is why the automation "
+                "changes nothing."
+            ),
+        ),
     ),
     CheckResult.IMPLAUSIBLE: (
         Level.NOTICE,
         (
-            "Einige Messwerte passen nicht zusammen. Deshalb ändert die Automatik "
-            "nichts. Meist regelt sich das von selbst."
+            (
+                (
+                    "Einige Messwerte passen nicht zusammen. Deshalb ändert die "
+                    "Automatik nichts. Meist regelt sich das von selbst."
+                ),
+                (
+                    "Some readings do not fit together. That is why the automation "
+                    "changes nothing. This usually sorts itself out."
+                ),
+            )
         ),
     ),
 }
@@ -593,6 +799,7 @@ def summary(
     stages: tuple[int, int, int],
     next_check: datetime | None,
     rows: list[Check],
+    t: Texts = GERMAN,
 ) -> tuple[Level, str]:
     """Return the traffic light and a few simple sentences."""
     sentences: list[str] = []
@@ -600,40 +807,74 @@ def summary(
 
     if last_result is CheckResult.SELF_DISABLED and not enabled:
         return Level.PROBLEM, (
-            "Die Automatik hat sich nach Fehlern selbst abgeschaltet. Die Wärmepumpe "
-            "heizt normal weiter. Schau in der myUplink-App nach und schalte die "
-            "Automatik danach wieder ein."
+            t(
+                "Die Automatik hat sich nach Fehlern selbst abgeschaltet. Die "
+                "Wärmepumpe "
+                "heizt normal weiter. Schau in der myUplink-App nach und schalte die "
+                "Automatik danach wieder ein.",
+                "The automation turned itself off after errors. The heat pump "
+                "keeps heating normally. Check the myUplink app and then turn "
+                "the automation on again.",
+            )
         )
     if status in _STATUS_TEXTS:
         level, text = _STATUS_TEXTS[status]
-        sentences.append(text)
+        sentences.append(t(*text))
 
     if mean is not None and heating_stop is not None and mean >= heating_stop:
         sentences.append(
-            f"Draußen ist es warm ({_number(mean)} °C). Die Heizung ruht, "
-            "die Automatik wartet auf kältere Tage."
+            t(
+                f"Draußen ist es warm ({t.number(mean)} °C). Die Heizung ruht, "
+                "die Automatik wartet auf kältere Tage.",
+                f"It is warm outside ({t.number(mean)} °C). The heating is resting, and"
+                " the automation is waiting for colder days.",
+            )
         )
     elif current in stages and mean is not None:
         zone = stages.index(current)
         reason = (
-            "Die Wärmepumpe wartet dabei länger, bevor sie anspringt."
+            t(
+                "Die Wärmepumpe wartet dabei länger, bevor sie anspringt.",
+                "The heat pump waits longer before it starts.",
+            )
             if zone < COLD_ZONE
-            else "Die Wärmepumpe springt dabei früher an, damit es warm bleibt."
+            else t(
+                "Die Wärmepumpe springt dabei früher an, damit es warm bleibt.",
+                "The heat pump starts sooner so that the house stays warm.",
+            )
         )
         sentences.append(
-            f"Draußen sind es im Schnitt {_number(mean)} °C. Eingestellt ist die "
-            f"Stufe für {ZONES[zone]}. {reason}"
+            t(
+                f"Draußen sind es im Schnitt {t.number(mean)} °C. Eingestellt ist die "
+                f"Stufe für {t(*ZONES[zone])}. {reason}",
+                f"The outdoor average is {t.number(mean)} °C. The stage for "
+                f"{t(*ZONES[zone])} is set. {reason}",
+            )
         )
 
     if not enabled:
         sentences.append(
-            "Die Automatik ist aus. Die Wärmepumpe heizt normal, nur der Startwert "
-            "wird nicht angepasst."
+            t(
+                "Die Automatik ist aus. Die Wärmepumpe heizt normal, nur der Startwert "
+                "wird nicht angepasst.",
+                "The automation is off. The heat pump heats normally, only the "
+                "start value is not adjusted.",
+            )
         )
     elif paused_until is not None and now < paused_until:
-        sentences.append(f"Die Automatik macht Pause bis {_when(paused_until, now)}.")
+        sentences.append(
+            t(
+                f"Die Automatik macht Pause bis {_when(paused_until, now, t)}.",
+                f"The automation is paused. It continues {_when(paused_until, now, t)}.",
+            )
+        )
     elif next_check is not None:
-        sentences.append(f"Nächste Prüfung {_when(next_check, now)}.")
+        sentences.append(
+            t(
+                f"Nächste Prüfung {_when(next_check, now, t)}.",
+                f"Next check {_when(next_check, now, t)}.",
+            )
+        )
 
     relevant = [
         row
@@ -643,7 +884,7 @@ def summary(
     worst = max(relevant, key=lambda row: row.level or Level.GOOD, default=None)
     if worst is not None and worst.level is not None:
         level = max(level, worst.level)
-        sentences.append(f"Hinweis: {worst.hint}")
+        sentences.append(t(f"Hinweis: {worst.hint}", f"Note: {worst.hint}"))
     if level is Level.GOOD:
-        sentences.insert(0, "Alles in Ordnung.")
+        sentences.insert(0, t("Alles in Ordnung.", "Everything is fine."))
     return level, " ".join(sentences)

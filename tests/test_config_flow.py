@@ -144,10 +144,12 @@ async def test_options(
     actions = [{"action": "notify.test", "data": {"message": "{{ nachricht_text }}"}}]
     await change("notify", {"notify_actions": actions})
     guide = {"runtime_min": 90, "runtime_good": 60}
-    result = await change("dashboard", {"show_dashboard": False, **guide})
+    result = await change(
+        "dashboard", {"show_dashboard": False, "language": "en", **guide}
+    )
     assert result["errors"] == {"base": "runtime_order"}
     guide = {"runtime_min": 100, "runtime_good": 150}
-    await change("dashboard", {"show_dashboard": False, **guide})
+    await change("dashboard", {**base, **guide})
     monitoring = {
         "add_heat_diff": 600,
         "room_target": 20.5,
@@ -163,6 +165,7 @@ async def test_options(
         "time_1": "05:30:00",
         "notify_actions": actions,
         "show_dashboard": False,
+        "language": "en",
         **monitoring,
         "runtime_min": 100,
         "runtime_good": 150,

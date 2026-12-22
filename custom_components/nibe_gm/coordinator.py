@@ -151,6 +151,7 @@ from .ratings import (
     checks as rate_checks,
     summary as build_summary,
 )
+from .texts import Texts, select_texts
 from .zones import Event as ZoneEvent, ZoneEvaluation, replay
 
 PRIORITY_HOT_WATER = 20
@@ -1009,7 +1010,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         values: RatingValues,
     ) -> dict[str, Any]:
         """Rate the values and describe the situation in simple sentences."""
-        rows = rate_checks(values)
+        rows = rate_checks(values, self.texts)
         level, text = build_summary(
             now=dt_util.now(),
             enabled=self.enabled,
@@ -1024,6 +1025,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             stages=self.settings.stages,
             next_check=self._next_check() if self.enabled else None,
             rows=rows,
+            t=self.texts,
         )
         return {
             "summary": level.key,
@@ -1122,6 +1124,11 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         )
 
     @property
+    def texts(self) -> Texts:
+        """Return the texts in the configured language."""
+        return select_texts(self.config_entry.options, self.hass.config.language)
+
+    @property
     def legionella_temp(self) -> float:
         """Return the legionella temperature, from the heat pump if known."""
         value = self.number(CONF_LEGIONELLA)
@@ -1155,44 +1162,85 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         return {
             "alarm": (
                 self.has_alarm(),
-                "❗ Nibe: Alarm der Wärmepumpe",
-                "Die Wärmepumpe meldet einen Alarm"
-                + (f" ({count:.0f} aktiv)" if count else "")
-                + ". Details in der myUplink-App. Die GM-Automatik schreibt "
-                "solange nichts.",
+                self.texts("❗ Nibe: Alarm der Wärmepumpe", "❗ Nibe: heat pump alarm"),
+                self.texts(
+                    "Die Wärmepumpe meldet einen Alarm",
+                    "The heat pump reports an alarm",
+                )
+                + (
+                    self.texts(f" ({count:.0f} aktiv)", f" ({count:.0f} active)")
+                    if count
+                    else ""
+                )
+                + self.texts(
+                    ". Details in der myUplink-App. Die GM-Automatik schreibt "
+                    "solange nichts.",
+                    ". You find details in the myUplink app. Until it is "
+                    "solved, the automation writes nothing.",
+                ),
             ),
             "stale": (
                 connected and self._data_age(now) > STALE_AFTER,
-                "⚠️ Nibe: keine neuen Messwerte",
+                self.texts("⚠️ Nibe: keine neuen Messwerte", "⚠️ Nibe: no new readings"),
                 (
-                    "Seit über einer Stunde kommen keine neuen Werte von myUplink. "
-                    "Die GM-Automatik schreibt solange nichts."
+                    self.texts(
+                        "Seit über einer Stunde kommen keine neuen Werte von myUplink. "
+                        "Die GM-Automatik schreibt solange nichts.",
+                        "No new values from myUplink for more than an hour. "
+                        "Until they come back, the automation writes nothing.",
+                    )
                 ),
             ),
             "add_heat": (
                 add_heat is not None and add_heat > ADD_HEAT_ON and not legionella,
-                "⚠️ Nibe: Heizstab läuft",
+                self.texts(
+                    "⚠️ Nibe: Heizstab läuft", "⚠️ Nibe: additional heat is running"
+                ),
                 (
-                    "Der elektrische Heizstab hilft außerhalb des Legionellenschutzes "
-                    "aus. Das kostet viel Strom. Startwert und Heizkurve prüfen."
+                    self.texts(
+                        "Der elektrische Heizstab hilft außerhalb des "
+                        "Legionellenschutzes "
+                        "aus. Das kostet viel Strom. Startwert und Heizkurve prüfen.",
+                        "The electric immersion heater is helping out, and not "
+                        "for the legionella protection. That uses a lot of "
+                        "electricity. Check the start value and the heating "
+                        "curve.",
+                    )
                 ),
             ),
             "add_heat_margin": (
                 gm is not None
                 and threshold is not None
                 and gm - threshold < MARGIN_PROBLEM,
-                "⚠️ Nibe: Heizstab kurz vor dem Einsatz",
+                self.texts(
+                    "⚠️ Nibe: Heizstab kurz vor dem Einsatz",
+                    "⚠️ Nibe: additional heat about to start",
+                ),
                 (
-                    f"Die Gradminuten ({gm} GM) liegen weniger als {MARGIN_PROBLEM} GM "
-                    f"über dem Einsatzpunkt des Heizstabs ({threshold} GM)."
+                    self.texts(
+                        f"Die Gradminuten ({gm} GM) liegen weniger als "
+                        f"{MARGIN_PROBLEM} GM "
+                        f"über dem Einsatzpunkt des Heizstabs ({threshold} GM).",
+                        f"The degree minutes ({gm} DM) are less than "
+                        f"{MARGIN_PROBLEM} DM above the point where the "
+                        f"additional heat starts ({threshold} DM).",
+                    )
                 ),
             ),
             "hot_water_cold": (
                 top is not None and top < self.settings.hot_water_min,
-                "🚿 Nibe: Warmwasser zu kalt",
+                self.texts(
+                    "🚿 Nibe: Warmwasser zu kalt", "🚿 Nibe: hot water too cold"
+                ),
                 (
-                    f"Oben im Speicher (BT7) sind nur {top} °C, seit über 2 Stunden "
-                    f"unter {self.settings.hot_water_min:.0f} °C."
+                    self.texts(
+                        f"Oben im Speicher (BT7) sind nur {top} °C, seit über 2 "
+                        "Stunden "
+                        f"unter {self.settings.hot_water_min:.0f} °C.",
+                        f"The top of the tank (BT7) is only {top} °C, below "
+                        f"{self.settings.hot_water_min:.0f} °C "
+                        "for more than 2 hours.",
+                    )
                 ),
             ),
         }
@@ -1206,7 +1254,11 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             if not active or name not in self.settings.alerts:
                 if name in self._alerts_sent and name == "alarm":
                     self._send(
-                        "✅ Nibe: Alarm beendet", "Die Wärmepumpe meldet keinen Alarm."
+                        self.texts("✅ Nibe: Alarm beendet", "✅ Nibe: alarm ended"),
+                        self.texts(
+                            "Die Wärmepumpe meldet keinen Alarm.",
+                            "The heat pump no longer reports an alarm.",
+                        ),
                     )
                 self._alert_since.pop(name, None)
                 self._alerts_sent.discard(name)
@@ -1228,9 +1280,11 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         defrost = self._monitor.defrosts[-1] if self._monitor.defrosts else None
         text = None
         if active and outdoor is not None and outdoor > WARM_DEFROST:
-            text = (
+            text = self.texts(
                 f"Abtauung bei {outdoor} °C. Über +7 °C ist das ungewöhnlich. "
-                "Lamellen des Außengeräts prüfen."
+                "Lamellen des Außengeräts prüfen.",
+                f"Defrost at {outdoor} °C. That is unusual above +7 °C. Check "
+                "the fins of the outdoor unit.",
             )
         elif (
             not active
@@ -1238,13 +1292,19 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             and defrost.seconds is not None
             and defrost.seconds >= DEFROST_LIMIT_SECONDS
         ):
-            text = (
+            text = self.texts(
                 f"Die Abtauung lief {defrost.seconds / 60:.1f} Minuten, bis an die "
-                "Zeitgrenze. Außengerät auf Eis prüfen."
+                "Zeitgrenze. Außengerät auf Eis prüfen.",
+                f"The defrost ran for {defrost.seconds / 60:.1f} minutes, up to "
+                "the time limit. "
+                "Check the outdoor unit for ice.",
             )
         if text is not None:
             self._alert_since["defrost"] = timestamp
-            self._send("❄️ Nibe: auffällige Abtauung", text)
+            self._send(
+                self.texts("❄️ Nibe: auffällige Abtauung", "❄️ Nibe: unusual defrost"),
+                text,
+            )
 
     def _send(self, title: str, text: str) -> None:
         """Send a notification in the background."""
@@ -1447,31 +1507,51 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             self.errors = 0
             self.last_result = CheckResult.CHANGED
             self._monitor.changes[-1]["result"] = CheckResult.CHANGED
-            reason = f"Außentemperatur 6-h-Mittel {snapshot.mean:.1f} °C"
+            reason = self.texts(
+                f"Außentemperatur 6-h-Mittel {snapshot.mean:.1f} °C",
+                f"outdoor temperature 6 h average {snapshot.mean:.1f} °C",
+            )
             if snapshot.forecast_decides:
                 hours = round(self.settings.forecast / timedelta(hours=1))
-                reason += (
+                reason += self.texts(
                     f", Prognose nächste {hours} h entscheidet: "
-                    f"{snapshot.forecast:.1f} °C"
+                    f"{snapshot.forecast:.1f} °C",
+                    f", forecast for the next {hours} h decides: "
+                    f"{snapshot.forecast:.1f} °C",
                 )
             await self._async_notify(
-                "Nibe: Start Verdichter geändert",
-                f"{snapshot.current} → {target} GM ({reason})",
+                self.texts(
+                    "Nibe: Start Verdichter geändert",
+                    "Nibe: compressor start value changed",
+                ),
+                self.texts(
+                    f"{snapshot.current} → {target} GM ({reason})",
+                    f"{snapshot.current} → {target} DM ({reason})",
+                ),
             )
             return
 
         self.errors += 1
         self._monitor.changes[-1]["result"] = CheckResult.NOT_CONFIRMED
         state = self._state(CONF_START_VALUE)
-        reported = state.state if state else "nichts"
+        reported = state.state if state else self.texts("nichts", "nothing")
         max_errors = self.settings.max_errors
         if self.errors < max_errors:
             self.last_result = CheckResult.NOT_CONFIRMED
             await self._async_notify(
-                "⚠️ Nibe: GM-Startwert NICHT bestätigt",
-                f"Soll {target} GM, Wärmepumpe meldet weiter {reported}. "
-                f"Fehler {self.errors} von {max_errors}. Kein erneuter Versuch vor "
-                "Ablauf der Sperrzeit – bitte in myUplink oder am Display prüfen.",
+                self.texts(
+                    "⚠️ Nibe: GM-Startwert NICHT bestätigt",
+                    "⚠️ Nibe: start value NOT confirmed",
+                ),
+                self.texts(
+                    f"Soll {target} GM, Wärmepumpe meldet weiter {reported}. "
+                    f"Fehler {self.errors} von {max_errors}. Kein erneuter Versuch vor "
+                    "Ablauf der Sperrzeit – bitte in myUplink oder am Display prüfen.",
+                    f"Target {target} DM, the heat pump still reports "
+                    f"{reported}. Error {self.errors} of {max_errors}. No new "
+                    "attempt before the lock time is over."
+                    " Please check myUplink or the display.",
+                ),
             )
             return
 
@@ -1493,10 +1573,19 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             },
         )
         await self._async_notify(
-            "⛔ Nibe: GM-Automatik deaktiviert",
-            f"{self.errors} Schreibfehler in Folge (Soll {target} GM, Wärmepumpe "
-            f"meldet {reported}). Die Automatik hat sich selbst abgeschaltet. Bitte "
-            "myUplink/Display prüfen und danach von Hand wieder einschalten.",
+            self.texts(
+                "⛔ Nibe: GM-Automatik deaktiviert", "⛔ Nibe: automation turned off"
+            ),
+            self.texts(
+                f"{self.errors} Schreibfehler in Folge (Soll {target} GM, Wärmepumpe "
+                f"meldet {reported}). Die Automatik hat sich selbst "
+                "abgeschaltet. Bitte "
+                "myUplink/Display prüfen und danach von Hand wieder einschalten.",
+                f"{self.errors} write errors in a row (target {target} DM, the "
+                f"heat pump reports {reported}). The automation turned itself "
+                "off. Please "
+                "check myUplink or the display and then turn it on again by hand.",
+            ),
         )
 
     async def _async_set_and_confirm(self, target: int) -> bool:
@@ -1543,7 +1632,14 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             return
         try:
             await self._script.async_run(
-                {"nachricht_titel": title, "nachricht_text": message}, Context()
+                {
+                    "title": title,
+                    "message": message,
+                    # Names of the blueprint, still used in existing actions
+                    "nachricht_titel": title,
+                    "nachricht_text": message,
+                },
+                Context(),
             )
         except Exception:
             # User-defined actions can raise anything.

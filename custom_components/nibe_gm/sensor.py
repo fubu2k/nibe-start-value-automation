@@ -616,6 +616,6 @@ class NibeGmSummarySensor(NibeGmSensor):
         return {
             "text": self.coordinator.data.summary_text,
             "checks": self.coordinator.data.checks,
-            "pump_type": kind.name,
-            "cop_source": kind.source,
+            "pump_type": self.coordinator.texts(*kind.name),
+            "cop_source": self.coordinator.texts(*kind.source),
         }
