@@ -89,6 +89,7 @@ from .const import (
 )
 from .coordinator import async_create_notify_script
 from .logic import stage_errors
+from .migration import Imported, async_import_settings
 
 TITLE = "NIBE Startwert-Automatik"
 
@@ -291,6 +292,7 @@ class NibeGmConfigFlow(ConfigFlow, domain=DOMAIN):
     def __init__(self) -> None:
         """Initialize the flow."""
         self._data: dict[str, Any] = {}
+        self._imported: Imported | None = None
 
     @staticmethod
     @callback
@@ -353,20 +355,34 @@ class NibeGmConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         """Step 3: stages and thresholds."""
         errors: dict[str, str] = {}
+        if user_input is None:
+            # Take over what the existing automation uses: same times, same lock.
+            self._imported = async_import_settings(
+                self.hass, self._data[CONF_START_VALUE]
+            )
+        imported = self._imported.options if self._imported else {}
         if user_input is not None and not (errors := stage_errors(user_input)):
-            options = {**DEFAULT_OPTIONS, **user_input}
+            options = {**DEFAULT_OPTIONS, **imported, **user_input}
             self._data[CONF_INITIAL_WRITES] = int(options.pop(CONF_INITIAL_WRITES))
             return self.async_create_entry(
                 title=TITLE, data=self._data, options=options
             )
+        suggested: dict[str, Any] = {**DEFAULT_OPTIONS, **imported}
+        if self._imported is not None and self._imported.writes is not None:
+            suggested[CONF_INITIAL_WRITES] = self._imported.writes
         current = self.hass.states.get(self._data[CONF_START_VALUE])
         return self.async_show_form(
             step_id="stages",
             data_schema=self.add_suggested_values_to_schema(
-                INITIAL_STAGES_SCHEMA, user_input or DEFAULT_OPTIONS
+                INITIAL_STAGES_SCHEMA, user_input or suggested
             ),
             errors=errors,
-            description_placeholders={"current": current.state if current else "–"},
+            description_placeholders={
+                "current": current.state if current else "–",
+                "imported": (
+                    f"`{self._imported.automation}`" if self._imported else "–"
+                ),
+            },
         )
 
     async def async_step_reconfigure(

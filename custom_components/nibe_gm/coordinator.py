@@ -116,6 +116,7 @@ from .const import (
     STORAGE_KEY,
     STORAGE_SAVE_DELAY,
     STORAGE_VERSION,
+    TIME_KEYS,
     UPDATE_INTERVAL,
     ZONE_KEYS,
     ZONES_BACKFILL,
@@ -357,6 +358,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         self.pump_type: str = entry.options.get(CONF_PUMP_TYPE, "air_water")
         self._zones = ZoneEvaluation()
         self._monitor = Monitor()
+        self._check_timers: list[CALLBACK_TYPE] = []
         # Alert name -> since when its condition holds; names already sent
         self._alert_since: dict[str, datetime] = {}
         self._alerts_sent: set[str] = set()
@@ -436,16 +438,30 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
                 self.hass, self._async_tick, UPDATE_INTERVAL, cancel_on_shutdown=True
             )
         )
-        for check_time in self.settings.check_times:
-            entry.async_on_unload(
-                async_track_time_change(
-                    self.hass,
-                    self._async_scheduled_check,
-                    check_time.hour,
-                    check_time.minute,
-                    check_time.second,
-                )
+        self._async_schedule_checks()
+        entry.async_on_unload(self._async_cancel_checks)
+
+    @callback
+    def _async_schedule_checks(self) -> None:
+        """Plan the checks at the configured times, replacing earlier plans."""
+        self._async_cancel_checks()
+        self._check_timers = [
+            async_track_time_change(
+                self.hass,
+                self._async_scheduled_check,
+                check_time.hour,
+                check_time.minute,
+                check_time.second,
             )
+            for check_time in self.settings.check_times
+        ]
+
+    @callback
+    def _async_cancel_checks(self) -> None:
+        """Cancel the planned checks."""
+        for cancel in self._check_timers:
+            cancel()
+        self._check_timers = []
 
     async def _async_setup_notifications(self) -> None:
         """Prepare the notifications. Errors here never stop the control."""
@@ -1343,7 +1359,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         self.async_refresh_data()
 
     @callback
-    def async_change_setting(self, key: str, value: float | bool) -> None:
+    def async_change_setting(self, key: str, value: float | bool | str) -> None:
         """Save a setting. This alone never writes to the heat pump.
 
         The options stay the only source, so form and sliders always agree.
@@ -1355,6 +1371,8 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             )
         self.hass.config_entries.async_update_entry(self.config_entry, options=options)
         self.settings = Settings.from_options(options)
+        if key in TIME_KEYS:
+            self._async_schedule_checks()
         self.async_refresh_data()
         # The calculated data may be unchanged, but the limits have moved.
         self.async_update_listeners()

@@ -79,7 +79,7 @@ Alle Richtwerte gelten für typische Häuser. Dein Haus kann davon abweichen, oh
 ## Umstieg vom Blueprint
 
 1. Schalte die alte Automation **aus**, bevor du die GM-Automatik einschaltest. Sonst schreiben beide. Läuft noch eine aktive Automation, die den Startwert verwendet, meldet das die Integration unter *Reparaturen*.
-2. Trage bei der Einrichtung deine eigenen Stufen und Schwellen ein und unter „Bisherige Schreibzugriffe“ den Stand deines alten Zählers.
+2. Die Einrichtung übernimmt die Werte deiner laufenden Automation (Blueprint oder die handgeschriebene Vorlage): Stufen, Schwellen, Puffer, Prüfzeiten, Sperrzeit, Wartezeit, die Grenzen für Außen- und Vorlauf-Prüfung und den Stand des Zählers für Schreibzugriffe. Im Formular steht, aus welcher Automation sie stammen. Was sich nicht sicher lesen lässt, bleibt beim Standardwert.
 3. Die alte Sperrzeit wird nicht übernommen. Hat die alte Automation gerade erst geschrieben, warte 11 Stunden mit dem Einschalten.
 4. Deine Benachrichtigung trägst du unter *Konfigurieren → Benachrichtigung* ein. Die Variablen `nachricht_titel` und `nachricht_text` gibt es weiterhin.
 5. Läuft alles ein paar Tage gut, kannst du Automation, Hilfs-Paket und altes Dashboard löschen.
@@ -97,6 +97,12 @@ Das Dashboard hat drei Ansichten:
 „NIBE Wärmepumpe“ erscheint von selbst in der Seitenleiste. Karten für Entitäten, die du nicht ausgewählt hast, fehlen einfach. Benennst du eine Entität um, stimmt das Dashboard trotzdem.
 
 Es lässt sich nicht direkt bearbeiten. Willst du es anpassen, führe unter *Entwicklerwerkzeuge → Aktionen* die Aktion `nibe_gm.get_dashboard` aus und füge das Ergebnis in ein eigenes Dashboard ein. Ausblenden kannst du es unter *Konfigurieren → Dashboard*.
+
+## Prüfzeiten und Sperrzeit im Dashboard
+
+Die vier Prüfzeiten (2 Prüfungen, je eine Wiederholung) und die Sperrzeit stellst du in den Details unter „Prüfzeiten und Sperrzeit“ ein. Tippe auf eine Zeit, um sie zu ändern. Die neue Zeit gilt sofort, ohne Neustart.
+
+Die Integration prüft genau wie die Automation: nur in der Heizzeit, nicht bei Warmwasser, Abtauung oder Verdichterstart, Vorlauf höchstens 5 K vom Soll, 6-h-Mittel höchstens 6 K vom NIBE-Mittel, höchstens eine Stufe pro Änderung und erst nach Ablauf der Sperrzeit. Bewährt sind Prüfungen um 00:00 und 12:00, je eine Stunde später wiederholt, und 11 Stunden Sperre. Die Sperrzeit sollte etwas kürzer sein als der Abstand der beiden Prüfungen, sonst entfällt jede zweite Änderung.
 
 ## Temperaturzonen per Schieberegler
 

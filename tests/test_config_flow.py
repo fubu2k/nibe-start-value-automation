@@ -80,7 +80,7 @@ async def test_setup_with_detection(hass: HomeAssistant) -> None:
     assert suggested(result) == OPTIONAL
     result = await submit(OPTIONAL)
     assert result["step_id"] == "stages"
-    assert result["description_placeholders"] == {"current": "-300.0"}
+    assert result["description_placeholders"] == {"current": "-300.0", "imported": "–"}
     result = await submit({**STAGES, "stage_cold": -400, "initial_writes": 18})
     assert result["errors"] == {"base": "stages_not_ascending"}
     result = await submit({**STAGES, "initial_writes": 18})

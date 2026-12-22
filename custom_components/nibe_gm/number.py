@@ -1,9 +1,10 @@
-"""Sliders for stages and thresholds."""
+"""Sliders for stages, thresholds, hysteresis and lock."""
 
 from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import timedelta
 import math
 
 from homeassistant.components.number import (
@@ -12,12 +13,13 @@ from homeassistant.components.number import (
     NumberEntityDescription,
     NumberMode,
 )
-from homeassistant.const import EntityCategory, UnitOfTemperature
+from homeassistant.const import EntityCategory, UnitOfTemperature, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import (
     CONF_HYSTERESIS,
+    CONF_LOCK_HOURS,
     CONF_STAGE_COLD,
     CONF_STAGE_MILD,
     CONF_STAGE_WARM,
@@ -39,6 +41,8 @@ STAGE_MIN, STAGE_MAX, STAGE_STEP = STAGE_RANGE
 HIGH_MIN, HIGH_MAX, HIGH_STEP = T_HIGH_RANGE
 LOW_MIN, LOW_MAX, LOW_STEP = T_LOW_RANGE
 HYST_MIN, HYST_MAX, HYST_STEP = HYSTERESIS_RANGE
+# Same limits as in the form. The blueprint uses 11 hours for checks every 12.
+LOCK_MIN, LOCK_MAX = 1, 24
 
 
 def _step_above(value: float, step: float) -> float:
@@ -126,6 +130,16 @@ NUMBERS: tuple[NibeGmNumberDescription, ...] = (
             LOW_MAX,
             _step_below(settings.thresholds[0] - 2 * settings.hysteresis, LOW_STEP),
         ),
+    ),
+    NibeGmNumberDescription(
+        key=CONF_LOCK_HOURS,
+        translation_key=CONF_LOCK_HOURS,
+        device_class=NumberDeviceClass.DURATION,
+        native_step=1,
+        native_unit_of_measurement=UnitOfTime.HOURS,
+        value_fn=lambda settings: settings.lock / timedelta(hours=1),
+        min_fn=lambda settings: LOCK_MIN,
+        max_fn=lambda settings: LOCK_MAX,
     ),
     NibeGmNumberDescription(
         key=CONF_HYSTERESIS,

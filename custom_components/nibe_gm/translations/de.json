@@ -36,7 +36,7 @@
       },
       "stages": {
         "title": "Stufen und Schwellen",
-        "description": "Die Standardwerte stammen von **einer** Anlage (VVM 320 E mit F2040) und passen nicht zu jedem Haus. Dein aktueller Startwert ist **{current}**. Schreib ihn dir auf, dann kannst du jederzeit zurück.\n\nNach der Einrichtung ist die Automatik **ausgeschaltet**. Du schaltest sie selbst ein.",
+        "description": "Die Standardwerte stammen von **einer** Anlage (VVM 320 E mit F2040) und passen nicht zu jedem Haus. Dein aktueller Startwert ist **{current}**. Schreib ihn dir auf, dann kannst du jederzeit zurück.\n\nNach der Einrichtung ist die Automatik **ausgeschaltet**. Du schaltest sie selbst ein.\n\nÜbernommen aus deiner Automation: {imported}. Dort stehen auch Prüfzeiten, Sperrzeit und Wartezeit, sie gelten mit. Ändern kannst du alles später im Dashboard oder unter Konfigurieren.",
         "data": {
           "stage_warm": "Startwert über der oberen Schwelle (mild)",
           "stage_mild": "Startwert zwischen den Schwellen",
@@ -258,6 +258,23 @@
       },
       "hysteresis": {
         "name": "Puffer an den Grenzen"
+      },
+      "lock_hours": {
+        "name": "Sperrzeit nach Schreiben"
+      }
+    },
+    "time": {
+      "time_1": {
+        "name": "1. Prüfung"
+      },
+      "time_1_retry": {
+        "name": "Wiederholung 1. Prüfung"
+      },
+      "time_2": {
+        "name": "2. Prüfung"
+      },
+      "time_2_retry": {
+        "name": "Wiederholung 2. Prüfung"
       }
     },
     "binary_sensor": {

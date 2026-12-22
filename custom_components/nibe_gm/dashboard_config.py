@@ -24,6 +24,7 @@ from .const import (
     CONF_HOT_WATER_TOP,
     CONF_HYSTERESIS,
     CONF_LEGIONELLA,
+    CONF_LOCK_HOURS,
     CONF_NIBE_AVG,
     CONF_NUMBER_OF_STARTS,
     CONF_OUTDOOR,
@@ -38,6 +39,10 @@ from .const import (
     CONF_SUPPLY_CALC,
     CONF_T_HIGH,
     CONF_T_LOW,
+    CONF_TIME_1,
+    CONF_TIME_1_RETRY,
+    CONF_TIME_2,
+    CONF_TIME_2_RETRY,
     DOMAIN,
 )
 from .coordinator import NibeGmConfigEntry
@@ -550,6 +555,25 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 "Startwert gilt. Der Puffer verhindert ständiges Hin und Her. "
                 "Ein Regler ändert nichts sofort an der Wärmepumpe, erst bei der "
                 "nächsten Prüfung."
+            ),
+        ],
+        [
+            _heading("Prüfzeiten und Sperrzeit", "mdi:clock-check-outline"),
+            _tile(own(Platform.TIME, CONF_TIME_1), "1. Prüfung", color="indigo"),
+            _tile(own(Platform.TIME, CONF_TIME_1_RETRY), "Wiederholung", color="grey"),
+            _tile(own(Platform.TIME, CONF_TIME_2), "2. Prüfung", color="indigo"),
+            _tile(own(Platform.TIME, CONF_TIME_2_RETRY), "Wiederholung", color="grey"),
+            slider(
+                CONF_LOCK_HOURS, "Sperrzeit nach Schreiben", "mdi:lock-clock", "red"
+            ),
+            _note(
+                "Zu diesen Zeiten prüft die Automatik, ob ein anderer Startwert "
+                "passt. Die Wiederholung greift, wenn die Prüfung gerade nicht "
+                "durfte, z. B. wegen Warmwasser. Die Sperrzeit schützt den Speicher "
+                "der Wärmepumpe: Sie sollte etwas kürzer sein als der Abstand der "
+                "beiden Prüfungen, sonst entfällt jede zweite Änderung. Bewährt: "
+                "00:00 und 12:00, je 1 Stunde später wiederholen, 11 Stunden Sperre. "
+                "Tippe auf eine Zeit, um sie zu ändern."
             ),
         ],
         [
