@@ -137,7 +137,7 @@
       },
       "extras": {
         "title": "Evaluation and weather forecast",
-        "description": "All sources are optional. Suggestions come from your heat pump. New sources re-evaluate the last 10 days from the recorder.\n\nAfter you select a weather entity, the switch \"Weather forecast\" appears. It is **off** at first. The forecast can only bring a colder zone forward, never delay it.",
+        "description": "All sources are optional. Suggestions come from your heat pump. New sources re-evaluate the last 10 days from the recorder, except for the reference room.\n\nAfter you select a weather entity, the switch \"Weather forecast\" appears. It is **off** at first. The forecast can only bring a colder zone forward, never delay it.",
         "data": {
           "pump_type": "Heat pump type",
           "evaluate_zones": "Evaluation per start value",

@@ -137,7 +137,7 @@
       },
       "extras": {
         "title": "Auswertung und Wetterprognose",
-        "description": "Alle Quellen sind freiwillig. Vorschläge kommen von deiner Wärmepumpe. Neue Quellen rechnen die letzten 10 Tage aus dem Recorder neu ein.\n\nNach der Auswahl einer Wetter-Entität erscheint der Schalter „Wetterprognose“. Er ist zuerst **aus**. Die Prognose kann eine kältere Zone nur vorziehen, nie hinauszögern.",
+        "description": "Alle Quellen sind freiwillig. Vorschläge kommen von deiner Wärmepumpe. Neue Quellen rechnen die letzten 10 Tage aus dem Recorder neu ein, außer dem Referenzraum.\n\nNach der Auswahl einer Wetter-Entität erscheint der Schalter „Wetterprognose“. Er ist zuerst **aus**. Die Prognose kann eine kältere Zone nur vorziehen, nie hinauszögern.",
         "data": {
           "pump_type": "Art der Wärmepumpe",
           "evaluate_zones": "Auswertung je Startwert",

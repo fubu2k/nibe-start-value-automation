@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 import json
 
 from freezegun.api import FrozenDateTimeFactory
+import pytest
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
     async_fire_time_changed,
@@ -195,6 +196,22 @@ async def test_backfill_from_recorder(
     row = entry.runtime_data.data.zones[0]
     assert row["starts_per_day"] == 4.0
     assert row["runtime_per_start"] == 29
+
+
+@pytest.mark.parametrize("key", ["room", "reference_room"])
+async def test_same_sensor_twice(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry, key: str
+) -> None:
+    """The outdoor sensor still counts if it is also chosen as a room."""
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, key: ENTITIES["outdoor_raw"]}
+    )
+    await setup(hass, entry)
+    pump.set("outdoor_raw", -12.0)
+    await hass.async_block_till_done()
+    now = dt_util.utcnow()
+    outdoor = entry.runtime_data._outdoor
+    assert outdoor.values(now, now + timedelta(seconds=1)) == [-12.0]
 
 
 async def test_reference_room_is_only_shown(

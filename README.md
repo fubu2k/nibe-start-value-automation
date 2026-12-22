@@ -195,7 +195,7 @@ Under *Configure → Sources, evaluation and weather forecast* you can add more 
 | Heat pump alarm, number of active alarms | write protection, display and push message | "Alarm", "Alarms" |
 | Utility lock | write protection | your own entity |
 
-If you have added the degree minutes, the table also shows the lowest value for each start value. When you add a source, the integration evaluates the last 10 days again.
+If you have added the degree minutes, the table also shows the lowest value for each start value. When you add a source, the integration evaluates the last 10 days again, except for the reference room.
 
 **How to read the values**
 
@@ -250,7 +250,7 @@ If you added a room temperature, the integration compares the 7-day average with
 
 ### Reference room
 
-You can add the sensor of a second room, for example the bathroom. It has its own wanted temperature, because a bathroom is usually warmer than the rest of the house. The overview compares the average of the last 24 hours with it. If only this room is too warm or too cold, adjust its thermostat first. The heating curve affects the whole house, so its hint only uses the room temperature above.
+You can add the sensor of a second room, for example the bathroom. It has its own wanted temperature, because a bathroom is usually warmer than the rest of the house. The overview compares the average of the last 24 hours with it. If only this room is too warm or too cold, adjust its thermostat first. The value appears once there are 12 hours of readings, with the history of Home Assistant usually at once. The heating curve affects the whole house, so its hint only uses the room temperature above.
 
 ### Change log
 

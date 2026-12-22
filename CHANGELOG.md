@@ -4,6 +4,7 @@
 
 - **New: reference room (optional).** Choose the temperature sensor of a second room you want to keep an eye on, for example the bathroom: *Configure → Sources, evaluation and weather forecast*. Set the temperature you want there under *Configure → Monitoring and push messages*.
 - The overview compares the average of the last 24 hours with this temperature, so a hot shower hardly counts. The room is only shown. It does not change the traffic light, the heating curve hint or the start value.
+- Fixed: if the same sensor was chosen for the outdoor temperature and for a room, the 6-hour average of the outdoor temperature no longer changed.
 
 ## 1.9.0
 

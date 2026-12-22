@@ -422,18 +422,18 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             self._process(key, None, self._state(key), now)
 
         entry = self.config_entry
-        keys = {entity_id: key for key, entity_id in self.entities.items()}
+        # One sensor can serve several purposes, for example room and outdoor.
+        keys: dict[str, list[str]] = {}
+        for key, entity_id in self.entities.items():
+            keys.setdefault(entity_id, []).append(key)
 
         @callback
         def state_changed(event: Event[EventStateChangedData]) -> None:
             """Process a new reading."""
             new_state = event.data["new_state"]
-            self._process(
-                keys[event.data["entity_id"]],
-                event.data["old_state"],
-                new_state,
-                new_state.last_updated if new_state else dt_util.utcnow(),
-            )
+            timestamp = new_state.last_updated if new_state else dt_util.utcnow()
+            for key in keys[event.data["entity_id"]]:
+                self._process(key, event.data["old_state"], new_state, timestamp)
             self.async_refresh_data()
 
         entry.async_on_unload(
