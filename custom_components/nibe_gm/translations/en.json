@@ -583,7 +583,7 @@
   "issues": {
     "self_disabled": {
       "title": "Automation turned itself off",
-      "description": "{errors} consecutive write attempts were not confirmed. Target: {target} GM, the heat pump reports: {reported}.\n\nCheck myUplink and the heat pump display, then turn the automation back on. This message then disappears."
+      "description": "{errors} consecutive write attempts were not confirmed. Target: {target} DM, the heat pump reports: {reported}.\n\nCheck myUplink and the heat pump display, then turn the automation back on. This message then disappears."
     },
     "conflicting_automation": {
       "title": "Another automation uses the start value",

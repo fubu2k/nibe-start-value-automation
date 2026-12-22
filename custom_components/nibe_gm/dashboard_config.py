@@ -1240,8 +1240,8 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                     "sich, die Heizkurve (Menü 1.30.1) um 1 zu ändern. Der Startwert "
                     "ist dafür das falsche Mittel.",
                     f"You want {t.number(settings.room_target)} °C. If it is "
-                    "half a degree warmer or cooler"
-                    " on average for more than a week, it is worth changing the "
+                    "half a degree warmer or cooler on average over one week, it "
+                    "is worth changing the "
                     "heating curve (menu 1.30.1) by 1. The start value is the "
                     "wrong tool for this.",
                 )

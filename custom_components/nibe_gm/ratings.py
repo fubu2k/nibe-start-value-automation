@@ -663,7 +663,8 @@ def checks(values: Values, t: Texts = GERMAN) -> list[Check]:
                     "Die Wärmepumpe meldet einen Alarm. Schau in die myUplink-App oder "
                     "aufs Display. Die Automatik schreibt solange nichts.",
                     "The heat pump reports an alarm. Look at the myUplink app "
-                    "or the display. Until then the automation writes nothing.",
+                    "or the display. Until it is solved, the automation "
+                    "writes nothing.",
                 ),
             )
         )
@@ -865,7 +866,8 @@ def summary(
         sentences.append(
             t(
                 f"Die Automatik macht Pause bis {_when(paused_until, now, t)}.",
-                f"The automation is paused. It continues {_when(paused_until, now, t)}.",
+                "The automation is paused. It continues "
+                f"{_when(paused_until, now, t)}.",
             )
         )
     elif next_check is not None:

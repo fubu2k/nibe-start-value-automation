@@ -144,9 +144,8 @@ async def test_options(
     actions = [{"action": "notify.test", "data": {"message": "{{ nachricht_text }}"}}]
     await change("notify", {"notify_actions": actions})
     guide = {"runtime_min": 90, "runtime_good": 60}
-    result = await change(
-        "dashboard", {"show_dashboard": False, "language": "en", **guide}
-    )
+    base = {"show_dashboard": False, "language": "en"}
+    result = await change("dashboard", {**base, **guide})
     assert result["errors"] == {"base": "runtime_order"}
     guide = {"runtime_min": 100, "runtime_good": 150}
     await change("dashboard", {**base, **guide})
