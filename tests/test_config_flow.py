@@ -6,12 +6,13 @@ import json
 from pathlib import Path
 from typing import Any
 
+import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
 from homeassistant.config_entries import SOURCE_USER
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
-from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 
 from custom_components.nibe_gm.binary_sensor import BINARY_SENSORS
 from custom_components.nibe_gm.const import DEFAULT_OPTIONS, DOMAIN, PARAMETER_IDS
@@ -93,6 +94,40 @@ async def test_setup_with_detection(hass: HomeAssistant) -> None:
         DOMAIN, context={"source": SOURCE_USER}
     )
     assert result["reason"] == "single_instance_allowed"
+
+
+@pytest.mark.parametrize(
+    ("reading", "used"), [("22.3", True), ("-32768", False), ("unknown", False)]
+)
+async def test_room_sensor_of_the_heat_pump_is_the_default(
+    hass: HomeAssistant, reading: str, used: bool
+) -> None:
+    """A new setup takes over BT50, but only if a sensor is connected."""
+    config = MockConfigEntry(domain="myuplink")
+    config.add_to_hass(hass)
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=config.entry_id, identifiers={("myuplink", "x")}
+    )
+    for key, number in (("start_value", PARAMETER_IDS["start_value"]), ("", "40033")):
+        entity_id = ENTITIES.get(key, "sensor.bt50")
+        domain, object_id = entity_id.split(".")
+        er.async_get(hass).async_get_or_create(
+            domain,
+            "myuplink",
+            f"emmy-r-123-{number}",
+            suggested_object_id=object_id,
+            device_id=device.id,
+        )
+    hass.states.async_set("sensor.bt50", reading)
+    HeatPump(hass)
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    for data in (REQUIRED, OPTIONAL, {**STAGES, "initial_writes": 0}):
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], data)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["options"].get("room") == ("sensor.bt50" if used else None)
+    await hass.async_block_till_done()
 
 
 async def test_reconfigure_removes_cleared_fields(

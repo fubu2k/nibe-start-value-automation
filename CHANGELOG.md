@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.12.0
+
+- **New sliders for the wanted temperatures** on the Settings page: one for the house, one for the reference room. A link leads straight to the place where you choose the sensors.
+- **The temperature zones are explained in simple words** below their sliders: zones, start value, thresholds and buffer, with your own numbers as the example.
+- New setups use the room sensor of the heat pump (BT50) by themselves if one is connected. Without a reference room, only the room temperature counts. Existing setups keep their choice.
+- New README: short, in simple words and with a picture for every function. The technical details moved to the [in-depth guide](docs/guide.md).
+
 ## 1.11.0
 
 - **Fixed: push messages could stop without notice.** If you had entered notification actions and a reading was missing, the monitoring sent no message, not even for an alarm. Messages about a changed start value still came. This happened without the sensor for the top of the hot water tank (BT7) or the degree minutes, and whenever the heat pump was offline. The values on the dashboard then also updated less often. The control of the start value was not affected.

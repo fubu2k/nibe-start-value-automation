@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from homeassistant.const import Platform
@@ -32,8 +32,10 @@ from .const import (
     CONF_OUTDOOR,
     CONF_PUMP_SPEED,
     CONF_REFERENCE_ROOM,
+    CONF_REFERENCE_ROOM_TARGET,
     CONF_RETURN,
     CONF_ROOM,
+    CONF_ROOM_TARGET,
     CONF_STAGE_COLD,
     CONF_STAGE_MILD,
     CONF_STAGE_WARM,
@@ -49,6 +51,7 @@ from .const import (
     DOMAIN,
 )
 from .coordinator import NibeGmConfigEntry
+from .logic import Settings
 from .texts import Texts
 
 type Card = dict[str, Any]
@@ -427,6 +430,91 @@ CHANGES = (
 )
 
 
+ROOMS_NOTE = """\
+[[Damit vergleicht die Übersicht, ob es zu warm oder zu kühl ist. An der \
+Wärmepumpe ändert sich dadurch nichts. Ohne Referenzraum zählt nur \
+die Raumtemperatur, üblich ist der Raumsensor der Wärmepumpe (BT50).||\
+The overview uses them to tell whether it is too warm or too cool. They do not \
+change anything on the heat pump. Without a \
+reference room, only the room temperature counts, usually the room sensor of the \
+heat pump (BT50).]]
+
+[[**Anderen Sensor wählen:** \
+[Integration öffnen](/config/integrations/integration/nibe_gm), dann Zahnrad → \
+„Quellen, Auswertung und Wetterprognose“.||**Choose another sensor:** \
+[open the integration](/config/integrations/integration/nibe_gm), then the gear \
+icon → “Sources, evaluation and weather forecast”.]]
+"""
+
+# The numbers follow the sliders, so the example always fits the own settings.
+ZONES_NOTE = """\
+{%- macro n(x) -%}{{ x | round(2) | string | regex_replace('[.]0$', '') \
+| replace('.', '[[,||.]]') | replace('-', '−') }}{%- endmacro -%}
+[[**Was sind die drei Zonen?** Je nachdem, wie kalt es draußen ist, passt ein \
+anderer Startwert. Es zählt der Schnitt der letzten 6 Stunden. Ist die \
+Wetterprognose an und kälter, zählt sie. Bei dir gilt:
+
+- **Mild** (über {{ n(high) }} °C): Startwert {{ n(warm) }}
+- **Übergang** (dazwischen, weder mild noch kalt): Startwert {{ n(mild) }}
+- **Kalt** (unter {{ n(low) }} °C): Startwert {{ n(cold) }}
+
+**Was ist der Startwert?** Er sagt, wie viel Wärme im Haus fehlen darf, bevor \
+die Wärmepumpe anspringt. Je weiter er von 0 weg ist, desto länger wartet sie. \
+Dafür springt sie seltener an und läuft länger am Stück. Das schont sie. Bei \
+Kälte wartet sie kürzer, damit es im Haus nicht zu kühl wird.
+
+**Was sind die Grenzen?** Das sind die Außentemperaturen, bei denen die \
+Automatik in die nächste Zone wechselt.
+
+**Wofür ist der Puffer?** Liegt die Temperatur genau an einer Grenze, würde die \
+Automatik ständig hin und her wechseln. Der Puffer verhindert das. Beispiel \
+{{ n(high) }} °C: Von Mild zu Übergang geht es erst bei {{ n(high - buffer) }} °C, \
+zurück erst bei {{ n(high + buffer) }} °C.
+
+**Was passiert, wenn ich einen Regler schiebe?** An der Wärmepumpe erst einmal \
+nichts. Der neue Wert zählt ab der nächsten Prüfung.||\
+**What are the three zones?** Depending on how cold it is outside, a different \
+start value fits. The average of the last 6 hours counts. If the weather \
+forecast is on and colder, the forecast counts. Your settings:
+
+- **Mild** (above {{ n(high) }} °C): start value {{ n(warm) }}
+- **Transition** (in between, neither mild nor cold): start value {{ n(mild) }}
+- **Cold** (below {{ n(low) }} °C): start value {{ n(cold) }}
+
+**What is the start value?** It says how much heat the house may lack before the \
+heat pump starts. The further it is from 0, the longer the heat pump waits. In \
+return it starts less often and runs longer each time, which is easier on it. In \
+cold weather it waits less, so that the house does not get too cool.
+
+**What are the thresholds?** The outdoor temperatures at which the automation \
+moves on to the next zone.
+
+**What is the buffer for?** If the temperature is right at a threshold, the \
+automation would keep switching back and forth. The buffer prevents that. \
+Example {{ n(high) }} °C: it goes from mild to transition only at \
+{{ n(high - buffer) }} °C, and back only at {{ n(high + buffer) }} °C.
+
+**What happens when I move a slider?** Nothing on the heat pump at first. The new \
+value counts from the next check.]]"""
+
+
+def _zones_note(own: Callable[[Platform, str], str | None], settings: Settings) -> str:
+    """Explain the zones with the current position of the sliders."""
+    values = {
+        "warm": (CONF_STAGE_WARM, settings.stages[0]),
+        "mild": (CONF_STAGE_MILD, settings.stages[1]),
+        "cold": (CONF_STAGE_COLD, settings.stages[2]),
+        "high": (CONF_T_HIGH, settings.thresholds[0]),
+        "low": (CONF_T_LOW, settings.thresholds[1]),
+        "buffer": (CONF_HYSTERESIS, settings.hysteresis),
+    }
+    lines = [
+        f"{{%- set {name} = states('{own(Platform.NUMBER, key)}') | float({now}) -%}}"
+        for name, (key, now) in values.items()
+    ]
+    return "\n".join(lines) + ZONES_NOTE
+
+
 SCHEDULE_NOTE = """\
 [[**Wann prüft die Automatik?** Zweimal am Tag schaut sie, ob ein anderer \
 Startwert besser passt. Ging es gerade nicht, zum Beispiel weil Warmwasser \
@@ -706,18 +794,32 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
             ),
             per_row=3,
         ),
-        _note(
-            t(
-                "Die Grenzen legen fest, ab welcher Außentemperatur welcher "
-                "Startwert gilt. Der Puffer verhindert ständiges Hin und Her. "
-                "Ein Regler ändert nichts sofort an der Wärmepumpe, erst bei der "
-                "nächsten Prüfung.",
-                "The thresholds decide which start value applies at which "
-                "outdoor temperature. The buffer stops the value from "
-                "jumping back and forth. A slider does not change the heat "
-                "pump at once, only at the next check.",
-            )
+        _note(t.template(_zones_note(own, settings))),
+    )
+    room_targets = [
+        slider(
+            CONF_ROOM_TARGET, t("Im Haus", "In the house"), "mdi:home", "deep-orange"
         ),
+        slider(
+            CONF_REFERENCE_ROOM_TARGET,
+            t("Im Referenzraum", "In the reference room"),
+            "mdi:home-thermometer",
+            "deep-purple",
+        ),
+    ]
+    rooms = (
+        _topic(
+            _heading(
+                t("Wunschtemperaturen", "Wanted temperatures"),
+                "mdi:home-thermometer-outline",
+                "title",
+            ),
+            # Full width: two halves would leave a gap on a page with two columns.
+            [card for item in room_targets if item for card in _row(item)],
+            _note(t.template(ROOMS_NOTE)),
+        )
+        if any(room_targets)
+        else None
     )
     schedule = _topic(
         _heading(
@@ -1579,6 +1681,7 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 automation,
                 zones,
                 schedule,
+                rooms,
                 forecast,
                 changes,
             ),
