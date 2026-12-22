@@ -170,14 +170,68 @@ def _section(*blocks: list[Card | None]) -> Card | None:
     return {"type": "grid", "cards": cards} if cards else None
 
 
-def _date_row(entity: str | None, name: str) -> Card | None:
-    """Build a row with the full date. Tiles only show a relative time."""
-    if entity is None:
-        return None
+# A section across all columns of the page has 12 grid columns per page column.
+PAGE_COLUMNS = 3
+GRID_COLUMNS = 12
+SMALL = 6
+
+
+def _row(*cards: Card | None, per_row: int = SMALL) -> list[Card | None]:
+    """Set the widths so that every row is filled to the edge.
+
+    Small tiles sit six in a row on a computer and two in a row on a phone.
+    If the number does not fit, the first ones get twice the width.
+    """
+    present = [card for card in cards if card is not None]
+    total = PAGE_COLUMNS * GRID_COLUMNS
+    size = total // per_row
+    if len(present) == 1:
+        widths: list[int | str] = ["full"]
+    else:
+        missing = -len(present) % per_row
+        if missing > len(present):
+            widths = [total // len(present)] * len(present)
+        else:
+            widths = [2 * size] * missing + [size] * (len(present) - missing)
+    return [
+        {**card, "grid_options": {**card.get("grid_options", {}), "columns": width}}
+        for card, width in zip(present, widths, strict=True)
+    ]
+
+
+def _topic(heading: Card, *parts: Card | list[Card | None] | None) -> Card | None:
+    """Build a section over the whole width of the page for one topic."""
+    cards: list[Card | None] = [heading]
+    for part in parts:
+        cards.extend(part if isinstance(part, list) else [part])
+    section = _section(cards)
+    return section and {**section, "column_span": PAGE_COLUMNS}
+
+
+CHART_ROWS = 5
+
+
+def _charts(heading: Card, charts: list[Card | None]) -> Card | None:
+    """Build a topic with charts of the same height, without gaps."""
+    present = [
+        {**chart, "grid_options": {"columns": GRID_COLUMNS, "rows": CHART_ROWS}}
+        for chart in charts
+        if chart is not None
+    ]
+    # The most important charts come first and take the whole width.
+    for chart in present[: len(present) % PAGE_COLUMNS]:
+        chart["grid_options"]["columns"] = "full"
+    return _topic(heading, present)
+
+
+def _view(title: str, path: str, *sections: Card | None) -> Card:
+    """Build a page of the dashboard."""
     return {
-        "type": "entities",
-        "entities": [{"entity": entity, "name": name, "format": "datetime"}],
-        "grid_options": {"columns": "full"},
+        "title": title,
+        "path": path,
+        "type": "sections",
+        "max_columns": PAGE_COLUMNS,
+        "sections": [section for section in sections if section is not None],
     }
 
 
@@ -200,10 +254,23 @@ SUMMARY = """\
 
 {{ state_attr(entity, 'text') or '[[Die Werte erscheinen nach dem ersten Abruf.||\
 The values appear after the first update.]]' }}
+{% set text = state_attr(entity, 'text') or '' %}
+{% set odd = (state_attr(entity, 'checks') or []) \
+| selectattr('icon', 'in', ['⚠️', '❗']) | rejectattr('hint', 'in', text) | list %}
+{% if odd %}
+**[[Das weicht noch ab:||This is also off:]]**
+{% for row in odd | sort(attribute='icon', reverse=true) %}
+- {{ row.icon }} **{{ row.name }}: {{ row.value }}.** {{ row.hint }}
+{%- endfor %}
+{% endif %}
 """
 
 CHECKS = """\
-{% set rows = state_attr(entity, 'checks') or [] %}
+{% set all = state_attr(entity, 'checks') or [] %}
+{% set odd = ['❗', '⚠️'] %}
+{% set rows = all | selectattr('icon', 'eq', odd[0]) | list \
++ all | selectattr('icon', 'eq', odd[1]) | list \
++ all | rejectattr('icon', 'in', odd) | list %}
 {% if rows -%}
 | [[Wert||Value]] | [[Bei dir||Yours]] | [[Richtwert||Guide value]] | |
 |:--|--:|--:|:-:|
@@ -216,21 +283,23 @@ CHECKS = """\
 [[Noch keine Werte. Sie erscheinen nach einigen Stunden Betrieb.||\
 No values yet. They appear after a few hours of operation.]]
 {%- endif %}
+"""
 
-<small>[[Wärmepumpe: {{ state_attr(entity, 'pump_type') }}. \
-Richtwerte: Umweltbundesamt (Raumtemperatur), \
+SOURCES = """\
+[[Wärmepumpe: {{ state_attr(entity, 'pump_type') }}. \
+Richtwerte: Umweltbundesamt (Heizenergie je Grad), \
 {{ state_attr(entity, 'cop_source') }} (Arbeitszahl), \
 Fraunhofer ISE (Starts pro Jahr), BWP/VdZ (Spreizung), NIBE (Durchfluss, \
 Abtauung, Heizstab). Sie gelten für typische Häuser, dein Haus kann abweichen. \
 Die Arbeitszahl ist eine Schätzung aus den Werten der Wärmepumpe. Sie wird nur \
 mit früheren Monaten bei gleicher Außentemperatur verglichen.||\
 Heat pump: {{ state_attr(entity, 'pump_type') }}. \
-Guide values: German Environment Agency UBA (room temperature), \
+Guide values: German Environment Agency UBA (heating energy per degree), \
 {{ state_attr(entity, 'cop_source') }} (performance factor), \
 Fraunhofer ISE (starts per year), BWP/VdZ (supply and return), NIBE (flow, \
 defrost, additional heat). They are for typical houses, yours can differ. \
 The performance factor is an estimate from the readings of the heat pump. It is \
-only compared with earlier months at the same outdoor temperature.]]</small>
+only compared with earlier months at the same outdoor temperature.]]
 """
 
 EXPLAINED = """\
@@ -249,8 +318,8 @@ die Automatik höchstens zweimal am Tag etwas, meist viel seltener.
 **Was muss ich tun?** Meistens nichts. Bei 🟡 oder 🔴 steht oben, was los ist. \
 Die Wärmepumpe heizt in jedem Fall weiter, auch wenn die Automatik aus ist.
 
-**Mehr Zahlen?** Oben auf „Details“ tippen. Dort sind alle Messwerte und \
-Einstellungen für Fachleute.||\
+**Mehr Zahlen?** Oben auf „Details“ tippen. Dort sind alle Messwerte \
+für Fachleute. Unter „Einstellungen“ änderst du Grenzen und Zeiten.||\
 **What does the automation do?** A heat pump does not start for every small bit \
 of heat the house needs. It first collects the demand, a bit like a piggy bank. \
 Once enough has been collected, it starts. The automation sets how much it \
@@ -267,8 +336,8 @@ changes something at most twice a day, and usually much less often.
 top tells you why. The heat pump keeps heating in any case, even when the \
 automation is off.
 
-**More numbers?** Tap “Details” at the top. There you find all readings and \
-settings for experts.]]"""
+**More numbers?** Tap “Details” at the top. There you find all \
+readings for experts. Under “Settings” you change thresholds and times.]]"""
 
 
 MONTHS = (
@@ -450,10 +519,10 @@ def _markdown_table(rows: str, columns: list[_COLUMN]) -> str:
     return f"{header}\n{align}\n{{% for row in {rows} -%}}\n{line}\n{{% endfor %}}"
 
 
-def _zone_table(entity: str | None, sources: dict[str, str], t: Texts) -> Card | None:
+def _zone_tables(entity: str | None, sources: dict[str, str], t: Texts) -> list[Card]:
     """Build the tables per start value with the columns that have a source."""
     if entity is None:
-        return None
+        return []
     efficiency: list[_COLUMN] = []
     if CONF_ENERGY in sources:
         efficiency.append(_KWH)
@@ -469,54 +538,51 @@ def _zone_table(entity: str | None, sources: dict[str, str], t: Texts) -> Card |
     # Phones have little room: the comparison only gets the main figures.
     main = [column for column in efficiency if column is not _ROOM]
 
-    parts = [
-        f"{{% set entity = '{entity}' %}}",
-        _MACRO,
-        "{%- set rows = state_attr(entity, 'by_start_value') or [] -%}",
-        "{%- set pairs = state_attr(entity, 'comparison') or [] -%}",
-        "{%- if not rows -%}",
-        (
-            "[[Noch keine Daten. Gezählt wird nur in der Heizzeit.||"
-            "No data yet. Only the heating season counts.]]"
-        ),
-        "{%- else -%}",
-        _markdown_table("rows", [_START, _STARTS, _RUNTIME, _OUTDOOR, _DAYS]),
+    def card(title: str, rows: str, empty: str, *tables: list[_COLUMN]) -> Card:
+        """Build a card with a title and one or more tables."""
+        body = "\n\n&nbsp;\n\n".join(_markdown_table("rows", table) for table in tables)
+        return {
+            "type": "markdown",
+            "content": t.template(
+                f"{{% set entity = '{entity}' %}}\n{_MACRO}"
+                f"{{%- set rows = state_attr(entity, '{rows}') or [] -%}}\n"
+                f"**{title}**\n\n{{% if rows -%}}\n{body}\n"
+                f"{{%- else -%}}\n{empty}\n{{%- endif -%}}"
+            ),
+        }
+
+    no_data = (
+        "[[Noch keine Daten. Gezählt wird nur in der Heizzeit.||"
+        "No data yet. Only the heating season counts.]]"
+    )
+    tables = [[_START, _STARTS, _RUNTIME, _OUTDOOR, _DAYS]]
+    cards = [
+        card("[[Je Startwert||Per start value]]", "by_start_value", no_data, *tables)
     ]
-    for title, columns in (
-        ("[[Effizienz und Komfort||Efficiency and comfort]]", efficiency),
-        ("[[Heizstab und Gradminuten||Additional heat and degree minutes]]", safety),
-    ):
-        if columns:
-            parts += [
-                "",
-                f"**{title}**",
-                "",
-                _markdown_table("rows", [_START, *columns]),
-            ]
-    parts += [
-        "",
-        (
-            "**[[Fairer Vergleich bei gleicher Außentemperatur||"
-            "Fair comparison at the same outdoor temperature]]**"
-        ),
-        "",
-        "{% if pairs -%}",
-        _markdown_table("pairs", [_BAND, _START, _STARTS, _RUNTIME]),
-        *(["", _markdown_table("pairs", [_BAND, _START, *main])] if main else []),
-        "{%- else -%}",
-        (
+    details = [[_START, *columns] for columns in (efficiency, safety) if columns]
+    if details:
+        cards.append(
+            card(
+                "[[Je Startwert: Effizienz und Heizstab||"
+                "Per start value: efficiency and additional heat]]",
+                "by_start_value",
+                no_data,
+                *details,
+            )
+        )
+    cards.append(
+        card(
+            "[[Fairer Vergleich bei gleicher Außentemperatur||"
+            "Fair comparison at the same outdoor temperature]]",
+            "comparison",
             "[[Dafür müssen zwei Startwerte je einen Tag im selben "
             "Temperaturbereich gelaufen sein.||For this, two start values each "
-            "have to run for one day in the same temperature range.]]"
-        ),
-        "{%- endif -%}",
-        "{%- endif -%}",
-    ]
-    return {
-        "type": "markdown",
-        "content": t.template("\n".join(parts)),
-        "grid_options": {"columns": "full"},
-    }
+            "have to run for one day in the same temperature range.]]",
+            [_BAND, _START, _STARTS, _RUNTIME],
+            *([[_BAND, _START, *main]] if main else []),
+        )
+    )
+    return cards
 
 
 @callback
@@ -553,127 +619,53 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
         )
 
     button = own(Platform.BUTTON, "check_now")
-    press = {
-        "action": "perform-action",
-        "perform_action": "button.press",
-        "target": {"entity_id": button},
-    }
-
     settings = entry.runtime_data.settings
     t = entry.runtime_data.texts
-    control = _section(
-        [
-            _heading(t("Gradminuten", "Degree minutes"), "mdi:sigma", "title"),
-            _tile(
-                source(CONF_START_VALUE),
-                t("Startwert", "Start value"),
-                icon="mdi:target",
-                color="red",
-            ),
-            _tile(
-                source(CONF_DEGREE_MINUTES),
-                t("Gradminuten", "Degree minutes"),
-                icon="mdi:timer-sand",
-                color="blue",
-            ),
-            _history(
-                t(
-                    "Gradminuten und Startwert (12 h)",
-                    "Degree minutes and start value (12 h)",
-                ),
-                12,
-                (sensor("degree_minutes"), t("Gradminuten", "Degree minutes"), None),
-                (source(CONF_START_VALUE), t("Startwert", "Start value"), None),
-            ),
-            _note(
-                t(
-                    "Die Gradminuten zeigen, wie viel Wärme dem Haus gerade fehlt. "
-                    "Sinken sie bis auf den Startwert, springt der Verdichter an. "
-                    "Je tiefer der Startwert, desto seltener und länger läuft er.",
-                    "Degree minutes show how much heat the house is missing "
-                    "right now. When they fall to the start value, the "
-                    "compressor starts. The lower the start value, the less "
-                    "often it starts and the longer it runs.",
-                )
-            ),
-        ],
-        [
-            _heading(
-                t("Abstand zum Heizstab", "Margin to the additional heat"), "mdi:ruler"
-            ),
-            _tile(
-                sensor("add_heat_threshold"),
-                t("Heizstab ab", "Add. heat from"),
-                color="red",
-            ),
-            _tile(
-                sensor("add_heat_margin"),
-                t("Abstand jetzt", "Margin now"),
-                color="green",
-            ),
-            _tile(
-                sensor("add_heat_margin_min"),
-                t("Knappster Abstand heute", "Smallest margin today"),
-                12,
-                color="green",
-            ),
-            _note(
-                t(
-                    "Der Heizstab springt ein, wenn die Gradminuten um die "
-                    f"Startdifferenz ({settings.add_heat_diff:.0f} GM, NIBE-Menü "
-                    "4.9.3) "
-                    "unter den Startwert fallen. Ziel: mindestens 300 GM Abstand, "
-                    "unter 100 GM ist es knapp. Dann den kalten Startwert nicht "
-                    "weiter absenken.",
-                    "The additional heat (electric immersion heater) starts "
-                    f"when the degree minutes fall {settings.add_heat_diff:.0f} "
-                    "DM below the start "
-                    "value (start difference, NIBE menu 4.9.3). Target: a "
-                    "margin of at least 300 DM. Below 100 DM it gets tight. In "
-                    "that case, do not lower the start value for cold weather "
-                    "any further.",
-                )
-            ),
-        ],
-        [
-            _heading(t("GM-Automatik", "Automation"), "mdi:robot"),
+
+    automation = _topic(
+        _heading(t("Automatik", "Automation"), "mdi:robot", "title"),
+        _row(
             _tile(
                 own(Platform.SWITCH, "automation"),
-                t("GM-Automatik (an / aus)", "Automation (on / off)"),
-                12,
+                t("Automatik (an / aus)", "Automation (on / off)"),
                 icon="mdi:robot",
                 color="green",
                 features=[{"type": "toggle"}],
             ),
-            _tile(sensor("status"), "Status", 12),
-            _tile(sensor("target"), t("Zielwert", "Target value")),
-            _tile(sensor("next_check"), t("Nächste Prüfung", "Next check")),
-            _tile(sensor("last_attempt"), t("Letzte Änderung", "Last change")),
-            _tile(sensor("last_result"), t("Letztes Ergebnis", "Last result")),
-            _tile(sensor("errors"), t("Fehler in Folge", "Errors in a row")),
-            _tile(
-                sensor("writes"),
-                t("Schreibzugriffe", "Write commands"),
-                color="deep-purple",
-            ),
             _tile(
                 own(Platform.SELECT, "pause"),
                 t("Pause", "Pause"),
-                12,
                 features=[{"type": "select-options"}],
             ),
-            _date_row(sensor("paused_until"), t("Pause bis", "Paused until")),
             _tile(
                 button,
                 t("Jetzt prüfen", "Check now"),
-                12,
-                tap_action=press,
-                icon_tap_action=press,
+                features=[{"type": "button", "action_name": t("Prüfen", "Check")}],
             ),
-        ],
-        [
-            # Ordered from warm to cold, like on a thermometer.
-            _heading(t("Temperaturzonen", "Temperature zones"), "mdi:tune-vertical"),
+            per_row=3,
+        ),
+        _row(
+            _tile(sensor("status"), "Status"),
+            _tile(sensor("next_check"), t("Nächste Prüfung", "Next check")),
+            _tile(sensor("target"), t("Zielwert", "Target value")),
+            _tile(
+                sensor("writes"),
+                t("EEPROM-Schreibzugriffe", "EEPROM writes"),
+                icon="mdi:memory",
+                color="deep-purple",
+            ),
+            _tile(sensor("last_attempt"), t("Letzte Änderung", "Last change")),
+            _tile(sensor("last_result"), t("Letztes Ergebnis", "Last result")),
+            _tile(sensor("paused_until"), t("Pause bis", "Paused until")),
+            _tile(sensor("errors"), t("Fehler in Folge", "Errors in a row")),
+        ),
+    )
+    zones = _topic(
+        # Ordered from warm to cold, like on a thermometer.
+        _heading(
+            t("Temperaturzonen", "Temperature zones"), "mdi:tune-vertical", "title"
+        ),
+        _row(
             slider(
                 CONF_STAGE_WARM,
                 t("Startwert mild", "Start value mild"),
@@ -710,33 +702,32 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 "mdi:arrow-expand-vertical",
                 "grey",
             ),
-            _note(
-                t(
-                    "Die Grenzen legen fest, ab welcher Außentemperatur welcher "
-                    "Startwert gilt. Der Puffer verhindert ständiges Hin und Her. "
-                    "Ein Regler ändert nichts sofort an der Wärmepumpe, erst bei der "
-                    "nächsten Prüfung.",
-                    "The thresholds decide which start value applies at which "
-                    "outdoor temperature. The buffer stops the value from "
-                    "jumping back and forth. A slider does not change the heat "
-                    "pump at once, only at the next check.",
-                )
-            ),
-        ],
-        [
-            _heading(
-                t("Prüfzeiten und Sperrzeit", "Check times and lock"),
-                "mdi:clock-check-outline",
-            ),
+            per_row=3,
+        ),
+        _note(
+            t(
+                "Die Grenzen legen fest, ab welcher Außentemperatur welcher "
+                "Startwert gilt. Der Puffer verhindert ständiges Hin und Her. "
+                "Ein Regler ändert nichts sofort an der Wärmepumpe, erst bei der "
+                "nächsten Prüfung.",
+                "The thresholds decide which start value applies at which "
+                "outdoor temperature. The buffer stops the value from "
+                "jumping back and forth. A slider does not change the heat "
+                "pump at once, only at the next check.",
+            )
+        ),
+    )
+    schedule = _topic(
+        _heading(
+            t("Prüfzeiten und Sperrzeit", "Check times and lock"),
+            "mdi:clock-check-outline",
+            "title",
+        ),
+        _row(
             _tile(
                 own(Platform.TIME, CONF_TIME_1),
                 t("1. Prüfung", "1st check"),
                 color="indigo",
-            ),
-            _tile(
-                own(Platform.TIME, CONF_TIME_1_RETRY),
-                t("Wiederholung", "Retry"),
-                color="grey",
             ),
             _tile(
                 own(Platform.TIME, CONF_TIME_2),
@@ -744,89 +735,85 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 color="indigo",
             ),
             _tile(
-                own(Platform.TIME, CONF_TIME_2_RETRY),
-                t("Wiederholung", "Retry"),
+                own(Platform.TIME, CONF_TIME_1_RETRY),
+                t("1. Wiederholung", "1st retry"),
                 color="grey",
             ),
+            _tile(
+                own(Platform.TIME, CONF_TIME_2_RETRY),
+                t("2. Wiederholung", "2nd retry"),
+                color="grey",
+            ),
+        ),
+        _row(
             slider(
                 CONF_LOCK_HOURS,
                 t("Sperrzeit nach Schreiben", "Lock after writing"),
                 "mdi:lock-clock",
                 "red",
-            ),
-            _note(t.template(SCHEDULE_NOTE)),
-        ],
-        [
-            _heading(t("Außentemperatur", "Outdoor temperature"), "mdi:thermometer"),
-            _tile(
-                source(CONF_OUTDOOR),
-                t("Außen aktuell", "Outdoor now"),
-                12,
-                color="teal",
-            ),
-            _tile(
-                sensor("outdoor_mean"), t("6-h-Mittel", "6 h average"), 6, color="teal"
-            ),
-            _tile(
-                source(CONF_NIBE_AVG), t("NIBE-Mittel", "NIBE average"), 6, color="teal"
-            ),
-        ],
-        [
-            _heading(
-                t("Wetterprognose", "Weather forecast"), "mdi:weather-partly-snowy"
-            ),
+            )
+        ),
+        _note(t.template(SCHEDULE_NOTE)),
+    )
+    forecast = _topic(
+        _heading(
+            t("Wetterprognose", "Weather forecast"), "mdi:weather-partly-snowy", "title"
+        ),
+        _row(
             _tile(
                 own(Platform.SWITCH, "forecast"),
-                t("Prognose nutzen (an / aus)", "Use forecast (on / off)"),
-                12,
+                t("Prognose nutzen", "Use forecast"),
                 color="light-blue",
-                features=[{"type": "toggle"}],
+                tap_action={"action": "toggle"},
             ),
             _tile(
                 sensor("forecast_mean"),
-                t("Erwartet außen", "Expected"),
+                t("Erwartet außen", "Expected outdoor"),
                 color="light-blue",
             ),
             _tile(sensor("decision_basis"), t("Es entscheidet", "Decided by")),
-        ],
+            per_row=3,
+        ),
+    )
+    changes = _topic(
+        _heading(t("Änderungsprotokoll", "Change log"), "mdi:history", "title"),
+        [_with_macro(sensor("change_log"), CHANGES, t)],
     )
 
-    compressor = _section(
-        [
-            _heading(
-                t("Auswertung je Startwert", "Evaluation per start value"),
-                "mdi:chart-box-outline",
-                "title",
-            ),
-            _zone_table(sensor("zone_evaluation"), entry.runtime_data.entities, t),
-            _note(
-                t(
-                    "Vergleiche nur die Zeilen unter „Fairer Vergleich“: Dort liefen "
-                    "die Startwerte bei gleichem Wetter. AZ heißt Arbeitszahl: so "
-                    "viele kWh Wärme entstehen aus 1 kWh Strom. Höher ist besser.",
-                    "Only compare the rows under “Fair comparison”: there, the "
-                    "start values ran in the same weather. PF is the "
-                    "performance factor: how many kWh of heat you get from 1 "
-                    "kWh of electricity. Higher is better.",
-                )
-            ),
-        ],
-        [
-            _heading(
-                t("Effizienz und Komfort", "Efficiency and comfort"),
-                "mdi:lightning-bolt-outline",
+    degree_minutes = _topic(
+        _heading(
+            t("Gradminuten und Heizstab", "Degree minutes and additional heat"),
+            "mdi:sigma",
+            "title",
+        ),
+        _row(
+            _tile(
+                source(CONF_DEGREE_MINUTES),
+                t("Gradminuten jetzt", "Degree minutes now"),
+                icon="mdi:timer-sand",
+                color="blue",
             ),
             _tile(
-                sensor("energy_today"),
-                t("Strom heute", "Electricity today"),
-                color="amber",
+                source(CONF_START_VALUE),
+                t("Startwert", "Start value"),
+                icon="mdi:target",
+                color="red",
             ),
             _tile(
-                sensor("cop_today"),
-                t("Arbeitszahl heute", "PF today"),
+                sensor("add_heat_margin"),
+                t("Abstand zum Heizstab", "Margin to add. heat"),
                 color="green",
             ),
-            _tile(source(CONF_ROOM), t("Raum", "Room"), color="deep-orange"),
+            _tile(
+                sensor("add_heat_margin_min"),
+                t("Knappster Abstand heute", "Smallest margin today"),
+                color="green",
+            ),
+            _tile(
+                sensor("add_heat_threshold"),
+                t("Heizstab ab", "Add. heat from"),
+                color="red",
+            ),
             _tile(
                 source(CONF_ADD_HEAT), t("Heizstab jetzt", "Add. heat now"), color="red"
             ),
@@ -837,69 +824,236 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
             ),
             _tile(
                 sensor("add_heat_energy_today"),
-                t("Heizstab kWh heute", "Add. heat (kWh)"),
+                t("Heizstab Strom", "Add. heat energy"),
                 color="red",
             ),
-        ],
-        [
-            _heading(
-                t("Verdichterfrequenz", "Compressor frequency"),
-                "mdi:sine-wave",
-                "title",
-            ),
+        ),
+        _note(
+            t(
+                "Die Gradminuten zeigen, wie viel Wärme dem Haus gerade fehlt. "
+                "Sinken sie bis auf den Startwert, springt der Verdichter an. "
+                "Je tiefer der Startwert, desto seltener und länger läuft er.",
+                "Degree minutes show how much heat the house is missing "
+                "right now. When they fall to the start value, the "
+                "compressor starts. The lower the start value, the less "
+                "often it starts and the longer it runs.",
+            )
+        ),
+        _note(
+            t(
+                "Der Heizstab springt ein, wenn die Gradminuten um die "
+                f"Startdifferenz ({settings.add_heat_diff:.0f} GM, NIBE-Menü "
+                "4.9.3) "
+                "unter den Startwert fallen. Ziel: mindestens 300 GM Abstand, "
+                "unter 100 GM ist es knapp. Dann den kalten Startwert nicht "
+                "weiter absenken.",
+                "The additional heat (electric immersion heater) starts "
+                f"when the degree minutes fall {settings.add_heat_diff:.0f} "
+                "DM below the start "
+                "value (start difference, NIBE menu 4.9.3). Target: a "
+                "margin of at least 300 DM. Below 100 DM it gets tight. In "
+                "that case, do not lower the start value for cold weather "
+                "any further.",
+            )
+        ),
+    )
+    runs = _topic(
+        _heading(
+            t("Laufzeit und Kaltstarts", "Runtime and cold starts"),
+            "mdi:timer-outline",
+            "title",
+        ),
+        _row(
             _tile(
-                source(CONF_FREQUENCY),
-                t("Frequenz Ist", "Frequency now"),
-                color="green",
-            ),
-            _tile(
-                source(CONF_FREQUENCY_REQUESTED),
-                t("Frequenz Soll", "Requested"),
-                color="amber",
-            ),
-            _tile(
-                sensor("frequency_mean"),
-                t("Ø Betrieb (24 h)", "Ø running (24 h)"),
-                color="green",
-            ),
-            _tile(
-                sensor("frequency_max"),
-                t("Maximum (24 h)", "Maximum (24 h)"),
-                color="red",
-            ),
-            _tile(
-                sensor("share_low"),
-                t("Anteil ≤ 30 Hz heute", "≤ 30 Hz today"),
-                color="blue",
-            ),
-            _tile(
-                sensor("share_peak"),
-                t("Über 50 Hz heute", "> 50 Hz today"),
-                color="red",
-            ),
-            _tile(
-                sensor("very_high_heating_today"),
-                t("Über 75 Hz Heizung", "> 75 Hz heating"),
-            ),
-            _tile(
-                sensor("very_high_hot_water_today"),
-                t("Über 75 Hz Warmwasser", "> 75 Hz hot water"),
-            ),
-            _note(
+                sensor("runtime_per_start"),
                 t(
-                    "Ein hoher Anteil bis 30 Hz heißt: Der Verdichter läuft ruhig und "
-                    "sparsam. Bei Frost hebt die F2040 ihre Mindestfrequenz um 10 bis "
-                    "30 Hz an. Dann sinkt dieser Anteil von selbst, das ist "
-                    "kein Fehler.",
-                    "A high share up to 30 Hz means the compressor runs calmly "
-                    "and economically. In frost, the F2040 raises its minimum "
-                    "frequency by 10 to 30 Hz. This share then drops by itself, "
-                    "which is not a fault.",
-                )
+                    "Laufzeit pro Kaltstart (Ø 14 Tage)",
+                    "Runtime per cold start (Ø 14 days)",
+                ),
+                color="green",
             ),
-        ],
-        [
-            _heading(t("Heizkreis", "Heating circuit"), "mdi:water-pump"),
+            _tile(
+                sensor("runtime_per_start_today"),
+                t("Pro Start heute", "Per start today"),
+                color="green",
+            ),
+            _tile(
+                sensor("runtime_today"), t("Gesamt heute", "Total today"), color="green"
+            ),
+            _tile(sensor("cold_today"), t("Kalt heute", "Cold today"), color="blue"),
+            _tile(sensor("cold_week"), t("Kalt Woche", "Cold, week"), color="blue"),
+            _tile(
+                sensor("cold_per_day"), t("Kalt Ø / Tag", "Cold Ø / day"), color="blue"
+            ),
+            _tile(
+                sensor("cold_per_year"),
+                t("Kalt pro Jahr", "Cold per year"),
+                color="purple",
+            ),
+            _tile(sensor("starts_today"), t("Alle heute", "All today"), color="orange"),
+            _tile(sensor("starts_week"), t("Alle Woche", "All, week"), color="orange"),
+            _tile(
+                sensor("starts_per_day"),
+                t("Alle Ø / Tag", "All Ø / day"),
+                color="orange",
+            ),
+            _tile(
+                source(CONF_NUMBER_OF_STARTS), t("Zähler", "Counter"), color="orange"
+            ),
+        ),
+        _note(
+            t(
+                "Gemeint ist ein ganzer Lauf: vom Anspringen aus dem Stillstand "
+                "bis zum Abschalten. Kurze Unterbrechungen durch Abtauen oder "
+                "Umschalten zählen nicht als neuer Lauf. Ziel: mindestens "
+                f"{_minutes(settings.runtime_min, t)}, besser "
+                f"{_minutes(settings.runtime_good, t)}.",
+                "This means a whole run: from starting at standstill to "
+                "switching off. Short breaks for defrosting or switching "
+                "do not count as a new run. Target: at least "
+                f"{_minutes(settings.runtime_min, t)}, better "
+                f"{_minutes(settings.runtime_good, t)}.",
+            )
+        ),
+        _note(
+            t(
+                "Kaltstart: Der Verdichter stand still und springt neu an. Nur "
+                "diese Starts belasten ihn wirklich.",
+                "Cold start: the compressor was standing still and starts "
+                "again. Only these starts really put strain on it.",
+            )
+        ),
+        _note(
+            t(
+                "Im Feldtest des Fraunhofer ISE kamen 9 von 10 Anlagen auf weniger "
+                "als 5.500 Starts im Jahr. Hochgerechnet aus den Kaltstarts der "
+                "letzten 14 Tage, im Winter also eher zu hoch.",
+                "In the Fraunhofer ISE field test, 9 out of 10 systems had "
+                "fewer than 5,500 starts a year. Projected from the cold "
+                "starts of the last 14 days, so rather too high in winter.",
+            )
+        ),
+    )
+    defrosts = _topic(
+        _heading(
+            t("Abtauungen und Warmstarts", "Defrosts and warm starts"),
+            "mdi:snowflake-melt",
+            "title",
+        ),
+        _row(
+            _tile(sensor("defrosts_today"), t("Heute", "Today"), color="light-blue"),
+            _tile(sensor("defrosts_week"), t("Woche", "Week"), color="light-blue"),
+            _tile(
+                sensor("defrosts_per_day"),
+                t("Ø pro Tag", "Ø per day"),
+                color="light-blue",
+            ),
+            _tile(
+                sensor("defrost_duration"), t("Ø Dauer", "Ø length"), color="light-blue"
+            ),
+            _tile(
+                sensor("defrost_longest"), t("Längste", "Longest"), color="light-blue"
+            ),
+            _tile(
+                sensor("defrost_interval"),
+                t("Ø Abstand", "Ø interval"),
+                color="light-blue",
+            ),
+        ),
+        _note(
+            t(
+                "Bei Frost und feuchter Luft vereist die Außeneinheit. Sie taut "
+                "sich dann kurz selbst ab. Das ist normal und hängt vom Wetter ab. "
+                "Die F2040 taut frühestens nach 37 Minuten Lauf ab und bricht nach "
+                "8 Minuten 20 Sekunden ab. Abtauungen über +7 °C oder bis an diese "
+                "Grenze sind auffällig.",
+                "In frost and damp air, ice forms on the outdoor unit. It "
+                "then briefly melts the ice by itself. This is normal and "
+                "depends on the weather. The F2040 defrosts after 37 "
+                "minutes of running at the earliest and stops after 8 "
+                "minutes 20 seconds. Defrosts above +7 °C or up to this "
+                "limit are unusual.",
+            )
+        ),
+        _row(
+            _tile(
+                sensor("after_defrost_per_day"),
+                t(
+                    "Warmstarts nach Abtauung (Ø pro Tag)",
+                    "Warm starts after defrost (Ø per day)",
+                ),
+                color="orange",
+            ),
+            _tile(
+                sensor("after_defrost_today"),
+                t("Davon heute", "Of these today"),
+                color="orange",
+            ),
+            _tile(
+                sensor("after_defrost_week"),
+                t("Davon Woche", "Of these, week"),
+                color="orange",
+            ),
+            _tile(
+                sensor("switch_today"), t("Wechsel heute", "Switch today"), color="grey"
+            ),
+            _tile(
+                sensor("switch_week"), t("Wechsel Woche", "Switch, week"), color="grey"
+            ),
+        ),
+        _note(
+            t(
+                "Warmstart: Der Verdichter war gerade erst warm, zum Beispiel "
+                "direkt nach einer Abtauung oder beim Wechsel zwischen Warmwasser "
+                "und Heizen. Die Wärmepumpe zählt das als Start, es ist aber kein "
+                "neuer Lauf.",
+                "Warm start: the compressor was still warm, for example "
+                "right after a defrost or when switching between hot water "
+                "and heating. The heat pump counts this as a start, but it "
+                "is not a new run.",
+            )
+        ),
+    )
+    frequency_topic = _topic(
+        _heading(t("Verdichter", "Compressor"), "mdi:sine-wave", "title"),
+        _row(
+            _tile(source(CONF_FREQUENCY), t("Ist", "Now"), color="green"),
+            _tile(
+                source(CONF_FREQUENCY_REQUESTED), t("Soll", "Requested"), color="amber"
+            ),
+            _tile(
+                source(CONF_DEFROST),
+                t("Taut gerade ab (1 = ja)", "Defrosting now (1 = yes)"),
+            ),
+            _tile(sensor("frequency_mean"), t("Ø (24 h)", "Ø (24 h)"), color="green"),
+            _tile(
+                sensor("frequency_max"), t("Max. (24 h)", "Max. (24 h)"), color="red"
+            ),
+            _tile(sensor("share_low"), t("Bis 30 Hz", "Up to 30 Hz"), color="blue"),
+            _tile(sensor("share_peak"), t("Über 50 Hz", "Above 50 Hz"), color="red"),
+            _tile(
+                sensor("very_high_heating_today"), t(">75 Hz Heizen", ">75 Hz heating")
+            ),
+            _tile(
+                sensor("very_high_hot_water_today"), t(">75 Hz Wasser", ">75 Hz water")
+            ),
+        ),
+        _note(
+            t(
+                "Ein hoher Anteil bis 30 Hz heißt: Der Verdichter läuft ruhig und "
+                "sparsam. Bei Frost hebt die F2040 ihre Mindestfrequenz um 10 bis "
+                "30 Hz an. Dann sinkt dieser Anteil von selbst, das ist "
+                "kein Fehler.",
+                "A high share up to 30 Hz means the compressor runs calmly "
+                "and economically. In frost, the F2040 raises its minimum "
+                "frequency by 10 to 30 Hz. This share then drops by itself, "
+                "which is not a fault.",
+            )
+        ),
+    )
+    circuit = _topic(
+        _heading(t("Heizkreis", "Heating circuit"), "mdi:water-pump", "title"),
+        _row(
             _tile(
                 source(CONF_SUPPLY),
                 t("Vorlauf Ist (BT2)", "Supply now (BT2)"),
@@ -914,218 +1068,88 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 source(CONF_RETURN), t("Rücklauf (BT3)", "Return (BT3)"), color="blue"
             ),
             _tile(
+                sensor("spread_today"),
+                t("Spreizung heute", "Supply − return today"),
+                color="purple",
+            ),
+            _tile(
                 source(CONF_FLOW),
-                t("Durchfluss BF1", "Flow BF1"),
+                t("Durchfluss", "Flow now"),
+                icon="mdi:waves-arrow-right",
+                color="cyan",
+            ),
+            _tile(
+                sensor("flow_today"),
+                t("Ø heute", "Ø today"),
                 icon="mdi:waves-arrow-right",
                 color="cyan",
             ),
             _tile(
                 source(CONF_PUMP_SPEED),
-                t("Pumpe GP1 (%)", "Pump GP1 (%)"),
+                t("Pumpe GP1", "Pump GP1"),
                 icon="mdi:pump",
                 color="cyan",
             ),
-            _tile(
-                sensor("spread_today"),
-                t("Spreizung heute", "Supply − return"),
-                color="purple",
-            ),
-            _tile(
-                sensor("flow_today"), t("Durchfluss heute", "Flow today"), color="cyan"
-            ),
-            _note(
-                t(
-                    "Spreizung = Vorlauf minus Rücklauf, nur gemessen, solange der "
-                    "Verdichter heizt. Richtwert Fußbodenheizung: 5 bis 7 K. "
-                    "Die VVM 320 "
-                    "braucht mindestens 400 l/h (6,7 l/min) Durchfluss. Alle Verläufe "
-                    "stehen unter „Verlauf“.",
-                    "Supply minus return and the flow of today are only "
-                    "measured while the compressor is heating. Guide value for "
-                    "underfloor heating: 5 to 7 K. The VVM 320 needs a flow of "
-                    "at least 400 l/h (6.7 l/min). You find all charts under "
-                    "“History”.",
-                )
-            ),
-        ],
+        ),
+        _note(
+            t(
+                "Spreizung = Vorlauf minus Rücklauf, nur gemessen, solange der "
+                "Verdichter heizt. Richtwert Fußbodenheizung: 5 bis 7 K. "
+                "Die VVM 320 "
+                "braucht mindestens 400 l/h (6,7 l/min) Durchfluss. Alle Verläufe "
+                "stehen unter „Verlauf“.",
+                "Supply minus return and the flow of today are only "
+                "measured while the compressor is heating. Guide value for "
+                "underfloor heating: 5 to 7 K. The VVM 320 needs a flow of "
+                "at least 400 l/h (6.7 l/min). You find all charts under "
+                "“History”.",
+            )
+        ),
     )
-
-    starts = _section(
-        [
-            _heading(
-                t("Laufzeit pro Start", "Runtime per start"),
-                "mdi:timer-outline",
-                "title",
+    temperatures = _topic(
+        _heading(
+            t("Temperaturen und Heizkurve", "Temperatures and heating curve"),
+            "mdi:thermometer",
+            "title",
+        ),
+        _row(
+            _tile(source(CONF_OUTDOOR), t("Außen jetzt", "Outdoor now"), color="teal"),
+            _tile(sensor("outdoor_mean"), t("Außen 6 h", "Outdoor 6 h"), color="teal"),
+            _tile(
+                source(CONF_NIBE_AVG), t("NIBE-Mittel", "NIBE average"), color="teal"
+            ),
+            _tile(source(CONF_ROOM), t("Raum jetzt", "Room now"), color="deep-orange"),
+            _tile(
+                sensor("room_7d"), t("Raum 7 Tage", "Room 7 days"), color="deep-orange"
             ),
             _tile(
-                sensor("runtime_per_start"), t("Ø 14 Tage", "Ø 14 days"), color="green"
+                sensor("heating_curve"),
+                t("Heizkurve", "Heating curve"),
+                color="deep-orange",
             ),
-            _tile(
-                sensor("runtime_per_start_today"), t("Heute", "Today"), color="green"
-            ),
-            _tile(
-                sensor("runtime_today"),
-                t("Laufzeit heute gesamt", "Total runtime today"),
-                12,
-                color="green",
-            ),
-            _note(
-                t(
-                    "Gemeint ist ein ganzer Lauf: vom Anspringen aus dem Stillstand "
-                    "bis zum Abschalten. Kurze Unterbrechungen durch Abtauen oder "
-                    "Umschalten zählen nicht als neuer Lauf. Ziel: mindestens "
-                    f"{_minutes(settings.runtime_min, t)}, besser "
-                    f"{_minutes(settings.runtime_good, t)}.",
-                    "This means a whole run: from starting at standstill to "
-                    "switching off. Short breaks for defrosting or switching "
-                    "do not count as a new run. Target: at least "
-                    f"{_minutes(settings.runtime_min, t)}, better "
-                    f"{_minutes(settings.runtime_good, t)}.",
-                )
-            ),
-        ],
-        [
-            _heading(t("Kaltstarts", "Cold starts"), "mdi:snowflake", "title"),
-            _tile(sensor("cold_today"), t("Heute", "Today"), 4, color="blue"),
-            _tile(sensor("cold_week"), t("Woche", "Week"), 4, color="blue"),
-            _tile(sensor("cold_per_day"), t("Ø pro Tag", "Ø per day"), 4, color="blue"),
-            _note(
-                t(
-                    "Kaltstart: Der Verdichter stand still und springt neu an. Nur "
-                    "diese Starts belasten ihn wirklich.",
-                    "Cold start: the compressor was standing still and starts "
-                    "again. Only these starts really put strain on it.",
-                )
-            ),
-        ],
-        [
-            _heading(t("Warmstarts", "Warm starts"), "mdi:fire", "title"),
-            _tile(
-                sensor("after_defrost_today"),
-                t("Nach Abtauung heute", "Defrost, today"),
-                color="orange",
-            ),
-            _tile(
-                sensor("after_defrost_week"),
-                t("Nach Abtauung Woche", "Defrost, week"),
-                color="orange",
-            ),
-            _tile(
-                sensor("after_defrost_per_day"),
-                t("Nach Abtauung Ø pro Tag", "After a defrost, Ø per day"),
-                12,
-                color="orange",
-            ),
-            _tile(
-                sensor("switch_today"),
-                t("Umschaltung heute", "Switching, today"),
-                color="grey",
-            ),
-            _tile(
-                sensor("switch_week"),
-                t("Umschaltung Woche", "Switching, week"),
-                color="grey",
-            ),
-            _note(
-                t(
-                    "Warmstart: Der Verdichter war gerade erst warm, zum Beispiel "
-                    "direkt nach einer Abtauung oder beim Wechsel zwischen Warmwasser "
-                    "und Heizen. Die Wärmepumpe zählt das als Start, es ist aber kein "
-                    "neuer Lauf.",
-                    "Warm start: the compressor was still warm, for example "
-                    "right after a defrost or when switching between hot water "
-                    "and heating. The heat pump counts this as a start, but it "
-                    "is not a new run.",
-                )
-            ),
-        ],
-        [
-            _heading(t("Abtauungen", "Defrosts"), "mdi:snowflake-melt", "title"),
-            _tile(
-                source(CONF_DEFROST),
-                t("Taut gerade ab (1 = ja)", "Defrosting now (1 = yes)"),
-                12,
-            ),
-            _tile(sensor("defrosts_today"), t("Heute", "Today"), 4, color="light-blue"),
-            _tile(sensor("defrosts_week"), t("Woche", "Week"), 4, color="light-blue"),
-            _tile(
-                sensor("defrosts_per_day"),
-                t("Ø pro Tag", "Ø per day"),
-                4,
-                color="light-blue",
-            ),
-            _tile(
-                sensor("defrost_duration"),
-                t("Ø Dauer", "Ø length"),
-                4,
-                color="light-blue",
-            ),
-            _tile(
-                sensor("defrost_longest"),
-                t("Längste", "Longest"),
-                4,
-                color="light-blue",
-            ),
-            _tile(
-                sensor("defrost_interval"),
-                t("Ø Abstand", "Ø interval"),
-                4,
-                color="light-blue",
-            ),
-            _with_macro(sensor("long_term"), DEFROST_BANDS, t),
-            _note(
-                t(
-                    "Bei Frost und feuchter Luft vereist die Außeneinheit. Sie taut "
-                    "sich dann kurz selbst ab. Das ist normal und hängt vom Wetter ab. "
-                    "Die F2040 taut frühestens nach 37 Minuten Lauf ab und bricht nach "
-                    "8 Minuten 20 Sekunden ab. Abtauungen über +7 °C oder bis an diese "
-                    "Grenze sind auffällig.",
-                    "In frost and damp air, ice forms on the outdoor unit. It "
-                    "then briefly melts the ice by itself. This is normal and "
-                    "depends on the weather. The F2040 defrosts after 37 "
-                    "minutes of running at the earliest and stops after 8 "
-                    "minutes 20 seconds. Defrosts above +7 °C or up to this "
-                    "limit are unusual.",
-                )
-            ),
-        ],
-        [
-            _heading(t("Starts gesamt", "All starts"), "mdi:counter"),
-            _tile(sensor("starts_today"), t("Heute", "Today"), color="orange"),
-            _tile(sensor("starts_week"), t("Diese Woche", "This week"), color="orange"),
-            _tile(
-                sensor("starts_per_day"), t("Ø pro Tag", "Ø per day"), color="orange"
-            ),
-            _tile(
-                source(CONF_NUMBER_OF_STARTS), t("Zähler", "Counter"), color="orange"
-            ),
-            _tile(
-                sensor("cold_per_year"),
-                t(
-                    "Kaltstarts pro Jahr (hochgerechnet)",
-                    "Cold starts per year (projected)",
-                ),
-                12,
-                color="purple",
-            ),
-            _note(
-                t(
-                    "Im Feldtest des Fraunhofer ISE kamen 9 von 10 Anlagen auf weniger "
-                    "als 5.500 Starts im Jahr. Hochgerechnet aus den Kaltstarts der "
-                    "letzten 14 Tage, im Winter also eher zu hoch.",
-                    "In the Fraunhofer ISE field test, 9 out of 10 systems had "
-                    "fewer than 5,500 starts a year. Projected from the cold "
-                    "starts of the last 14 days, so rather too high in winter.",
-                )
-            ),
-        ],
+        ),
+        _note(
+            t(
+                f"Gewünscht sind {t.number(settings.room_target)} °C. Ist es über "
+                "eine Woche im Schnitt ein halbes Grad wärmer oder kühler, "
+                "lohnt es "
+                "sich, die Heizkurve (Menü 1.30.1) um 1 zu ändern. Der Startwert "
+                "ist dafür das falsche Mittel.",
+                f"You want {t.number(settings.room_target)} °C. If it is "
+                "half a degree warmer or cooler on average over one week, it "
+                "is worth changing the "
+                "heating curve (menu 1.30.1) by 1. The start value is the "
+                "wrong tool for this.",
+            )
+        ),
     )
-
-    hot_water = _section(
-        [
-            _heading(t("Warmwasser", "Hot water"), "mdi:water-boiler", "title"),
+    hot_water = _topic(
+        _heading(t("Warmwasser", "Hot water"), "mdi:water-boiler", "title"),
+        _row(
             _tile(
-                source(CONF_HOT_WATER_TOP), t("Oben (BT7)", "Top (BT7)"), color="red"
+                source(CONF_HOT_WATER_TOP),
+                t("Oben im Speicher (BT7)", "Top of the tank (BT7)"),
+                color="red",
             ),
             _tile(
                 source(CONF_HOT_WATER_CHARGING),
@@ -1133,129 +1157,115 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 color="orange",
             ),
             _tile(
+                sensor("hot_water_share"),
+                t("Anteil am Strom", "Share of electricity"),
+                color="amber",
+            ),
+            _tile(
+                sensor("legionella_last"),
+                t("Zuletzt heiß genug", "Last hot enough"),
+                color="purple",
+            ),
+            _tile(
+                source(CONF_LEGIONELLA), t("Legionellen", "Legionella"), color="purple"
+            ),
+            _tile(
                 sensor("hot_water_charges_today"),
-                t("Ladungen heute", "Charges today"),
+                t("Ladungen", "Charges"),
                 color="blue",
             ),
             _tile(
                 sensor("hot_water_runtime_today"),
-                t("Laufzeit heute", "Runtime today"),
+                t("Laufzeit", "Runtime"),
                 color="blue",
             ),
             _tile(
                 sensor("hot_water_energy_today"),
+                t("Strom heute", "Energy today"),
+                color="amber",
+            ),
+        ),
+        _note(
+            t(
+                "Warmwasser braucht mehr Strom pro kWh Wärme als Heizen, weil es "
+                "heißer werden muss. Der Legionellenschutz heizt den Speicher "
+                "regelmäßig auf, dabei hilft der Heizstab. Unter "
+                f"{settings.hot_water_min:.0f} °C oben im Speicher kommt eine "
+                "Warnung.",
+                "Hot water needs more electricity per kWh of heat than "
+                "heating, because it has to get hotter. The legionella "
+                "protection heats up the tank regularly, and the immersion "
+                "heater helps with that. You get a warning when"
+                f" the top of the tank is below {settings.hot_water_min:.0f} °C.",
+            )
+        ),
+    )
+    zone_tables = _zone_tables(
+        sensor("zone_evaluation"), entry.runtime_data.entities, t
+    )
+    long_term_sensor = sensor("long_term")
+    efficiency = _topic(
+        _heading(
+            t("Effizienz und Auswertungen", "Efficiency and evaluations"),
+            "mdi:chart-box-outline",
+            "title",
+        ),
+        _row(
+            _tile(
+                sensor("energy_today"),
                 t("Strom heute", "Electricity today"),
                 color="amber",
             ),
             _tile(
-                sensor("hot_water_share"),
-                t("Anteil am Strom", "Share of total"),
-                color="amber",
+                sensor("cop_today"),
+                t("Arbeitszahl heute (Schätzung)", "PF today (estimate)"),
+                color="green",
             ),
-            _tile(
-                source(CONF_LEGIONELLA),
-                t("Legionellen bis", "Legionella up to"),
-                color="purple",
-            ),
-            _date_row(
-                sensor("legionella_last"), t("Zuletzt heiß genug", "Last hot enough")
-            ),
-            _note(
-                t(
-                    "Warmwasser braucht mehr Strom pro kWh Wärme als Heizen, weil es "
-                    "heißer werden muss. Der Legionellenschutz heizt den Speicher "
-                    "regelmäßig auf, dabei hilft der Heizstab. Unter "
-                    f"{settings.hot_water_min:.0f} °C oben im Speicher kommt eine "
-                    "Warnung.",
-                    "Hot water needs more electricity per kWh of heat than "
-                    "heating, because it has to get hotter. The legionella "
-                    "protection heats up the tank regularly, and the immersion "
-                    "heater helps with that. You get a warning when"
-                    f" the top of the tank is below {settings.hot_water_min:.0f} °C.",
-                )
-            ),
-        ],
+            _tile(sensor("kwh_per_degree_day"), t("Pro Gradtag", "Per degree day")),
+            _tile(sensor("cop_heating_band"), t("AZ Heizen", "PF heating")),
+        ),
+        _row(
+            *zone_tables,
+            _with_macro(long_term_sensor, MONTHS, t),
+            _with_macro(long_term_sensor, COP_BANDS, t),
+            _with_macro(long_term_sensor, DEFROST_BANDS, t),
+            per_row=3,
+        ),
+        _note(
+            t(
+                "Vergleiche nur die Zeilen unter „Fairer Vergleich“: Dort liefen "
+                "die Startwerte bei gleichem Wetter. AZ heißt Arbeitszahl: so "
+                "viele kWh Wärme entstehen aus 1 kWh Strom. Höher ist besser.",
+                "Only compare the rows under “Fair comparison”: there, the "
+                "start values ran in the same weather. PF is the "
+                "performance factor: how many kWh of heat you get from 1 "
+                "kWh of electricity. Higher is better.",
+            )
+        )
+        if zone_tables
+        else None,
+        _note(
+            t(
+                "Heizgradtage messen, wie kalt ein Monat war (20 °C innen, "
+                "Heizgrenze "
+                "15 °C). Strom pro Heizgradtag macht Monate mit anderem Wetter "
+                "vergleichbar: Sinkt der Wert, läuft die Anlage sparsamer. Die "
+                "Arbeitszahl ist eine Schätzung aus den Werten der Wärmepumpe und "
+                "nur für Trends gedacht. Vergleiche nur Zeilen mit gleicher "
+                "Außentemperatur.",
+                "Degree days measure how cold a month was (20 °C inside, "
+                "heating below 15 °C outside). Electricity per degree day "
+                "makes months with different weather comparable: when it "
+                "goes down, the system runs more economically. The "
+                "performance factor is an estimate from the readings of the "
+                "heat pump and only meant for trends. Only compare rows "
+                "with the same outdoor temperature.",
+            )
+        ),
     )
-
-    efficiency = _section(
-        [
-            _heading(
-                t("Effizienz über Monate", "Efficiency over months"),
-                "mdi:chart-timeline-variant",
-                "title",
-            ),
-            _tile(
-                sensor("kwh_per_degree_day"),
-                t("Strom pro Heizgradtag", "Electricity per degree day"),
-                12,
-            ),
-            _tile(
-                sensor("cop_heating_band"),
-                t(
-                    "Arbeitszahl Heizen (Schätzung)",
-                    "Performance factor heating (estimate)",
-                ),
-                12,
-            ),
-            _with_macro(sensor("long_term"), MONTHS, t),
-            _with_macro(sensor("long_term"), COP_BANDS, t),
-            _note(
-                t(
-                    "Heizgradtage messen, wie kalt ein Monat war (20 °C innen, "
-                    "Heizgrenze "
-                    "15 °C). Strom pro Heizgradtag macht Monate mit anderem Wetter "
-                    "vergleichbar: Sinkt der Wert, läuft die Anlage sparsamer. Die "
-                    "Arbeitszahl ist eine Schätzung aus den Werten der Wärmepumpe und "
-                    "nur für Trends gedacht. Vergleiche nur Zeilen mit gleicher "
-                    "Außentemperatur.",
-                    "Degree days measure how cold a month was (20 °C inside, "
-                    "heating below 15 °C outside). Electricity per degree day "
-                    "makes months with different weather comparable: when it "
-                    "goes down, the system runs more economically. The "
-                    "performance factor is an estimate from the readings of the "
-                    "heat pump and only meant for trends. Only compare rows "
-                    "with the same outdoor temperature.",
-                )
-            ),
-        ],
-        [
-            _heading(
-                t("Heizkurve", "Heating curve"), "mdi:chart-bell-curve-cumulative"
-            ),
-            _tile(
-                sensor("room_7d"),
-                t("Raum Ø 7 Tage", "Room Ø 7 days"),
-                color="deep-orange",
-            ),
-            _tile(
-                sensor("heating_curve"),
-                t("Heizkurve", "Heating curve"),
-                color="deep-orange",
-            ),
-            _note(
-                t(
-                    f"Gewünscht sind {t.number(settings.room_target)} °C. Ist es über "
-                    "eine Woche im Schnitt ein halbes Grad wärmer oder kühler, "
-                    "lohnt es "
-                    "sich, die Heizkurve (Menü 1.30.1) um 1 zu ändern. Der Startwert "
-                    "ist dafür das falsche Mittel.",
-                    f"You want {t.number(settings.room_target)} °C. If it is "
-                    "half a degree warmer or cooler on average over one week, it "
-                    "is worth changing the "
-                    "heating curve (menu 1.30.1) by 1. The start value is the "
-                    "wrong tool for this.",
-                )
-            ),
-        ],
-    )
-
-    safety = _section(
-        [
-            _heading(t("Änderungsprotokoll", "Change log"), "mdi:history", "title"),
-            _with_macro(sensor("change_log"), CHANGES, t),
-        ],
-        [
-            _heading(t("Sicherheit", "Safety"), "mdi:shield-check-outline"),
+    safety = _topic(
+        _heading(t("Sicherheit", "Safety"), "mdi:shield-check-outline", "title"),
+        _row(
             _tile(source(CONF_ALARM), t("Alarm", "Alarm"), color="red"),
             _tile(
                 source(CONF_ALARM_COUNT),
@@ -1272,17 +1282,23 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 t("Alter der Messwerte", "Reading age"),
                 color="grey",
             ),
-            _note(
-                t(
-                    "Die Automatik schreibt nichts, solange ein Alarm aktiv ist, die "
-                    "Messwerte älter als 30 Minuten sind oder der Netzbetreiber "
-                    "sperrt.",
-                    "The automation writes nothing while an alarm is active, "
-                    "while the readings are older than 30 minutes or while the "
-                    "grid operator blocks the heat pump.",
-                )
+            _tile(
+                sensor("writes"),
+                t("EEPROM-Schreibzugriffe", "EEPROM writes"),
+                icon="mdi:memory",
+                color="deep-purple",
             ),
-        ],
+        ),
+        _note(
+            t(
+                "Die Automatik schreibt nichts, solange ein Alarm aktiv ist, die "
+                "Messwerte älter als 30 Minuten sind oder der Netzbetreiber "
+                "sperrt.",
+                "The automation writes nothing while an alarm is active, "
+                "while the readings are older than 30 minutes or while the "
+                "grid operator blocks the heat pump.",
+            )
+        ),
     )
 
     kinds = (
@@ -1302,30 +1318,23 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
 
     def long_term(days: int, period: str) -> list[Card | None]:
         """Build the statistics graphs for one time span."""
-        unit = t("Tag", "day") if period == "day" else t("Monat", "month")
         return [
             _statistics_many(
-                t(
-                    f"Vorlauf Ist und Soll, Rücklauf (Ø pro {unit})",
-                    f"Supply (actual and target), return (Ø per {unit})",
-                ),
+                t("Vorlauf und Rücklauf (Ø)", "Supply and return (Ø)"),
                 supply,
                 days=days,
                 period=period,
                 stat_types=["mean"],
             ),
             _statistics_many(
-                t(
-                    f"Verdichterfrequenz (Ø und Max pro {unit})",
-                    f"Compressor frequency (Ø and max per {unit})",
-                ),
+                t("Verdichterfrequenz (Ø, Max)", "Compressor frequency (Ø, max)"),
                 ((source(CONF_FREQUENCY), t("Frequenz", "Frequency"), "green"),),
                 days=days,
                 period=period,
                 stat_types=["mean", "max"],
             ),
             _statistics_many(
-                t(f"Starts nach Art (pro {unit})", f"Starts by type (per {unit})"),
+                t("Starts nach Art", "Starts by type"),
                 kinds,
                 days=days,
                 period=period,
@@ -1333,7 +1342,7 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 chart_type="bar",
             ),
             _statistics_many(
-                t(f"Abtauungen (pro {unit})", f"Defrosts (per {unit})"),
+                t("Abtauungen", "Defrosts"),
                 (
                     (
                         sensor("defrosts_today"),
@@ -1347,10 +1356,7 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 chart_type="bar",
             ),
             _statistics_many(
-                t(
-                    f"Laufzeit pro Kaltstart (Ø 14 Tage, je {unit})",
-                    f"Runtime per cold start (Ø 14 days, per {unit})",
-                ),
+                t("Laufzeit pro Kaltstart", "Runtime per cold start"),
                 (
                     (
                         sensor("runtime_per_start"),
@@ -1363,7 +1369,7 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 stat_types=["mean"],
             ),
             _statistics_many(
-                t(f"Strom (pro {unit})", f"Electricity (per {unit})"),
+                t("Strom", "Electricity"),
                 ((sensor("energy_today"), t("Strom", "Electricity"), "amber"),),
                 days=days,
                 period=period,
@@ -1371,10 +1377,7 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 chart_type="bar",
             ),
             _statistics_many(
-                t(
-                    f"Außentemperatur (Ø pro {unit})",
-                    f"Outdoor temperature (Ø per {unit})",
-                ),
+                t("Außentemperatur", "Outdoor temperature"),
                 ((source(CONF_OUTDOOR), t("Außen", "Outdoor"), "teal"),),
                 days=days,
                 period=period,
@@ -1382,100 +1385,70 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
             ),
         ]
 
+    today = [
+        _history(t("Vorlauf und Rücklauf", "Supply and return"), 24, *supply),
+        _history(t("Verdichterfrequenz", "Compressor frequency"), 24, *frequency),
+        _history(
+            t("Gradminuten und Startwert", "Degree minutes and start value"),
+            24,
+            (sensor("degree_minutes"), t("Gradminuten", "Degree minutes"), "blue"),
+            (source(CONF_START_VALUE), t("Startwert", "Start value"), "red"),
+        ),
+        _history(t("Starts nach Art", "Starts by type"), 24, *kinds),
+        _history(
+            t("Warmwasser", "Hot water"),
+            24,
+            (source(CONF_HOT_WATER_TOP), t("Oben (BT7)", "Top (BT7)"), "red"),
+            (
+                source(CONF_HOT_WATER_CHARGING),
+                t("Laden (BT6)", "Charging (BT6)"),
+                "orange",
+            ),
+        ),
+        _history(
+            t("Raum und außen", "Room and outdoor"),
+            24,
+            (source(CONF_ROOM), t("Raum", "Room"), "deep-orange"),
+            (source(CONF_OUTDOOR), t("Außen", "Outdoor"), "teal"),
+        ),
+        _history(
+            t("Durchfluss", "Flow"),
+            24,
+            (source(CONF_FLOW), t("Durchfluss BF1", "Flow BF1"), "cyan"),
+        ),
+        _history(
+            t("Heizungspumpe", "Heating pump"),
+            24,
+            (source(CONF_PUMP_SPEED), t("Pumpe GP1", "Pump GP1"), "grey"),
+        ),
+    ]
     history_view = [
-        _section(
-            [
-                _heading(t("Heute", "Today"), "mdi:calendar-today", "title"),
-                _history(
-                    t(
-                        "Vorlauf Ist und Soll, Rücklauf (24 h)",
-                        "Supply (actual and target), return (24 h)",
-                    ),
-                    24,
-                    *supply,
-                ),
-                _history(
-                    t(
-                        "Verdichterfrequenz Ist und Soll (24 h)",
-                        "Compressor frequency, actual and requested (24 h)",
-                    ),
-                    24,
-                    *frequency,
-                ),
-                _history(
-                    t(
-                        "Gradminuten und Startwert (24 h)",
-                        "Degree minutes and start value (24 h)",
-                    ),
-                    24,
-                    (
-                        sensor("degree_minutes"),
-                        t("Gradminuten", "Degree minutes"),
-                        "blue",
-                    ),
-                    (source(CONF_START_VALUE), t("Startwert", "Start value"), "red"),
-                ),
-                _history(
-                    t("Starts nach Art (48 h)", "Starts by type (48 h)"),
-                    48,
-                    *kinds,
-                    (source(CONF_DEFROST), t("Abtauung", "Defrost"), "light-blue"),
-                ),
-                _history(
-                    t("Durchfluss und Pumpe (24 h)", "Flow and pump (24 h)"),
-                    24,
-                    (
-                        source(CONF_FLOW),
-                        t("Durchfluss BF1 (l/min)", "Flow BF1 (l/min)"),
-                        "cyan",
-                    ),
-                    (
-                        source(CONF_PUMP_SPEED),
-                        t("Pumpe GP1 (%)", "Pump GP1 (%)"),
-                        "grey",
-                    ),
-                ),
-                _history(
-                    t("Warmwasser (48 h)", "Hot water (48 h)"),
-                    48,
-                    (source(CONF_HOT_WATER_TOP), t("Oben (BT7)", "Top (BT7)"), "red"),
-                    (
-                        source(CONF_HOT_WATER_CHARGING),
-                        t("Laden (BT6)", "Charging (BT6)"),
-                        "orange",
-                    ),
-                ),
-                _history(
-                    t("Raum und außen (48 h)", "Room and outdoor (48 h)"),
-                    48,
-                    (source(CONF_ROOM), t("Raum", "Room"), "deep-orange"),
-                    (source(CONF_OUTDOOR), t("Außen", "Outdoor"), "teal"),
-                ),
-            ]
+        _charts(
+            _heading(
+                t("Letzte 24 Stunden", "Last 24 hours"), "mdi:calendar-today", "title"
+            ),
+            today,
         ),
-        _section(
-            [
-                _heading(
-                    t("Langzeit: 30 Tage", "Long-term: 30 days"),
-                    "mdi:calendar-month",
-                    "title",
-                ),
-                *long_term(30, "day"),
-            ]
+        _charts(
+            _heading(
+                t("Letzte 30 Tage (pro Tag)", "Last 30 days (per day)"),
+                "mdi:calendar-month",
+                "title",
+            ),
+            long_term(30, "day"),
         ),
-        _section(
-            [
-                _heading(
-                    t("Langzeit: 12 Monate", "Long-term: 12 months"),
-                    "mdi:calendar-range",
-                    "title",
-                ),
-                *long_term(365, "month"),
-            ]
+        _charts(
+            _heading(
+                t("Letzte 12 Monate (pro Monat)", "Last 12 months (per month)"),
+                "mdi:calendar-range",
+                "title",
+            ),
+            long_term(365, "month"),
         ),
     ]
 
     summary = sensor("summary")
+    sources = _template(summary, SOURCES, t)
     overview = [
         _section(
             [
@@ -1517,7 +1490,7 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                     t("Warmwasser", "Hot water"),
                     color="red",
                 ),
-                _tile(source(CONF_ALARM), t("Alarm", "Alarm"), color="red"),
+                _tile(source(CONF_ALARM), t("Alarm", "Alarm"), 12, color="red"),
             ]
         ),
         _section(
@@ -1541,45 +1514,36 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                     "content": t.template(EXPLAINED),
                     "grid_options": {"columns": "full"},
                 },
+                sources and {**sources, "text_only": True},
             ]
         ),
     ]
 
     return {
         "views": [
-            {
-                "title": t("Übersicht", "Overview"),
-                "path": "uebersicht",
-                "type": "sections",
-                "max_columns": 3,
-                "sections": [section for section in overview if section is not None],
-            },
-            {
-                "title": t("Details", "Details"),
-                "path": "details",
-                "type": "sections",
-                "max_columns": 3,
-                "sections": [
-                    section
-                    for section in (
-                        control,
-                        compressor,
-                        starts,
-                        hot_water,
-                        efficiency,
-                        safety,
-                    )
-                    if section is not None
-                ],
-            },
-            {
-                "title": t("Verlauf", "History"),
-                "path": "verlauf",
-                "type": "sections",
-                "max_columns": 3,
-                "sections": [
-                    section for section in history_view if section is not None
-                ],
-            },
+            _view(t("Übersicht", "Overview"), "uebersicht", *overview),
+            _view(
+                t("Details", "Details"),
+                "details",
+                degree_minutes,
+                runs,
+                defrosts,
+                frequency_topic,
+                circuit,
+                temperatures,
+                hot_water,
+                efficiency,
+                safety,
+            ),
+            _view(t("Verlauf", "History"), "verlauf", *history_view),
+            _view(
+                t("Einstellungen", "Settings"),
+                "einstellungen",
+                automation,
+                zones,
+                schedule,
+                forecast,
+                changes,
+            ),
         ]
     }

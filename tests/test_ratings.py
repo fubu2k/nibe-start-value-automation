@@ -40,6 +40,7 @@ def test_guide_values() -> None:
     assert rate(defrosts_per_day=6.5) == {"Abtauungen pro Tag (Ø 14 Tage)": "ℹ️"}
     assert rate(room=20.4)["Raumtemperatur"] == "✅"
     assert rate(room=22.3)["Raumtemperatur"] == "⚠️"
+    assert rate(room=22.3, room_target=22.0)["Raumtemperatur"] == "✅"
     assert rate(add_heat_hours=0.0)["Heizstab (heute)"] == "✅"
     assert rate(add_heat_hours=1.5)["Heizstab (heute)"] == "⚠️"
 
@@ -48,11 +49,12 @@ def test_guide_values() -> None:
     ("length", "outdoor", "icon"),
     [
         (130, 0.0, "✅"),
-        (100, 0.0, "⚠️"),
-        (45, 0.0, "❗"),
+        (60, 0.0, "✅"),
+        (50, 0.0, "⚠️"),
+        (40, 0.0, "❗"),
         # Mild weather: short runs are hard to avoid, only harmful ones are red.
-        (45, 8.0, "⚠️"),
-        (75, 8.0, "⚠️"),
+        (40, 8.0, "⚠️"),
+        (75, 8.0, "✅"),
         (8, 8.0, "❗"),
         (130, 8.0, "✅"),
     ],
@@ -61,9 +63,9 @@ def test_runtime_by_weather(length: float, outdoor: float, icon: str) -> None:
     """The runtime is rated by the outdoor temperature."""
     name = "Laufzeit pro Kaltstart (Ø 14 Tage)"
     assert rate(run_length=length, outdoor_mean=outdoor) == {name: icon}
-    row = checks(Values(run_length=45, outdoor_mean=0.0))[0].as_dict()
-    assert row["value"] == "45 min"
-    assert row["guide"] == "mind. 1,5 h, Ziel 2 h"
+    row = checks(Values(run_length=40, outdoor_mean=0.0))[0].as_dict()
+    assert row["value"] == "40 min"
+    assert row["guide"] == "mind. 45 min, Ziel 1 h"
 
 
 @pytest.mark.parametrize("pump_type", ["air_water", "brine_water", "water_water"])
@@ -186,7 +188,12 @@ async def test_overview(
     # A warm room alone is no reason for a yellow light.
     assert value(hass, entry, "summary") == "good"
     views = async_build_dashboard(hass, entry)["views"]
-    assert [view["title"] for view in views] == ["Übersicht", "Details", "Verlauf"]
+    assert [view["title"] for view in views] == [
+        "Übersicht",
+        "Details",
+        "Verlauf",
+        "Einstellungen",
+    ]
     rendered = [
         Template(card["content"], hass).async_render(parse_result=False)
         for section in views[0]["sections"]
@@ -194,6 +201,10 @@ async def test_overview(
         if card["type"] == "markdown"
     ]
     assert rendered[0].startswith("## 🟢 Alles gut")
-    assert "| Raumtemperatur | 22,4 °C | etwa 20 °C | ⚠️ |" in rendered[1]
-    assert "Erdwärme (Sole/Wasser)" in rendered[1]
+    assert "| Raumtemperatur | 22,4 °C | Wunsch 21,0 °C | ⚠️ |" in rendered[1]
     assert "Sparschwein" in rendered[2]
+    assert "Erdwärme (Sole/Wasser)" in rendered[3]
+    # Every value that is off is explained below the light and comes first.
+    assert "**Raumtemperatur: 22,4 °C.** Jedes Grad" in rendered[0]
+    first = next(line for line in rendered[1].splitlines() if "°C" in line)
+    assert first.startswith("| Raumtemperatur")

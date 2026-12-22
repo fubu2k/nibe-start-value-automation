@@ -180,7 +180,7 @@
         },
         "data_description": {
           "add_heat_diff": "NIBE default 700 DM below the compressor start value.",
-          "room_target": "For the heating curve hint."
+          "room_target": "For the rating of the room temperature and the heating curve hint."
         }
       },
       "notify": {
@@ -200,8 +200,8 @@
         },
         "data_description": {
           "language": "Entity names and forms always follow the language of your Home Assistant profile. Languages other than German get English.",
-          "runtime_min": "Below this the overview shows ❗. Default 90 minutes.",
-          "runtime_good": "From here the overview shows ✅. Default 120 minutes."
+          "runtime_min": "Below this the overview shows ❗. Default 45 minutes.",
+          "runtime_good": "From here the overview shows ✅. Default 60 minutes."
         }
       }
     },

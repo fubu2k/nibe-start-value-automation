@@ -4,15 +4,15 @@ Free of Home Assistant imports. The texts are meant for people without technical
 background. They appear on the dashboard in German or English.
 
 Sources of the guide values:
-- Room temperature: Umweltbundesamt, about 20 °C in living areas, every degree
-  more costs about 6 % heating energy.
+- Room temperature: compared with the temperature the user wants. Every degree
+  more costs about 6 % heating energy (Umweltbundesamt).
 - Performance factor: Fraunhofer ISE field test 2025 in existing buildings,
   annual mean 3.4 for air-to-water and 4.3 for brine-to-water (ground source).
   For water-to-water (ground water) there is no comparable field test, the trade
   press names 4.5 to 5.0.
 - Starts: manufacturer information, 10 to 15 starts a day count as healthy.
 - Runtime per cold start: below 10 minutes is proven harmful. The goal is set
-  by the user, 90 minutes at least and 120 minutes by default.
+  by the user, 45 minutes at least and 60 minutes by default.
 - Cold starts per year: Fraunhofer ISE, 90 % of the plants below 5,500.
 - Spread for underfloor heating 5 to 7 K (BWP, VdZ), minimum flow of the
   VVM 320 400 l/h (NIBE installer manual).
@@ -47,8 +47,9 @@ class Level(IntEnum):
 
 # Guide values: (good up to / from, still acceptable up to / from)
 STARTS_GOOD, STARTS_ACCEPTABLE = 12, 20
-ROOM_GOOD = (19.0, 21.5)
-ROOM_ACCEPTABLE = (18.0, 23.0)
+# Kelvin around the temperature the user wants
+ROOM_GOOD = 1.0
+ROOM_ACCEPTABLE = 2.0
 # Fraunhofer ISE field test: 90 % of the plants stay below 5,500 starts a year.
 STARTS_PER_YEAR, STARTS_PER_YEAR_HIGH = 5500, 8000
 DAYS_PER_YEAR = 365
@@ -161,8 +162,8 @@ class Values:
 
     cold_per_day: float | None = None
     run_length: float | None = None
-    runtime_min: float = 90
-    runtime_good: float = 120
+    runtime_min: float = 45
+    runtime_good: float = 60
     # Outdoor mean of the last 6 hours and the limit for mild weather
     outdoor_mean: float | None = None
     mild_from: float = 5.0
@@ -357,20 +358,24 @@ def _comfort(values: Values, t: Texts) -> list[Check]:
     rows = []
     if values.room is not None:
         room = values.room
+        diff = room - values.room_target
         rows.append(
             Check(
                 t("Raumtemperatur", "Room temperature"),
                 f"{t.number(room)} °C",
-                t("etwa 20 °C", "about 20 °C"),
+                t(
+                    f"Wunsch {t.number(values.room_target)} °C",
+                    f"target {t.number(values.room_target)} °C",
+                ),
                 _rate(
-                    ROOM_GOOD[0] <= room <= ROOM_GOOD[1],
-                    ROOM_ACCEPTABLE[0] <= room <= ROOM_ACCEPTABLE[1],
+                    abs(diff) <= ROOM_GOOD,
+                    abs(diff) <= ROOM_ACCEPTABLE,
                 ),
                 t(
                     "Jedes Grad mehr kostet rund 6 % mehr Heizenergie.",
                     "Each extra degree costs about 6 % more heating energy.",
                 )
-                if room > ROOM_GOOD[1]
+                if diff > 0
                 else t("Es ist kühler als üblich.", "It is cooler than usual."),
                 comfort=True,
             )

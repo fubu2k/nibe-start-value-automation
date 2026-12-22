@@ -98,6 +98,7 @@ async def test_dashboard_in_both_languages(
         "Overview",
         "Details",
         "History",
+        "Settings",
     ]
     # Links keep working after a change of the language.
     assert [view["path"] for view in english["views"]] == [
@@ -126,7 +127,7 @@ async def test_dashboard_in_both_languages(
     entry.runtime_data.async_refresh_data()
     await hass.async_block_till_done()
     rendered = render(async_build_dashboard(hass, entry))
-    assert "| Room temperature | 21.0 °C | about 20 °C | ✅ |" in rendered
+    assert "| Room temperature | 21.0 °C | target 21.0 °C | ✅ |" in rendered
     assert "piggy bank" in rendered
     assert_english(rendered)
 
