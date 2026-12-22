@@ -17,8 +17,16 @@
           "supply_calc": "Calculated supply, climate system 1"
         },
         "data_description": {
+          "start_value": "The number entity of myUplink for menu 4.9.3. This is the only value this integration writes.",
+          "heating_stop": "Outdoor temperature from which the heat pump stops heating. Above it, nothing is written.",
+          "outdoor_raw": "The current value of the outdoor sensor. The integration builds its own 6-hour average from it.",
+          "nibe_avg": "The average the heat pump calculates itself. It is only used for comparison: if the own average is far off, nothing is written.",
+          "connectivity": "Shows whether myUplink reaches the heat pump. While it is offline, nothing is written.",
           "priority": "10 = standby, 20 = hot water, 30 = heating",
-          "compressor_status": "20 = off, 40 = starting, 60 = running"
+          "compressor_status": "20 = off, 40 = starting, 60 = running",
+          "defrost": "0 = no defrost, 1 = defrost is running. During a defrost, nothing is written.",
+          "supply_actual": "Temperature of the water that flows to the heating.",
+          "supply_calc": "The supply temperature the heat pump aims for. If the measured supply is far off while the compressor is running, nothing is written."
         }
       },
       "statistics": {
@@ -32,6 +40,15 @@
           "flow": "Flow sensor (BF1)",
           "pump_speed": "Heating medium pump speed (GP1)",
           "return_line": "Return line (BT3)"
+        },
+        "data_description": {
+          "degree_minutes": "The current degree minutes. They give the margin to the additional heat. They are never written.",
+          "frequency": "For runtimes, the compressor statistics and the evaluation per start value.",
+          "frequency_requested": "Only shown on the dashboard, next to the current frequency.",
+          "number_of_starts": "The counter of compressor starts. For starts per day and the evaluation per start value.",
+          "flow": "Water flow in the heating circuit in l/min. For the guide value of the flow.",
+          "pump_speed": "Only shown on the dashboard.",
+          "return_line": "For the difference between supply and return."
         }
       },
       "stages": {
@@ -47,6 +64,12 @@
           "initial_writes": "Previous write commands"
         },
         "data_description": {
+          "stage_warm": "Applies in mild weather. The value farthest from 0: the compressor waits longer before it starts.",
+          "stage_mild": "Applies while the outdoor temperature is between the two thresholds.",
+          "stage_cold": "Applies in cold weather. The value closest to 0: the compressor starts sooner.",
+          "t_high": "Refers to the 6-hour average of the outdoor temperature. Above it, the start value for mild weather applies.",
+          "t_low": "Below it, the start value for cold weather applies.",
+          "hysteresis": "The temperature has to pass a threshold by this much before the stage changes. This prevents switching back and forth.",
           "initial_writes": "Value of your old counter, otherwise 0."
         }
       },
@@ -66,8 +89,16 @@
           "supply_calc": "Calculated supply, climate system 1"
         },
         "data_description": {
+          "start_value": "The number entity of myUplink for menu 4.9.3. This is the only value this integration writes.",
+          "heating_stop": "Outdoor temperature from which the heat pump stops heating. Above it, nothing is written.",
+          "outdoor_raw": "The current value of the outdoor sensor. The integration builds its own 6-hour average from it.",
+          "nibe_avg": "The average the heat pump calculates itself. It is only used for comparison: if the own average is far off, nothing is written.",
+          "connectivity": "Shows whether myUplink reaches the heat pump. While it is offline, nothing is written.",
           "priority": "10 = standby, 20 = hot water, 30 = heating",
-          "compressor_status": "20 = off, 40 = starting, 60 = running"
+          "compressor_status": "20 = off, 40 = starting, 60 = running",
+          "defrost": "0 = no defrost, 1 = defrost is running. During a defrost, nothing is written.",
+          "supply_actual": "Temperature of the water that flows to the heating.",
+          "supply_calc": "The supply temperature the heat pump aims for. If the measured supply is far off while the compressor is running, nothing is written."
         }
       },
       "reconfigure_statistics": {
@@ -81,6 +112,15 @@
           "flow": "Flow sensor (BF1)",
           "pump_speed": "Heating medium pump speed (GP1)",
           "return_line": "Return line (BT3)"
+        },
+        "data_description": {
+          "degree_minutes": "The current degree minutes. They give the margin to the additional heat. They are never written.",
+          "frequency": "For runtimes, the compressor statistics and the evaluation per start value.",
+          "frequency_requested": "Only shown on the dashboard, next to the current frequency.",
+          "number_of_starts": "The counter of compressor starts. For starts per day and the evaluation per start value.",
+          "flow": "Water flow in the heating circuit in l/min. For the guide value of the flow.",
+          "pump_speed": "Only shown on the dashboard.",
+          "return_line": "For the difference between supply and return."
         }
       }
     },
@@ -115,6 +155,14 @@
           "t_high": "Upper threshold",
           "t_low": "Lower threshold",
           "hysteresis": "Hysteresis (± at each threshold)"
+        },
+        "data_description": {
+          "stage_warm": "Applies in mild weather. The value farthest from 0: the compressor waits longer before it starts.",
+          "stage_mild": "Applies while the outdoor temperature is between the two thresholds.",
+          "stage_cold": "Applies in cold weather. The value closest to 0: the compressor starts sooner.",
+          "t_high": "Refers to the 6-hour average of the outdoor temperature. Above it, the start value for mild weather applies.",
+          "t_low": "Below it, the start value for cold weather applies.",
+          "hysteresis": "The temperature has to pass a threshold by this much before the stage changes. This prevents switching back and forth."
         }
       },
       "timing": {
@@ -131,7 +179,14 @@
           "supply_tolerance": "Max. deviation of supply from setpoint"
         },
         "data_description": {
+          "time_1": "Time of the first check of the day.",
+          "time_1_retry": "Second try in case nothing could be written at the first time, for example because of hot water.",
+          "time_2": "Time of the second check of the day.",
+          "time_2_retry": "Second try for the second check.",
           "lock_hours": "Keep 11 hours for two checks a day. With 12, the second check would be blocked by seconds.",
+          "max_errors": "After this many writes in a row that the heat pump did not confirm, the automation turns itself off.",
+          "confirm_minutes": "How long the integration waits for the heat pump to report the new value.",
+          "max_deviation": "If the two averages are this far apart or more, the readings count as implausible and nothing is written.",
           "supply_tolerance": "Only applies while the compressor is running."
         }
       },
@@ -158,15 +213,19 @@
         "data_description": {
           "pump_type": "Sets the guide values on the dashboard, e.g. the usual performance factor.",
           "evaluate_zones": "Needs compressor frequency and number of starts.",
-          "weather": "Only entities with an hourly forecast. Leave empty for no forecast.",
           "energy": "Ideally a meter in kWh. A power in kW works as well, the integration then integrates it.",
           "heat_output": "Heat output of the compressor in kW, e.g. \"Heat capacity (EB101)\". Gives the performance factor.",
           "add_heat": "Power of the immersion heater in kW.",
           "room": "The easiest choice is the room sensor of the heat pump (BT50). Another room that is typical for the house works as well.",
           "reference_room": "Optional: a second room you want to keep an eye on, e.g. the bathroom. It is only shown. Set its wanted temperature on the dashboard under \"Settings\". Without it, only the room temperature counts.",
+          "hot_water_charging": "Sensor BT6 in the hot water tank. The integration uses it to recognize the legionella protection.",
+          "hot_water_top": "Sensor BT7 at the top of the tank. For the display and the push message \"Hot water too cold\".",
           "legionella": "E.g. \"Stop temp. per. increase\". Otherwise the value under \"Monitoring\" applies.",
           "alarm": "While an alarm is active, the automation writes nothing.",
-          "block": "Optional. myUplink does not report the utility lock in a documented way. Use e.g. a contact on the ripple control receiver. While on, the automation writes nothing."
+          "alarm_count": "Works instead of or together with the alarm above. More than 0 counts as an alarm.",
+          "block": "Optional. myUplink does not report the utility lock in a documented way. Use e.g. a contact on the ripple control receiver. While on, the automation writes nothing.",
+          "weather": "Only entities with an hourly forecast. Leave empty for no forecast.",
+          "forecast_hours": "This many hours of the forecast are taken into account."
         }
       },
       "monitoring": {
@@ -184,7 +243,11 @@
         "data_description": {
           "add_heat_diff": "NIBE default 700 DM below the compressor start value.",
           "room_target": "For the rating of the room temperature and the heating curve hint.",
-          "reference_room_target": "Only applies if you selected a reference room under \"Sources, evaluation and weather forecast\"."
+          "reference_room_target": "Only applies if you selected a reference room under \"Sources, evaluation and weather forecast\".",
+          "hot_water_min": "If the top of the tank is colder for more than 2 hours, you get a push message.",
+          "legionella_temp": "Only applies if no entity for it is selected under \"Sources, evaluation and weather forecast\".",
+          "legionella_days": "If the last legionella protection is longer ago, the overview points it out.",
+          "alerts": "Choose the messages you want to get."
         }
       },
       "notify": {
@@ -192,6 +255,9 @@
         "description": "These actions run after every change, on errors and for the push messages under \"Monitoring\". The variables `title` and `message` are available in templates. The old names `nachricht_titel` and `nachricht_text` still work.",
         "data": {
           "notify_actions": "Actions"
+        },
+        "data_description": {
+          "notify_actions": "For example the notification to your phone. Leave empty for no messages."
         }
       },
       "dashboard": {
@@ -203,6 +269,7 @@
           "runtime_good": "Runtime per cold start: good from"
         },
         "data_description": {
+          "show_dashboard": "Shows the page of the heat pump in the sidebar. Turn it off if you build your own dashboard.",
           "language": "Entity names and forms always follow the language of your Home Assistant profile. Languages other than German get English.",
           "runtime_min": "Below this the overview shows ❗ in cold weather and only ⚠️ in mild weather. Default 45 minutes.",
           "runtime_good": "From here the overview shows ✅. Default 60 minutes."

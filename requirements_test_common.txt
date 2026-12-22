@@ -1,0 +1,7 @@
+pytest-cov
+fnv-hash-fast
+home-assistant-frontend
+psutil-home-assistant
+sqlalchemy
+mypy==2.5.0
+ruff==0.17.8

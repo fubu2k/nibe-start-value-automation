@@ -11,7 +11,7 @@ import re
 from typing import Any
 
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from homeassistant.config_entries import SOURCE_USER
 from homeassistant.core import HomeAssistant, ServiceCall
@@ -341,3 +341,17 @@ def test_translation_files_match() -> None:
         for name in ("de", "en")
     )
     assert german == english
+
+
+@pytest.mark.parametrize("language", ["de", "en"])
+def test_every_form_field_is_explained(language: str) -> None:
+    """Each field of a form has a sentence that says what it is for."""
+    path = COMPONENT / "translations" / f"{language}.json"
+    content = json.loads(path.read_text(encoding="utf-8"))
+    for flow in ("config", "options"):
+        for step, texts in content[flow]["step"].items():
+            fields = texts.get("data", {})
+            assert list(texts.get("data_description", {})) == list(fields), (
+                flow,
+                step,
+            )

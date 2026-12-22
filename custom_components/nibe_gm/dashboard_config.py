@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from homeassistant.const import Platform
@@ -168,7 +168,7 @@ def _row(*cards: Card | None, per_row: int = SMALL) -> list[Card | None]:
     total = PAGE_COLUMNS * GRID_COLUMNS
     size = total // per_row
     if len(present) == 1:
-        widths: list[int | str] = ["full"]
+        widths: Sequence[int | str] = ["full"]
     else:
         missing = -len(present) % (2 * per_row if per_row == SMALL else per_row)
         if missing > len(present):
@@ -196,11 +196,11 @@ def _pairs(*tiles: Card | None) -> list[Card]:
     return present
 
 
-def _topic(heading: Card, *parts: Card | list[Card | None] | None) -> Card | None:
+def _topic(heading: Card, *parts: Card | Sequence[Card | None] | None) -> Card | None:
     """Build a section over the whole width of the page for one topic."""
     cards: list[Card | None] = [heading]
     for part in parts:
-        cards.extend(part if isinstance(part, list) else [part])
+        cards.extend([part] if part is None or isinstance(part, dict) else part)
     section = _section(cards)
     return section and {**section, "column_span": PAGE_COLUMNS}
 

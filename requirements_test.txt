@@ -1,8 +1,5 @@
-pytest-homeassistant-custom-component==0.13.375
-fnv-hash-fast
-# Same version as Home Assistant 2026.10, newer ones break the test plugin
-habluetooth==7.1.2
-home-assistant-frontend
-psutil-home-assistant
-sqlalchemy
-ruff==0.17.8
+# The official test helpers of Home Assistant. Their version is the Home Assistant
+# version the tests run against. "bluetooth" pins the Bluetooth packages that the
+# fixtures of the test helpers patch.
+pytest-homeassistant[bluetooth]==2026.12.3
+-r requirements_test_common.txt

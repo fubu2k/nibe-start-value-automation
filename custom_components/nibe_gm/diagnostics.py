@@ -8,11 +8,12 @@ from typing import Any
 from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.core import HomeAssistant
 
-from .const import CONF_NOTIFY_ACTIONS
+from .const import CONF_NOTIFY_ACTIONS, CONF_WEATHER
 from .coordinator import NibeGmConfigEntry
 
-# The actions may contain device names, phone numbers or tokens.
-TO_REDACT = {CONF_NOTIFY_ACTIONS}
+# The actions may contain device names, phone numbers or tokens. Weather entities
+# are often named after the place they are for.
+TO_REDACT = {CONF_NOTIFY_ACTIONS, CONF_WEATHER}
 
 
 async def async_get_config_entry_diagnostics(

@@ -14,7 +14,7 @@ import logging
 import re
 from typing import Any
 
-from homeassistant.components.automation import DATA_COMPONENT
+from homeassistant.components.automation import DOMAIN as AUTOMATION_DOMAIN
 from homeassistant.core import HomeAssistant
 
 from .const import (
@@ -166,7 +166,9 @@ def _clean(options: dict[str, Any]) -> dict[str, Any]:
 
 def async_import_settings(hass: HomeAssistant, start_value: str) -> Imported | None:
     """Return the settings of the first automation that writes the start value."""
-    component = hass.data.get(DATA_COMPONENT)
+    # The entity component of the automations. Its key is the domain in every
+    # supported version, the typed key has moved between modules.
+    component = hass.data.get(AUTOMATION_DOMAIN)
     if component is None:
         return None
     for automation in component.entities:

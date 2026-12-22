@@ -35,7 +35,8 @@ Do not post these in issues, discussions, pull requests or screenshots:
 - complete Home Assistant logs,
 - serial numbers, addresses and host names.
 
-The diagnostics file of this integration contains no passwords, and your notification actions are removed. It still shows
+The diagnostics file of this integration contains no passwords. Your notification actions and the name of your weather
+entity are removed. It still shows
 entity names, settings and readings of your system. Look through it before you share it.
 
 If a password or token was published by mistake, change it right away.

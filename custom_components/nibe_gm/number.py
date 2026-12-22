@@ -6,6 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
 import math
+from typing import override
 
 from homeassistant.components.number import (
     NumberDeviceClass,
@@ -211,20 +212,24 @@ class NibeGmNumber(NibeGmEntity, NumberEntity):
     entity_description: NibeGmNumberDescription
 
     @property
+    @override
     def native_value(self) -> float:
         """Return the setting."""
         return self.entity_description.value_fn(self.coordinator.settings)
 
     @property
+    @override
     def native_min_value(self) -> float:
         """Return the lowest value that fits the other settings."""
         return self.entity_description.min_fn(self.coordinator.settings)
 
     @property
+    @override
     def native_max_value(self) -> float:
         """Return the highest value that fits the other settings."""
         return self.entity_description.max_fn(self.coordinator.settings)
 
+    @override
     async def async_set_native_value(self, value: float) -> None:
         """Save the setting."""
         self.coordinator.async_change_setting(self.entity_description.key, value)

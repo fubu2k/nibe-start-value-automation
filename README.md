@@ -116,9 +116,9 @@ You find all safety checks in the [in-depth guide](docs/guide.md#how-the-integra
 
 ## Install
 
-**You need:** Home Assistant 2026.10 or newer, the myUplink integration and myUplink Premium (without Premium, nobody can change values).
+**You need:** Home Assistant 2026.12 or newer, the myUplink integration and myUplink Premium (without Premium, nobody can change values).
 
-**With the Marketplace (Home Assistant 2026.11 or newer)**
+**With the Marketplace**
 
 1. Click the button at the top of this page that opens the repository. Or do it by hand: go to *Settings → Marketplace*, choose *Add from link*, enter this address and pick "Integration" as the type:
    `https://github.com/fubu2k/nibe-start-value-automation`
@@ -127,7 +127,7 @@ You find all safety checks in the [in-depth guide](docs/guide.md#how-the-integra
 
 After that, Home Assistant tells you about updates by itself.
 
-**With HACS (Home Assistant 2026.10):** *HACS → three dots → Custom repositories*, same address, type "Integration".
+**With HACS, if you still use it:** *HACS → three dots → Custom repositories*, same address, type "Integration".
 
 **By hand:** Copy the folder `custom_components/nibe_gm` to `/config/custom_components/nibe_gm` and restart Home Assistant.
 
@@ -189,6 +189,30 @@ The sliders and times are on the dashboard under *Settings*. Everything else is 
 **Example:** the sensors for the house and for the reference room are under *Sources, evaluation and weather forecast*:
 
 ![Fields for the room sensors](docs/choose-sensors.png)
+
+## Supported heat pumps and limits
+
+- **Tested with one system:** VVM 320 E with the outdoor unit F2040 and underfloor heating. Other NIBE heat pumps should work if myUplink shows the entities from the [list](#set-up). They are not tested. Please report what you find.
+- **myUplink Premium is needed.** Without it, nobody can change values, and the start value stays as it is.
+- **Everything goes through the myUplink cloud.** Readings arrive about once a minute. If myUplink or your internet connection is down, the integration writes nothing and waits.
+- **One heat pump per Home Assistant.** The integration can be set up once.
+- **German and English only.** Other languages get English.
+- The integration does not detect a block by the grid operator by itself ([utility lock](docs/guide.md#utility-lock)).
+
+## Troubleshooting
+
+| What you see | What to do |
+|---|---|
+| The setup form does not find an entity | It is still turned off in myUplink. Turn it on ([list](#set-up)), wait a minute and open the form again. |
+| Nothing is written | Look at the sensor *Status*. It names the reason, for example hot water, defrost, lock time or old readings. Most reasons end by themselves. Is the switch *Automation* on, and is no pause active? |
+| Status stays at "Heat pump offline" or "Readings outdated, no change" | Check in the myUplink app whether the heat pump is online. Then reload the myUplink integration under *Devices & services*. |
+| The automation turned itself off | The heat pump did not confirm a new value several times in a row. Home Assistant shows this under *Settings → Repairs*. Check the start value in myUplink or on the display, then turn the switch *Automation* on again. |
+| *Repairs* warns about a second automation | Another automation also uses the start value. Turn it off. Only one may write. |
+| No push messages arrive | Run your actions under *Configure → Notification* once by hand in the developer tools. Check which messages are selected under *Configure → Monitoring and push messages*. |
+| The dashboard is missing in the sidebar | Turn on *Show dashboard in the sidebar* under *Configure → Dashboard, language and guide values*. |
+| A chart or a card is missing | Its source entity is not selected. Add it under *Configure* or through *Reconfigure*. |
+
+**More details for a bug report:** open the integration under *Devices & services*, choose *Enable debug logging*, wait until the problem shows up again and turn it off. Home Assistant then offers the log as a download. When the heat pump goes offline and when it is back, the log gets one line each.
 
 ## Words used here
 

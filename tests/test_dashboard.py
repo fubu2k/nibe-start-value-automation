@@ -7,8 +7,8 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-from pytest_homeassistant_custom_component.typing import WebSocketGenerator
+from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.typing import WebSocketGenerator
 
 from homeassistant.components.frontend import DATA_PANELS
 from homeassistant.config_entries import ConfigEntryState
@@ -125,12 +125,17 @@ async def test_control_without_dashboard(
 async def test_diagnostics(
     hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
 ) -> None:
-    """Notification actions are redacted."""
+    """Notification actions and the weather entity are redacted."""
     hass.config_entries.async_update_entry(
         entry,
-        options={**entry.options, "notify_actions": [{"action": "notify.geheim"}]},
+        options={
+            **entry.options,
+            "notify_actions": [{"action": "notify.geheim"}],
+            "weather": "weather.musterstadt",
+        },
     )
     assert await hass.config_entries.async_setup(entry.entry_id)
     result = await async_get_config_entry_diagnostics(hass, entry)
     assert "geheim" not in str(result)
+    assert "musterstadt" not in str(result)
     assert result["sources"]["start_value"] == "-300.0"

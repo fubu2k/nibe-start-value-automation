@@ -183,6 +183,15 @@ Choose them under *Configure → Monitoring and push messages*. They are sent wi
 
 If you already have your own automation for cold hot water, turn one of the two off. Otherwise you get the message twice.
 
+**Example for a message to your phone.** Enter this under *Configure → Notification*. Replace `my_phone` with the name of your phone in the Home Assistant app:
+
+```yaml
+- action: notify.mobile_app_my_phone
+  data:
+    title: "{{ title }}"
+    message: "{{ message }}"
+```
+
 ### Margin to the additional heat
 
 The additional heat starts when the degree minutes fall a certain amount below the start value of the compressor. The NIBE default is 700 DM (menu 4.9.3). The integration shows this point, the margin right now and the smallest margin of the day. If the smallest margin is below 300 DM, do not lower the start value for cold weather any further. If you changed the 700 DM on your heat pump, enter your number in the settings as well.
