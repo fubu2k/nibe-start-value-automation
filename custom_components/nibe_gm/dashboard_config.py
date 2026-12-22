@@ -1067,10 +1067,7 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
             ),
             _tile(
                 sensor("after_defrost_per_day"),
-                t(
-                    "Warmstarts nach Abtauung (Ø pro Tag)",
-                    "Warm starts after defrost (Ø per day)",
-                ),
+                t("Nach Abtauung Ø", "After defrost Ø"),
                 color="orange",
             ),
             _tile(
@@ -1251,7 +1248,7 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
             ),
             _tile(
                 sensor("cop_today"),
-                t("Arbeitszahl heute (Schätzung)", "PF today (estimate)"),
+                t("AZ heute", "PF today"),
                 color="green",
             ),
             _tile(sensor("kwh_per_degree_day"), t("Pro Gradtag", "Per degree day")),

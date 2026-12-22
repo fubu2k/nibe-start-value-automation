@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.12.1
+
+- Two tiles on the Details page have shorter names, so a phone no longer cuts them off: *After defrost Ø* (warm starts after a defrost, average per day) and *PF today* (performance factor of today, an estimate).
+
 ## 1.12.0
 
 - **New sliders for the wanted temperatures** on the Settings page: one for the house, one for the reference room. A link leads straight to the place where you choose the sensors.
