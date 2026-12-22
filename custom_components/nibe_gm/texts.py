@@ -34,8 +34,14 @@ class Texts:
         """Resolve all [[Deutsch||English]] markers of a template."""
         return _MARKER.sub(lambda match: self(match[1], match[2]), text)
 
-    def number(self, value: float, digits: int = 1) -> str:
-        """Format a number with the decimal separator of the language."""
+    def number(self, value: float | None, digits: int = 1) -> str:
+        """Format a number with the decimal separator of the language.
+
+        A missing reading gives a dash. Texts are also put together while their
+        value is unknown, for example while the heat pump is offline.
+        """
+        if value is None:
+            return "–"
         text = f"{value:.{digits}f}"
         return text.replace(".", ",") if self.german else text
 

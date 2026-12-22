@@ -11,7 +11,7 @@ import logging
 import math
 from typing import Any
 
-import voluptuous as vol
+import probatio as vol
 
 from homeassistant.components.automation import automations_with_entity
 from homeassistant.components.number import (
@@ -366,6 +366,8 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         # Alert name -> since when its condition holds; names already sent
         self._alert_since: dict[str, datetime] = {}
         self._alerts_sent: set[str] = set()
+        # Whether the heat pump delivered readings at the last look, for the log
+        self._reachable = True
         self._zones_saved = dt_util.utcnow()
 
         self._outdoor = StepHistory(MEAN_WINDOW)
@@ -758,12 +760,30 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         if now - self._zones_saved >= ZONES_SAVE_INTERVAL:
             self._zones_saved = now
             self._store.async_delay_save(self._stored_data, STORAGE_SAVE_DELAY)
+        self._async_log_availability(now)
         self._async_check_alerts(now)
         if self._forecast_due(now):
             self.config_entry.async_create_background_task(
                 self.hass, self._async_update_forecast(), f"{DOMAIN} forecast"
             )
         self.async_refresh_data()
+
+    @callback
+    def _async_log_availability(self, now: datetime) -> None:
+        """Log once when the readings stop and once when they are back."""
+        reachable = (
+            self._is_on(CONF_CONNECTIVITY) and self._data_age(now) <= STALE_AFTER
+        )
+        if reachable == self._reachable:
+            return
+        self._reachable = reachable
+        if reachable:
+            _LOGGER.info("The heat pump delivers readings again")
+        else:
+            _LOGGER.info(
+                "The heat pump is offline or delivers no new readings. "
+                "Nothing is written until they are back"
+            )
 
     @callback
     def async_refresh_data(self) -> None:

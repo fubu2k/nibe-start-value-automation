@@ -1,0 +1,107 @@
+# Our own check against the Home Assistant integration quality scale.
+# Home Assistant only grades its built-in integrations. For a custom integration
+# this file is a checklist, not an official grade. Rule list: Home Assistant 2026.12.
+rules:
+  # Bronze
+  action-setup: done
+  appropriate-polling:
+    status: exempt
+    comment: Nothing is polled. The integration listens to state changes of the source entities.
+  brands: done
+  common-modules: done
+  config-flow: done
+  config-flow-test-coverage: done
+  dependency-transparency:
+    status: exempt
+    comment: The integration has no requirements.
+  docs-actions: done
+  docs-conditions:
+    status: exempt
+    comment: The integration provides no conditions.
+  docs-high-level-description: done
+  docs-installation-instructions: done
+  docs-removal-instructions: done
+  docs-triggers:
+    status: exempt
+    comment: The integration provides no triggers.
+  entity-event-setup:
+    status: exempt
+    comment: Entities get their values from the coordinator and subscribe to nothing themselves.
+  entity-unique-id: done
+  has-entity-name: done
+  runtime-data: done
+  test-before-configure:
+    status: done
+    comment: There is no connection to test. The forms check that every selected entity exists.
+  test-before-setup:
+    status: exempt
+    comment: >-
+      There is no device or service to reach. The sources belong to myUplink and may
+      appear after this integration. Missing readings are a normal state that blocks
+      every write and is shown by the status sensor.
+  unique-config-entry: done
+
+  # Silver
+  action-exceptions: done
+  config-entry-unloading: done
+  docs-configuration-parameters: done
+  docs-installation-parameters: done
+  entity-unavailable:
+    status: exempt
+    comment: >-
+      Switch, pause and sliders are settings of the integration and must stay usable
+      while the heat pump is offline. Calculated sensors show "unknown" when their
+      readings are missing, the status sensor names the reason.
+  integration-owner: done
+  log-when-unavailable: done
+  parallel-updates: done
+  reauthentication-flow:
+    status: exempt
+    comment: The integration has no credentials. myUplink handles the login.
+  test-coverage: done
+
+  # Gold
+  devices: done
+  diagnostics: done
+  discovery:
+    status: exempt
+    comment: There is no device to discover. The setup finds the myUplink entities by their parameter ID.
+  discovery-update-info:
+    status: exempt
+    comment: There is no device to discover.
+  docs-data-update: done
+  docs-examples: done
+  docs-known-limitations: done
+  docs-supported-devices: done
+  docs-supported-functions: done
+  docs-troubleshooting: done
+  docs-use-cases: done
+  dynamic-devices:
+    status: exempt
+    comment: The integration has one service device.
+  entity-category: done
+  entity-device-class: done
+  entity-disabled-by-default:
+    status: exempt
+    comment: The built-in dashboard shows every entity. A disabled one would leave a gap there.
+  entity-translations: done
+  exception-translations: done
+  icon-translations: done
+  reconfiguration-flow: done
+  repair-issues: done
+  stale-devices:
+    status: exempt
+    comment: >-
+      The integration has one service device. Entities of sources that were removed
+      are deleted on the next start.
+
+  # Platinum
+  async-dependency:
+    status: exempt
+    comment: The integration has no requirements.
+  inject-websession:
+    status: exempt
+    comment: The integration opens no connections.
+  strict-typing:
+    status: done
+    comment: mypy runs in strict mode in the workflow. The explicit-override check of Home Assistant is not enabled yet.
