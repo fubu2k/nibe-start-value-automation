@@ -162,7 +162,7 @@ If you have added the degree minutes, the table also shows the lowest value for 
 
 The automation writes nothing while
 
-- the heat pump reports an **alarm**,
+- the heat pump reports an **alarm** (only if you chose the alarm sensor in the sources),
 - there have been no new readings for more than **30 minutes**, even though myUplink says it is connected,
 - your **electricity grid operator blocks** the heat pump (only with your own entity for this, see below).
 

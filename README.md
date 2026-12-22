@@ -96,7 +96,7 @@ If it is about to get cold, the automation can react earlier. This is optional: 
 
 ![Choice of the push messages](docs/push-messages.png)
 
-You choose what you want to hear about, for example an alarm, hot water that is too cold or the electric heater running ([when each message is sent](docs/guide.md#push-messages)).
+You choose what you want to hear about, for example an alarm, hot water that is too cold or the electric heater running ([when each message is sent](docs/guide.md#push-messages)). Some messages need their sensor, for example the alarm or the hot water temperature. You choose it under *Sources, evaluation and weather forecast*.
 
 ### 10. Details: every reading for experts
 
@@ -108,7 +108,8 @@ Sorted by topic, with a short explanation below each one: additional heat, runti
 
 - It changes **one single value** and never touches anything else.
 - It checks **twice a day** and only writes if another value fits better. At least 11 hours pass between two writes (default).
-- It writes **nothing** while hot water is being made, during a defrost, during an alarm or when readings are missing.
+- It writes **nothing** while hot water is being made, during a defrost or when readings are missing.
+- It also writes nothing during an **alarm** if you chose the alarm sensor of your heat pump under *Sources, evaluation and weather forecast*. We recommend that.
 - After two errors in a row it turns itself off and tells you.
 
 You find all safety checks in the [in-depth guide](docs/guide.md#how-the-integration-works).
