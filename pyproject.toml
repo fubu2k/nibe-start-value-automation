@@ -44,7 +44,7 @@ addopts = "-p no:respx"
 testpaths = ["tests"]
 
 [tool.coverage.report]
-fail_under = 95
+fail_under = 97
 show_missing = true
 
 # Same checks as Home Assistant uses for integrations with strict typing

@@ -236,6 +236,8 @@ The sliders and times are on the dashboard under *Settings*. Everything else is 
 
 All technical details are in the [in-depth guide](docs/guide.md).
 
+The integration follows the rules of the [Home Assistant Quality Scale](https://www.home-assistant.io/docs/quality_scale/). Home Assistant only grades its own built-in integrations, so this is not an official grade. Our own checklist is in [`quality_scale.yaml`](custom_components/nibe_gm/quality_scale.yaml).
+
 Please report bugs and ideas as an [issue](https://github.com/fubu2k/nibe-start-value-automation/issues), in English or German. It helps to attach the diagnostics file, which you can download from the integration under *Devices & services*. The [changelog](CHANGELOG.md) lists what has changed. Please report security problems privately, see the [security policy](SECURITY.md).
 
 The code is under the [MIT license](LICENSE). Please also read the [disclaimer](DISCLAIMER.md).
