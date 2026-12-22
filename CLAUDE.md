@@ -122,7 +122,9 @@ pytest
 - Merge only when all checks are green and the owner wants it.
 - Release only when the owner asks for it: tag `vX.Y.Z` on `main`, the same version as in `manifest.json`, notes from
   the changelog, not a pre-release. A tag alone is not enough for the Marketplace.
-- Do not rename the repository or the domain `nibe_gm`. Installations and the catalog entry depend on them.
+- Do not rename the repository or the domain `nibe_gm`. Installations and the catalog entry depend on them. The
+  repository was called `nibe-vvm320-startwert-automation` until 1.8.0. Never create a new one with that name, it would
+  break the redirect of the old links.
 
 ## 7. Working on a real Home Assistant
 

@@ -1,15 +1,15 @@
 {
   "domain": "nibe_gm",
-  "name": "NIBE Startwert-Automatik",
+  "name": "NIBE Start Value Automation",
   "after_dependencies": ["automation", "myuplink", "recorder", "weather"],
   "categories": ["climate.heat_pumps_air_conditioning"],
   "codeowners": ["@fubu2k"],
   "config_flow": true,
   "dependencies": ["frontend", "lovelace"],
-  "documentation": "https://github.com/fubu2k/nibe-vvm320-startwert-automation",
+  "documentation": "https://github.com/fubu2k/nibe-start-value-automation",
   "integration_type": "service",
   "iot_class": "calculated",
-  "issue_tracker": "https://github.com/fubu2k/nibe-vvm320-startwert-automation/issues",
+  "issue_tracker": "https://github.com/fubu2k/nibe-start-value-automation/issues",
   "requirements": [],
   "single_config_entry": true,
   "version": "1.9.0"

@@ -7,7 +7,7 @@ expose data or give someone access, and ways to make the integration write to th
 
 Please report security problems **privately**, not in a public issue, discussion or pull request:
 
-[Report a vulnerability](https://github.com/fubu2k/nibe-vvm320-startwert-automation/security/advisories/new)
+[Report a vulnerability](https://github.com/fubu2k/nibe-start-value-automation/security/advisories/new)
 (*Security* tab → *Report a vulnerability*)
 
 Only you and the maintainer can see the report. English or German is fine. This helps:
@@ -56,4 +56,4 @@ Not in scope:
 - attacks by somebody who already has administrator rights in Home Assistant.
 
 Ordinary bugs without a security effect belong in the
-[issues](https://github.com/fubu2k/nibe-vvm320-startwert-automation/issues).
+[issues](https://github.com/fubu2k/nibe-start-value-automation/issues).

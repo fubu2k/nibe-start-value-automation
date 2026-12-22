@@ -1,14 +1,14 @@
 # NIBE Start Value Automation for Home Assistant
 
-[![Validate](https://github.com/fubu2k/nibe-vvm320-startwert-automation/actions/workflows/validate.yml/badge.svg)](https://github.com/fubu2k/nibe-vvm320-startwert-automation/actions/workflows/validate.yml)
-[![Release](https://img.shields.io/github/v/release/fubu2k/nibe-vvm320-startwert-automation)](https://github.com/fubu2k/nibe-vvm320-startwert-automation/releases)
+[![Validate](https://github.com/fubu2k/nibe-start-value-automation/actions/workflows/validate.yml/badge.svg)](https://github.com/fubu2k/nibe-start-value-automation/actions/workflows/validate.yml)
+[![Release](https://img.shields.io/github/v/release/fubu2k/nibe-start-value-automation)](https://github.com/fubu2k/nibe-start-value-automation/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
 
 A custom integration for NIBE heat pumps with myUplink. It adjusts one setting of the heat pump, the compressor start value (menu 4.9.3), to the outdoor temperature. A ready-made dashboard is included.
 
-The German name is "NIBE Startwert-Automatik". You see it in the Marketplace.
+In a German Home Assistant, the integration is called "NIBE Startwert-Automatik".
 
-[![Open in the Marketplace](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=fubu2k&repository=nibe-vvm320-startwert-automation&category=integration)
+[![Open in the Marketplace](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=fubu2k&repository=nibe-start-value-automation&category=integration)
 [![Set up the integration](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=nibe_gm)
 
 > ⚠️ **Use at your own risk.** This project changes a setting in your heat pump. The default values come from **one** system (VVM 320 E with F2040 outdoor unit and underfloor heating). They are **not** right for every house. There is **no warranty and no liability** (see the [disclaimer](DISCLAIMER.md)). This project is not connected to NIBE or myUplink.
@@ -81,9 +81,9 @@ All guide values are for typical houses. Yours can differ without anything being
 **With the Marketplace (Home Assistant 2026.11 or newer)**
 
 1. Click the button at the top of this page that opens the repository. Or do it by hand: go to *Settings → Marketplace*, choose *Add from link*, enter this address and pick "Integration" as the type:
-   `https://github.com/fubu2k/nibe-vvm320-startwert-automation`
+   `https://github.com/fubu2k/nibe-start-value-automation`
 2. For a repository added by link, Home Assistant asks you once to connect to GitHub.
-3. Install "NIBE Startwert-Automatik" and restart Home Assistant.
+3. Install "NIBE Start Value Automation" and restart Home Assistant.
 
 After that, Home Assistant tells you about updates by itself.
 
@@ -123,7 +123,7 @@ How to do it: go to *Settings → Devices & services → myUplink → Entities* 
 
 ## Switch from the old automation or blueprint
 
-This project used to be a blueprint. The integration replaces it, and the blueprint is no longer maintained. An existing automation keeps running until you turn it off. The old files are still available in [version v.1.0.0](https://github.com/fubu2k/nibe-vvm320-startwert-automation/tree/v.1.0.0).
+This project used to be a blueprint. The integration replaces it, and the blueprint is no longer maintained. An existing automation keeps running until you turn it off. The old files are still available in [version v.1.0.0](https://github.com/fubu2k/nibe-start-value-automation/tree/v.1.0.0).
 
 1. Turn the old automation **off** before you turn on the new one. Otherwise both change the heat pump. If another active automation still uses the start value, the integration warns you under *Repairs*.
 2. The setup copies the values of your running automation (the blueprint or the hand-written version it came from): stages, thresholds, hysteresis, check times, lock time, waiting time, the limits for the safety checks and the counter of write commands. The form tells you which automation they come from. Anything that cannot be read safely keeps its default value.
@@ -324,6 +324,6 @@ The integration opens no connections of its own and knows no passwords. It reads
 
 ## Help and license
 
-Please report bugs and ideas as an [issue](https://github.com/fubu2k/nibe-vvm320-startwert-automation/issues), in English or German. It helps to attach the diagnostics file, which you can download from the integration under *Devices & services*. The [changelog](CHANGELOG.md) lists what has changed. Please report security problems privately, see the [security policy](SECURITY.md).
+Please report bugs and ideas as an [issue](https://github.com/fubu2k/nibe-start-value-automation/issues), in English or German. It helps to attach the diagnostics file, which you can download from the integration under *Devices & services*. The [changelog](CHANGELOG.md) lists what has changed. Please report security problems privately, see the [security policy](SECURITY.md).
 
 The code is under the [MIT license](LICENSE). Please also read the [disclaimer](DISCLAIMER.md).

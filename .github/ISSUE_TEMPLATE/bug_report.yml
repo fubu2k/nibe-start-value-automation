@@ -45,5 +45,5 @@ body:
     attributes:
       label: Diagnostics file
       description: >-
-        Settings → Devices & services → NIBE Startwert-Automatik → three dots → Download diagnostics.
+        Settings → Devices & services → NIBE Start Value Automation → three dots → Download diagnostics.
         It contains no passwords, but look through it before you share it.
