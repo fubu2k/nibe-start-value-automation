@@ -9,7 +9,7 @@ from enum import StrEnum
 from functools import partial
 import logging
 import math
-from typing import Any
+from typing import Any, override
 
 import probatio as vol
 
@@ -390,6 +390,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
 
     # --- Setup and teardown -------------------------------------------------
 
+    @override
     async def _async_setup(self) -> None:
         """Load stored data, read the recorder and start the listeners."""
         stored = await self._store.async_load()
@@ -790,6 +791,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         """Recalculate all values and update the entities."""
         self.async_set_updated_data(self._calculate())
 
+    @override
     async def _async_update_data(self) -> NibeGmData:
         """Return the calculated values."""
         self._async_check_conflicts()

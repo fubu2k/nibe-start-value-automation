@@ -21,7 +21,7 @@ Home Assistant custom integration `nibe_gm` for NIBE heat pumps with myUplink. I
 outdoor temperature in three stages and brings its own dashboard, statistics and alerts. It is installed through the
 Home Assistant Marketplace (HACS before 2026.11).
 
-- Python 3.14, Home Assistant 2026.11 or newer (`hacs.json`). `except A, B:` without parentheses is valid here.
+- Python 3.14, Home Assistant 2026.12 or newer (`hacs.json`). `except A, B:` without parentheses is valid here.
 - Validation uses `probatio` (`import probatio as vol`), which replaced voluptuous in Home Assistant. Do not import
   `voluptuous` or `httpx` directly.
 - No runtime dependencies and no connections of its own. It reads states and calls `number.set_value` of myUplink.

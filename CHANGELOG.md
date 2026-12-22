@@ -3,7 +3,8 @@
 ## 1.11.0
 
 - **Fixed: push messages could stop without notice.** If you had entered notification actions and a reading was missing, no message was sent, not even for an alarm. This happened without the sensor for the top of the hot water tank (BT7) or the degree minutes, and whenever the heat pump was offline. The values on the dashboard then also updated less often. The control of the start value was not affected.
-- **Home Assistant 2026.11 or newer is needed now** (before: 2026.10). The integration is tested with 2026.11 and 2026.12.
+- **Home Assistant 2026.12 or newer is needed now** (before: 2026.10). The tests run with 2026.12.0 and with the newest 2026.12 version.
+- The diagnostics file no longer contains the name of your weather entity. It often gives away where you live.
 - Every field in the setup and under *Configure* now has a sentence that says what it is for.
 - The log gets one line when the heat pump goes offline or stops sending readings, and one line when it is back.
 - README: new sections *Supported heat pumps and limits* and *Troubleshooting*, and an example for a message to your phone.

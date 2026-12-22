@@ -104,4 +104,4 @@ rules:
     comment: The integration opens no connections.
   strict-typing:
     status: done
-    comment: mypy runs in strict mode in the workflow. The explicit-override check of Home Assistant is not enabled yet.
+    comment: mypy runs in strict mode in the workflow, with the extra checks Home Assistant uses.

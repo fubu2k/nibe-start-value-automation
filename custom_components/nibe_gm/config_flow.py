@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, override
 
 import probatio as vol
 
@@ -312,6 +312,7 @@ class NibeGmConfigFlow(ConfigFlow, domain=DOMAIN):
 
     @staticmethod
     @callback
+    @override
     def async_get_options_flow(config_entry: ConfigEntry) -> NibeGmOptionsFlow:
         """Return the options flow."""
         return NibeGmOptionsFlow()
@@ -344,6 +345,7 @@ class NibeGmConfigFlow(ConfigFlow, domain=DOMAIN):
             if self.hass.states.get(entity_id) is None
         }
 
+    @override
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:

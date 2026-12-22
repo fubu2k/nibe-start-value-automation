@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, override
 
 from homeassistant.components.switch import SwitchEntity, SwitchEntityDescription
 from homeassistant.core import HomeAssistant
@@ -33,14 +33,17 @@ class NibeGmSwitch(NibeGmEntity, SwitchEntity):
     """Turns the automation on and off."""
 
     @property
+    @override
     def is_on(self) -> bool:
         """Return whether the automation is active."""
         return self.coordinator.data.enabled
 
+    @override
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Turn the automation on."""
         await self.coordinator.async_set_enabled(True)
 
+    @override
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn the automation off."""
         await self.coordinator.async_set_enabled(False)
@@ -50,14 +53,17 @@ class NibeGmForecastSwitch(NibeGmEntity, SwitchEntity):
     """Lets the weather forecast take part in the decision."""
 
     @property
+    @override
     def is_on(self) -> bool:
         """Return whether the forecast is used."""
         return self.coordinator.uses_forecast
 
+    @override
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Use the forecast."""
         await self.coordinator.async_set_use_forecast(True)
 
+    @override
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Decide by the measured mean only."""
         await self.coordinator.async_set_use_forecast(False)

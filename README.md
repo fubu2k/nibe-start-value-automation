@@ -77,7 +77,7 @@ All guide values are for typical houses. Yours can differ without anything being
 
 ## Install
 
-**You need:** Home Assistant 2026.11 or newer, the myUplink integration and myUplink Premium (without Premium, nobody can change values).
+**You need:** Home Assistant 2026.12 or newer, the myUplink integration and myUplink Premium (without Premium, nobody can change values).
 
 **With the Marketplace**
 

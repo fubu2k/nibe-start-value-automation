@@ -125,12 +125,17 @@ async def test_control_without_dashboard(
 async def test_diagnostics(
     hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
 ) -> None:
-    """Notification actions are redacted."""
+    """Notification actions and the weather entity are redacted."""
     hass.config_entries.async_update_entry(
         entry,
-        options={**entry.options, "notify_actions": [{"action": "notify.geheim"}]},
+        options={
+            **entry.options,
+            "notify_actions": [{"action": "notify.geheim"}],
+            "weather": "weather.musterstadt",
+        },
     )
     assert await hass.config_entries.async_setup(entry.entry_id)
     result = await async_get_config_entry_diagnostics(hass, entry)
     assert "geheim" not in str(result)
+    assert "musterstadt" not in str(result)
     assert result["sources"]["start_value"] == "-300.0"
