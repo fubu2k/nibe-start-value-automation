@@ -86,6 +86,7 @@ from .const import (
     CONF_OUTDOOR,
     CONF_PRIORITY,
     CONF_PUMP_TYPE,
+    CONF_REFERENCE_ROOM,
     CONF_ROOM,
     CONF_START_VALUE,
     CONF_SUPPLY,
@@ -109,6 +110,8 @@ from .const import (
     OPTIONAL_ENTITIES,
     PAUSE_DAYS,
     PAUSE_OFF,
+    REFERENCE_ROOM_COVERAGE,
+    REFERENCE_ROOM_WINDOW,
     REQUIRED_ENTITIES,
     RUNTIME_KEEP,
     STALE_AFTER,
@@ -371,6 +374,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         self._energy = StepHistory(FREQUENCY_KEEP)
         self._add_heat = StepHistory(FREQUENCY_KEEP)
         self._heat = StepHistory(FREQUENCY_KEEP)
+        self._reference_room = StepHistory(REFERENCE_ROOM_WINDOW)
         self._tracker = CompressorTracker()
         self._histories: dict[str, tuple[StepHistory, timedelta]] = {
             CONF_OUTDOOR: (self._outdoor, MEAN_WINDOW),
@@ -379,6 +383,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             CONF_ENERGY: (self._energy, FREQUENCY_KEEP),
             CONF_ADD_HEAT: (self._add_heat, FREQUENCY_KEEP),
             CONF_HEAT_OUTPUT: (self._heat, FREQUENCY_KEEP),
+            CONF_REFERENCE_ROOM: (self._reference_room, REFERENCE_ROOM_WINDOW),
         }
 
     # --- Setup and teardown -------------------------------------------------
@@ -577,9 +582,20 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         self._tracker = tracker
 
     def _zone_keys(self) -> list[str]:
-        """Return every source the evaluation per start value reads."""
+        """Return every source the evaluation per start value reads.
+
+        The reference room is only shown. As a source of the evaluation it would
+        discard the days counted so far when it is added or changed.
+        """
         optional = (CONF_DEGREE_MINUTES, *EXTRA_ENTITIES)
-        return [*ZONE_KEYS, *(key for key in optional if key in self.entities)]
+        return [
+            *ZONE_KEYS,
+            *(
+                key
+                for key in optional
+                if key in self.entities and key != CONF_REFERENCE_ROOM
+            ),
+        ]
 
     def _zone_sources(self) -> str:
         """Return a fingerprint of the optional sources of the evaluation."""
@@ -588,7 +604,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
 
     def _monitor_keys(self) -> list[str]:
         """Return the numeric sources the monitor reads."""
-        skip = (CONF_CONNECTIVITY, CONF_ALARM, CONF_BLOCK)
+        skip = (CONF_CONNECTIVITY, CONF_ALARM, CONF_BLOCK, CONF_REFERENCE_ROOM)
         return [key for key in self.entities if key not in skip]
 
     async def _async_seed_history(self, *, zones: bool, monitor: bool) -> None:
@@ -597,7 +613,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         events: list[ZoneEvent] = [
             (state.last_updated, key, self._convert(key, parse_number(state)))
             for key in keys
-            if key in self.entities
+            if key in self.entities and key != CONF_REFERENCE_ROOM
             for state in await self._async_recorded(key, ZONES_BACKFILL)
         ]
         now = dt_util.utcnow()
@@ -653,6 +669,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
                 CONF_OUTDOOR,
                 CONF_FREQUENCY,
                 CONF_PRIORITY,
+                CONF_REFERENCE_ROOM,
             )
         ):
             return value
@@ -982,6 +999,10 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
                     room=self.value(CONF_ROOM),
                     room_7d=monitoring.room_7d,
                     room_target=self.settings.room_target,
+                    reference_room=self._reference_room.mean(
+                        now - REFERENCE_ROOM_WINDOW, now, REFERENCE_ROOM_COVERAGE
+                    ),
+                    reference_room_target=self.settings.reference_room_target,
                     cop_today=cop_today,
                     cop_month=monitoring.cop_month,
                     cop_earlier=monitoring.cop_earlier,

@@ -17,6 +17,7 @@ from pytest_homeassistant_custom_component.components.recorder.common import (
 from homeassistant.components.recorder import Recorder
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.template import Template
+from homeassistant.util import dt as dt_util
 
 from custom_components.nibe_gm.dashboard_config import async_build_dashboard
 from custom_components.nibe_gm.zones import ZoneEvaluation, replay
@@ -194,3 +195,57 @@ async def test_backfill_from_recorder(
     row = entry.runtime_data.data.zones[0]
     assert row["starts_per_day"] == 4.0
     assert row["runtime_per_start"] == 29
+
+
+async def test_reference_room_is_only_shown(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Adding the reference room keeps the counted days and all other values."""
+    await setup(hass, entry)
+    for _ in range(20):
+        freezer.tick(60)
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+    before = entry.runtime_data._zones.as_dict()
+    assert before["buckets"]
+    data = entry.runtime_data.data
+
+    hass.states.async_set("sensor.bath", "15", {"unit_of_measurement": "°C"})
+    await hass.config_entries.async_unload(entry.entry_id)
+    hass.config_entries.async_update_entry(
+        entry,
+        options={
+            **entry.options,
+            "reference_room": "sensor.bath",
+            "reference_room_target": 23.0,
+        },
+    )
+    await setup(hass, entry)
+    coordinator = entry.runtime_data
+    assert coordinator._zones.as_dict()["buckets"] == before["buckets"]
+    assert "reference_room" not in coordinator._monitor_keys()
+
+    def row() -> dict[str, str] | None:
+        return next(
+            (r for r in coordinator.data.checks if "Referenzraum" in r["name"]), None
+        )
+
+    # Half a day of readings is needed before the mean says something.
+    assert row() is None
+    now = dt_util.utcnow()
+    coordinator._reference_room._samples.clear()
+    coordinator._reference_room.add(now - timedelta(hours=24), 15.0)
+    coordinator._reference_room.add(now - timedelta(hours=12), 17.0)
+    coordinator.async_refresh_data()
+    assert row() is not None
+    assert (row()["value"], row()["icon"]) == ("16,0 °C", "⚠️")
+    assert coordinator.data.summary == data.summary
+    assert coordinator.data.monitoring.curve_step == data.monitoring.curve_step
+    assert pump.writes == []
+    # A fresh room sensor does not hide that the heat pump went silent.
+    freezer.tick(3 * 3600)
+    hass.states.async_set("sensor.bath", "16", {"unit_of_measurement": "°C"})
+    assert coordinator._data_age(dt_util.utcnow()) >= timedelta(hours=3)

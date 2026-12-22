@@ -23,6 +23,7 @@ from .const import (
     CONF_LOCK_HOURS,
     CONF_MAX_DEVIATION,
     CONF_MAX_ERRORS,
+    CONF_REFERENCE_ROOM_TARGET,
     CONF_ROOM_TARGET,
     CONF_RUNTIME_GOOD,
     CONF_RUNTIME_MIN,
@@ -84,6 +85,7 @@ class Settings:
     runtime_good: float
     add_heat_diff: float
     room_target: float
+    reference_room_target: float
     hot_water_min: float
     legionella_temp: float
     legionella_days: int
@@ -114,6 +116,7 @@ class Settings:
             runtime_good=float(values[CONF_RUNTIME_GOOD]),
             add_heat_diff=float(values[CONF_ADD_HEAT_DIFF]),
             room_target=float(values[CONF_ROOM_TARGET]),
+            reference_room_target=float(values[CONF_REFERENCE_ROOM_TARGET]),
             hot_water_min=float(values[CONF_HOT_WATER_MIN]),
             legionella_temp=float(values[CONF_LEGIONELLA_TEMP]),
             legionella_days=int(values[CONF_LEGIONELLA_DAYS]),

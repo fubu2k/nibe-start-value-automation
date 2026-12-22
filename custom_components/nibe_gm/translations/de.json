@@ -145,6 +145,7 @@
           "heat_output": "Heizleistung",
           "add_heat": "Zusatzheizung",
           "room": "Raumtemperatur",
+          "reference_room": "Referenzraum",
           "hot_water_charging": "Warmwasser laden (BT6)",
           "hot_water_top": "Warmwasser oben (BT7)",
           "legionella": "Temperatur Legionellenschutz",
@@ -162,6 +163,7 @@
           "heat_output": "Heizleistung des Verdichters in kW, z. B. „Heat capacity (EB101)“. Damit gibt es die Arbeitszahl.",
           "add_heat": "Leistung des Heizstabs in kW.",
           "room": "Ein Raum, der typisch für das Haus ist.",
+          "reference_room": "Freiwillig: ein zweiter Raum, den du im Blick behalten willst, z. B. das Bad. Er wird nur angezeigt und hat unter „Überwachung“ eine eigene Wunschtemperatur.",
           "legionella": "Z. B. „Stopptemperatur periodische Erhöhung“. Sonst gilt der Wert unter „Überwachung“.",
           "alarm": "Solange ein Alarm aktiv ist, schreibt die Automatik nichts.",
           "block": "Freiwillig. myUplink meldet die EVU-Sperre nicht dokumentiert. Nimm z. B. einen Kontakt am Rundsteuerempfänger. Ist er an, schreibt die Automatik nichts."
@@ -173,6 +175,7 @@
         "data": {
           "add_heat_diff": "Startdifferenz Zusatzheizung (Menü 4.9.3)",
           "room_target": "Gewünschte Raumtemperatur",
+          "reference_room_target": "Gewünschte Temperatur im Referenzraum",
           "hot_water_min": "Warmwasser oben mindestens",
           "legionella_temp": "Temperatur Legionellenschutz",
           "legionella_days": "Legionellenschutz spätestens alle",
@@ -180,7 +183,8 @@
         },
         "data_description": {
           "add_heat_diff": "NIBE-Standard 700 GM unter dem Startwert des Verdichters.",
-          "room_target": "Für die Bewertung der Raumtemperatur und den Heizkurven-Hinweis."
+          "room_target": "Für die Bewertung der Raumtemperatur und den Heizkurven-Hinweis.",
+          "reference_room_target": "Gilt nur, wenn du unter „Auswertung und Wetterprognose“ einen Referenzraum gewählt hast."
         }
       },
       "notify": {

@@ -145,6 +145,7 @@
           "heat_output": "Heat output",
           "add_heat": "Additional heat",
           "room": "Room temperature",
+          "reference_room": "Reference room",
           "hot_water_charging": "Hot water charging (BT6)",
           "hot_water_top": "Hot water top (BT7)",
           "legionella": "Legionella protection temperature",
@@ -162,6 +163,7 @@
           "heat_output": "Heat output of the compressor in kW, e.g. \"Heat capacity (EB101)\". Gives the performance factor.",
           "add_heat": "Power of the immersion heater in kW.",
           "room": "A room that is typical for the house.",
+          "reference_room": "Optional: a second room you want to keep an eye on, e.g. the bathroom. It is only shown and has its own target under \"Monitoring\".",
           "legionella": "E.g. \"Stop temp. per. increase\". Otherwise the value under \"Monitoring\" applies.",
           "alarm": "While an alarm is active, the automation writes nothing.",
           "block": "Optional. myUplink does not report the utility lock in a documented way. Use e.g. a contact on the ripple control receiver. While on, the automation writes nothing."
@@ -173,6 +175,7 @@
         "data": {
           "add_heat_diff": "Start difference additional heat (menu 4.9.3)",
           "room_target": "Desired room temperature",
+          "reference_room_target": "Desired temperature in the reference room",
           "hot_water_min": "Hot water top at least",
           "legionella_temp": "Legionella protection temperature",
           "legionella_days": "Legionella protection at least every",
@@ -180,7 +183,8 @@
         },
         "data_description": {
           "add_heat_diff": "NIBE default 700 DM below the compressor start value.",
-          "room_target": "For the rating of the room temperature and the heating curve hint."
+          "room_target": "For the rating of the room temperature and the heating curve hint.",
+          "reference_room_target": "Only applies if you selected a reference room under \"Evaluation and weather forecast\"."
         }
       },
       "notify": {

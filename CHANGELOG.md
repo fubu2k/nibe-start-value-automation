@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.10.0
+
+- **New: reference room (optional).** Choose the temperature sensor of a second room you want to keep an eye on, for example the bathroom: *Configure → Sources, evaluation and weather forecast*. Set the temperature you want there under *Configure → Monitoring and push messages*.
+- The overview compares the average of the last 24 hours with this temperature, so a hot shower hardly counts. The room is only shown. It does not change the traffic light, the heating curve hint or the start value.
+
 ## 1.9.0
 
 - **New name of the repository and in the Marketplace:** `nibe-start-value-automation` and "NIBE Start Value Automation". Old links lead to the new address. Your entities, settings and history stay as they are.

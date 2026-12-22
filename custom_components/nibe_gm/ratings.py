@@ -173,6 +173,9 @@ class Values:
     room: float | None = None
     room_7d: float | None = None
     room_target: float = 21.0
+    # Mean of the last 24 hours in a room of the user's choice
+    reference_room: float | None = None
+    reference_room_target: float = 21.0
     cop_today: float | None = None
     cop_month: float | None = None
     cop_earlier: float | None = None
@@ -416,7 +419,38 @@ def _comfort(values: Values, t: Texts) -> list[Check]:
                 comfort=True,
             )
         )
+    if values.reference_room is not None:
+        rows.append(_reference_room(values.reference_room, values, t))
     return rows
+
+
+def _reference_room(room: float, values: Values, t: Texts) -> Check:
+    """Compare the reference room with its own target.
+
+    It never gets worse than a notice, so it does not change the traffic light.
+    """
+    target = values.reference_room_target
+    diff = room - target
+    return Check(
+        t("Referenzraum (Ø 24 h)", "Reference room (Ø 24 h)"),
+        f"{t.number(room)} °C",
+        t(f"Wunsch {t.number(target)} °C", f"target {t.number(target)} °C"),
+        Level.GOOD if abs(diff) <= ROOM_GOOD else Level.NOTICE,
+        t(
+            "Dieser Raum ist wärmer als gewünscht. Stell zuerst den Thermostat in "
+            "diesem Raum niedriger. Die Heizkurve wirkt auf das ganze Haus.",
+            "This room is warmer than you want. Turn down the thermostat in this "
+            "room first. The heating curve affects the whole house.",
+        )
+        if diff > 0
+        else t(
+            "Dieser Raum ist kühler als gewünscht. Stell zuerst den Thermostat in "
+            "diesem Raum höher. Die Heizkurve wirkt auf das ganze Haus.",
+            "This room is cooler than you want. Turn up the thermostat in this "
+            "room first. The heating curve affects the whole house.",
+        ),
+        comfort=True,
+    )
 
 
 def _efficiency(values: Values, t: Texts) -> list[Check]:
