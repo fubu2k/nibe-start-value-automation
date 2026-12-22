@@ -113,7 +113,7 @@ Früher gab es hier einen Blueprint. Die Integration ersetzt ihn, er wird nicht 
 
 1. Schalte die alte Automation **aus**, bevor du die GM-Automatik einschaltest. Sonst schreiben beide. Läuft noch eine aktive Automation, die den Startwert verwendet, meldet das die Integration unter *Reparaturen*.
 2. Die Einrichtung übernimmt die Werte deiner laufenden Automation (Blueprint oder die handgeschriebene Vorlage): Stufen, Schwellen, Puffer, Prüfzeiten, Sperrzeit, Wartezeit, die Grenzen für Außen- und Vorlauf-Prüfung und den Stand des Zählers für Schreibzugriffe. Im Formular steht, aus welcher Automation sie stammen. Was sich nicht sicher lesen lässt, bleibt beim Standardwert.
-3. Die alte Sperrzeit wird nicht übernommen. Hat die alte Automation gerade erst geschrieben, warte 11 Stunden mit dem Einschalten.
+3. Eine gerade laufende Sperre wird nicht übernommen, nur ihre Länge. Hat die alte Automation gerade erst geschrieben, warte 11 Stunden mit dem Einschalten.
 4. Deine Benachrichtigung trägst du unter *Konfigurieren → Benachrichtigung* ein. Die Variablen `nachricht_titel` und `nachricht_text` gibt es weiterhin.
 5. Läuft alles ein paar Tage gut, kannst du Automation, Hilfs-Paket und altes Dashboard löschen.
 
@@ -129,7 +129,7 @@ Das Dashboard hat drei Ansichten:
 
 „NIBE Wärmepumpe“ erscheint von selbst in der Seitenleiste. Karten für Entitäten, die du nicht ausgewählt hast, fehlen einfach. Benennst du eine Entität um, stimmt das Dashboard trotzdem.
 
-Es lässt sich nicht direkt bearbeiten. Willst du es anpassen, führe unter *Entwicklerwerkzeuge → Aktionen* die Aktion `nibe_gm.get_dashboard` aus und füge das Ergebnis in ein eigenes Dashboard ein. Ausblenden kannst du es unter *Konfigurieren → Dashboard*.
+Es lässt sich nicht direkt bearbeiten. Willst du es anpassen, führe unter *Entwicklerwerkzeuge → Aktionen* die Aktion `nibe_gm.get_dashboard` aus und füge das Ergebnis in ein eigenes Dashboard ein. Ausblenden kannst du es unter *Konfigurieren → Dashboard und Richtwerte*.
 
 ## Prüfzeiten und Sperrzeit im Dashboard
 
@@ -282,11 +282,11 @@ Außerdem:
 - „Jetzt prüfen“ durchläuft **alle** Prüfungen, anders als „Aktionen ausführen“ bei einer Automation.
 - Nach zwei Fehlern in Folge schaltet sich die Automatik ab und meldet das zusätzlich unter *Reparaturen*.
 
-Der Sensor **Status** zeigt, was ein Schreiben gerade verhindert, zum Beispiel „Wartet: Warmwasser“ oder „Sperrzeit läuft“.
+Der Sensor **Status** zeigt, was ein Schreiben gerade verhindert, zum Beispiel „Macht gerade Warmwasser, versucht es später“ oder „Wartet bis zur nächsten erlaubten Änderung“.
 
 **Gut zu wissen**
 
-- Mittelwerte, Laufzeiten und Starts liest die Integration beim ersten Start aus dem Recorder. Die **Art** der Starts (kalt, nach Abtauung, Wechsel) zählt sie erst ab der Einrichtung.
+- Mittelwerte, Laufzeiten und Starts liest die Integration beim ersten Start aus dem Recorder. Auch die **Art** der Starts (kalt, nach Abtauung, Wechsel) bestimmt sie dabei nachträglich.
 - „Ø pro Tag“ und „Kaltstarts pro Jahr“ erscheinen, sobald Werte für mindestens einen Tag vorliegen.
 - „Gradminuten Langzeit“ hebt die Gradminuten dauerhaft auf. Der Sensor von myUplink kann das nicht.
 

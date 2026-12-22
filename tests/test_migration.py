@@ -89,6 +89,7 @@ def test_read_inline_automation() -> None:
 def test_defaults_match_old_automation() -> None:
     """Without anything to take over the same values apply."""
     assert {key: DEFAULT_OPTIONS[key] for key in TAKEN_OVER} == TAKEN_OVER
+    assert DEFAULT_OPTIONS["max_errors"] == 2
 
 
 def test_unusable_values_are_dropped() -> None:
