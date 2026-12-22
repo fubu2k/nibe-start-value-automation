@@ -72,13 +72,13 @@ The automation checks twice a day. It rarely changes something, and that is on p
 
 Say how warm you want it. The overview then tells you whether it is too warm or too cool. This is only a comparison, the heat pump does not change because of it.
 
-By default, the room sensor of your heat pump (BT50) counts. If you like, add a second room with its own temperature, for example the bathroom. This is the **reference room**.
+A new setup uses the room sensor of your heat pump (BT50) by itself if it is turned on in myUplink. You can also choose another sensor. If you like, add a second room with its own temperature, for example the bathroom. This is the **reference room**.
 
 ### 6. History: what did the heat pump do?
 
 ![Charts of the last 24 hours](docs/history.png)
 
-Charts for the last 24 hours, 30 days and 12 months. In the second one you see every run of the compressor. A few wide blocks are good, many narrow ones are not.
+Charts for the last 24 hours, 30 days and 12 months. The chart *Compressor frequency* shows every run in the last 24 hours. A few wide blocks are good, many narrow ones are not.
 
 ### 7. Comparison: which start value is best for my house?
 
@@ -86,16 +86,28 @@ Charts for the last 24 hours, 30 days and 12 months. In the second one you see e
 
 The tables show for each start value how often the heat pump starts, how long it runs and how much electricity it needs. Only look at the **fair comparison** on the right: there, the values ran in the same weather.
 
-### 8. Even more
+### 8. Weather forecast: react before it gets cold
 
-- **Push messages** if there is an alarm, the hot water is too cold or the electric heater is running ([list](docs/guide.md#push-messages)).
-- **Weather forecast**: if it is about to get cold, the automation reacts earlier ([how it works](docs/guide.md#weather-forecast-optional)).
-- **Details** for experts: every reading, sorted by topic ([picture](docs/guide.md#all-readings)).
+![Tiles for the weather forecast](docs/forecast.png)
+
+If it is about to get cold, the automation can react earlier. This is optional: choose a weather service, then turn on *Use forecast*. *Decided by* shows what counts right now ([how it works](docs/guide.md#weather-forecast-optional)).
+
+### 9. Push messages: only when something is wrong
+
+![Choice of the push messages](docs/push-messages.png)
+
+You choose what you want to hear about, for example an alarm, hot water that is too cold or the electric heater running ([when each message is sent](docs/guide.md#push-messages)).
+
+### 10. Details: every reading for experts
+
+![Details with all readings](docs/details.png)
+
+Sorted by topic, with a short explanation below each one: additional heat, runtime and starts, defrosts, compressor, heating circuit, temperatures, hot water, comparison and safety.
 
 ## Is it safe for my heat pump?
 
 - It changes **one single value** and never touches anything else.
-- It writes **at most twice a day** with the default settings.
+- It checks **twice a day** and only writes if another value fits better. At least 11 hours pass between two writes (default).
 - It writes **nothing** while hot water is being made, during a defrost, during an alarm or when readings are missing.
 - After two errors in a row it turns itself off and tells you.
 
@@ -122,7 +134,7 @@ After that, Home Assistant tells you about updates by itself.
 
 1. Turn on the entities of your heat pump in myUplink (list below).
 2. Go to *Settings → Devices & services → Add integration → NIBE Start Value Automation*.
-3. Your heat pump is recognised by itself, the fields are already filled in. Anything that is still turned off is listed in the form.
+3. Your heat pump is recognised by itself, the fields are already filled in. Language and your own names do not matter. Anything that is still turned off is listed in the form.
 4. **Write down your current start value.** The form shows it. Then check the zones.
 5. After the setup, the automation is **off**. Look at the *Target value* on the dashboard first. Then turn on the switch *Automation*.
 
@@ -148,6 +160,7 @@ myUplink creates a lot of entities, and most of them are off. You need these:
 | *Optional, for dashboard and evaluation:* degree minutes | `…degree_minutes` |
 | *Optional:* compressor frequency, current and requested | `…current_compressor_frequency_eb101`, `…requested_compressor_freq_eb101` |
 | *Optional:* number of starts | `…number_of_starts` |
+| *Optional:* room temperature (BT50) | `…room_temperature_bt50` |
 
 How to do it: go to *Settings → Devices & services → myUplink → Entities* and set the filter to show disabled entities. Open the entity, tap the gear icon and turn on **Enabled**. It appears after about a minute. The names can be slightly different on your system.
 

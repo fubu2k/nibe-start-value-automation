@@ -432,10 +432,12 @@ CHANGES = (
 
 ROOMS_NOTE = """\
 [[Damit vergleicht die Übersicht, ob es zu warm oder zu kühl ist. An der \
-Wärmepumpe ändert sich dadurch nichts. Ohne Referenzraum zählt nur der \
-Raumsensor der Wärmepumpe.||The overview uses them to tell whether it is too \
-warm or too cool. They do not change anything on the heat pump. Without a \
-reference room, only the room sensor of the heat pump counts.]]
+Wärmepumpe ändert sich dadurch nichts. Ohne Referenzraum zählt nur \
+die Raumtemperatur, üblich ist der Raumsensor der Wärmepumpe (BT50).||\
+The overview uses them to tell whether it is too warm or too cool. They do not \
+change anything on the heat pump. Without a \
+reference room, only the room temperature counts, usually the room sensor of the \
+heat pump (BT50).]]
 
 [[**Anderen Sensor wählen:** \
 [Integration öffnen](/config/integrations/integration/nibe_gm), dann Zahnrad → \
@@ -446,10 +448,11 @@ icon → “Sources, evaluation and weather forecast”.]]
 
 # The numbers follow the sliders, so the example always fits the own settings.
 ZONES_NOTE = """\
-{%- macro n(x) -%}{{ x | round(2) | string | replace('.0', '') \
+{%- macro n(x) -%}{{ x | round(2) | string | regex_replace('[.]0$', '') \
 | replace('.', '[[,||.]]') | replace('-', '−') }}{%- endmacro -%}
 [[**Was sind die drei Zonen?** Je nachdem, wie kalt es draußen ist, passt ein \
-anderer Startwert. Es zählt der Schnitt der letzten 6 Stunden, bei dir so:
+anderer Startwert. Es zählt der Schnitt der letzten 6 Stunden. Ist die \
+Wetterprognose an und kälter, zählt sie. Bei dir gilt:
 
 - **Mild** (über {{ n(high) }} °C): Startwert {{ n(warm) }}
 - **Übergang** (dazwischen, weder mild noch kalt): Startwert {{ n(mild) }}
@@ -471,7 +474,8 @@ zurück erst bei {{ n(high + buffer) }} °C.
 **Was passiert, wenn ich einen Regler schiebe?** An der Wärmepumpe erst einmal \
 nichts. Der neue Wert zählt ab der nächsten Prüfung.||\
 **What are the three zones?** Depending on how cold it is outside, a different \
-start value fits. The average of the last 6 hours counts. Your settings:
+start value fits. The average of the last 6 hours counts. If the weather \
+forecast is on and colder, the forecast counts. Your settings:
 
 - **Mild** (above {{ n(high) }} °C): start value {{ n(warm) }}
 - **Transition** (in between, neither mild nor cold): start value {{ n(mild) }}

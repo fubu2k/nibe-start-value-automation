@@ -163,6 +163,13 @@ async def test_zones_explained_with_own_numbers(
     text = Template(note, hass).async_render(parse_result=False)
     assert "**Mild** (über 6 °C): Startwert −310" in text
     assert "erst bei 5,25 °C, zurück erst bei 6,75 °C" in text
+    # An imported buffer can have any value: 4.05 must not become 45.
+    await move(hass, entry, "t_high", 5.0)
+    await move(hass, entry, "hysteresis", 0.95)
+    text = Template(note, hass).async_render(parse_result=False)
+    assert "erst bei 4,05 °C, zurück erst bei 5,95 °C" in text
+    await move(hass, entry, "t_high", 6.0)
+    await move(hass, entry, "hysteresis", 0.75)
     settings = entry.runtime_data.settings
     assert compute_target(5.26, -310, settings) == -310
     assert compute_target(5.25, -310, settings) == -220
