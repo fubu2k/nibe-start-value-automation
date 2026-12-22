@@ -41,7 +41,7 @@ STAGE_MIN, STAGE_MAX, STAGE_STEP = STAGE_RANGE
 HIGH_MIN, HIGH_MAX, HIGH_STEP = T_HIGH_RANGE
 LOW_MIN, LOW_MAX, LOW_STEP = T_LOW_RANGE
 HYST_MIN, HYST_MAX, HYST_STEP = HYSTERESIS_RANGE
-# Same limits as in the form. The blueprint uses 11 hours for checks every 12.
+# Same limits as in the form. The default is 11 hours for checks every 12.
 LOCK_MIN, LOCK_MAX = 1, 24
 
 

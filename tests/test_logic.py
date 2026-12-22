@@ -1,20 +1,17 @@
-"""Decision logic, including a comparison with the original blueprint."""
+"""Decision logic, including a comparison with the original automation."""
 
 from __future__ import annotations
 
 from dataclasses import replace
 from datetime import timedelta
-from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.template import Template
 from homeassistant.util import dt as dt_util
 
-from custom_components.nibe_gm.const import DEFAULT_OPTIONS
 from custom_components.nibe_gm.logic import (
     CheckResult,
     Settings,
@@ -45,21 +42,27 @@ GOOD = Snapshot(
 )
 
 
-def load_blueprint() -> dict[str, Any]:
-    """Load the blueprint of this repository."""
-
-    class Loader(yaml.SafeLoader):
-        """Loader that keeps !input as plain text."""
-
-    Loader.add_constructor("!input", lambda loader, node: node.value)
-    path = Path("blueprints/automation/nibe_gm/startwert_verdichter.yaml")
-    return yaml.load(path.read_text(encoding="utf-8"), Loader)  # noqa: S506
+# The formula of the original automation. The integration must decide the same.
+ORIGINAL_FORMULA = """{%- if temp is none or aktuell is none -%}
+  {{ none }}
+{%- else -%}
+  {%- set kalt_min = schwellen | select('ge', temp + hyst | float) | list | count -%}
+  {%- set kalt_max = schwellen | select('gt', temp - hyst | float) | list | count -%}
+  {%- if aktuell in stufen -%}
+    {%- set s = stufen.index(aktuell) -%}
+    {%- set neu = [[s, kalt_min] | max, kalt_max] | min -%}
+    {%- set neu = [[neu, s - 1] | max, s + 1] | min -%}
+  {%- else -%}
+    {%- set neu = schwellen | select('gt', temp) | list | count -%}
+  {%- endif -%}
+  {{ stufen[neu] }}
+{%- endif -%}"""
 
 
 @pytest.mark.parametrize("t_low", [-3.0, 2.0])
-def test_same_target_as_blueprint(hass: HomeAssistant, t_low: float) -> None:
-    """The Python formula gives the result of the blueprint template."""
-    template = Template(load_blueprint()["variables"]["ziel"], hass)
+def test_same_target_as_original(hass: HomeAssistant, t_low: float) -> None:
+    """The Python formula gives the result of the original template."""
+    template = Template(ORIGINAL_FORMULA, hass)
     settings = Settings.from_options({"t_low": t_low})
     compared = 0
     for tenths in range(-120, 121):
@@ -79,14 +82,6 @@ def test_same_target_as_blueprint(hass: HomeAssistant, t_low: float) -> None:
                 assert compute_target(temperature, current, settings) == expected
                 compared += 1
     assert compared == 4820
-
-
-def test_same_defaults_as_blueprint() -> None:
-    """Defaults must not drift apart from the blueprint."""
-    sections = load_blueprint()["blueprint"]["input"]
-    for section in ("stages", "timing"):
-        for key, item in sections[section]["input"].items():
-            assert DEFAULT_OPTIONS[key] == item["default"], key
 
 
 @pytest.mark.parametrize(

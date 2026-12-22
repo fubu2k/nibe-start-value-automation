@@ -1,6 +1,6 @@
 """Decision logic for the start value, free of Home Assistant imports.
 
-The formulas match the blueprint ``startwert_verdichter.yaml``.
+The formulas match the automation the integration was derived from.
 """
 
 from __future__ import annotations

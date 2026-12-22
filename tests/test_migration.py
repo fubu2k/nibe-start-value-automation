@@ -86,6 +86,11 @@ def test_read_inline_automation() -> None:
     assert _clean(_from_inline(OLD_AUTOMATION)) == TAKEN_OVER
 
 
+def test_defaults_match_old_automation() -> None:
+    """Without anything to take over the same values apply."""
+    assert {key: DEFAULT_OPTIONS[key] for key in TAKEN_OVER} == TAKEN_OVER
+
+
 def test_unusable_values_are_dropped() -> None:
     """Values out of range or that do not fit together fall back to defaults."""
     assert _clean({"lock_hours": 99, "time_1": "25:00", "t_low": 9, "t_high": 5}) == {}

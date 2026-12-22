@@ -1,6 +1,6 @@
 """Take over the settings of an existing automation for the start value.
 
-Works with the blueprint of this repository and with the hand-written
+Works with the former blueprint of this repository and with the hand-written
 automation it was derived from. Values that cannot be read safely are left out,
 the defaults apply for them.
 """
