@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+import logging
 
 from freezegun.api import FrozenDateTimeFactory
 import pytest
-from pytest_homeassistant_custom_component.common import (
+from pytest_homeassistant.common import (
     MockConfigEntry,
     async_fire_time_changed,
 )
@@ -158,6 +159,70 @@ async def test_alerts(
     hass.states.async_set(TOP, "35", {"unit_of_measurement": "°C"})
     await minutes(hass, freezer, 121)
     assert calls[-1].data["title"] == "🚿 Nibe: Warmwasser zu kalt"
+
+
+async def test_alerts_without_optional_sensors(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Push messages also work without hot water sensor and degree minutes.
+
+    Their texts are put together on every look. A missing reading must not
+    stop the alarm message or the update every minute.
+    """
+    calls = notifications(hass)
+    hass.states.async_set(ALARM, "off")
+    hass.config_entries.async_update_entry(
+        entry,
+        options={
+            **entry.options,
+            "alarm": ALARM,
+            "notify_actions": [{"action": "notify.test"}],
+        },
+    )
+    await setup(hass, entry)
+    pump.set("degree_minutes", "unavailable")
+
+    hass.states.async_set(ALARM, "on")
+    await minutes(hass, freezer, 6)
+    assert len(calls) == 1
+    # The update every minute went through: the age of the readings stays small.
+    assert int(value(hass, entry, "data_age")) <= 1
+
+
+async def test_offline_is_logged_once(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Going offline and coming back each give one line in the log."""
+    caplog.set_level(logging.INFO, logger="custom_components.nibe_gm")
+
+    def logged(text: str) -> int:
+        """Count the lines of the integration that contain the text."""
+        return sum(
+            text in record.getMessage()
+            for record in caplog.records
+            if record.name.startswith("custom_components.nibe_gm")
+        )
+
+    await setup(hass, entry)
+    await minutes(hass, freezer, 3)
+    assert logged("offline") == 0
+
+    pump.set("connectivity", "off")
+    await minutes(hass, freezer, 5)
+    assert logged("offline") == 1
+    assert logged("readings again") == 0
+
+    pump.set("connectivity", "on")
+    await minutes(hass, freezer, 5)
+    assert logged("offline") == 1
+    assert logged("readings again") == 1
 
 
 async def test_change_log(

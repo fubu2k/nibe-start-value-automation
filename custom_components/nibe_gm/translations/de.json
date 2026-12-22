@@ -17,8 +17,16 @@
           "supply_calc": "Berechneter Vorlauf, Heizkreis 1"
         },
         "data_description": {
+          "start_value": "Die Zahl-Entität von myUplink zu Menü 4.9.3. Das ist der einzige Wert, den diese Integration schreibt.",
+          "heating_stop": "Außentemperatur, ab der die Wärmepumpe nicht mehr heizt. Darüber wird nichts geschrieben.",
+          "outdoor_raw": "Der aktuelle Wert des Außenfühlers. Daraus bildet die Integration ihr eigenes Mittel über 6 Stunden.",
+          "nibe_avg": "Das Mittel, das die Wärmepumpe selbst bildet. Es dient nur zum Vergleich: Weicht das eigene Mittel stark ab, wird nichts geschrieben.",
+          "connectivity": "Zeigt, ob myUplink die Wärmepumpe erreicht. Solange sie offline ist, wird nichts geschrieben.",
           "priority": "10 = Bereitschaft, 20 = Warmwasser, 30 = Heizen",
-          "compressor_status": "20 = aus, 40 = startet, 60 = läuft"
+          "compressor_status": "20 = aus, 40 = startet, 60 = läuft",
+          "defrost": "0 = keine Abtauung, 1 = Abtauung läuft. Während einer Abtauung wird nichts geschrieben.",
+          "supply_actual": "Temperatur des Wassers, das zur Heizung fließt.",
+          "supply_calc": "Der Vorlauf, den die Wärmepumpe erreichen will. Liegt der gemessene Vorlauf bei laufendem Verdichter weit daneben, wird nichts geschrieben."
         }
       },
       "statistics": {
@@ -32,6 +40,15 @@
           "flow": "Durchfluss (BF1)",
           "pump_speed": "Heizkreispumpe (GP1)",
           "return_line": "Rücklauf (BT3)"
+        },
+        "data_description": {
+          "degree_minutes": "Der aktuelle Stand der Gradminuten. Damit wird der Abstand zur Zusatzheizung berechnet. Geschrieben werden sie nie.",
+          "frequency": "Für Laufzeiten, die Statistik des Verdichters und die Auswertung je Startwert.",
+          "frequency_requested": "Wird nur im Dashboard gezeigt, neben der aktuellen Frequenz.",
+          "number_of_starts": "Der Zähler der Verdichterstarts. Für Starts pro Tag und die Auswertung je Startwert.",
+          "flow": "Durchfluss im Heizkreis in l/min. Für den Richtwert zum Durchfluss.",
+          "pump_speed": "Wird nur im Dashboard gezeigt.",
+          "return_line": "Für den Unterschied zwischen Vorlauf und Rücklauf (Spreizung)."
         }
       },
       "stages": {
@@ -47,6 +64,12 @@
           "initial_writes": "Bisherige Schreibzugriffe"
         },
         "data_description": {
+          "stage_warm": "Gilt bei mildem Wetter. Der Wert, der am weitesten von 0 entfernt ist: Der Verdichter wartet länger, bis er startet.",
+          "stage_mild": "Gilt, wenn die Außentemperatur zwischen den beiden Schwellen liegt.",
+          "stage_cold": "Gilt bei Kälte. Der Wert, der am nächsten an 0 liegt: Der Verdichter startet früher.",
+          "t_high": "Bezieht sich auf das 6-Stunden-Mittel der Außentemperatur. Darüber gilt der Startwert für mildes Wetter.",
+          "t_low": "Darunter gilt der Startwert für Kälte.",
+          "hysteresis": "Um so viel muss die Temperatur eine Schwelle überschreiten, bevor die Stufe wechselt. Das verhindert ständiges Hin und Her.",
           "initial_writes": "Stand deines alten Zählers, sonst 0."
         }
       },
@@ -66,8 +89,16 @@
           "supply_calc": "Berechneter Vorlauf, Heizkreis 1"
         },
         "data_description": {
+          "start_value": "Die Zahl-Entität von myUplink zu Menü 4.9.3. Das ist der einzige Wert, den diese Integration schreibt.",
+          "heating_stop": "Außentemperatur, ab der die Wärmepumpe nicht mehr heizt. Darüber wird nichts geschrieben.",
+          "outdoor_raw": "Der aktuelle Wert des Außenfühlers. Daraus bildet die Integration ihr eigenes Mittel über 6 Stunden.",
+          "nibe_avg": "Das Mittel, das die Wärmepumpe selbst bildet. Es dient nur zum Vergleich: Weicht das eigene Mittel stark ab, wird nichts geschrieben.",
+          "connectivity": "Zeigt, ob myUplink die Wärmepumpe erreicht. Solange sie offline ist, wird nichts geschrieben.",
           "priority": "10 = Bereitschaft, 20 = Warmwasser, 30 = Heizen",
-          "compressor_status": "20 = aus, 40 = startet, 60 = läuft"
+          "compressor_status": "20 = aus, 40 = startet, 60 = läuft",
+          "defrost": "0 = keine Abtauung, 1 = Abtauung läuft. Während einer Abtauung wird nichts geschrieben.",
+          "supply_actual": "Temperatur des Wassers, das zur Heizung fließt.",
+          "supply_calc": "Der Vorlauf, den die Wärmepumpe erreichen will. Liegt der gemessene Vorlauf bei laufendem Verdichter weit daneben, wird nichts geschrieben."
         }
       },
       "reconfigure_statistics": {
@@ -81,6 +112,15 @@
           "flow": "Durchfluss (BF1)",
           "pump_speed": "Heizkreispumpe (GP1)",
           "return_line": "Rücklauf (BT3)"
+        },
+        "data_description": {
+          "degree_minutes": "Der aktuelle Stand der Gradminuten. Damit wird der Abstand zur Zusatzheizung berechnet. Geschrieben werden sie nie.",
+          "frequency": "Für Laufzeiten, die Statistik des Verdichters und die Auswertung je Startwert.",
+          "frequency_requested": "Wird nur im Dashboard gezeigt, neben der aktuellen Frequenz.",
+          "number_of_starts": "Der Zähler der Verdichterstarts. Für Starts pro Tag und die Auswertung je Startwert.",
+          "flow": "Durchfluss im Heizkreis in l/min. Für den Richtwert zum Durchfluss.",
+          "pump_speed": "Wird nur im Dashboard gezeigt.",
+          "return_line": "Für den Unterschied zwischen Vorlauf und Rücklauf (Spreizung)."
         }
       }
     },
@@ -115,6 +155,14 @@
           "t_high": "Obere Schwelle",
           "t_low": "Untere Schwelle",
           "hysteresis": "Hysterese (± an jeder Schwelle)"
+        },
+        "data_description": {
+          "stage_warm": "Gilt bei mildem Wetter. Der Wert, der am weitesten von 0 entfernt ist: Der Verdichter wartet länger, bis er startet.",
+          "stage_mild": "Gilt, wenn die Außentemperatur zwischen den beiden Schwellen liegt.",
+          "stage_cold": "Gilt bei Kälte. Der Wert, der am nächsten an 0 liegt: Der Verdichter startet früher.",
+          "t_high": "Bezieht sich auf das 6-Stunden-Mittel der Außentemperatur. Darüber gilt der Startwert für mildes Wetter.",
+          "t_low": "Darunter gilt der Startwert für Kälte.",
+          "hysteresis": "Um so viel muss die Temperatur eine Schwelle überschreiten, bevor die Stufe wechselt. Das verhindert ständiges Hin und Her."
         }
       },
       "timing": {
@@ -131,7 +179,14 @@
           "supply_tolerance": "Max. Abweichung Vorlauf Ist zu Soll"
         },
         "data_description": {
+          "time_1": "Uhrzeit der ersten Prüfung am Tag.",
+          "time_1_retry": "Zweiter Versuch, falls zur ersten Zeit nichts geschrieben werden durfte, zum Beispiel wegen Warmwasser.",
+          "time_2": "Uhrzeit der zweiten Prüfung am Tag.",
+          "time_2_retry": "Zweiter Versuch zur zweiten Prüfung.",
           "lock_hours": "Bei zwei Prüfungen pro Tag 11 Stunden lassen. Mit 12 würde die zweite Prüfung um Sekunden blockiert.",
+          "max_errors": "Nach so vielen Schreibversuchen in Folge, die die Wärmepumpe nicht bestätigt hat, schaltet sich die Automatik selbst ab.",
+          "confirm_minutes": "So lange wartet die Integration darauf, dass die Wärmepumpe den neuen Wert meldet.",
+          "max_deviation": "Liegen die beiden Mittelwerte so weit oder weiter auseinander, gelten die Messwerte als unglaubwürdig und es wird nichts geschrieben.",
           "supply_tolerance": "Gilt nur bei laufendem Verdichter."
         }
       },
@@ -158,15 +213,19 @@
         "data_description": {
           "pump_type": "Bestimmt die Richtwerte im Dashboard, z. B. die übliche Arbeitszahl.",
           "evaluate_zones": "Braucht Verdichterfrequenz und Anzahl Starts.",
-          "weather": "Nur Entitäten mit stündlicher Prognose. Leer lassen, wenn du keine Prognose willst.",
           "energy": "Am besten ein Zähler in kWh. Eine Leistung in kW geht auch, dann rechnet die Integration selbst hoch.",
           "heat_output": "Heizleistung des Verdichters in kW, z. B. „Heat capacity (EB101)“. Damit gibt es die Arbeitszahl.",
           "add_heat": "Leistung des Heizstabs in kW.",
           "room": "Ein Raum, der typisch für das Haus ist.",
           "reference_room": "Freiwillig: ein zweiter Raum, den du im Blick behalten willst, z. B. das Bad. Er wird nur angezeigt und hat unter „Überwachung“ eine eigene Wunschtemperatur.",
+          "hot_water_charging": "Fühler BT6 im Warmwasserspeicher. Daran erkennt die Integration den Legionellenschutz.",
+          "hot_water_top": "Fühler BT7 oben im Speicher. Für die Anzeige und die Push-Meldung „Warmwasser zu kalt“.",
           "legionella": "Z. B. „Stopptemperatur periodische Erhöhung“. Sonst gilt der Wert unter „Überwachung“.",
           "alarm": "Solange ein Alarm aktiv ist, schreibt die Automatik nichts.",
-          "block": "Freiwillig. myUplink meldet die EVU-Sperre nicht dokumentiert. Nimm z. B. einen Kontakt am Rundsteuerempfänger. Ist er an, schreibt die Automatik nichts."
+          "alarm_count": "Geht statt oder zusätzlich zum Alarm oben. Mehr als 0 zählt als Alarm.",
+          "block": "Freiwillig. myUplink meldet die EVU-Sperre nicht dokumentiert. Nimm z. B. einen Kontakt am Rundsteuerempfänger. Ist er an, schreibt die Automatik nichts.",
+          "weather": "Nur Entitäten mit stündlicher Prognose. Leer lassen, wenn du keine Prognose willst.",
+          "forecast_hours": "So viele Stunden der Prognose werden berücksichtigt."
         }
       },
       "monitoring": {
@@ -184,7 +243,11 @@
         "data_description": {
           "add_heat_diff": "NIBE-Standard 700 GM unter dem Startwert des Verdichters.",
           "room_target": "Für die Bewertung der Raumtemperatur und den Heizkurven-Hinweis.",
-          "reference_room_target": "Gilt nur, wenn du unter „Auswertung und Wetterprognose“ einen Referenzraum gewählt hast."
+          "reference_room_target": "Gilt nur, wenn du unter „Auswertung und Wetterprognose“ einen Referenzraum gewählt hast.",
+          "hot_water_min": "Ist es oben im Speicher länger als 2 Stunden kälter, kommt eine Push-Meldung.",
+          "legionella_temp": "Gilt nur, wenn unter „Auswertung und Wetterprognose“ keine Entität dafür gewählt ist.",
+          "legionella_days": "Liegt der letzte Legionellenschutz länger zurück, weist die Übersicht darauf hin.",
+          "alerts": "Wähle die Meldungen, die du bekommen willst."
         }
       },
       "notify": {
@@ -192,6 +255,9 @@
         "description": "Diese Aktionen laufen nach jeder Änderung, bei Fehlern und für die Push-Meldungen unter „Überwachung“. In Textfeldern stehen dir die Variablen `title` (Titel) und `message` (Text) zur Verfügung. Die alten Namen `nachricht_titel` und `nachricht_text` gelten weiter.",
         "data": {
           "notify_actions": "Aktionen"
+        },
+        "data_description": {
+          "notify_actions": "Zum Beispiel die Benachrichtigung an dein Handy. Leer lassen, wenn du keine Meldungen willst."
         }
       },
       "dashboard": {
@@ -203,6 +269,7 @@
           "runtime_good": "Laufzeit pro Kaltstart: gut ab"
         },
         "data_description": {
+          "show_dashboard": "Zeigt die Seite zur Wärmepumpe in der Seitenleiste. Schalte das aus, wenn du dein eigenes Dashboard baust.",
           "language": "Entitätsnamen und Formulare folgen immer der Sprache deines Home-Assistant-Profils. Andere Sprachen als Deutsch bekommen Englisch.",
           "runtime_min": "Darunter zeigt die Übersicht bei Kälte ❗, bei mildem Wetter nur ⚠️. Standard 45 Minuten.",
           "runtime_good": "Ab hier zeigt die Übersicht ✅. Standard 60 Minuten."

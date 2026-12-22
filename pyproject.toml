@@ -38,4 +38,28 @@ homeassistant = ["homeassistant"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+# Home Assistant has to set up its httpx alias before respx is imported.
+addopts = "-p no:respx"
 testpaths = ["tests"]
+
+[tool.coverage.report]
+fail_under = 95
+show_missing = true
+
+# Same checks as Home Assistant uses for integrations with strict typing
+[tool.mypy]
+python_version = "3.14"
+files = ["custom_components/nibe_gm"]
+strict = true
+local_partial_types = true
+strict_bytes = true
+warn_unreachable = true
+enable_error_code = [
+  "deprecated",
+  "explicit-override",
+  "ignore-without-code",
+  "redundant-self",
+  "truthy-bool",
+  "truthy-iterable",
+]

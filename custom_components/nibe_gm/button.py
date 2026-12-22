@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import override
+
 from homeassistant.components.button import ButtonEntity, ButtonEntityDescription
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
@@ -37,6 +39,7 @@ async def async_setup_entry(
 class NibeGmButton(NibeGmEntity, ButtonEntity):
     """Checks right away, including every safety check."""
 
+    @override
     async def async_press(self) -> None:
         """Start a check."""
         if not self.coordinator.async_start_check():
@@ -48,6 +51,7 @@ class NibeGmButton(NibeGmEntity, ButtonEntity):
 class NibeGmResetButton(NibeGmEntity, ButtonEntity):
     """Starts the evaluation per start value from scratch."""
 
+    @override
     async def async_press(self) -> None:
         """Reset the evaluation."""
         await self.coordinator.async_reset_zones()

@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import Any
+from typing import Any, override
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -558,6 +558,7 @@ class NibeGmSensor(NibeGmEntity, SensorEntity):
     entity_description: NibeGmSensorDescription
 
     @property
+    @override
     def native_value(self) -> date | datetime | float | str | None:
         """Return the value."""
         return self.entity_description.value_fn(self.coordinator.data)
@@ -569,6 +570,7 @@ class NibeGmZoneSensor(NibeGmSensor):
     _unrecorded_attributes = frozenset({"by_start_value", "comparison"})
 
     @property
+    @override
     def extra_state_attributes(self) -> dict[str, Any]:
         """Return the key figures per start value."""
         return {
@@ -583,6 +585,7 @@ class NibeGmLongTermSensor(NibeGmSensor):
     _unrecorded_attributes = frozenset({"months", "cop_bands", "defrost_bands"})
 
     @property
+    @override
     def extra_state_attributes(self) -> dict[str, Any]:
         """Return the monthly values and the bands."""
         monitoring = self.coordinator.data.monitoring
@@ -599,6 +602,7 @@ class NibeGmChangesSensor(NibeGmSensor):
     _unrecorded_attributes = frozenset({"changes"})
 
     @property
+    @override
     def extra_state_attributes(self) -> dict[str, Any]:
         """Return the change log, newest first."""
         return {"changes": self.coordinator.data.monitoring.changes}
@@ -610,6 +614,7 @@ class NibeGmSummarySensor(NibeGmSensor):
     _unrecorded_attributes = frozenset({"text", "checks", "pump_type", "cop_source"})
 
     @property
+    @override
     def extra_state_attributes(self) -> dict[str, Any]:
         """Return the sentences and the rated values."""
         kind = PUMP_TYPES.get(self.coordinator.data.pump_type, PUMP_TYPES["air_water"])

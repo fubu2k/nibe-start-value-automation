@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 import logging
 
 from homeassistant.const import Platform
@@ -43,6 +44,7 @@ from .const import (
 from .coordinator import NibeGmConfigEntry, NibeGmCoordinator
 from .dashboard_config import async_build_dashboard
 
+async_register_dashboard: Callable[[HomeAssistant, NibeGmConfigEntry], None] | None
 try:
     from .dashboard import async_register_dashboard
 except ImportError:

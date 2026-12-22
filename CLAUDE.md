@@ -21,7 +21,9 @@ Home Assistant custom integration `nibe_gm` for NIBE heat pumps with myUplink. I
 outdoor temperature in three stages and brings its own dashboard, statistics and alerts. It is installed through the
 Home Assistant Marketplace (HACS before 2026.11).
 
-- Python 3.14, Home Assistant 2026.10 or newer (`hacs.json`). `except A, B:` without parentheses is valid here.
+- Python 3.14, Home Assistant 2026.12 or newer (`hacs.json`). `except A, B:` without parentheses is valid here.
+- Validation uses `probatio` (`import probatio as vol`), which replaced voluptuous in Home Assistant. Do not import
+  `voluptuous` or `httpx` directly.
 - No runtime dependencies and no connections of its own. It reads states and calls `number.set_value` of myUplink.
 - Reference system: VVM 320 E with F2040 and underfloor heating. Other systems differ, so limits stay adjustable.
 
@@ -36,7 +38,8 @@ Home Assistant Marketplace (HACS before 2026.11).
 | `config_flow.py`, `migration.py` | Setup, options, import from an old automation |
 | `const.py` | Keys, defaults and ranges. No magic numbers elsewhere. |
 | `sensor.py`, `number.py`, `time.py`, ... | Entities, thin, without logic |
-| `translations/de.json`, `translations/en.json` | Texts of forms and entity names |
+| `translations/de.json`, `translations/en.json` | Texts of forms and entity names. Every form field has a `data_description`. |
+| `quality_scale.yaml` | Our own check against the Home Assistant quality scale. Update it when a rule changes. |
 
 ## 2. Before any work
 
@@ -99,8 +102,12 @@ Dashboard:
 python3.14 -m venv .venv && . .venv/bin/activate
 pip install -r requirements_test.txt
 ruff check . && ruff format --check .
-pytest
+mypy
+pytest --cov=custom_components/nibe_gm
 ```
+
+`requirements_test.txt` holds the newest Home Assistant version the tests run against, `requirements_test_oldest.txt` the
+oldest supported one. It has to match `hacs.json`. Tests use the official `pytest-homeassistant` package.
 
 1. All of the above is green. Fix the cause of a warning, do not add exceptions to `pyproject.toml`.
 2. New behavior has a test, a fixed bug has a test that failed before.
@@ -109,7 +116,8 @@ pytest
    the owner whether to go on.
 5. Findings go to the owner first. After the decision, continue.
 
-`main` requires the checks `tests`, `hassfest` and `hacs`. Never remove or bypass one to get a change in. Do not add
+`main` requires the checks `tests`, `hassfest` and `hacs`. `tests-oldest` runs the tests with the oldest supported
+Home Assistant version. Never remove or bypass one to get a change in. Do not add
 `ignore` to the HACS check, the Marketplace catalog does not allow it.
 
 ## 6. Pull request, version and release

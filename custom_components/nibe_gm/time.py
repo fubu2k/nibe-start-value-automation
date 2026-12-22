@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import time
+from typing import override
 
 from homeassistant.components.time import TimeEntity, TimeEntityDescription
 from homeassistant.const import EntityCategory
@@ -35,11 +36,13 @@ class NibeGmTime(NibeGmEntity, TimeEntity):
     _attr_entity_category = EntityCategory.CONFIG
 
     @property
+    @override
     def native_value(self) -> time:
         """Return the check time."""
         options = self.coordinator.config_entry.options
         return time.fromisoformat(options[self.entity_description.key])
 
+    @override
     async def async_set_value(self, value: time) -> None:
         """Save the check time and plan the checks again."""
         self.coordinator.async_change_setting(

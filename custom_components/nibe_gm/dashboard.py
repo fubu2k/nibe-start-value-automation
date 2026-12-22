@@ -7,7 +7,7 @@ the dashboard disappears and the control keeps running.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, override
 
 from homeassistant.components.frontend import (
     async_panel_exists,
@@ -44,19 +44,23 @@ class NibeGmDashboard(LovelaceConfig):
         self._entry = entry
 
     @property
+    @override
     def mode(self) -> str:
         """Return YAML mode: the user interface then offers no editing."""
         return MODE_YAML
 
+    @override
     async def async_get_info(self) -> dict[str, Any]:
         """Return information about the dashboard."""
         config = await self.async_load(False)
         return {"mode": self.mode, "views": len(config["views"])}
 
+    @override
     async def async_load(self, force: bool) -> dict[str, Any]:
         """Return the configuration with the current entity IDs."""
         return async_build_dashboard(self.hass, self._entry)
 
+    @override
     async def async_json(self, force: bool) -> json_fragment:
         """Return the configuration as JSON."""
         return json_fragment(json_bytes(await self.async_load(force)))

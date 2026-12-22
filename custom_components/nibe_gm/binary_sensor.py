@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import override
 
 from homeassistant.components.binary_sensor import (
     BinarySensorDeviceClass,
@@ -63,6 +64,7 @@ class NibeGmBinarySensor(NibeGmEntity, BinarySensorEntity):
     entity_description: NibeGmBinarySensorDescription
 
     @property
+    @override
     def is_on(self) -> bool | None:
         """Return the state."""
         return self.entity_description.value_fn(self.coordinator.data)
