@@ -1,0 +1,12 @@
+version: 2
+updates:
+  # Keeps the pinned GitHub Actions current. The Python packages are left out:
+  # they have to match the oldest supported Home Assistant version.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+    groups:
+      github-actions:
+        patterns: ["*"]

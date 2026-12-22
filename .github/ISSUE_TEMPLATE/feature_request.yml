@@ -1,0 +1,19 @@
+name: Idea
+description: Suggest an improvement, in English or German
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to have?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: What would it help you with?
+  - type: input
+    id: pump
+    attributes:
+      label: Heat pump
+      placeholder: VVM 320 E with F2040
