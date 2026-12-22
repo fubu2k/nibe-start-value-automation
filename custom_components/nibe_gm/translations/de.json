@@ -200,7 +200,7 @@
         },
         "data_description": {
           "language": "Entitätsnamen und Formulare folgen immer der Sprache deines Home-Assistant-Profils. Andere Sprachen als Deutsch bekommen Englisch.",
-          "runtime_min": "Darunter zeigt die Übersicht ❗. Standard 45 Minuten.",
+          "runtime_min": "Darunter zeigt die Übersicht bei Kälte ❗, bei mildem Wetter nur ⚠️. Standard 45 Minuten.",
           "runtime_good": "Ab hier zeigt die Übersicht ✅. Standard 60 Minuten."
         }
       }

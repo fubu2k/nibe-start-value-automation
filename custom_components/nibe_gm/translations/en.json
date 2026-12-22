@@ -200,7 +200,7 @@
         },
         "data_description": {
           "language": "Entity names and forms always follow the language of your Home Assistant profile. Languages other than German get English.",
-          "runtime_min": "Below this the overview shows ❗. Default 45 minutes.",
+          "runtime_min": "Below this the overview shows ❗ in cold weather and only ⚠️ in mild weather. Default 45 minutes.",
           "runtime_good": "From here the overview shows ✅. Default 60 minutes."
         }
       }

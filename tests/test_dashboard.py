@@ -61,7 +61,6 @@ async def test_dashboard_over_websocket(
     assert {item for item in used if hass.states.get(item) is None} == set()
     assert set(ENTITIES.values()) - used == {
         ENTITIES["heating_stop"],
-        ENTITIES["connectivity"],
         ENTITIES["priority"],
         ENTITIES["compressor_status"],
     }

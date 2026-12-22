@@ -54,7 +54,7 @@ The German name is "NIBE Startwert-Automatik". You see it in the Marketplace.
 | Defrosts per day | for information only, depends on the weather | |
 | Longest defrost | below 8 minutes (the F2040 stops after 8:20) | NIBE |
 | Defrosts above +7 °C | none | |
-| Room temperature | within 1 °C of the temperature you want (adjustable). Each extra degree costs about 6 % more heating energy | our own target. Heating energy: German Environment Agency (UBA) |
+| Room temperature | within 1 °C of the temperature you want ✅, more than 2 °C off ❗. You can adjust the wanted temperature, the 1 and 2 °C are fixed. Each extra degree costs about 6 % more heating energy | our own target. Heating energy: German Environment Agency (UBA) |
 | Heating curve | 7-day room average within ± 0.5 °C of the temperature you want | |
 | Performance factor | only compared with earlier months **at the same outdoor temperature**: down to −5 % ✅, down to −15 % ⚠️, worse ❗ | our own target |
 | Margin to the additional heat | smallest value of the day at least 300 DM, below 100 DM ❗ | NIBE: additional heat starts 700 DM below the start value |
@@ -270,7 +270,7 @@ Choose 1, 3, 7, 14 or 30 days. The automation writes nothing until the pause end
 How it works: only the **change** that is forecast for the next 12 hours counts (adjustable from 6 to 24). It is added to the reading of your own outdoor sensor. So it does not matter if the weather station always shows 1 degree less than your sensor.
 
 - The colder value decides: the 6-hour average or the forecast. The forecast can only bring a colder zone forward, never delay it.
-- Still at most one stage per change. The lock time and all checks still apply.
+- Still at most one stage per change (exception below). The lock time and all checks still apply.
 - If the forecast is missing or older than 3 hours, the 6-hour average decides alone.
 - The dashboard shows which value decides right now (*Decided by*). The push message says so too.
 
@@ -287,7 +287,7 @@ It looks at the average outdoor temperature of the last 6 hours:
 **Built-in safety:**
 
 - It only works **while it is cold enough to heat**. If it is warmer than the heating stop of the heat pump, it does nothing.
-- A small **buffer** at the thresholds (0.75 degrees) prevents jumping back and forth. Each change moves at most **one stage**.
+- A small **buffer** at the thresholds (0.75 degrees) prevents jumping back and forth. Each change moves at most **one stage**. Only exception: if the current value is not one of your three stages, it goes straight to the matching one.
 - It writes **only when something really has to change**. With the default settings, there are at least 11 hours between two writes. Every write is counted.
 - It **never** writes during hot water, during a defrost or while the compressor is starting. It also does not write if the heat pump is offline or the readings do not make sense.
 - After writing, it waits until the heat pump confirms the new value.

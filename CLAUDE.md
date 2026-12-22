@@ -53,7 +53,8 @@ A change to one of these points needs a test that fails without it, and a senten
 - **Never write** during hot water, during a defrost, while the compressor starts, while an alarm is active, while
   the grid operator blocks, when the heat pump is offline, when readings are missing, old or implausible, or above
   the heating stop.
-- At most **one stage** per change, and only values that the number entity allows.
+- At most **one stage** per change, and only values that the number entity allows. Exception: a current value that is
+  not one of the stages goes straight to the matching one.
 - After writing, wait for the confirmation. After repeated errors, the automation turns itself off and reports it.
 - **Never** write the running degree minutes.
 - *Check now* goes through all checks. There is no way around them, also not for tests or debugging.
@@ -65,7 +66,8 @@ Code and data:
 - No `eval`, `exec`, `pickle` or `shell=True`. Never switch off certificate checks.
 - No passwords, tokens, addresses or serial numbers in code, tests, logs or screenshots. Diagnostics must never contain them.
 - Validate everything from forms, other automations and stored data. If in doubt, use the default or do nothing.
-- Never block the event loop. Catch specific exceptions and log them with `_LOGGER`.
+- Never block the event loop. Catch specific exceptions and log them with `_LOGGER`. `except Exception` only
+  where foreign code runs (user actions, services), with a comment.
 - Security problems go through the private report described in `SECURITY.md`, never into a public issue. If a change
   affects what that file promises (scope, diagnostics, contact), update it in the same pull request.
 - GitHub Actions are pinned to a commit hash and only get `contents: read`.
@@ -86,7 +88,8 @@ Dashboard:
 - Four pages: **Overview** for everyone, **Details** only readings, **History** only charts, **Settings** everything
   that can be changed. Keep it that way.
 - Only cards that Home Assistant brings along, no extra downloads.
-- No empty spaces: build topics with `_topic`, tiles with `_row` and charts with `_charts`. They fill every row.
+- No empty spaces: build topics with `_topic`, tiles with `_row` and charts with `_charts`. They fill every row
+  on a computer and a phone. The small tiles of the overview use `_pairs`.
 - Cards without a source are left out. The dashboard must also work with the required entities alone.
 - Look at the result on a computer **and** a phone, in German **and** English.
 

@@ -205,6 +205,7 @@ async def test_overview(
     assert "Sparschwein" in rendered[2]
     assert "Erdwärme (Sole/Wasser)" in rendered[3]
     # Every value that is off is explained below the light and comes first.
-    assert "**Raumtemperatur: 22,4 °C.** Jedes Grad" in rendered[0]
+    assert "**Raumtemperatur: 22,4 °C** · Wunsch 21,0 °C. Jedes" in rendered[0]
+    assert "**Nebenbei:**" in rendered[0]
     first = next(line for line in rendered[1].splitlines() if "°C" in line)
     assert first.startswith("| Raumtemperatur")

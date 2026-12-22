@@ -13,6 +13,7 @@ from .const import (
     CONF_ALARM,
     CONF_ALARM_COUNT,
     CONF_BLOCK,
+    CONF_CONNECTIVITY,
     CONF_DEFROST,
     CONF_DEGREE_MINUTES,
     CONF_ENERGY,
@@ -155,7 +156,8 @@ def _row(*cards: Card | None, per_row: int = SMALL) -> list[Card | None]:
     """Set the widths so that every row is filled to the edge.
 
     Small tiles sit six in a row on a computer and two in a row on a phone.
-    If the number does not fit, the first ones get twice the width.
+    If the number does not fit, the first ones get twice the width. Two full
+    rows also fit a page with two columns, so they are preferred.
     """
     present = [card for card in cards if card is not None]
     total = PAGE_COLUMNS * GRID_COLUMNS
@@ -163,15 +165,30 @@ def _row(*cards: Card | None, per_row: int = SMALL) -> list[Card | None]:
     if len(present) == 1:
         widths: list[int | str] = ["full"]
     else:
-        missing = -len(present) % per_row
+        missing = -len(present) % (2 * per_row if per_row == SMALL else per_row)
+        if missing > len(present):
+            missing = -len(present) % per_row
         if missing > len(present):
             widths = [total // len(present)] * len(present)
         else:
-            widths = [2 * size] * missing + [size] * (len(present) - missing)
+            rest = len(present) - missing
+            if 2 * size > total // 2 and missing <= rest:
+                # Only one wide card fits in a row, so a normal one follows it.
+                widths = [2 * size, size] * missing + [size] * (rest - missing)
+            else:
+                widths = [2 * size] * missing + [size] * rest
     return [
         {**card, "grid_options": {**card.get("grid_options", {}), "columns": width}}
         for card, width in zip(present, widths, strict=True)
     ]
+
+
+def _pairs(*tiles: Card | None) -> list[Card]:
+    """Put two small tiles in a row. An odd last one takes the whole row."""
+    present = [tile for tile in tiles if tile is not None]
+    if len(present) % 2:
+        present[-1] = {**present[-1], "grid_options": {"columns": GRID_COLUMNS}}
+    return present
 
 
 def _topic(heading: Card, *parts: Card | list[Card | None] | None) -> Card | None:
@@ -193,8 +210,12 @@ def _charts(heading: Card, charts: list[Card | None]) -> Card | None:
         for chart in charts
         if chart is not None
     ]
-    # The most important charts come first and take the whole width.
-    for chart in present[: len(present) % PAGE_COLUMNS]:
+    # The most important charts come first and take the whole width. The rest
+    # fills the rows of a page with three columns, if possible also with two.
+    wide = len(present) % SMALL
+    if wide > PAGE_COLUMNS:
+        wide = len(present) % PAGE_COLUMNS
+    for chart in present[:wide]:
         chart["grid_options"]["columns"] = "full"
     return _topic(heading, present)
 
@@ -231,11 +252,13 @@ SUMMARY = """\
 The values appear after the first update.]]' }}
 {% set text = state_attr(entity, 'text') or '' %}
 {% set odd = (state_attr(entity, 'checks') or []) \
-| selectattr('icon', 'in', ['⚠️', '❗']) | rejectattr('hint', 'in', text) | list %}
+| selectattr('icon', 'in', ['⚠️', '❗']) | list %}
 {% if odd %}
-**[[Das weicht noch ab:||This is also off:]]**
+**{{ '[[Nebenbei:||By the way:]]' if level == 'good' \
+else '[[Das weicht ab:||This is off:]]' }}**
 {% for row in odd | sort(attribute='icon', reverse=true) %}
-- {{ row.icon }} **{{ row.name }}: {{ row.value }}.** {{ row.hint }}
+- {{ row.icon }} **{{ row.name }}: {{ row.value }}** · {{ row.guide }}\
+{{ '. ' ~ row.hint if row.hint and row.hint not in text }}
 {%- endfor %}
 {% endif %}
 """
@@ -266,6 +289,7 @@ Richtwerte: Umweltbundesamt (Heizenergie je Grad), \
 {{ state_attr(entity, 'cop_source') }} (Arbeitszahl), \
 Fraunhofer ISE (Starts pro Jahr), BWP/VdZ (Spreizung), NIBE (Durchfluss, \
 Abtauung, Heizstab). Sie gelten für typische Häuser, dein Haus kann abweichen. \
+Eigene Zielwerte: Laufzeit je Kaltstart und Raumtemperatur. \
 Die Arbeitszahl ist eine Schätzung aus den Werten der Wärmepumpe. Sie wird nur \
 mit früheren Monaten bei gleicher Außentemperatur verglichen.||\
 Heat pump: {{ state_attr(entity, 'pump_type') }}. \
@@ -273,6 +297,7 @@ Guide values: German Environment Agency UBA (heating energy per degree), \
 {{ state_attr(entity, 'cop_source') }} (performance factor), \
 Fraunhofer ISE (starts per year), BWP/VdZ (supply and return), NIBE (flow, \
 defrost, additional heat). They are for typical houses, yours can differ. \
+Our own targets: runtime per cold start and room temperature. \
 The performance factor is an estimate from the readings of the heat pump. It is \
 only compared with earlier months at the same outdoor temperature.]]
 """
@@ -358,6 +383,8 @@ COP_BANDS = (
     "| {{ row.from }} [[bis||to]] {{ row.to }} | {{ show(row.cop_heating) }} "
     "| {{ show(row.cop_hot_water) }} |\n"
     "{% endfor %}\n"
+    "{%- else -%}\n"
+    "[[Noch keine Arbeitszahlen erfasst.||No performance factors recorded yet.]]\n"
     "{%- endif %}\n"
 )
 
@@ -621,7 +648,6 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
         ),
         _row(
             _tile(sensor("status"), "Status"),
-            _tile(sensor("next_check"), t("Nächste Prüfung", "Next check")),
             _tile(sensor("target"), t("Zielwert", "Target value")),
             _tile(
                 sensor("writes"),
@@ -629,7 +655,6 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 icon="mdi:memory",
                 color="deep-purple",
             ),
-            _tile(sensor("last_attempt"), t("Letzte Änderung", "Last change")),
             _tile(sensor("last_result"), t("Letztes Ergebnis", "Last result")),
             _tile(sensor("paused_until"), t("Pause bis", "Paused until")),
             _tile(sensor("errors"), t("Fehler in Folge", "Errors in a row")),
@@ -719,6 +744,8 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 t("2. Wiederholung", "2nd retry"),
                 color="grey",
             ),
+            _tile(sensor("next_check"), t("Nächste Prüfung", "Next check")),
+            _tile(sensor("last_attempt"), t("Letzte Änderung", "Last change")),
         ),
         _row(
             slider(
@@ -799,7 +826,7 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
             ),
             _tile(
                 sensor("add_heat_energy_today"),
-                t("Heizstab Strom", "Add. heat energy"),
+                t("Heizstab kWh", "Add. heat kWh"),
                 color="red",
             ),
         ),
@@ -934,23 +961,6 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 t("Ø Abstand", "Ø interval"),
                 color="light-blue",
             ),
-        ),
-        _note(
-            t(
-                "Bei Frost und feuchter Luft vereist die Außeneinheit. Sie taut "
-                "sich dann kurz selbst ab. Das ist normal und hängt vom Wetter ab. "
-                "Die F2040 taut frühestens nach 37 Minuten Lauf ab und bricht nach "
-                "8 Minuten 20 Sekunden ab. Abtauungen über +7 °C oder bis an diese "
-                "Grenze sind auffällig.",
-                "In frost and damp air, ice forms on the outdoor unit. It "
-                "then briefly melts the ice by itself. This is normal and "
-                "depends on the weather. The F2040 defrosts after 37 "
-                "minutes of running at the earliest and stops after 8 "
-                "minutes 20 seconds. Defrosts above +7 °C or up to this "
-                "limit are unusual.",
-            )
-        ),
-        _row(
             _tile(
                 sensor("after_defrost_per_day"),
                 t(
@@ -975,6 +985,21 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
             _tile(
                 sensor("switch_week"), t("Wechsel Woche", "Switch, week"), color="grey"
             ),
+        ),
+        _note(
+            t(
+                "Bei Frost und feuchter Luft vereist die Außeneinheit. Sie taut "
+                "sich dann kurz selbst ab. Das ist normal und hängt vom Wetter ab. "
+                "Die F2040 taut frühestens nach 37 Minuten Lauf ab und bricht nach "
+                "8 Minuten 20 Sekunden ab. Abtauungen über +7 °C oder bis an diese "
+                "Grenze sind auffällig.",
+                "In frost and damp air, ice forms on the outdoor unit. It "
+                "then briefly melts the ice by itself. This is normal and "
+                "depends on the weather. The F2040 defrosts after 37 "
+                "minutes of running at the earliest and stops after 8 "
+                "minutes 20 seconds. Defrosts above +7 °C or up to this "
+                "limit are unusual.",
+            )
         ),
         _note(
             t(
@@ -1004,8 +1029,12 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
             _tile(
                 sensor("frequency_max"), t("Max. (24 h)", "Max. (24 h)"), color="red"
             ),
-            _tile(sensor("share_low"), t("Bis 30 Hz", "Up to 30 Hz"), color="blue"),
-            _tile(sensor("share_peak"), t("Über 50 Hz", "Above 50 Hz"), color="red"),
+            _tile(
+                sensor("share_low"), t("≤ 30 Hz heute", "≤ 30 Hz today"), color="blue"
+            ),
+            _tile(
+                sensor("share_peak"), t("> 50 Hz heute", "> 50 Hz today"), color="red"
+            ),
             _tile(
                 sensor("very_high_heating_today"), t(">75 Hz Heizen", ">75 Hz heating")
             ),
@@ -1068,8 +1097,9 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
         ),
         _note(
             t(
-                "Spreizung = Vorlauf minus Rücklauf, nur gemessen, solange der "
-                "Verdichter heizt. Richtwert Fußbodenheizung: 5 bis 7 K. "
+                "Spreizung = Vorlauf minus Rücklauf. Spreizung und Durchfluss von "
+                "heute werden nur gemessen, solange der Verdichter heizt. "
+                "Richtwert Fußbodenheizung: 5 bis 7 K. "
                 "Die VVM 320 "
                 "braucht mindestens 400 l/h (6,7 l/min) Durchfluss. Alle Verläufe "
                 "stehen unter „Verlauf“.",
@@ -1083,7 +1113,10 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
     )
     temperatures = _topic(
         _heading(
-            t("Temperaturen und Heizkurve", "Temperatures and heating curve"),
+            t(
+                "Temperaturen, Heizkurve und Strom",
+                "Temperatures, heating curve and electricity",
+            ),
             "mdi:thermometer",
             "title",
         ),
@@ -1102,6 +1135,18 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 t("Heizkurve", "Heating curve"),
                 color="deep-orange",
             ),
+            _tile(
+                sensor("energy_today"),
+                t("Strom heute", "Electricity today"),
+                color="amber",
+            ),
+            _tile(
+                sensor("cop_today"),
+                t("Arbeitszahl heute (Schätzung)", "PF today (estimate)"),
+                color="green",
+            ),
+            _tile(sensor("kwh_per_degree_day"), t("Pro Gradtag", "Per degree day")),
+            _tile(sensor("cop_heating_band"), t("AZ Heizen", "PF heating")),
         ),
         _note(
             t(
@@ -1146,12 +1191,12 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
             ),
             _tile(
                 sensor("hot_water_charges_today"),
-                t("Ladungen", "Charges"),
+                t("Ladungen heute", "Charges today"),
                 color="blue",
             ),
             _tile(
                 sensor("hot_water_runtime_today"),
-                t("Laufzeit", "Runtime"),
+                t("Laufzeit heute", "Runtime today"),
                 color="blue",
             ),
             _tile(
@@ -1179,30 +1224,17 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
         sensor("zone_evaluation"), entry.runtime_data.entities, t
     )
     long_term_sensor = sensor("long_term")
+    has_cop = {CONF_ENERGY, CONF_HEAT_OUTPUT} <= entry.runtime_data.entities.keys()
     efficiency = _topic(
         _heading(
-            t("Effizienz und Auswertungen", "Efficiency and evaluations"),
+            t("Auswertungen", "Evaluations"),
             "mdi:chart-box-outline",
             "title",
         ),
         _row(
-            _tile(
-                sensor("energy_today"),
-                t("Strom heute", "Electricity today"),
-                color="amber",
-            ),
-            _tile(
-                sensor("cop_today"),
-                t("Arbeitszahl heute (Schätzung)", "PF today (estimate)"),
-                color="green",
-            ),
-            _tile(sensor("kwh_per_degree_day"), t("Pro Gradtag", "Per degree day")),
-            _tile(sensor("cop_heating_band"), t("AZ Heizen", "PF heating")),
-        ),
-        _row(
             *zone_tables,
             _with_macro(long_term_sensor, MONTHS, t),
-            _with_macro(long_term_sensor, COP_BANDS, t),
+            _with_macro(long_term_sensor, COP_BANDS, t) if has_cop else None,
             _with_macro(long_term_sensor, DEFROST_BANDS, t),
             per_row=3,
         ),
@@ -1253,10 +1285,14 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 color="grey",
             ),
             _tile(
+                source(CONF_CONNECTIVITY), t("Verbindung", "Connection"), color="green"
+            ),
+            _tile(
                 sensor("data_age"),
                 t("Alter der Messwerte", "Reading age"),
                 color="grey",
             ),
+            _tile(sensor("errors"), t("Fehler in Folge", "Errors in a row")),
             _tile(
                 sensor("writes"),
                 t("EEPROM-Schreibzugriffe", "EEPROM writes"),
@@ -1371,6 +1407,11 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
         ),
         _history(t("Starts nach Art", "Starts by type"), 24, *kinds),
         _history(
+            t("Abtauungen", "Defrosts"),
+            24,
+            (sensor("defrosts_today"), t("Heute", "Today"), "light-blue"),
+        ),
+        _history(
             t("Warmwasser", "Hot water"),
             24,
             (source(CONF_HOT_WATER_TOP), t("Oben (BT7)", "Top (BT7)"), "red"),
@@ -1443,29 +1484,33 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                     12,
                     features=[{"type": "select-options"}],
                 ),
-                _tile(source(CONF_ROOM), t("Im Haus", "Indoors"), color="deep-orange"),
-                _tile(source(CONF_OUTDOOR), t("Draußen", "Outdoors"), color="teal"),
-                _tile(
-                    sensor("energy_today"),
-                    t("Strom heute", "Electricity today"),
-                    color="amber",
+                *_pairs(
+                    _tile(
+                        source(CONF_ROOM), t("Im Haus", "Indoors"), color="deep-orange"
+                    ),
+                    _tile(source(CONF_OUTDOOR), t("Draußen", "Outdoors"), color="teal"),
+                    _tile(
+                        sensor("energy_today"),
+                        t("Strom heute", "Electricity today"),
+                        color="amber",
+                    ),
+                    _tile(
+                        sensor("cold_today"),
+                        t("Kaltstarts heute", "Cold starts today"),
+                        color="blue",
+                    ),
+                    _tile(
+                        sensor("defrosts_today"),
+                        t("Abtauungen heute", "Defrosts today"),
+                        color="light-blue",
+                    ),
+                    _tile(
+                        source(CONF_HOT_WATER_TOP),
+                        t("Warmwasser", "Hot water"),
+                        color="red",
+                    ),
+                    _tile(source(CONF_ALARM), t("Alarm", "Alarm"), color="red"),
                 ),
-                _tile(
-                    sensor("cold_today"),
-                    t("Kaltstarts heute", "Cold starts today"),
-                    color="blue",
-                ),
-                _tile(
-                    sensor("defrosts_today"),
-                    t("Abtauungen heute", "Defrosts today"),
-                    color="light-blue",
-                ),
-                _tile(
-                    source(CONF_HOT_WATER_TOP),
-                    t("Warmwasser", "Hot water"),
-                    color="red",
-                ),
-                _tile(source(CONF_ALARM), t("Alarm", "Alarm"), 12, color="red"),
             ]
         ),
         _section(

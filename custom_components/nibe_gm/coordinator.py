@@ -1218,12 +1218,15 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
                 ),
                 (
                     self.texts(
-                        f"Die Gradminuten ({gm} GM) liegen weniger als "
+                        f"Die Gradminuten ({self.texts.number(gm)} GM) liegen "
+                        "weniger als "
                         f"{MARGIN_PROBLEM} GM "
-                        f"über dem Einsatzpunkt des Heizstabs ({threshold} GM).",
-                        f"The degree minutes ({gm} DM) are less than "
+                        f"über dem Einsatzpunkt des Heizstabs "
+                        f"({self.texts.number(threshold)} GM).",
+                        f"The degree minutes ({self.texts.number(gm)} DM) are less "
+                        "than "
                         f"{MARGIN_PROBLEM} DM above the point where the "
-                        f"additional heat starts ({threshold} DM).",
+                        f"additional heat starts ({self.texts.number(threshold)} DM).",
                     )
                 ),
             ),
@@ -1234,10 +1237,12 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
                 ),
                 (
                     self.texts(
-                        f"Oben im Speicher (BT7) sind nur {top} °C, seit über 2 "
+                        f"Oben im Speicher (BT7) sind nur {self.texts.number(top)} "
+                        "°C, seit über 2 "
                         "Stunden "
                         f"unter {self.settings.hot_water_min:.0f} °C.",
-                        f"The top of the tank (BT7) is only {top} °C, below "
+                        f"The top of the tank (BT7) is only "
+                        f"{self.texts.number(top)} °C, below "
                         f"{self.settings.hot_water_min:.0f} °C "
                         "for more than 2 hours.",
                     )
@@ -1281,9 +1286,11 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         text = None
         if active and outdoor is not None and outdoor > WARM_DEFROST:
             text = self.texts(
-                f"Abtauung bei {outdoor} °C. Über +7 °C ist das ungewöhnlich. "
+                f"Abtauung bei {self.texts.number(outdoor)} °C. Über +7 °C ist das "
+                "ungewöhnlich. "
                 "Lamellen des Außengeräts prüfen.",
-                f"Defrost at {outdoor} °C. That is unusual above +7 °C. Check "
+                f"Defrost at {self.texts.number(outdoor)} °C. That is unusual above "
+                "+7 °C. Check "
                 "the fins of the outdoor unit.",
             )
         elif (
@@ -1293,9 +1300,11 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             and defrost.seconds >= DEFROST_LIMIT_SECONDS
         ):
             text = self.texts(
-                f"Die Abtauung lief {defrost.seconds / 60:.1f} Minuten, bis an die "
+                f"Die Abtauung lief {self.texts.number(defrost.seconds / 60)} "
+                "Minuten, bis an die "
                 "Zeitgrenze. Außengerät auf Eis prüfen.",
-                f"The defrost ran for {defrost.seconds / 60:.1f} minutes, up to "
+                f"The defrost ran for {self.texts.number(defrost.seconds / 60)} "
+                "minutes, up to "
                 "the time limit. "
                 "Check the outdoor unit for ice.",
             )

@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 from freezegun.api import FrozenDateTimeFactory
+import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.components.recorder.common import (
     async_wait_recording_done,
@@ -13,7 +14,11 @@ from pytest_homeassistant_custom_component.components.recorder.common import (
 from homeassistant.components.recorder import Recorder
 from homeassistant.core import HomeAssistant
 
-from custom_components.nibe_gm.dashboard_config import async_build_dashboard
+from custom_components.nibe_gm.dashboard_config import (
+    _pairs,
+    _row,
+    async_build_dashboard,
+)
 from custom_components.nibe_gm.history import CompressorTracker, StartKind
 
 from .conftest import ENTITIES, HeatPump
@@ -175,6 +180,24 @@ async def test_recorded_starts_get_their_kind(
     assert tracker.count_starts(start, StartKind.COLD) == 3
     assert tracker.count_starts(start, StartKind.AFTER_DEFROST) == 3
     assert tracker.count_defrosts(start) == 3
+
+
+@pytest.mark.parametrize("count", range(1, 13))
+def test_widths(count: int) -> None:
+    """Any number of cards fills whole rows, on a computer and on a phone."""
+    tiles = [{"type": "tile"} for _ in range(count)]
+    for size, cards in (
+        *((36, _row(*tiles, per_row=per_row)) for per_row in (3, 6)),
+        *((12, _row(*tiles, per_row=per_row)) for per_row in (3, 6)),
+        (12, _pairs(*tiles)),
+    ):
+        used = 0
+        for card in cards:
+            columns = card.get("grid_options", {}).get("columns", 6)
+            columns = size if columns == "full" else min(columns, size)
+            assert used % size + columns <= size, cards
+            used += columns
+        assert used % size == 0, cards
 
 
 async def test_rows_are_filled(
