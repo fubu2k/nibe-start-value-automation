@@ -1,0 +1,128 @@
+# CLAUDE.md - binding rules for work on this repository
+
+This file is the rule set for every Claude session here. Read it completely before the first change. If a rule
+and the code disagree, find out which one is right and fix the other in the same pull request.
+
+## 0. The rules that matter most
+
+1. **Protect the heat pump.** The integration writes one value: the compressor start value (menu 4.9.3). The heat
+   pump stores it in an EEPROM that only lasts for a limited number of writes. No change may lead to more writes,
+   skip a safety check or write any other value (section 3).
+2. **German and English, always together.** Every text a user can see exists in both languages in the same commit.
+3. **Simple words.** People without technical knowledge must understand the dashboard, the messages and the README.
+4. **Never commit to `main`.** It is protected. Everything goes through a pull request with green checks.
+5. **Review and security scan before every pull request** (section 5). If one of them finds something, the owner
+   decides what happens. Do not go on before that.
+6. **Say what was not tested.** A failing, skipped or missing check is reported, never hidden.
+
+## 1. Project
+
+Home Assistant custom integration `nibe_gm` for NIBE heat pumps with myUplink. It adapts the start value to the
+outdoor temperature in three stages and brings its own dashboard, statistics and alerts. It is installed through the
+Home Assistant Marketplace (HACS before 2026.11).
+
+- Python 3.14, Home Assistant 2026.10 or newer (`hacs.json`). `except A, B:` without parentheses is valid here.
+- No runtime dependencies and no connections of its own. It reads states and calls `number.set_value` of myUplink.
+- Reference system: VVM 320 E with F2040 and underfloor heating. Other systems differ, so limits stay adjustable.
+
+| File in `custom_components/nibe_gm/` | Task |
+|---|---|
+| `coordinator.py` | Collects readings, checks on schedule, writes, sends messages. **The only place that writes.** |
+| `logic.py` | Decision and safety checks, no Home Assistant imports |
+| `history.py`, `zones.py`, `monitor.py` | Evaluation of readings, per start value and per month, no Home Assistant imports |
+| `ratings.py` | Traffic light, sentences and guide values, no Home Assistant imports |
+| `texts.py` | German and English side by side |
+| `dashboard_config.py`, `dashboard.py` | Builds the dashboard and shows it in the sidebar |
+| `config_flow.py`, `migration.py` | Setup, options, import from an old automation |
+| `const.py` | Keys, defaults and ranges. No magic numbers elsewhere. |
+| `sensor.py`, `number.py`, `time.py`, ... | Entities, thin, without logic |
+| `translations/de.json`, `translations/en.json` | Texts of forms and entity names |
+
+## 2. Before any work
+
+1. `git fetch origin`, then branch from the current `origin/main`: `feature/...`, `fix/...` or `docs/...`.
+2. Change as little as possible. No refactoring on the side, no new dependency without a need.
+3. Look up the current Home Assistant developer documentation before you use an API. Do not answer from memory.
+
+## 3. Safety rules (not negotiable)
+
+A change to one of these points needs a test that fails without it, and a sentence in the pull request.
+
+- **Writes:** at most one write per check. Never write a value that is already set. The lock time (default 11 hours)
+  is saved **before** the write, so that a crash cannot cause a second one. Every write is counted.
+- **Never write** during hot water, during a defrost, while the compressor starts, while an alarm is active, while
+  the grid operator blocks, when the heat pump is offline, when readings are missing, old or implausible, or above
+  the heating stop.
+- At most **one stage** per change, and only values that the number entity allows.
+- After writing, wait for the confirmation. After repeated errors, the automation turns itself off and reports it.
+- **Never** write the running degree minutes.
+- *Check now* goes through all checks. There is no way around them, also not for tests or debugging.
+- After the setup, the automation is **off**. The user turns it on.
+- Only one automation may write the start value. The warning about a second one under *Repairs* stays.
+
+Code and data:
+
+- No `eval`, `exec`, `pickle` or `shell=True`. Never switch off certificate checks.
+- No passwords, tokens, addresses or serial numbers in code, tests, logs or screenshots. Diagnostics must never contain them.
+- Validate everything from forms, other automations and stored data. If in doubt, use the default or do nothing.
+- Never block the event loop. Catch specific exceptions and log them with `_LOGGER`.
+- GitHub Actions are pinned to a commit hash and only get `contents: read`.
+
+## 4. Texts and dashboard
+
+- In Python: `t("Deutsch", "English")`. In templates: `[[Deutsch||English]]`. Forms and entity names: both files in
+  `translations/`, with the same keys. German uses "du", "GM" and a decimal comma, English "DM" and a point.
+- Short sentences, everyday words, no marketing. Explain a technical term where it appears for the first time.
+- Every warning says what is wrong **and** what to do.
+- Every guide value names its source. If there is none, say "our own target" and make it adjustable. Never invent a
+  number from the manufacturer.
+- Entity keys and `unique_id`s never change. Otherwise users lose their history. Renaming only changes the text.
+- A changed default only applies to new setups. Saved options stay. Say so in the changelog.
+
+Dashboard:
+
+- Four pages: **Overview** for everyone, **Details** only readings, **History** only charts, **Settings** everything
+  that can be changed. Keep it that way.
+- Only cards that Home Assistant brings along, no extra downloads.
+- No empty spaces: build topics with `_topic`, tiles with `_row` and charts with `_charts`. They fill every row.
+- Cards without a source are left out. The dashboard must also work with the required entities alone.
+- Look at the result on a computer **and** a phone, in German **and** English.
+
+## 5. Checks before every pull request
+
+```bash
+python3.14 -m venv .venv && . .venv/bin/activate
+pip install -r requirements_test.txt
+ruff check . && ruff format --check .
+pytest
+```
+
+1. All of the above is green. Fix the cause of a warning, do not add exceptions to `pyproject.toml`.
+2. New behavior has a test, a fixed bug has a test that failed before.
+3. Code review with the plugin `code-review` (`/code-review`).
+4. Scan with the plugin `claude-security`. If it is not available in the session, say so in the pull request and ask
+   the owner whether to go on.
+5. Findings go to the owner first. After the decision, continue.
+
+`main` requires the checks `tests`, `hassfest` and `hacs`. Never remove or bypass one to get a change in. Do not add
+`ignore` to the HACS check, the Marketplace catalog does not allow it.
+
+## 6. Pull request, version and release
+
+- One topic per pull request. The text says what changed, why, how it was tested, what was not tested and what it
+  means for the heat pump.
+- Every change that users notice gets a new version in `manifest.json` and a section at the top of `CHANGELOG.md`
+  (English, simple words) in the same pull request. Bug fix: `x.y.Z`. New feature: `x.Y.0`. Breaking change: `X.0.0`.
+- Update `README.md` in the same pull request. It is in English only. New screenshots (`docs/`) show simulated values.
+- Merge only when all checks are green and the owner wants it.
+- Release only when the owner asks for it: tag `vX.Y.Z` on `main`, the same version as in `manifest.json`, notes from
+  the changelog, not a pre-release. A tag alone is not enough for the Marketplace.
+- Do not rename the repository or the domain `nibe_gm`. Installations and the catalog entry depend on them.
+
+## 7. Working on a real Home Assistant
+
+- Reading is fine. Changing, restarting or deleting something needs the clear request of the owner.
+- Never write to the heat pump to try something out. Test with simulated values.
+- Before deleting: check what still uses it, and make a backup. If no backup is possible, say so and ask.
+- This repository is public. No names, places, addresses, entity lists or logs from a private home in code, commits,
+  issues or pull requests.

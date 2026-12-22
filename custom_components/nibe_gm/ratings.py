@@ -376,7 +376,7 @@ def _comfort(values: Values, t: Texts) -> list[Check]:
                     "Each extra degree costs about 6 % more heating energy.",
                 )
                 if diff > 0
-                else t("Es ist kühler als üblich.", "It is cooler than usual."),
+                else t("Es ist kühler als gewünscht.", "It is cooler than you want."),
                 comfort=True,
             )
         )

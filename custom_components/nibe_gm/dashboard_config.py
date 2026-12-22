@@ -91,31 +91,6 @@ def _history(
     }
 
 
-def _statistics(
-    title: str,
-    entity: str | None,
-    *,
-    days: int,
-    stat_types: list[str],
-    period: str = "day",
-    chart_type: str = "bar",
-) -> Card | None:
-    """Build a statistics graph."""
-    if entity is None:
-        return None
-    return {
-        "type": "statistics-graph",
-        "title": title,
-        "entities": [entity],
-        "stat_types": stat_types,
-        "period": period,
-        "chart_type": chart_type,
-        "days_to_show": days,
-        "hide_legend": chart_type == "bar",
-        "grid_options": {"columns": "full"},
-    }
-
-
 MINUTES_PER_HOUR = 60
 
 

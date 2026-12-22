@@ -172,7 +172,7 @@ def test_sentences() -> None:
         Level.PROBLEM,
         describe(rows=cold)[1],
     )
-    assert "kühler als üblich" in describe(rows=cold)[1]
+    assert "kühler als gewünscht" in describe(rows=cold)[1]
 
 
 async def test_overview(
