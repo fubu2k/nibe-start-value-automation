@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 from collections.abc import Iterator
 from datetime import UTC, datetime
+import json
 from pathlib import Path
 import re
 from typing import Any
@@ -98,6 +99,7 @@ async def test_dashboard_in_both_languages(
         "Overview",
         "Details",
         "History",
+        "Settings",
     ]
     # Links keep working after a change of the language.
     assert [view["path"] for view in english["views"]] == [
@@ -126,7 +128,7 @@ async def test_dashboard_in_both_languages(
     entry.runtime_data.async_refresh_data()
     await hass.async_block_till_done()
     rendered = render(async_build_dashboard(hass, entry))
-    assert "| Room temperature | 21.0 °C | about 20 °C | ✅ |" in rendered
+    assert "| Room temperature | 21.0 °C | target 21.0 °C | ✅ |" in rendered
     assert "piggy bank" in rendered
     assert_english(rendered)
 
@@ -318,3 +320,22 @@ def test_no_german_without_english() -> None:
                 and "||" not in node.value
             ):
                 pytest.fail(f"{path.name}:{node.lineno}: {node.value}")
+
+
+def test_translation_files_match() -> None:
+    """Both translation files have the same keys and no empty text."""
+
+    def flat(node: dict[str, Any], path: str = "") -> Iterator[str]:
+        for key, item in node.items():
+            if isinstance(item, dict):
+                yield from flat(item, f"{path}{key}.")
+            else:
+                assert item.strip(), f"{path}{key}"
+                yield f"{path}{key}"
+
+    folder = Path(__file__).parent.parent / "custom_components/nibe_gm/translations"
+    german, english = (
+        set(flat(json.loads((folder / f"{name}.json").read_text(encoding="utf-8"))))
+        for name in ("de", "en")
+    )
+    assert german == english

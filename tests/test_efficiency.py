@@ -128,7 +128,7 @@ async def test_live_extras_and_dashboard(
     assert value(hass, entry, "add_heat_energy_today") == "3.0"
     assert value(hass, entry, "cop_today") == "3.0"
 
-    content = next(
+    content = "\n".join(
         card["content"]
         for section in async_build_dashboard(hass, entry)["views"][1]["sections"]
         for card in section["cards"]

@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.9.0
+
+- **New layout of the dashboard without empty spaces.** Details and History now use the whole width, with one block per topic and charts of the same height.
+- New **Settings** page: switch, pause, sliders, check times, weather forecast and change log. The Details page now only shows readings.
+- The overview lists every value that is off below the traffic light, so you see why it is yellow or red. The table shows these values first.
+- New target for the runtime per cold start: good from 1 hour (before: 2 hours), too short in cold weather below 45 minutes (before: 1.5 hours). If you already use the integration, your saved values stay. Change them under *Configure → Dashboard, language and guide values*.
+- The room temperature is compared with the temperature you want, no longer with a fixed 20 °C.
+- The counter of write commands is now called "EEPROM writes" on the dashboard and is easier to find.
+- New chart for the defrosts of the day. The charts for starts, hot water and room temperature now show 24 hours (before: 48).
+- Push messages in German use a decimal comma.
+
 ## 1.8.0
 
 - **The whole integration is now available in English and German.** This includes the dashboard, the sentences and ratings in the overview and the push messages. Before, these were German only.

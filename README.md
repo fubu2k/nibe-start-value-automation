@@ -23,11 +23,12 @@ The German name is "NIBE Startwert-Automatik". You see it in the Marketplace.
 
 **Why?** Every start puts strain on the heat pump. Fewer but longer runs are easier on it and often save electricity.
 
-**What do I see?** The dashboard has three views:
+**What do I see?** The dashboard has four views:
 
 - **Overview** for everyone at home: a traffic light with a few simple sentences, the on/off switch, a pause and a table that shows how well the heat pump runs compared with guide values from experts.
-- **Details** for experts: all readings, sliders and evaluations.
-- **History**: charts for today and the last months.
+- **Details** for experts: all readings and evaluations, sorted by topic.
+- **History**: charts for the last 24 hours, 30 days and 12 months.
+- **Settings**: switch, pause, sliders, check times and the change log.
 
 **What do I have to do?** Usually nothing. If the light is 🟡 or 🔴, the overview tells you why. The heat pump keeps heating in any case, even when the automation is off.
 
@@ -49,11 +50,11 @@ The German name is "NIBE Startwert-Automatik". You see it in the Marketplace.
 |---|---|---|
 | Cold starts per day | up to 12 | Manufacturer information |
 | Cold starts per year (projected) | below 5,500 | Fraunhofer ISE: 9 out of 10 systems stay below this |
-| Runtime per cold start | Below 10 minutes always ❗ (proven to be harmful). In cold weather below 1.5 hours ❗, from 2 hours ✅. In mild weather only ⚠️ in between, because short runs are hard to avoid then | 10 minutes: EA Technology, BWP. 1.5 and 2 hours: our own target, adjustable |
+| Runtime per cold start | Below 10 minutes always ❗ (proven to be harmful). From 1 hour ✅. In cold weather below 45 minutes ❗. In mild weather only ⚠️ below 1 hour, because short runs are hard to avoid then | 10 minutes: EA Technology, BWP. 45 minutes and 1 hour: our own target, adjustable |
 | Defrosts per day | for information only, depends on the weather | |
 | Longest defrost | below 8 minutes (the F2040 stops after 8:20) | NIBE |
 | Defrosts above +7 °C | none | |
-| Room temperature | about 20 °C, each extra degree costs about 6 % more heating energy | German Environment Agency (UBA) |
+| Room temperature | within 1 °C of the temperature you want ✅, more than 2 °C off ❗. You can adjust the wanted temperature, the 1 and 2 °C are fixed. Each extra degree costs about 6 % more heating energy | our own target. Heating energy: German Environment Agency (UBA) |
 | Heating curve | 7-day room average within ± 0.5 °C of the temperature you want | |
 | Performance factor | only compared with earlier months **at the same outdoor temperature**: down to −5 % ✅, down to −15 % ⚠️, worse ❗ | our own target |
 | Margin to the additional heat | smallest value of the day at least 300 DM, below 100 DM ❗ | NIBE: additional heat starts 700 DM below the start value |
@@ -132,11 +133,12 @@ This project used to be a blueprint. The integration replaces it, and the bluepr
 
 ## Dashboard
 
-The dashboard has three views:
+The dashboard has four views:
 
-- **Overview**: traffic light, simple sentences, guide values. For everyone at home.
-- **Details**: all tiles and sliders, margin to the additional heat, evaluation per start value, cold and warm starts, defrosts, hot water, efficiency over months, heating curve, change log and safety.
-- **History**: today (24 and 48 hours) and long-term (30 days and 12 months). It shows supply temperature (actual and target) together with the return temperature, compressor frequency (actual and requested), starts by type, defrosts, runtime per cold start, hot water, electricity and outdoor temperature.
+- **Overview**: traffic light, the reasons for its color, simple sentences, guide values. For everyone at home.
+- **Details**: all readings, one row per topic: degree minutes and additional heat, runtime and cold starts, defrosts and warm starts, compressor frequency, heating circuit, temperatures, hot water, efficiency, safety.
+- **History**: the last 24 hours, 30 days and 12 months. It shows supply temperature (actual and target) together with the return temperature, compressor frequency, starts by type, defrosts, runtime per cold start, hot water, electricity and outdoor temperature.
+- **Settings**: switch, pause and status of the automation, sliders for the temperature zones, check times and lock, weather forecast, change log.
 
 ![Details view with simulated values](docs/details.png)
 
@@ -152,7 +154,7 @@ Names of entities and the settings forms always follow the language in your own 
 
 ## Check times and lock time
 
-You set the four check times (2 checks, each with one retry) and the lock time in the Details view under *Check times and lock*. Tap a time to change it. The new time applies at once, without a restart.
+You set the four check times (2 checks, each with one retry) and the lock time in the Settings view under *Check times and lock*. Tap a time to change it. The new time applies at once, without a restart.
 
 **Why does it change the value so rarely?** The heat pump stores the start value permanently in a memory chip (EEPROM). Such chips wear out a little with every write. NIBE does not publish a limit. Common chips last for roughly 100,000 writes. If the chip is worn out, the control board usually has to be replaced. With the default settings, there are at most two changes a day, about 700 a year.
 
@@ -246,7 +248,7 @@ If you added a room temperature, the integration compares the 7-day average with
 
 ### Change log
 
-The last 100 writes with time, old and new start value, outdoor temperature, whether the forecast decided, and the result. The Details view shows the last 30.
+The last 100 writes with time, old and new start value, outdoor temperature, whether the forecast decided, and the result. The Settings view shows the last 30.
 
 ### Utility lock
 
@@ -268,7 +270,7 @@ Choose 1, 3, 7, 14 or 30 days. The automation writes nothing until the pause end
 How it works: only the **change** that is forecast for the next 12 hours counts (adjustable from 6 to 24). It is added to the reading of your own outdoor sensor. So it does not matter if the weather station always shows 1 degree less than your sensor.
 
 - The colder value decides: the 6-hour average or the forecast. The forecast can only bring a colder zone forward, never delay it.
-- Still at most one stage per change. The lock time and all checks still apply.
+- Still at most one stage per change (exception below). The lock time and all checks still apply.
 - If the forecast is missing or older than 3 hours, the 6-hour average decides alone.
 - The dashboard shows which value decides right now (*Decided by*). The push message says so too.
 
@@ -285,7 +287,7 @@ It looks at the average outdoor temperature of the last 6 hours:
 **Built-in safety:**
 
 - It only works **while it is cold enough to heat**. If it is warmer than the heating stop of the heat pump, it does nothing.
-- A small **buffer** at the thresholds (0.75 degrees) prevents jumping back and forth. Each change moves at most **one stage**.
+- A small **buffer** at the thresholds (0.75 degrees) prevents jumping back and forth. Each change moves at most **one stage**. Only exception: if the current value is not one of your three stages, it goes straight to the matching one.
 - It writes **only when something really has to change**. With the default settings, there are at least 11 hours between two writes. Every write is counted.
 - It **never** writes during hot water, during a defrost or while the compressor is starting. It also does not write if the heat pump is offline or the readings do not make sense.
 - After writing, it waits until the heat pump confirms the new value.
@@ -322,6 +324,6 @@ The integration opens no connections of its own and knows no passwords. It reads
 
 ## Help and license
 
-Please report bugs and ideas as an [issue](https://github.com/fubu2k/nibe-vvm320-startwert-automation/issues), in English or German. It helps to attach the diagnostics file, which you can download from the integration under *Devices & services*. The [changelog](CHANGELOG.md) lists what has changed.
+Please report bugs and ideas as an [issue](https://github.com/fubu2k/nibe-vvm320-startwert-automation/issues), in English or German. It helps to attach the diagnostics file, which you can download from the integration under *Devices & services*. The [changelog](CHANGELOG.md) lists what has changed. Please report security problems privately, see the [security policy](SECURITY.md).
 
 The code is under the [MIT license](LICENSE). Please also read the [disclaimer](DISCLAIMER.md).

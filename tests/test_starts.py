@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 from freezegun.api import FrozenDateTimeFactory
+import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.components.recorder.common import (
     async_wait_recording_done,
@@ -13,7 +14,11 @@ from pytest_homeassistant_custom_component.components.recorder.common import (
 from homeassistant.components.recorder import Recorder
 from homeassistant.core import HomeAssistant
 
-from custom_components.nibe_gm.dashboard_config import async_build_dashboard
+from custom_components.nibe_gm.dashboard_config import (
+    _pairs,
+    _row,
+    async_build_dashboard,
+)
 from custom_components.nibe_gm.history import CompressorTracker, StartKind
 
 from .conftest import ENTITIES, HeatPump
@@ -107,35 +112,31 @@ async def test_history_view(
     await setup(hass, entry)
     view = async_build_dashboard(hass, entry)["views"][2]
     assert view["title"] == "Verlauf"
-    cards = {
-        card["title"]: card
+    # The blocks for the day, 30 days and 12 months have the same charts.
+    day, month, year = (
+        {card["title"]: card for card in section["cards"] if "title" in card}
         for section in view["sections"]
-        for card in section["cards"]
-        if "title" in card
-    }
-    supply = cards["Vorlauf Ist und Soll, Rücklauf (24 h)"]
-    assert [row["entity"] for row in supply["entities"]] == [
+    )
+    assert [row["entity"] for row in day["Vorlauf und Rücklauf"]["entities"]] == [
         ENTITIES["supply_actual"],
         ENTITIES["supply_calc"],
         ENTITIES["return_line"],
     ]
-    frequency = cards["Verdichterfrequenz Ist und Soll (24 h)"]
-    assert len(frequency["entities"]) == 2
-    for unit, days in (("Tag", 30), ("Monat", 365)):
-        chart = cards[f"Verdichterfrequenz (Ø und Max pro {unit})"]
+    assert len(day["Verdichterfrequenz"]["entities"]) == 2
+    for block, days in ((month, 30), (year, 365)):
+        chart = block["Verdichterfrequenz (Ø, Max)"]
         assert chart["type"] == "statistics-graph"
         assert chart["days_to_show"] == days
         assert chart["stat_types"] == ["mean", "max"]
-        kinds = cards[f"Starts nach Art (pro {unit})"]
-        assert [row["name"] for row in kinds["entities"]] == [
+        assert [row["name"] for row in block["Starts nach Art"]["entities"]] == [
             "Kalt",
             "Nach Abtauung",
             "Umschaltung",
         ]
-        assert f"Vorlauf Ist und Soll, Rücklauf (Ø pro {unit})" in cards
+        assert "Vorlauf und Rücklauf (Ø)" in block
     entities = {
         row["entity"] if isinstance(row, dict) else row
-        for card in cards.values()
+        for card in (*day.values(), *month.values(), *year.values())
         for row in card.get("entities", [])
     }
     assert all(hass.states.get(entity) for entity in entities)
@@ -179,3 +180,44 @@ async def test_recorded_starts_get_their_kind(
     assert tracker.count_starts(start, StartKind.COLD) == 3
     assert tracker.count_starts(start, StartKind.AFTER_DEFROST) == 3
     assert tracker.count_defrosts(start) == 3
+
+
+@pytest.mark.parametrize("count", range(1, 13))
+def test_widths(count: int) -> None:
+    """Any number of cards fills whole rows, on a computer and on a phone."""
+    tiles = [{"type": "tile"} for _ in range(count)]
+    for size, cards in (
+        *((36, _row(*tiles, per_row=per_row)) for per_row in (3, 6)),
+        *((12, _row(*tiles, per_row=per_row)) for per_row in (3, 6)),
+        (12, _pairs(*tiles)),
+    ):
+        used = 0
+        for card in cards:
+            columns = card.get("grid_options", {}).get("columns", 6)
+            columns = size if columns == "full" else min(columns, size)
+            assert used % size + columns <= size, cards
+            used += columns
+        assert used % size == 0, cards
+
+
+async def test_rows_are_filled(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """On a computer, no row of a block over the whole width ends early."""
+    await setup(hass, entry)
+    blocks = 0
+    for view in async_build_dashboard(hass, entry)["views"][1:]:
+        for section in view["sections"]:
+            assert section["column_span"] == 3
+            blocks += 1
+            used = 0
+            for card in section["cards"]:
+                columns = card.get("grid_options", {}).get("columns", "full")
+                if card["type"] == "heading" or columns == "full":
+                    assert used % 36 == 0, card
+                    used = 0
+                else:
+                    assert used % 36 + columns <= 36, card
+                    used += columns
+            assert used % 36 == 0, section["cards"][0]
+    assert blocks > 10

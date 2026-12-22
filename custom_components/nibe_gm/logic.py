@@ -135,7 +135,10 @@ def stage_errors(options: Mapping[str, Any]) -> dict[str, str]:
 
 
 def compute_target(temperature: float, current: int, settings: Settings) -> int:
-    """Return the target start value: hysteresis, at most one stage per change."""
+    """Return the target start value: hysteresis, at most one stage per change.
+
+    A value that is not one of the stages jumps straight to the matching one.
+    """
     stages = settings.stages
     thresholds = settings.thresholds
     if current not in stages:

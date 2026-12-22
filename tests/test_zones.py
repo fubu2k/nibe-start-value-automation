@@ -153,10 +153,12 @@ async def test_table(
     def render() -> str:
         views = async_build_dashboard(hass, entry)["views"]
         cards = [card for section in views[1]["sections"] for card in section["cards"]]
-        table = next(
-            card for card in cards if "by_start_value" in card.get("content", "")
+        return "\n".join(
+            Template(card["content"], hass).async_render(parse_result=False)
+            for card in cards
+            if "sensor.nibe_startwert_automatik_auswertung_je_startwert"
+            in card.get("content", "")
         )
-        return Template(table["content"], hass).async_render(parse_result=False)
 
     assert "Noch keine Daten" in render()
     later = T0 + timedelta(days=2)
