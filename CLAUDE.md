@@ -66,6 +66,8 @@ Code and data:
 - No passwords, tokens, addresses or serial numbers in code, tests, logs or screenshots. Diagnostics must never contain them.
 - Validate everything from forms, other automations and stored data. If in doubt, use the default or do nothing.
 - Never block the event loop. Catch specific exceptions and log them with `_LOGGER`.
+- Security problems go through the private report described in `SECURITY.md`, never into a public issue. If a change
+  affects what that file promises (scope, diagnostics, contact), update it in the same pull request.
 - GitHub Actions are pinned to a commit hash and only get `contents: read`.
 
 ## 4. Texts and dashboard

@@ -324,6 +324,6 @@ The integration opens no connections of its own and knows no passwords. It reads
 
 ## Help and license
 
-Please report bugs and ideas as an [issue](https://github.com/fubu2k/nibe-vvm320-startwert-automation/issues), in English or German. It helps to attach the diagnostics file, which you can download from the integration under *Devices & services*. The [changelog](CHANGELOG.md) lists what has changed.
+Please report bugs and ideas as an [issue](https://github.com/fubu2k/nibe-vvm320-startwert-automation/issues), in English or German. It helps to attach the diagnostics file, which you can download from the integration under *Devices & services*. The [changelog](CHANGELOG.md) lists what has changed. Please report security problems privately, see the [security policy](SECURITY.md).
 
 The code is under the [MIT license](LICENSE). Please also read the [disclaimer](DISCLAIMER.md).
