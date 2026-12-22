@@ -103,7 +103,7 @@
           "extras": "Sources, evaluation and weather forecast",
           "monitoring": "Monitoring and push messages",
           "notify": "Notification",
-          "dashboard": "Dashboard and guide values"
+          "dashboard": "Dashboard, language and guide values"
         }
       },
       "stages": {
@@ -185,19 +185,21 @@
       },
       "notify": {
         "title": "Notification",
-        "description": "These actions run after every change, on errors and for the push messages under \"Monitoring\". The variables `nachricht_titel` (title) and `nachricht_text` (message) are available in templates, as in the blueprint.",
+        "description": "These actions run after every change, on errors and for the push messages under \"Monitoring\". The variables `title` and `message` are available in templates. The old names `nachricht_titel` and `nachricht_text` still work.",
         "data": {
           "notify_actions": "Actions"
         }
       },
       "dashboard": {
-        "title": "Dashboard and guide values",
+        "title": "Dashboard, language and guide values",
         "data": {
           "show_dashboard": "Show dashboard in the sidebar",
+          "language": "Language of the dashboard and push messages",
           "runtime_min": "Runtime per cold start: at least",
           "runtime_good": "Runtime per cold start: good from"
         },
         "data_description": {
+          "language": "Entity names and forms always follow the language of your Home Assistant profile. Languages other than German get English.",
           "runtime_min": "Below this the overview shows ❗. Default 90 minutes.",
           "runtime_good": "From here the overview shows ✅. Default 120 minutes."
         }
@@ -581,20 +583,28 @@
   "issues": {
     "self_disabled": {
       "title": "Automation turned itself off",
-      "description": "{errors} consecutive write attempts were not confirmed. Target: {target} GM, the heat pump reports: {reported}.\n\nCheck myUplink and the heat pump display, then turn the automation back on. This message then disappears."
+      "description": "{errors} consecutive write attempts were not confirmed. Target: {target} DM, the heat pump reports: {reported}.\n\nCheck myUplink and the heat pump display, then turn the automation back on. This message then disappears."
     },
     "conflicting_automation": {
       "title": "Another automation uses the start value",
       "description": "These active automations also use the compressor start value:\n\n{automations}\n\nIf one of them writes the value, both work against each other and wear the heat pump's memory. In that case turn one of them off. If it only reads the value, you can ignore this message."
     }
   },
+  "title": "NIBE Start Value Automation",
   "selector": {
+    "language": {
+      "options": {
+        "auto": "Same as Home Assistant",
+        "de": "Deutsch",
+        "en": "English"
+      }
+    },
     "alerts": {
       "options": {
         "alarm": "Heat pump alarm",
         "stale": "No new readings",
-        "add_heat": "Add heat outside legionella protection",
-        "add_heat_margin": "Add heat close to starting",
+        "add_heat": "Additional heat outside legionella protection",
+        "add_heat_margin": "Additional heat about to start",
         "hot_water_cold": "Hot water too cold (2 h)",
         "defrost": "Unusual defrost"
       }

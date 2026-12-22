@@ -105,6 +105,13 @@ def _custom_integrations(request: pytest.FixtureRequest) -> None:
     request.getfixturevalue("enable_custom_integrations")
 
 
+@pytest.fixture(autouse=True)
+def _german(request: pytest.FixtureRequest) -> None:
+    """Run in German unless a test chooses another language."""
+    if "hass" in request.fixturenames:
+        request.getfixturevalue("hass").config.language = "de"
+
+
 @pytest.fixture
 async def now(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> datetime:
     """Fix the time to a Wednesday, 10:30 in Berlin."""

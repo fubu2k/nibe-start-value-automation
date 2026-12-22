@@ -1,307 +1,327 @@
-# NIBE Startwert-Automatik für Home Assistant
+# NIBE Start Value Automation for Home Assistant
 
 [![Validate](https://github.com/fubu2k/nibe-vvm320-startwert-automation/actions/workflows/validate.yml/badge.svg)](https://github.com/fubu2k/nibe-vvm320-startwert-automation/actions/workflows/validate.yml)
 [![Release](https://img.shields.io/github/v/release/fubu2k/nibe-vvm320-startwert-automation)](https://github.com/fubu2k/nibe-vvm320-startwert-automation/releases)
-[![Lizenz: MIT](https://img.shields.io/badge/Lizenz-MIT-blue)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
 
-Custom Integration für NIBE-Wärmepumpen mit myUplink. Sie passt den Wert „Start Verdichter“ (Gradminuten, Menü 4.9.3) an die Außentemperatur an und bringt ein fertiges Dashboard mit.
+A custom integration for NIBE heat pumps with myUplink. It adjusts one setting of the heat pump, the compressor start value (menu 4.9.3), to the outdoor temperature. A ready-made dashboard is included.
 
-*English: Home Assistant custom integration for NIBE heat pumps connected through myUplink. It adjusts the compressor start value (degree minutes) to the outdoor temperature in three stages and includes a dashboard. The setup is available in English, the dashboard and this page are in German.*
+The German name is "NIBE Startwert-Automatik". You see it in the Marketplace.
 
-[![Im Marketplace öffnen](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=fubu2k&repository=nibe-vvm320-startwert-automation&category=integration)
-[![Integration einrichten](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=nibe_gm)
+[![Open in the Marketplace](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=fubu2k&repository=nibe-vvm320-startwert-automation&category=integration)
+[![Set up the integration](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=nibe_gm)
 
-> ⚠️ **Nutzung auf eigene Verantwortung.** Dieses Projekt ändert einen Wert in deiner Wärmepumpe. Die Standardwerte kommen von **einer** Anlage (VVM 320 E mit Außeneinheit F2040 und Fußbodenheizung). Sie sind **nicht** für jedes Haus richtig. Es gibt **keine Garantie und keine Haftung** (siehe [Haftungsausschluss](DISCLAIMER.md)). Dieses Projekt hat nichts mit NIBE oder myUplink zu tun.
+> ⚠️ **Use at your own risk.** This project changes a setting in your heat pump. The default values come from **one** system (VVM 320 E with F2040 outdoor unit and underfloor heating). They are **not** right for every house. There is **no warranty and no liability** (see the [disclaimer](DISCLAIMER.md)). This project is not connected to NIBE or myUplink.
 
-![Übersicht mit simulierten Werten](docs/uebersicht.png)
+> 🌍 **English and German:** Setup, settings, entities, dashboard and push messages are available in both languages. By default, the integration uses the language of your Home Assistant. You can also choose the language of the dashboard and the push messages yourself ([how to](#language)).
 
-## Kurz erklärt (ohne Fachwissen)
+![Overview with simulated values](docs/overview.png)
 
-**Was macht das?** Eine Wärmepumpe springt nicht bei jedem kleinen Wärmebedarf an. Sie sammelt den Bedarf erst, ähnlich wie in einem Sparschwein. Ist genug zusammengekommen, startet sie. Diese Software stellt ein, wie viel sie sammelt: bei mildem Wetter mehr, bei Kälte weniger.
+## In short (no technical knowledge needed)
 
-**Warum?** Jeder Start belastet die Wärmepumpe. Weniger und dafür längere Läufe schonen sie und sparen oft Strom.
+**What does it do?** A heat pump does not start for every small bit of heat your house needs. It first collects the demand, a bit like a piggy bank. Once enough has been collected, it starts. This integration sets how much it collects: more in mild weather, less when it is cold.
 
-**Was sehe ich?** Das Dashboard hat drei Ansichten:
+**Why?** Every start puts strain on the heat pump. Fewer but longer runs are easier on it and often save electricity.
 
-- **Übersicht** für alle im Haus: eine Ampel mit ein paar einfachen Sätzen, der Schalter für die Automatik, eine Pause und eine Tabelle „Wie gut läuft sie?“ mit Richtwerten von Fachleuten.
-- **Details** für Fachleute: alle Messwerte, Regler und Auswertungen.
-- **Verlauf:** Grafiken für heute und die letzten Monate.
+**What do I see?** The dashboard has three views:
 
-**Was muss ich tun?** Meistens nichts. Bei 🟡 oder 🔴 steht in der Übersicht, was los ist. Die Wärmepumpe heizt in jedem Fall weiter, auch wenn die Automatik aus ist.
+- **Overview** for everyone at home: a traffic light with a few simple sentences, the on/off switch, a pause and a table that shows how well the heat pump runs compared with guide values from experts.
+- **Details** for experts: all readings, sliders and evaluations.
+- **History**: charts for today and the last months.
 
-### Richtwerte in der Übersicht
+**What do I have to do?** Usually nothing. If the light is 🟡 or 🔴, the overview tells you why. The heat pump keeps heating in any case, even when the automation is off.
 
-| Wert | Richtwert | Quelle |
-|---|---|---|
-| Kaltstarts pro Tag | bis 12 | Herstellerangaben |
-| Kaltstarts pro Jahr (hochgerechnet) | unter 5.500 | Fraunhofer ISE: 9 von 10 Anlagen liegen darunter |
-| Laufzeit pro Kaltstart | unter 10 Minuten immer ❗ (schadet nachweislich). Bei Kälte unter 1,5 Stunden ❗, ab 2 Stunden ✅. Bei mildem Wetter dazwischen nur ⚠️, weil kurze Läufe dann kaum vermeidbar sind | 10 Minuten: EA Technology, BWP. 1,5 und 2 Stunden: eigene Vorgabe, einstellbar |
-| Abtauungen pro Tag | nur zur Information, hängt vom Wetter ab | |
-| Längste Abtauung | unter 8 Minuten (die F2040 bricht nach 8:20 ab) | NIBE |
-| Abtauungen über +7 °C | keine | |
-| Raumtemperatur | etwa 20 °C, jedes Grad mehr kostet rund 6 % Heizenergie | Umweltbundesamt |
-| Heizkurve | Raum im 7-Tage-Mittel ± 0,5 °C um deinen Wunschwert | |
-| Arbeitszahl | nur Vergleich mit früheren Monaten **bei gleicher Außentemperatur**: bis −5 % ✅, bis −15 % ⚠️, darüber ❗ | eigene Vorgabe |
-| Abstand zum Heizstab | knappster Wert des Tages mindestens 300 GM, unter 100 GM ❗ | NIBE: Heizstab startet 700 GM unter dem Startwert |
-| Spreizung beim Heizen | 5 bis 7 K bei Fußbodenheizung | BWP, VdZ |
-| Durchfluss beim Heizen | mindestens 6,7 l/min (400 l/h) | NIBE, Installateurhandbuch VVM 320 |
-| Warmwasser oben (BT7) | mindestens 38 °C (einstellbar) | |
-| Legionellenschutz | spätestens alle 14 Tage (einstellbar) | |
-| Heizstab | 0 Stunden | |
+### Words used on this page
 
-Als Orientierung, nicht als Bewertung: Die Arbeitszahl liegt im Jahresmittel bei 3,4 (Luft/Wasser) und 4,3 (Erdwärme), beides Fraunhofer ISE, Feldtest 2025. Für Grundwasser nennt die Fachpresse 4,5 bis 5,0. Ein einzelner Wintertag liegt immer darunter, deshalb vergleicht die Integration einen Tag nicht mit dem Jahresmittel.
-
-**Kaltstart und Warmstart:** Ein Kaltstart heißt, der Verdichter stand still und springt neu an. Ein Warmstart kommt direkt nach einer Abtauung oder beim Wechsel zwischen Warmwasser und Heizen. Die Wärmepumpe zählt beides als Start, aber nur der Kaltstart beginnt einen neuen Lauf. Deshalb rechnet die Laufzeit pro Start nur mit Kaltstarts, und die Statistiken zeigen Kalt- und Warmstarts sowie die Abtauungen getrennt. Die Art der Starts aus dem Recorder wird beim ersten Start nachträglich bestimmt.
-
-Die Richtwerte für die Laufzeit stellst du unter *Konfigurieren → Dashboard und Richtwerte* ein.
-
-Die Art deiner Wärmepumpe wählst du unter *Konfigurieren → Quellen, Auswertung und Wetterprognose*. Eine etwas wärmere Wohnung zeigt die Tabelle an, sie färbt die Ampel aber erst bei einer deutlichen Abweichung, denn das ist Geschmackssache.
-
-Alle Richtwerte gelten für typische Häuser. Dein Haus kann davon abweichen, ohne dass etwas falsch ist.
-
-## Installieren
-
-**Du brauchst:** Home Assistant ab 2026.10, die myUplink-Integration und myUplink Premium (ohne Premium kann niemand Werte schreiben).
-
-**Über den Marketplace (ab Home Assistant 2026.11)**
-
-1. Klicke oben auf den Knopf zum Öffnen des Repositorys. Oder von Hand: *Einstellungen → Marketplace → Über Link hinzufügen*, diese Adresse eintragen und als Typ „Integration“ wählen:
-   `https://github.com/fubu2k/nibe-vvm320-startwert-automation`
-2. Für ein Repository per Link verlangt Home Assistant einmalig eine Verbindung zu GitHub.
-3. „NIBE Startwert-Automatik“ installieren und Home Assistant neu starten.
-
-Updates zeigt Home Assistant danach von selbst an.
-
-**Mit HACS (Home Assistant 2026.10):** *HACS → drei Punkte → Benutzerdefinierte Repositories*, dieselbe Adresse, Typ „Integration“.
-
-**Von Hand:** Den Ordner `custom_components/nibe_gm` nach `/config/custom_components/nibe_gm` kopieren und Home Assistant neu starten.
-
-## Einrichten
-
-1. Schalte die Entitäten der Wärmepumpe in myUplink ein ([Liste](#entitäten-in-myuplink-einschalten)).
-2. *Einstellungen → Geräte & Dienste → Integration hinzufügen → NIBE Startwert-Automatik*.
-3. Die Entitäten sind schon eingetragen. Die Integration erkennt sie an der myUplink-Parameternummer, deshalb sind Sprache und eigene Namen egal. Was noch deaktiviert ist, steht als Liste im Formular.
-4. Prüfe Stufen und Schwellen. **Schreib dir deinen aktuellen Startwert auf**, er steht im Formular.
-5. Nach der Einrichtung ist die Automatik **aus**. Sieh dir „Zielwert“ an und schalte erst dann **GM-Automatik** ein.
-
-### Entitäten in myUplink einschalten
-
-myUplink legt sehr viele Entitäten an, die meisten sind aus. Diese brauchst du:
-
-| Wofür | Name (meistens so) |
+| Word | Meaning |
 |---|---|
-| Startwert Verdichter (Zahl) | `…start_compressor` |
-| Heizungsstopp (Zahl) | `…stop_heating` |
-| Außentemperatur jetzt | `…outdoor_temperature` |
-| Außentemperatur, NIBE-Durchschnitt (BT1) | `…average_outdoor_temp_bt1` |
-| Verbindung | `…konnektivitat` (binary_sensor) |
-| Priorität (was macht die Anlage gerade) | `…priority` |
-| Status Verdichter | `…status_compressor_eb101` |
-| Abtauung | `…defrosting_eb101_ep14` |
-| Vorlauf (BT2) | `…supply_line_bt2` |
-| Berechneter Vorlauf, Heizkreis 1 | `…calculated_supply_climate_system_1` |
-| *Freiwillig, für Dashboard und Auswertung:* Gradminuten | `…degree_minutes` |
-| *Freiwillig:* Verdichterfrequenz jetzt und gewünscht | `…current_compressor_frequency_eb101`, `…requested_compressor_freq_eb101` |
-| *Freiwillig:* Anzahl Starts | `…number_of_starts` |
+| Degree minutes (DM) | How much heat the house is missing right now. The further below zero, the more is missing. |
+| Start value | When the degree minutes fall to this number, the compressor starts. A lower number means fewer starts and longer runs. |
+| Compressor | The motor in the heat pump that produces the heat. |
+| Additional heat | The electric immersion heater. It helps out when the heat pump is not enough and uses a lot of electricity. |
+| Defrost | The outdoor unit melts its own ice. This is normal in cold, damp weather. |
+| Supply and return | The water that flows to the heating, and the cooler water that comes back. |
+| Performance factor | How many kWh of heat you get from 1 kWh of electricity. Higher is better. |
 
-So geht es: *Einstellungen → Geräte & Dienste → myUplink → Entitäten*, Filter „Deaktivierte Entitäten anzeigen“ einschalten, Entität öffnen, Zahnrad, **Aktiviert** einschalten. Nach etwa einer Minute ist sie da. Die Namen können bei dir etwas anders sein.
+### Guide values in the overview
 
-## Umstieg von Automation oder Blueprint
+| Value | Guide value | Source |
+|---|---|---|
+| Cold starts per day | up to 12 | Manufacturer information |
+| Cold starts per year (projected) | below 5,500 | Fraunhofer ISE: 9 out of 10 systems stay below this |
+| Runtime per cold start | Below 10 minutes always ❗ (proven to be harmful). In cold weather below 1.5 hours ❗, from 2 hours ✅. In mild weather only ⚠️ in between, because short runs are hard to avoid then | 10 minutes: EA Technology, BWP. 1.5 and 2 hours: our own target, adjustable |
+| Defrosts per day | for information only, depends on the weather | |
+| Longest defrost | below 8 minutes (the F2040 stops after 8:20) | NIBE |
+| Defrosts above +7 °C | none | |
+| Room temperature | about 20 °C, each extra degree costs about 6 % more heating energy | German Environment Agency (UBA) |
+| Heating curve | 7-day room average within ± 0.5 °C of the temperature you want | |
+| Performance factor | only compared with earlier months **at the same outdoor temperature**: down to −5 % ✅, down to −15 % ⚠️, worse ❗ | our own target |
+| Margin to the additional heat | smallest value of the day at least 300 DM, below 100 DM ❗ | NIBE: additional heat starts 700 DM below the start value |
+| Supply minus return while heating | 5 to 7 K with underfloor heating | BWP, VdZ |
+| Water flow while heating | at least 6.7 l/min (400 l/h) | NIBE, VVM 320 installer manual |
+| Hot water at the top of the tank (BT7) | at least 38 °C (adjustable) | |
+| Legionella protection | at least every 14 days (adjustable) | |
+| Additional heat | 0 hours | |
 
-Früher gab es hier einen Blueprint. Die Integration ersetzt ihn, er wird nicht mehr gepflegt. Eine vorhandene Automation läuft weiter, bis du sie ausschaltest. Die alten Dateien liegen noch im [Stand v.1.0.0](https://github.com/fubu2k/nibe-vvm320-startwert-automation/tree/v.1.0.0).
+For orientation only, not as a rating: the average performance factor over a year is 3.4 for air source and 4.3 for ground source heat pumps (both Fraunhofer ISE, field test 2025). For ground water, the trade press gives 4.5 to 5.0. A single winter day is always lower. That is why the integration does not compare one day with the yearly average.
 
+**Cold start and warm start:** A cold start means the compressor was standing still and starts again. A warm start comes right after a defrost, or when the heat pump switches between hot water and heating. The heat pump counts both, but only a cold start begins a new run. That is why the runtime per start only uses cold starts, and why the statistics show cold starts, warm starts and defrosts separately. For starts that Home Assistant has already recorded, the integration works out the type afterwards.
 
-1. Schalte die alte Automation **aus**, bevor du die GM-Automatik einschaltest. Sonst schreiben beide. Läuft noch eine aktive Automation, die den Startwert verwendet, meldet das die Integration unter *Reparaturen*.
-2. Die Einrichtung übernimmt die Werte deiner laufenden Automation (Blueprint oder die handgeschriebene Vorlage): Stufen, Schwellen, Puffer, Prüfzeiten, Sperrzeit, Wartezeit, die Grenzen für Außen- und Vorlauf-Prüfung und den Stand des Zählers für Schreibzugriffe. Im Formular steht, aus welcher Automation sie stammen. Was sich nicht sicher lesen lässt, bleibt beim Standardwert.
-3. Eine gerade laufende Sperre wird nicht übernommen, nur ihre Länge. Hat die alte Automation gerade erst geschrieben, warte 11 Stunden mit dem Einschalten.
-4. Deine Benachrichtigung trägst du unter *Konfigurieren → Benachrichtigung* ein. Die Variablen `nachricht_titel` und `nachricht_text` gibt es weiterhin.
-5. Läuft alles ein paar Tage gut, kannst du Automation, Hilfs-Paket und altes Dashboard löschen.
+You can change the guide values for the runtime under *Configure → Dashboard, language and guide values*.
+
+You choose the type of your heat pump under *Configure → Sources, evaluation and weather forecast*. A slightly warmer home shows up in the table, but it only changes the traffic light if it is far off. After all, that is a matter of taste.
+
+All guide values are for typical houses. Yours can differ without anything being wrong.
+
+## Install
+
+**You need:** Home Assistant 2026.10 or newer, the myUplink integration and myUplink Premium (without Premium, nobody can change values).
+
+**With the Marketplace (Home Assistant 2026.11 or newer)**
+
+1. Click the button at the top of this page that opens the repository. Or do it by hand: go to *Settings → Marketplace*, choose *Add from link*, enter this address and pick "Integration" as the type:
+   `https://github.com/fubu2k/nibe-vvm320-startwert-automation`
+2. For a repository added by link, Home Assistant asks you once to connect to GitHub.
+3. Install "NIBE Startwert-Automatik" and restart Home Assistant.
+
+After that, Home Assistant tells you about updates by itself.
+
+**With HACS (Home Assistant 2026.10):** *HACS → three dots → Custom repositories*, same address, type "Integration".
+
+**By hand:** Copy the folder `custom_components/nibe_gm` to `/config/custom_components/nibe_gm` and restart Home Assistant.
+
+## Set up
+
+1. Turn on the entities of your heat pump in myUplink ([list](#turn-on-the-entities-in-myuplink)).
+2. Go to *Settings → Devices & services → Add integration → NIBE Start Value Automation*.
+3. The entities are already filled in. The integration recognises them by their myUplink parameter number, so language and your own names do not matter. Anything that is still turned off is listed in the form.
+4. Check the stages and thresholds. **Write down your current start value.** The form shows it.
+5. After the setup, the automation is **off**. Look at the *Target value* on the dashboard first. Then turn on the switch *Automation*.
+
+### Turn on the entities in myUplink
+
+myUplink creates a lot of entities, and most of them are off. You need these:
+
+| What for | Name (usually) |
+|---|---|
+| Compressor start value (number) | `…start_compressor` |
+| Heating stop (number) | `…stop_heating` |
+| Outdoor temperature now | `…outdoor_temperature` |
+| Outdoor temperature, NIBE average (BT1) | `…average_outdoor_temp_bt1` |
+| Connection | `…connectivity` (binary_sensor, in German `…konnektivitat`) |
+| Priority (what the heat pump is doing right now) | `…priority` |
+| Compressor status | `…status_compressor_eb101` |
+| Defrost | `…defrosting_eb101_ep14` |
+| Supply temperature (BT2) | `…supply_line_bt2` |
+| Calculated supply temperature, heating circuit 1 | `…calculated_supply_climate_system_1` |
+| *Optional, for dashboard and evaluation:* degree minutes | `…degree_minutes` |
+| *Optional:* compressor frequency, current and requested | `…current_compressor_frequency_eb101`, `…requested_compressor_freq_eb101` |
+| *Optional:* number of starts | `…number_of_starts` |
+
+How to do it: go to *Settings → Devices & services → myUplink → Entities* and set the filter to show disabled entities. Open the entity, tap the gear icon and turn on **Enabled**. It appears after about a minute. The names can be slightly different on your system.
+
+## Switch from the old automation or blueprint
+
+This project used to be a blueprint. The integration replaces it, and the blueprint is no longer maintained. An existing automation keeps running until you turn it off. The old files are still available in [version v.1.0.0](https://github.com/fubu2k/nibe-vvm320-startwert-automation/tree/v.1.0.0).
+
+1. Turn the old automation **off** before you turn on the new one. Otherwise both change the heat pump. If another active automation still uses the start value, the integration warns you under *Repairs*.
+2. The setup copies the values of your running automation (the blueprint or the hand-written version it came from): stages, thresholds, hysteresis, check times, lock time, waiting time, the limits for the safety checks and the counter of write commands. The form tells you which automation they come from. Anything that cannot be read safely keeps its default value.
+3. The length of the lock is copied, but not a lock that is running right now. If the old automation has just changed something, wait 11 hours before you turn on the new one.
+4. Enter your notification under *Configure → Notification*. Use the variables `title` and `message`. The old names `nachricht_titel` and `nachricht_text` still work.
+5. If everything runs well for a few days, you can delete the old automation, the helper package and the old dashboard.
 
 ## Dashboard
 
-Das Dashboard hat drei Ansichten:
+The dashboard has three views:
 
-- **Übersicht:** Ampel, einfache Sätze, Richtwerte. Für alle im Haus.
-- **Details:** alle Kacheln, Regler, Abstand zum Heizstab, Auswertung je Startwert, Kalt- und Warmstarts, Abtauungen mit Dauer und Abstand, Warmwasser, Effizienz über Monate, Heizkurve, Änderungsprotokoll und Sicherheit.
-- **Verlauf:** Heute (24 und 48 Stunden) und Langzeit (30 Tage und 12 Monate). Dazu gehören Vorlauf Ist und Soll mit Rücklauf übereinander, Verdichterfrequenz Ist und Soll, Ø und Maximum der Frequenz, Starts nach Art, Abtauungen, Laufzeit pro Kaltstart, Warmwasser, Strom und Außentemperatur.
+- **Overview**: traffic light, simple sentences, guide values. For everyone at home.
+- **Details**: all tiles and sliders, margin to the additional heat, evaluation per start value, cold and warm starts, defrosts, hot water, efficiency over months, heating curve, change log and safety.
+- **History**: today (24 and 48 hours) and long-term (30 days and 12 months). It shows supply temperature (actual and target) together with the return temperature, compressor frequency (actual and requested), starts by type, defrosts, runtime per cold start, hot water, electricity and outdoor temperature.
 
-![Ansicht Details mit simulierten Werten](docs/dashboard.png)
+![Details view with simulated values](docs/details.png)
 
-„NIBE Wärmepumpe“ erscheint von selbst in der Seitenleiste. Karten für Entitäten, die du nicht ausgewählt hast, fehlen einfach. Benennst du eine Entität um, stimmt das Dashboard trotzdem.
+"NIBE heat pump" appears in the sidebar by itself. Cards for entities you did not select are simply left out. If you rename an entity, the dashboard still works.
 
-Es lässt sich nicht direkt bearbeiten. Willst du es anpassen, führe unter *Entwicklerwerkzeuge → Aktionen* die Aktion `nibe_gm.get_dashboard` aus und füge das Ergebnis in ein eigenes Dashboard ein. Ausblenden kannst du es unter *Konfigurieren → Dashboard und Richtwerte*.
+You cannot edit it directly. To make your own version, run the action `nibe_gm.get_dashboard` in the developer tools and paste the result into a dashboard of your own. You can hide the built-in one under *Configure → Dashboard, language and guide values*.
 
-## Prüfzeiten und Sperrzeit im Dashboard
+## Language
 
-Die vier Prüfzeiten (2 Prüfungen, je eine Wiederholung) und die Sperrzeit stellst du in den Details unter „Prüfzeiten und Sperrzeit“ ein.
+Go to *Configure → Dashboard, language and guide values* and choose *Same as Home Assistant*, *Deutsch* or *English*. This sets the language of the dashboard texts, the ratings and the push messages for everyone at home.
 
-**Warum so selten schreiben?** Den Startwert speichert die Wärmepumpe dauerhaft in einem Speicherbaustein (EEPROM). Solche Bausteine halten nur eine begrenzte Zahl von Schreibvorgängen aus. NIBE nennt keine Zahl, bei üblichen Bausteinen sind es grob 100.000. Ist der Baustein verbraucht, muss meist die Steuerplatine getauscht werden. Die Sperrzeit begrenzt die Änderungen auf höchstens zwei am Tag, gut 700 im Jahr. Tippe auf eine Zeit, um sie zu ändern. Die neue Zeit gilt sofort, ohne Neustart.
+Names of entities and the settings forms always follow the language in your own Home Assistant profile. If your Home Assistant uses another language, you get English.
 
-Die Integration prüft genau wie die Automation: nur in der Heizzeit, nicht bei Warmwasser, Abtauung oder Verdichterstart, Vorlauf höchstens 5 K vom Soll, 6-h-Mittel höchstens 6 K vom NIBE-Mittel, höchstens eine Stufe pro Änderung und erst nach Ablauf der Sperrzeit. Bewährt sind Prüfungen um 00:00 und 12:00, je eine Stunde später wiederholt, und 11 Stunden Sperre. Die Sperrzeit sollte etwas kürzer sein als der Abstand der beiden Prüfungen, sonst entfällt jede zweite Änderung.
+## Check times and lock time
 
-## Temperaturzonen per Schieberegler
+You set the four check times (2 checks, each with one retry) and the lock time in the Details view under *Check times and lock*. Tap a time to change it. The new time applies at once, without a restart.
 
-Im Dashboard stellst du die drei Startwerte, die beiden Grenzen und den Puffer mit Schiebereglern ein. Die Kachel **Zielwert** zeigt sofort, was dabei herauskommt.
+**Why does it change the value so rarely?** The heat pump stores the start value permanently in a memory chip (EEPROM). Such chips wear out a little with every write. NIBE does not publish a limit. Common chips last for roughly 100,000 writes. If the chip is worn out, the control board usually has to be replaced. With the default settings, there are at most two changes a day, about 700 a year.
 
-- Ein Regler schreibt **nie direkt** in die Wärmepumpe. Die Änderung wirkt bei der nächsten Prüfung oder über „Jetzt prüfen“, und auch dann nur nach Ablauf der Sperrzeit.
-- Änderst du den Startwert der Zone, die gerade gilt, kostet das einen Schreibzugriff. Probiere also ruhig am Regler, aber nicht jeden Tag an der Wärmepumpe.
-- Die Regler begrenzen sich gegenseitig. „Mild“ kann zum Beispiel nie über „Übergang“ liegen.
-- Regler und Formular (*Konfigurieren → Stufen und Schwellen*) zeigen immer dieselben Werte.
+**Tried and tested:** checks at 00:00 and 12:00, each repeated one hour later, and a lock of 11 hours. The lock should be a little shorter than the time between the two checks. Otherwise every second change is skipped.
 
-## Auswertung je Startwert
+## Temperature zones with sliders
 
-Die Tabelle im Dashboard zeigt je Startwert: Starts pro Tag, Laufzeit pro Start, mittlere Außentemperatur und die ausgewerteten Tage. Beim ersten Start liest die Integration bis zu 10 Tage aus dem Recorder ein, soweit sie dort noch vorhanden sind.
+On the dashboard you set the three start values, the two thresholds and the hysteresis with sliders. The hysteresis is a small buffer that stops the value from jumping back and forth. The tile *Target value* shows the result right away.
 
-- Gezählt werden nur **Kaltstarts im Heizbetrieb** und nur in der Heizzeit. Starts für Warmwasser, nach einer Abtauung oder bei einem Wechsel bleiben draußen, denn darauf hat der Startwert keinen Einfluss.
-- **Vergleiche nur die untere Tabelle.** In der oberen läuft −150 immer bei Kälte und −300 immer bei Milde, der Unterschied kommt also auch vom Wetter. Unten stehen nur Startwerte, die im selben Temperaturbereich (3 Grad breit) je mindestens einen Tag gelaufen sind.
-- Damit unten etwas erscheint, muss derselbe Bereich mit zwei Startwerten laufen. Verschiebe dafür zum Beispiel eine Grenze für ein bis zwei Wochen.
-- „Auswertung zurücksetzen“ findest du auf der Geräteseite der Integration.
+- A slider **never writes directly** to the heat pump. The change takes effect at the next check or when you press *Check now*, and only once the lock time is over.
+- If you change the start value of the zone that applies right now, this costs one write. So feel free to try things on the slider, but do not change the heat pump every day.
+- The sliders limit each other. For example, the start value for mild weather can never be higher than the one for the transition zone.
+- The sliders and the form (*Configure → Stages and thresholds*) always show the same values.
 
-### Strom, Arbeitszahl, Raum und Heizstab (freiwillig)
+## Evaluation per start value
 
-Unter *Konfigurieren → Quellen, Auswertung und Wetterprognose* trägst du weitere Quellen ein. Die Integration schlägt passende Entitäten deiner Wärmepumpe vor.
+The table on the dashboard shows for each start value: starts per day, runtime per start, average outdoor temperature and the number of days evaluated. On its first start, the integration reads up to 10 days from the history in Home Assistant, if they are still there.
 
-| Quelle | Wofür | Beispiel |
+- Only **cold starts for heating** count, and only while it is cold enough to heat. Starts for hot water, after a defrost or when switching are left out, because the start value has no influence on them.
+- **Only compare the table for the fair comparison** (*Fair comparison*). In the first table, −150 always runs in cold weather and −300 always in mild weather, so part of the difference comes from the weather. The fair comparison only lists start values that each ran for at least one day in the same temperature range (3 degrees wide).
+- For something to appear there, the same range has to run with two start values. For example, move one threshold for one or two weeks.
+- You find *Reset evaluation* on the device page of the integration.
+
+### Electricity, performance, room and additional heat (optional)
+
+Under *Configure → Sources, evaluation and weather forecast* you can add more sources. The integration suggests matching entities of your heat pump.
+
+| Source | What for | Example |
 |---|---|---|
-| Stromverbrauch | kWh pro Tag je Startwert | ein Zähler in kWh (besser) oder die Leistung in kW |
-| Heizleistung | Arbeitszahl (AZ) = Wärme durch Strom | „Heat capacity (EB101)“ |
-| Zusatzheizung | Minuten und kWh des Heizstabs pro Tag | „Power internal add. heat“ |
-| Raumtemperatur | Komfortkontrolle und Heizkurven-Hinweis | „Room temperature (BT50)“ oder ein eigener Fühler |
-| Warmwasser laden und oben | Warmwasser-Auswertung und Warnung | „Hot water charging (BT6)“, „Hot water top (BT7)“ |
-| Legionellenschutz | Temperatur der periodischen Erhöhung | „Stop temp. per. increase“ |
-| Alarm, Anzahl Alarme | Schreibschutz, Anzeige und Push | „Alarm“, „Alarms“ |
-| Sperrzeit des Netzbetreibers | Schreibschutz | eigene Entität |
+| Electricity | kWh per day for each start value | a meter in kWh (better) or the power in kW |
+| Heat output | performance factor = heat divided by electricity | "Heat capacity (EB101)" |
+| Additional heat | minutes and kWh of the immersion heater per day | "Power internal add. heat" |
+| Room temperature | comfort check and heating curve hint | "Room temperature (BT50)" or your own sensor |
+| Hot water charging and top | hot water evaluation and warning | "Hot water charging (BT6)", "Hot water top (BT7)" |
+| Legionella protection temperature | temperature of the regular heat-up | "Stop temp. per. increase" |
+| Heat pump alarm, number of active alarms | write protection, display and push message | "Alarm", "Alarms" |
+| Utility lock | write protection | your own entity |
 
-Mit Gradminuten zeigt die Tabelle zusätzlich den tiefsten Wert je Startwert. Kommt eine Quelle dazu, rechnet die Integration die letzten 10 Tage aus dem Recorder neu durch.
+If you have added the degree minutes, the table also shows the lowest value for each start value. When you add a source, the integration evaluates the last 10 days again.
 
-**So liest du die Werte**
+**How to read the values**
 
-- Gut ist ein Startwert, der **weniger Strom** braucht, die **Arbeitszahl hält oder steigert**, die **Raumtemperatur hält** und den **Heizstab bei null** lässt. Weniger Starts allein reichen nicht.
-- Die Arbeitszahl ist grob: Der Strom enthält Lüftung und Steuerung, die Heizleistung ist ein Schätzwert der Wärmepumpe. Zum Vergleichen der Startwerte untereinander taugt sie trotzdem.
-- Der Strom enthält auch Warmwasser. Im fairen Vergleich gleicht sich das über mehrere Tage aus.
+- A good start value uses **less electricity**, keeps or improves the **performance factor**, keeps the **room temperature** and leaves the **additional heat at zero**. Fewer starts alone are not enough.
+- The performance factor is rough. The electricity includes fans and controls, and the heat output is an estimate by the heat pump. It is still good enough to compare start values with each other.
+- The electricity also includes hot water. In the fair comparison this evens out over several days.
 
-## Überwachung
+## Monitoring
 
-### Schreibschutz
+### Write protection
 
-Die Automatik schreibt nichts, solange
+The automation writes nothing while
 
-- die Wärmepumpe einen **Alarm** meldet,
-- seit über **30 Minuten** keine neuen Messwerte kommen, obwohl myUplink „verbunden“ meldet,
-- der **Netzbetreiber sperrt** (nur mit eigener Sperr-Entität, siehe unten).
+- the heat pump reports an **alarm**,
+- there have been no new readings for more than **30 minutes**, even though myUplink says it is connected,
+- your **electricity grid operator blocks** the heat pump (only with your own entity for this, see below).
 
-Der Zielwert bleibt dabei sichtbar. Die Ampel in der Übersicht zeigt den Grund.
+The target value stays visible. The traffic light in the overview shows the reason.
 
-### Push-Meldungen
+### Push messages
 
-Unter *Konfigurieren → Überwachung und Push-Meldungen* wählst du aus. Gesendet wird über die Aktionen unter *Benachrichtigung*, jede Meldung einmal pro Ereignis.
+Choose them under *Configure → Monitoring and push messages*. They are sent with the actions you entered under *Notification*, once per event.
 
-| Meldung | Wann |
+| Message | When |
 |---|---|
-| Alarm der Wärmepumpe | Alarm länger als 5 Minuten aktiv, dazu eine Meldung, wenn er endet |
-| Keine neuen Messwerte | eine Stunde lang nichts Neues |
-| Heizstab läuft | Heizstab 15 Minuten aktiv, aber nicht beim Warmwasser (Legionellenschutz) |
-| Heizstab kurz vor dem Einsatz | Gradminuten 10 Minuten lang weniger als 100 GM über dem Einsatzpunkt |
-| Warmwasser zu kalt | oben im Speicher (BT7) 2 Stunden unter dem Mindestwert |
-| Auffällige Abtauung | Abtauung über +7 °C oder bis an die Zeitgrenze, höchstens alle 6 Stunden |
+| Heat pump alarm | alarm active for more than 5 minutes, plus a message when it ends |
+| No new readings | nothing new for one hour |
+| Additional heat outside legionella protection | additional heat on for 15 minutes, but not while the hot water is heated up against legionella |
+| Additional heat about to start | degree minutes less than 100 DM above the point where the additional heat starts, for 10 minutes |
+| Hot water too cold | top of the tank (BT7) below the minimum for 2 hours |
+| Unusual defrost | defrost above +7 °C or up to the time limit, at most every 6 hours |
 
-Hast du schon eine eigene Automation „Warmwasser zu kalt“, schalte eine der beiden ab, sonst kommt die Meldung doppelt.
+If you already have your own automation for cold hot water, turn one of the two off. Otherwise you get the message twice.
 
-### Abstand zum Heizstab
+### Margin to the additional heat
 
-Der Heizstab springt ein, wenn die Gradminuten um die Startdifferenz (NIBE-Standard 700 GM, Menü 4.9.3) unter den Startwert des Verdichters fallen. Die Integration zeigt den Einsatzpunkt, den Abstand jetzt und den knappsten Abstand des Tages. Liegt der knappste Abstand unter 300 GM, solltest du den kalten Startwert nicht weiter absenken. Stell die Startdifferenz in den Optionen ein, wenn du sie an der Wärmepumpe geändert hast.
+The additional heat starts when the degree minutes fall a certain amount below the start value of the compressor. The NIBE default is 700 DM (menu 4.9.3). The integration shows this point, the margin right now and the smallest margin of the day. If the smallest margin is below 300 DM, do not lower the start value for cold weather any further. If you changed the 700 DM on your heat pump, enter your number in the settings as well.
 
-### Warmwasser
+### Hot water
 
-Mit den Fühlern BT6 (laden) und BT7 (oben) zeigt die Integration Ladungen, Laufzeit und Strom fürs Warmwasser pro Tag, den Anteil am Strom und wann der Speicher zuletzt die Legionellen-Temperatur erreicht hat. Die Temperatur liest sie aus „Stopptemperatur periodische Erhöhung“, sonst gilt der Wert aus den Optionen.
+With the sensors BT6 (charging) and BT7 (top), the integration shows how often and how long hot water was made each day, how much electricity it used and its share of the total. It also shows when the tank was last hot enough for legionella protection. It reads that temperature from the heat pump if you added the source. Otherwise the value from the settings applies.
 
-### Effizienz über Monate
+### Efficiency over months
 
-- **Strom pro Heizgradtag:** Heizgradtage messen, wie kalt ein Monat war (20 °C innen, Heizgrenze 15 °C, VDI 3807). Teilt man den Strom dadurch, werden Monate mit anderem Wetter vergleichbar. Gezählt werden nur vollständige Tage.
-- **Arbeitszahl je Monat** getrennt nach Heizen und Warmwasser, dazu eine Tabelle je Außentemperatur (3 Grad breit). Das ist eine **Schätzung, für Trends**: Der Strom enthält Lüftung und Steuerung, die Heizleistung ist ein Schätzwert der Wärmepumpe. Bewertet wird nur der laufende Monat gegen frühere Monate im selben Temperaturbereich.
-- Beim ersten Start füllt die Integration die Tabellen mit den letzten 10 Tagen aus dem Recorder. Danach hebt sie Tage bis gut ein Jahr und Monate zwei Jahre lang auf.
+- **Electricity per degree day:** Degree days measure how cold a month was (20 °C inside, heating below 15 °C outside, VDI 3807). Dividing the electricity by them makes months with different weather comparable. Lower is better. Only complete days count.
+- **Performance factor per month**, separate for heating and hot water, plus a table by outdoor temperature (in steps of 3 degrees). This is an **estimate to show trends**. Only the current month is rated, against earlier months in the same temperature range.
+- On its first start, the integration fills the tables with the last 10 days from the history. After that it keeps days for a little over a year and months for two years.
 
-### Heizkurve
+### Heating curve
 
-Mit Raumtemperatur vergleicht die Integration das 7-Tage-Mittel mit deinem Wunschwert. Ist es ein halbes Grad oder mehr zu warm, steht dort „um 1 senken prüfen“, bei zu kalt „um 1 anheben prüfen“ (Menü 1.30.1). Die Integration ändert die Heizkurve nie selbst.
+If you added a room temperature, the integration compares the 7-day average with the temperature you want. If it is half a degree or more too warm, it suggests to check lowering the heating curve by 1. If it is too cold, it suggests raising it by 1 (menu 1.30.1). The integration never changes the heating curve itself.
 
-### Änderungsprotokoll
+### Change log
 
-Die letzten 100 Schreibvorgänge mit Zeit, altem und neuem Startwert, Außentemperatur, ob die Prognose entschieden hat, und dem Ergebnis. In den Details stehen die letzten 30.
+The last 100 writes with time, old and new start value, outdoor temperature, whether the forecast decided, and the result. The Details view shows the last 30.
 
-### Sperrzeit des Netzbetreibers
+### Utility lock
 
-myUplink liefert Werte, die nach EVU-Sperre aussehen (zum Beispiel „Blocked compressors“), ihre Bedeutung ist aber nicht dokumentiert. Deshalb erkennt die Integration die Sperre **nicht von selbst**. Hast du ein Signal dafür, etwa einen Kontakt am Rundsteuerempfänger als `binary_sensor`, trag es unter *Quellen* als „Sperrzeit des Netzbetreibers“ ein.
+In some countries the grid operator may switch heat pumps off for a while. myUplink has values that look like this (for example "Blocked compressors"), but their meaning is not documented. So the integration does **not detect this by itself**. If you have a signal for it, for example a contact on the ripple control receiver as a `binary_sensor`, enter it as *Utility lock* in the sources.
 
-### Bewusst weggelassen
+### Left out on purpose
 
-Druck- und Kältekreiswerte als Rohzahlen, Smart Price Adaption und Geräuschmessung. Rohwerte ohne Bezug helfen beim Einstellen nicht, und die anderen beiden haben mit dem Startwert nichts zu tun.
+Raw pressure and refrigerant values, Smart Price Adaption and noise measurement. Raw values without context do not help with the settings, and the other two have nothing to do with the start value.
 
 ## Pause
 
-Wähle 1, 3, 7, 14 oder 30 Tage. Bis zum Ablaufdatum schreibt die Automatik nichts, danach läuft sie von selbst weiter. „Keine Pause“ beendet sie sofort. Die Pause übersteht einen Neustart.
+Choose 1, 3, 7, 14 or 30 days. The automation writes nothing until the pause ends, then it carries on by itself. *No pause* ends it at once. The pause survives a restart.
 
-## Wetterprognose (freiwillig)
+## Weather forecast (optional)
 
-1. *Konfigurieren → Quellen, Auswertung und Wetterprognose*: eine Wetter-Entität mit stündlicher Prognose auswählen, zum Beispiel vom DWD.
-2. Im Dashboard **Prognose nutzen** einschalten. Nach der Auswahl ist der Schalter zuerst aus.
+1. Go to *Configure → Sources, evaluation and weather forecast* and choose a weather entity with an hourly forecast.
+2. Turn on *Use forecast* on the dashboard. The switch is off at first.
 
-So rechnet sie: Aus der Prognose zählt nur die **angekündigte Änderung** der nächsten 12 Stunden (6 bis 24 einstellbar). Sie wird auf deinen eigenen Außenfühler übertragen. Misst die Wetterstation immer 1 Grad weniger als dein Fühler, stört das also nicht.
+How it works: only the **change** that is forecast for the next 12 hours counts (adjustable from 6 to 24). It is added to the reading of your own outdoor sensor. So it does not matter if the weather station always shows 1 degree less than your sensor.
 
-- Es entscheidet der kältere Wert: 6-Stunden-Mittel oder Prognose. Die Prognose kann eine kältere Zone nur vorziehen, nie hinauszögern.
-- Höchstens eine Stufe pro Änderung, Sperrzeit und alle Prüfungen gelten weiter.
-- Fehlt die Prognose oder ist sie älter als 3 Stunden, entscheidet das 6-Stunden-Mittel allein.
-- „Es entscheidet“ zeigt, welcher Wert gerade gilt. In der Meldung steht es auch.
+- The colder value decides: the 6-hour average or the forecast. The forecast can only bring a colder zone forward, never delay it.
+- Still at most one stage per change. The lock time and all checks still apply.
+- If the forecast is missing or older than 3 hours, the 6-hour average decides alone.
+- The dashboard shows which value decides right now (*Decided by*). The push message says so too.
 
-## So arbeitet die Integration
+## How the integration works
 
-Sie schaut auf den Durchschnitt der Außentemperatur der letzten 6 Stunden:
+It looks at the average outdoor temperature of the last 6 hours:
 
-| Außentemperatur (6-Stunden-Durchschnitt) | Startwert (Standard) |
+| Outdoor temperature (6-hour average) | Start value (default) |
 |---|---|
-| über 5 °C | −300 |
-| 2 bis 5 °C | −220 |
-| unter 2 °C | −150 |
+| above 5 °C | −300 |
+| 2 to 5 °C | −220 |
+| below 2 °C | −150 |
 
-**Diese Sicherheiten sind eingebaut:**
+**Built-in safety:**
 
-- Sie läuft **nur in der Heizzeit**. Ist es wärmer als der „Heizungsstopp“ der Wärmepumpe, tut sie nichts.
-- Ein **Puffer** an den Grenzen (0,75 Grad) verhindert Hin und Her. Pro Änderung geht es höchstens **eine Stufe** weiter.
-- Sie schreibt **nur, wenn sich etwas ändern muss**. Zwischen zwei Schreibvorgängen liegen mindestens 11 Stunden, jeder wird gezählt.
-- Sie schreibt **nie** bei Warmwasser, beim Abtauen oder wenn der Verdichter gerade startet, und nicht, wenn die Wärmepumpe nicht erreichbar ist oder Messwerte unplausibel sind.
-- Nach dem Schreiben wartet sie, bis die Wärmepumpe den neuen Wert bestätigt.
-- Den laufenden Gradminuten-Wert fasst sie **nie** an.
+- It only works **while it is cold enough to heat**. If it is warmer than the heating stop of the heat pump, it does nothing.
+- A small **buffer** at the thresholds (0.75 degrees) prevents jumping back and forth. Each change moves at most **one stage**.
+- It writes **only when something really has to change**. With the default settings, there are at least 11 hours between two writes. Every write is counted.
+- It **never** writes during hot water, during a defrost or while the compressor is starting. It also does not write if the heat pump is offline or the readings do not make sense.
+- After writing, it waits until the heat pump confirms the new value.
+- It **never** touches the running degree minutes.
 
-> **Achtung beim ersten Start:** Passt dein aktueller Startwert zu keiner der drei Stufen, schreibt die Automatik bei der ersten Prüfung sofort die passende Stufe.
+> **Note for the first start:** If your current start value does not match any of the three stages, the automation writes the matching stage at the first check.
 
-Außerdem:
+More details:
 
-- Die Sperrzeit wird **vor** dem Schreiben gespeichert. Auch ein Absturz führt nicht zu einem zweiten Schreibbefehl.
-- Der 6-Stunden-Mittelwert braucht mindestens **3 Stunden echte Messwerte**. Nach einem längeren Ausfall wird nichts geschrieben.
-- Geschrieben wird nur, was die Zahl-Entität der Wärmepumpe laut Minimum und Maximum erlaubt.
-- „Jetzt prüfen“ durchläuft **alle** Prüfungen, anders als „Aktionen ausführen“ bei einer Automation.
-- Nach zwei Fehlern in Folge schaltet sich die Automatik ab und meldet das zusätzlich unter *Reparaturen*.
+- The lock time is saved **before** writing. Even a crash does not cause a second write.
+- The supply temperature may be at most 5 K away from its target while the compressor runs. The 6-hour average may be at most 6 K away from the NIBE average. Otherwise nothing is written.
+- The 6-hour average needs at least **3 hours of real readings**. After a longer outage, nothing is written.
+- It only writes values that the heat pump allows (minimum and maximum of the number entity).
+- *Check now* runs **all** checks. This is different from running the actions of an automation by hand.
+- After two errors in a row, the automation turns itself off and also reports it under *Repairs*.
 
-Der Sensor **Status** zeigt, was ein Schreiben gerade verhindert, zum Beispiel „Macht gerade Warmwasser, versucht es später“ oder „Wartet bis zur nächsten erlaubten Änderung“.
+The **Status** sensor shows what is stopping a write right now, for example "Heating water, will try later" or "Waiting for the next allowed change".
 
-**Gut zu wissen**
+**Good to know**
 
-- Mittelwerte, Laufzeiten und Starts liest die Integration beim ersten Start aus dem Recorder. Auch die **Art** der Starts (kalt, nach Abtauung, Wechsel) bestimmt sie dabei nachträglich.
-- „Ø pro Tag“ und „Kaltstarts pro Jahr“ erscheinen, sobald Werte für mindestens einen Tag vorliegen.
-- „Gradminuten Langzeit“ hebt die Gradminuten dauerhaft auf. Der Sensor von myUplink kann das nicht.
+- On its first start, the integration reads averages, runtimes and starts from the history in Home Assistant. It also works out the **type** of each start (cold, after defrost, switch).
+- The averages per day and the cold starts per year appear once there is data for at least one day.
+- *Degree minutes long-term* keeps the degree minutes permanently. The myUplink sensor cannot do that.
 
-## Netzwerk und Sicherheit
+## Network and security
 
-Die Integration öffnet keine eigenen Verbindungen und kennt keine Zugangsdaten. Sie liest Zustände in Home Assistant, ruft `number.set_value` auf und schickt Push-Meldungen nur über die Aktionen, die du selbst einträgst. Mit der Cloud spricht nur myUplink. Zusätzliche Firewall-Regeln brauchst du nicht.
+The integration opens no connections of its own and knows no passwords. It reads states in Home Assistant, calls `number.set_value` and sends push messages only through the actions you enter yourself. Only myUplink talks to the cloud. You do not need extra firewall rules.
 
-## Zurückstellen und Entfernen
+## Undo and remove
 
-1. Schalte die **GM-Automatik** aus.
-2. Stelle den Startwert (Menü 4.9.3) auf den Wert, den du dir vorher aufgeschrieben hast. Das geht am Display oder in der Zahl-Entität.
-3. Zum Entfernen löschst du die Integration unter *Geräte & Dienste* und danach im Marketplace.
+1. Turn off the switch *Automation*.
+2. Set the start value (menu 4.9.3) back to the number you wrote down. You can do this on the heat pump display or with the number entity.
+3. To remove the integration, delete it under *Devices & services* and then in the Marketplace.
 
-## Hilfe und Lizenz
+## Help and license
 
-Fehler und Wünsche bitte als [Issue](https://github.com/fubu2k/nibe-vvm320-startwert-automation/issues) melden. Die Diagnosedaten der Integration (*Geräte & Dienste → NIBE Startwert-Automatik → Diagnose herunterladen*) helfen dabei. Was sich geändert hat, steht im [CHANGELOG](CHANGELOG.md).
+Please report bugs and ideas as an [issue](https://github.com/fubu2k/nibe-vvm320-startwert-automation/issues), in English or German. It helps to attach the diagnostics file, which you can download from the integration under *Devices & services*. The [changelog](CHANGELOG.md) lists what has changed.
 
-Der Code steht unter der [MIT-Lizenz](LICENSE). Bitte lies auch den [Haftungsausschluss](DISCLAIMER.md).
+The code is under the [MIT license](LICENSE). Please also read the [disclaimer](DISCLAIMER.md).

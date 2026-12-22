@@ -36,7 +36,10 @@ class NibeGmDashboard(LovelaceConfig):
         super().__init__(
             hass,
             DASHBOARD_URL_PATH,
-            {"title": DASHBOARD_TITLE, "icon": DASHBOARD_ICON},
+            {
+                "title": entry.runtime_data.texts(*DASHBOARD_TITLE),
+                "icon": DASHBOARD_ICON,
+            },
         )
         self._entry = entry
 
@@ -69,7 +72,7 @@ def async_register_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> N
     async_register_built_in_panel(
         hass,
         LOVELACE_DOMAIN,
-        sidebar_title=DASHBOARD_TITLE,
+        sidebar_title=entry.runtime_data.texts(*DASHBOARD_TITLE),
         sidebar_icon=DASHBOARD_ICON,
         frontend_url_path=DASHBOARD_URL_PATH,
         config={"mode": MODE_YAML},
