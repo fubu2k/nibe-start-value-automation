@@ -1,0 +1,540 @@
+"""Configuration through the user interface."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import Any
+
+import voluptuous as vol
+
+from homeassistant.components.weather import DOMAIN as WEATHER_DOMAIN
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlowWithReload,
+)
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.selector import (
+    ActionSelector,
+    BooleanSelector,
+    EntitySelector,
+    EntitySelectorConfig,
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
+    TimeSelector,
+)
+
+from .const import (
+    ALERTS,
+    CONF_ADD_HEAT,
+    CONF_ADD_HEAT_DIFF,
+    CONF_ALARM,
+    CONF_ALARM_COUNT,
+    CONF_ALERTS,
+    CONF_BLOCK,
+    CONF_CONFIRM_MINUTES,
+    CONF_ENERGY,
+    CONF_EVALUATE_ZONES,
+    CONF_FORECAST_HOURS,
+    CONF_HEAT_OUTPUT,
+    CONF_HOT_WATER_CHARGING,
+    CONF_HOT_WATER_MIN,
+    CONF_HOT_WATER_TOP,
+    CONF_HYSTERESIS,
+    CONF_INITIAL_WRITES,
+    CONF_LEGIONELLA,
+    CONF_LEGIONELLA_DAYS,
+    CONF_LEGIONELLA_TEMP,
+    CONF_LOCK_HOURS,
+    CONF_MAX_DEVIATION,
+    CONF_MAX_ERRORS,
+    CONF_NOTIFY_ACTIONS,
+    CONF_PUMP_TYPE,
+    CONF_ROOM,
+    CONF_ROOM_TARGET,
+    CONF_RUNTIME_GOOD,
+    CONF_RUNTIME_MIN,
+    CONF_SHOW_DASHBOARD,
+    CONF_STAGE_COLD,
+    CONF_STAGE_MILD,
+    CONF_STAGE_WARM,
+    CONF_START_VALUE,
+    CONF_SUPPLY_TOLERANCE,
+    CONF_T_HIGH,
+    CONF_T_LOW,
+    CONF_WEATHER,
+    DEFAULT_OPTIONS,
+    DOMAIN,
+    EXTRA_DOMAINS,
+    EXTRA_ENTITIES,
+    EXTRA_PARAMETER_IDS,
+    HYSTERESIS_RANGE,
+    MYUPLINK_DOMAIN,
+    OPTIONAL_ENTITIES,
+    PARAMETER_IDS,
+    PUMP_TYPES,
+    REQUIRED_ENTITIES,
+    STAGE_RANGE,
+    T_HIGH_RANGE,
+    T_LOW_RANGE,
+    TIME_KEYS,
+    UNIT_DEGREE_MINUTES,
+)
+from .coordinator import async_create_notify_script
+from .logic import stage_errors
+from .migration import Imported, async_import_settings
+
+TITLE = "NIBE Startwert-Automatik"
+
+
+def _number(
+    minimum: float, maximum: float, step: float, unit: str | None = None
+) -> NumberSelector:
+    """Build an input field for numbers."""
+    config = NumberSelectorConfig(
+        min=minimum, max=maximum, step=step, mode=NumberSelectorMode.BOX
+    )
+    if unit:
+        config["unit_of_measurement"] = unit
+    return NumberSelector(config)
+
+
+STAGE = _number(*STAGE_RANGE, UNIT_DEGREE_MINUTES)
+
+STAGES_SCHEMA = vol.Schema(
+    {
+        vol.Required(CONF_STAGE_WARM): STAGE,
+        vol.Required(CONF_STAGE_MILD): STAGE,
+        vol.Required(CONF_STAGE_COLD): STAGE,
+        vol.Required(CONF_T_HIGH): _number(*T_HIGH_RANGE, "°C"),
+        vol.Required(CONF_T_LOW): _number(*T_LOW_RANGE, "°C"),
+        vol.Required(CONF_HYSTERESIS): _number(*HYSTERESIS_RANGE, "K"),
+    }
+)
+INITIAL_STAGES_SCHEMA = STAGES_SCHEMA.extend(
+    {vol.Required(CONF_INITIAL_WRITES, default=0): _number(0, 100000, 1)}
+)
+TIMING_SCHEMA = vol.Schema(
+    {
+        **{vol.Required(key): TimeSelector() for key in TIME_KEYS},
+        vol.Required(CONF_LOCK_HOURS): _number(1, 24, 1, "h"),
+        vol.Required(CONF_MAX_ERRORS): _number(1, 5, 1),
+        vol.Required(CONF_CONFIRM_MINUTES): _number(1, 30, 1, "min"),
+        vol.Required(CONF_MAX_DEVIATION): _number(2, 15, 1, "K"),
+        vol.Required(CONF_SUPPLY_TOLERANCE): _number(2, 15, 1, "K"),
+    }
+)
+NOTIFY_SCHEMA = vol.Schema({vol.Optional(CONF_NOTIFY_ACTIONS): ActionSelector()})
+EXTRAS_SCHEMA = vol.Schema(
+    {
+        vol.Required(CONF_PUMP_TYPE): SelectSelector(
+            SelectSelectorConfig(
+                options=list(PUMP_TYPES),
+                translation_key=CONF_PUMP_TYPE,
+                mode=SelectSelectorMode.LIST,
+            )
+        ),
+        vol.Required(CONF_EVALUATE_ZONES): BooleanSelector(),
+        vol.Optional(CONF_WEATHER): EntitySelector(
+            EntitySelectorConfig(
+                filter={
+                    "domain": WEATHER_DOMAIN,
+                    "supported_features": [
+                        "weather.WeatherEntityFeature.FORECAST_HOURLY"
+                    ],
+                }
+            )
+        ),
+        vol.Required(CONF_FORECAST_HOURS): _number(6, 24, 1, "h"),
+        vol.Optional(CONF_ENERGY): EntitySelector(
+            EntitySelectorConfig(domain="sensor", device_class=["energy", "power"])
+        ),
+        vol.Optional(CONF_HEAT_OUTPUT): EntitySelector(
+            EntitySelectorConfig(domain="sensor", device_class="power")
+        ),
+        vol.Optional(CONF_ADD_HEAT): EntitySelector(
+            EntitySelectorConfig(domain="sensor", device_class="power")
+        ),
+        vol.Optional(CONF_ROOM): EntitySelector(
+            EntitySelectorConfig(domain="sensor", device_class="temperature")
+        ),
+        vol.Optional(CONF_HOT_WATER_CHARGING): EntitySelector(
+            EntitySelectorConfig(domain="sensor", device_class="temperature")
+        ),
+        vol.Optional(CONF_HOT_WATER_TOP): EntitySelector(
+            EntitySelectorConfig(domain="sensor", device_class="temperature")
+        ),
+        vol.Optional(CONF_LEGIONELLA): EntitySelector(
+            EntitySelectorConfig(domain=EXTRA_DOMAINS[CONF_LEGIONELLA])
+        ),
+        vol.Optional(CONF_ALARM): EntitySelector(
+            EntitySelectorConfig(domain=EXTRA_DOMAINS[CONF_ALARM])
+        ),
+        vol.Optional(CONF_ALARM_COUNT): EntitySelector(
+            EntitySelectorConfig(domain="sensor")
+        ),
+        vol.Optional(CONF_BLOCK): EntitySelector(
+            EntitySelectorConfig(domain=EXTRA_DOMAINS[CONF_BLOCK])
+        ),
+    }
+)
+MONITORING_SCHEMA = vol.Schema(
+    {
+        vol.Required(CONF_ADD_HEAT_DIFF): _number(100, 3000, 10, UNIT_DEGREE_MINUTES),
+        vol.Required(CONF_ROOM_TARGET): _number(16, 26, 0.5, "°C"),
+        vol.Required(CONF_HOT_WATER_MIN): _number(30, 55, 1, "°C"),
+        vol.Required(CONF_LEGIONELLA_TEMP): _number(50, 70, 1, "°C"),
+        vol.Required(CONF_LEGIONELLA_DAYS): _number(1, 90, 1, "d"),
+        vol.Optional(CONF_ALERTS): SelectSelector(
+            SelectSelectorConfig(
+                options=list(ALERTS),
+                translation_key=CONF_ALERTS,
+                multiple=True,
+                mode=SelectSelectorMode.LIST,
+            )
+        ),
+    }
+)
+DASHBOARD_SCHEMA = vol.Schema(
+    {
+        vol.Required(CONF_SHOW_DASHBOARD): BooleanSelector(),
+        vol.Required(CONF_RUNTIME_MIN): _number(15, 480, 5, "min"),
+        vol.Required(CONF_RUNTIME_GOOD): _number(15, 480, 5, "min"),
+    }
+)
+
+
+def _entity_schema(
+    entities: Mapping[str, str], marker: type[vol.Required | vol.Optional]
+) -> vol.Schema:
+    """Build one entity selector per source entity."""
+    return vol.Schema(
+        {
+            marker(key): EntitySelector(EntitySelectorConfig(domain=domain))
+            for key, domain in entities.items()
+        }
+    )
+
+
+REQUIRED_SCHEMA = _entity_schema(REQUIRED_ENTITIES, vol.Required)
+OPTIONAL_SCHEMA = _entity_schema(OPTIONAL_ENTITIES, vol.Optional)
+
+
+@callback
+def async_detect_entities(hass: HomeAssistant) -> tuple[dict[str, str], list[str]]:
+    """Find the myUplink entities by parameter ID.
+
+    Returns the enabled entities per key and the IDs of the disabled ones. With
+    several heat pumps, the device with the most matches wins.
+    """
+    devices: dict[str | None, dict[str, er.RegistryEntry]] = {}
+    for entity in er.async_get(hass).entities.values():
+        if entity.platform != MYUPLINK_DOMAIN:
+            continue
+        for key, parameter_id in PARAMETER_IDS.items():
+            domain = REQUIRED_ENTITIES.get(key) or OPTIONAL_ENTITIES[key]
+            if entity.domain == domain and entity.unique_id.endswith(
+                f"-{parameter_id}"
+            ):
+                devices.setdefault(entity.device_id, {})[key] = entity
+    if not devices:
+        return {}, []
+    best = max(devices.values(), key=len)
+    found = {key: item.entity_id for key, item in best.items() if not item.disabled}
+    disabled = sorted(item.entity_id for item in best.values() if item.disabled)
+    return found, disabled
+
+
+@callback
+def async_suggest_extras(hass: HomeAssistant, device_id: str | None) -> dict[str, str]:
+    """Suggest the optional sources of the heat pump device.
+
+    A meter in kWh on the same device (e.g. an integral helper) beats the
+    current power of myUplink, because it does not depend on polling.
+    """
+    suggestions: dict[str, str] = {}
+    if device_id is None:
+        return suggestions
+    for entity in er.async_entries_for_device(er.async_get(hass), device_id):
+        if entity.disabled:
+            continue
+        device_class = entity.device_class or entity.original_device_class
+        if (
+            entity.platform != MYUPLINK_DOMAIN
+            and entity.domain == "sensor"
+            and device_class == "energy"
+        ):
+            suggestions[CONF_ENERGY] = entity.entity_id
+            continue
+        for key, parameter_id in EXTRA_PARAMETER_IDS.items():
+            domains = EXTRA_DOMAINS.get(key, ["sensor"])
+            if (
+                entity.platform == MYUPLINK_DOMAIN
+                and entity.domain == domains[0]
+                and entity.unique_id.endswith(f"-{parameter_id}")
+            ):
+                suggestions.setdefault(key, entity.entity_id)
+    return suggestions
+
+
+class NibeGmConfigFlow(ConfigFlow, domain=DOMAIN):
+    """Initial setup and later change of the source entities."""
+
+    VERSION = 1
+
+    def __init__(self) -> None:
+        """Initialize the flow."""
+        self._data: dict[str, Any] = {}
+        self._imported: Imported | None = None
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> NibeGmOptionsFlow:
+        """Return the options flow."""
+        return NibeGmOptionsFlow()
+
+    def _show_entities(
+        self,
+        step_id: str,
+        schema: vol.Schema,
+        values: Mapping[str, Any],
+        errors: dict[str, str] | None = None,
+    ) -> ConfigFlowResult:
+        """Show an entity form, prefilled with detected entities."""
+        found, disabled = async_detect_entities(self.hass)
+        return self.async_show_form(
+            step_id=step_id,
+            data_schema=self.add_suggested_values_to_schema(
+                schema, {**found, **values}
+            ),
+            errors=errors,
+            description_placeholders={
+                "disabled": "\n".join(f"- `{item}`" for item in disabled) or "–"
+            },
+        )
+
+    def _missing(self, user_input: Mapping[str, Any]) -> dict[str, str]:
+        """Return an error for every entity without a state."""
+        return {
+            key: "entity_missing"
+            for key, entity_id in user_input.items()
+            if self.hass.states.get(entity_id) is None
+        }
+
+    async def async_step_user(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Step 1: entities the control depends on."""
+        errors: dict[str, str] = {}
+        if user_input is not None and not (errors := self._missing(user_input)):
+            self._data = dict(user_input)
+            return await self.async_step_statistics()
+        return self._show_entities("user", REQUIRED_SCHEMA, user_input or {}, errors)
+
+    async def async_step_statistics(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Step 2: entities for statistics and dashboard."""
+        errors: dict[str, str] = {}
+        if user_input is not None and not (errors := self._missing(user_input)):
+            self._data.update(user_input)
+            return await self.async_step_stages()
+        return self._show_entities(
+            "statistics", OPTIONAL_SCHEMA, user_input or {}, errors
+        )
+
+    async def async_step_stages(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Step 3: stages and thresholds."""
+        errors: dict[str, str] = {}
+        if user_input is None:
+            # Take over what the existing automation uses: same times, same lock.
+            self._imported = async_import_settings(
+                self.hass, self._data[CONF_START_VALUE]
+            )
+        imported = self._imported.options if self._imported else {}
+        if user_input is not None and not (errors := stage_errors(user_input)):
+            options = {**DEFAULT_OPTIONS, **imported, **user_input}
+            self._data[CONF_INITIAL_WRITES] = int(options.pop(CONF_INITIAL_WRITES))
+            return self.async_create_entry(
+                title=TITLE, data=self._data, options=options
+            )
+        suggested: dict[str, Any] = {**DEFAULT_OPTIONS, **imported}
+        if self._imported is not None and self._imported.writes is not None:
+            suggested[CONF_INITIAL_WRITES] = self._imported.writes
+        current = self.hass.states.get(self._data[CONF_START_VALUE])
+        return self.async_show_form(
+            step_id="stages",
+            data_schema=self.add_suggested_values_to_schema(
+                INITIAL_STAGES_SCHEMA, user_input or suggested
+            ),
+            errors=errors,
+            description_placeholders={
+                "current": current.state if current else "–",
+                "imported": (
+                    f"`{self._imported.automation}`" if self._imported else "–"
+                ),
+            },
+        )
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Change the entities of the control."""
+        errors: dict[str, str] = {}
+        if user_input is not None and not (errors := self._missing(user_input)):
+            self._data = dict(user_input)
+            return await self.async_step_reconfigure_statistics()
+        return self._show_entities(
+            "reconfigure",
+            REQUIRED_SCHEMA,
+            user_input or self._get_reconfigure_entry().data,
+            errors,
+        )
+
+    async def async_step_reconfigure_statistics(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Change the entities for statistics and dashboard."""
+        entry = self._get_reconfigure_entry()
+        errors: dict[str, str] = {}
+        if user_input is not None and not (errors := self._missing(user_input)):
+            # Replace instead of merge: fields that were cleared must go.
+            return self.async_update_reload_and_abort(
+                entry,
+                data={
+                    **self._data,
+                    **user_input,
+                    CONF_INITIAL_WRITES: entry.data.get(CONF_INITIAL_WRITES, 0),
+                },
+            )
+        return self._show_entities(
+            "reconfigure_statistics",
+            OPTIONAL_SCHEMA,
+            user_input or entry.data,
+            errors,
+        )
+
+
+class NibeGmOptionsFlow(OptionsFlowWithReload):
+    """Change the settings."""
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Show the menu."""
+        return self.async_show_menu(
+            step_id="init",
+            menu_options=[
+                "stages",
+                "timing",
+                "extras",
+                "monitoring",
+                "notify",
+                "dashboard",
+            ],
+        )
+
+    def _show(
+        self,
+        step_id: str,
+        schema: vol.Schema,
+        user_input: dict[str, Any] | None,
+        errors: dict[str, str] | None = None,
+    ) -> ConfigFlowResult:
+        """Show a form with the current settings."""
+        values = user_input or {**DEFAULT_OPTIONS, **self.config_entry.options}
+        return self.async_show_form(
+            step_id=step_id,
+            data_schema=self.add_suggested_values_to_schema(schema, values),
+            errors=errors,
+        )
+
+    def _save(self, changes: Mapping[str, Any]) -> ConfigFlowResult:
+        """Save the changes without losing the other settings."""
+        return self.async_create_entry(data={**self.config_entry.options, **changes})
+
+    async def async_step_stages(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Change stages and thresholds."""
+        errors: dict[str, str] = {}
+        if user_input is not None and not (errors := stage_errors(user_input)):
+            return self._save(user_input)
+        return self._show("stages", STAGES_SCHEMA, user_input, errors)
+
+    async def async_step_timing(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Change times and safety limits."""
+        if user_input is not None:
+            return self._save(user_input)
+        return self._show("timing", TIMING_SCHEMA, None)
+
+    async def async_step_extras(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Change the evaluation and the weather forecast."""
+        if user_input is not None:
+            # A cleared field is missing in the input and has to be removed.
+            cleared = dict.fromkeys((CONF_WEATHER, *EXTRA_ENTITIES))
+            return self._save({**cleared, **user_input})
+        # Suggest only what has never been set. A cleared field stays empty.
+        start = er.async_get(self.hass).async_get(
+            self.config_entry.data[CONF_START_VALUE]
+        )
+        suggestions = {
+            key: entity_id
+            for key, entity_id in async_suggest_extras(
+                self.hass, start.device_id if start else None
+            ).items()
+            if key not in self.config_entry.options
+        }
+        values = {**DEFAULT_OPTIONS, **suggestions, **self.config_entry.options}
+        return self.async_show_form(
+            step_id="extras",
+            data_schema=self.add_suggested_values_to_schema(EXTRAS_SCHEMA, values),
+        )
+
+    async def async_step_monitoring(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Change the limits of the monitoring and the push messages."""
+        if user_input is not None:
+            return self._save({CONF_ALERTS: [], **user_input})
+        return self._show("monitoring", MONITORING_SCHEMA, None)
+
+    async def async_step_notify(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Change the notification actions."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            actions = user_input.get(CONF_NOTIFY_ACTIONS) or []
+            try:
+                await async_create_notify_script(self.hass, actions)
+            except vol.Invalid, HomeAssistantError:
+                errors["base"] = "invalid_actions"
+            else:
+                return self._save({CONF_NOTIFY_ACTIONS: actions})
+        return self._show("notify", NOTIFY_SCHEMA, user_input, errors)
+
+    async def async_step_dashboard(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Change the dashboard settings and the guide values."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            if user_input[CONF_RUNTIME_GOOD] < user_input[CONF_RUNTIME_MIN]:
+                errors["base"] = "runtime_order"
+            else:
+                return self._save(user_input)
+        return self._show("dashboard", DASHBOARD_SCHEMA, user_input, errors)

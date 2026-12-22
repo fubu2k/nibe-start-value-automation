@@ -1,0 +1,8 @@
+pytest-homeassistant-custom-component==0.13.375
+fnv-hash-fast
+# Same version as Home Assistant 2026.10, newer ones break the test plugin
+habluetooth==7.1.2
+home-assistant-frontend
+psutil-home-assistant
+sqlalchemy
+ruff==0.17.8

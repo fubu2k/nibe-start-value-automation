@@ -1,0 +1,319 @@
+"""Decision logic for the start value, free of Home Assistant imports.
+
+The formulas match the automation the integration was derived from.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from datetime import datetime, time, timedelta
+from enum import StrEnum
+from typing import Any, Self
+
+from .const import (
+    CONF_ADD_HEAT_DIFF,
+    CONF_ALERTS,
+    CONF_CONFIRM_MINUTES,
+    CONF_FORECAST_HOURS,
+    CONF_HOT_WATER_MIN,
+    CONF_HYSTERESIS,
+    CONF_LEGIONELLA_DAYS,
+    CONF_LEGIONELLA_TEMP,
+    CONF_LOCK_HOURS,
+    CONF_MAX_DEVIATION,
+    CONF_MAX_ERRORS,
+    CONF_ROOM_TARGET,
+    CONF_RUNTIME_GOOD,
+    CONF_RUNTIME_MIN,
+    CONF_STAGE_COLD,
+    CONF_STAGE_MILD,
+    CONF_STAGE_WARM,
+    CONF_SUPPLY_TOLERANCE,
+    CONF_T_HIGH,
+    CONF_T_LOW,
+    DEFAULT_OPTIONS,
+    TIME_KEYS,
+)
+
+# A bigger change within a day points to broken data.
+MAX_FORECAST_CHANGE = 20.0
+
+
+class CheckResult(StrEnum):
+    """Outcome of a check, also used as sensor state."""
+
+    READY = "ready"
+    DISABLED = "disabled"
+    PAUSED = "paused"
+    NO_CHANGE = "no_change"
+    OFFLINE = "offline"
+    STALE = "stale"
+    ALARM = "alarm"
+    BLOCKED = "blocked"
+    MISSING_DATA = "missing_data"
+    IMPLAUSIBLE = "implausible"
+    ABOVE_HEATING_STOP = "above_heating_stop"
+    HOT_WATER = "hot_water"
+    DEFROST = "defrost"
+    COMPRESSOR_STARTING = "compressor_starting"
+    SUPPLY_DEVIATION = "supply_deviation"
+    LOCKED = "locked"
+    OUT_OF_RANGE = "out_of_range"
+    WAITING = "waiting"
+    CHANGED = "changed"
+    NOT_CONFIRMED = "not_confirmed"
+    SELF_DISABLED = "self_disabled"
+
+
+@dataclass(frozen=True, slots=True)
+class Settings:
+    """User settings of the automation."""
+
+    stages: tuple[int, int, int]
+    thresholds: tuple[float, float]
+    hysteresis: float
+    check_times: tuple[time, ...]
+    lock: timedelta
+    max_errors: int
+    confirm_timeout: timedelta
+    max_deviation: float
+    supply_tolerance: float
+    forecast: timedelta
+    runtime_min: float
+    runtime_good: float
+    add_heat_diff: float
+    room_target: float
+    hot_water_min: float
+    legionella_temp: float
+    legionella_days: int
+    alerts: frozenset[str]
+
+    @classmethod
+    def from_options(cls, options: Mapping[str, Any]) -> Self:
+        """Build settings from config entry options, filling in defaults."""
+        values: dict[str, Any] = {**DEFAULT_OPTIONS, **options}
+        return cls(
+            stages=(
+                int(values[CONF_STAGE_WARM]),
+                int(values[CONF_STAGE_MILD]),
+                int(values[CONF_STAGE_COLD]),
+            ),
+            thresholds=(float(values[CONF_T_HIGH]), float(values[CONF_T_LOW])),
+            hysteresis=float(values[CONF_HYSTERESIS]),
+            check_times=tuple(
+                sorted({time.fromisoformat(values[key]) for key in TIME_KEYS})
+            ),
+            lock=timedelta(hours=float(values[CONF_LOCK_HOURS])),
+            max_errors=int(values[CONF_MAX_ERRORS]),
+            confirm_timeout=timedelta(minutes=float(values[CONF_CONFIRM_MINUTES])),
+            max_deviation=float(values[CONF_MAX_DEVIATION]),
+            supply_tolerance=float(values[CONF_SUPPLY_TOLERANCE]),
+            forecast=timedelta(hours=float(values[CONF_FORECAST_HOURS])),
+            runtime_min=float(values[CONF_RUNTIME_MIN]),
+            runtime_good=float(values[CONF_RUNTIME_GOOD]),
+            add_heat_diff=float(values[CONF_ADD_HEAT_DIFF]),
+            room_target=float(values[CONF_ROOM_TARGET]),
+            hot_water_min=float(values[CONF_HOT_WATER_MIN]),
+            legionella_temp=float(values[CONF_LEGIONELLA_TEMP]),
+            legionella_days=int(values[CONF_LEGIONELLA_DAYS]),
+            alerts=frozenset(values[CONF_ALERTS]),
+        )
+
+
+def stage_errors(options: Mapping[str, Any]) -> dict[str, str]:
+    """Return form errors for stages and thresholds, empty if all is fine."""
+    settings = Settings.from_options(options)
+    warm, mild, cold = settings.stages
+    high, low = settings.thresholds
+    if not warm < mild < cold:
+        return {"base": "stages_not_ascending"}
+    # Overlapping hysteresis bands would leave no room for the middle stage.
+    if high - low <= 2 * settings.hysteresis:
+        return {"base": "thresholds_too_close"}
+    return {}
+
+
+def compute_target(temperature: float, current: int, settings: Settings) -> int:
+    """Return the target start value: hysteresis, at most one stage per change."""
+    stages = settings.stages
+    thresholds = settings.thresholds
+    if current not in stages:
+        return stages[sum(limit > temperature for limit in thresholds)]
+
+    index = stages.index(current)
+    coldest_min = sum(
+        limit >= temperature + settings.hysteresis for limit in thresholds
+    )
+    coldest_max = sum(limit > temperature - settings.hysteresis for limit in thresholds)
+    new = min(max(index, coldest_min), coldest_max)
+    return stages[min(max(new, index - 1), index + 1)]
+
+
+def _value_at(points: Sequence[tuple[datetime, float]], now: datetime) -> float | None:
+    """Return the forecast for this moment, interpolated between the hours."""
+    reach = timedelta(minutes=90)
+    before = max(
+        (point for point in points if now - reach <= point[0] <= now), default=None
+    )
+    after = min(
+        (point for point in points if now < point[0] <= now + reach), default=None
+    )
+    if before is None or after is None:
+        nearest = before or after
+        return nearest[1] if nearest else None
+    share = (now - before[0]) / (after[0] - before[0])
+    return before[1] + (after[1] - before[1]) * share
+
+
+def expected_temperature(
+    points: Sequence[tuple[datetime, float]],
+    outdoor: float | None,
+    now: datetime,
+    span: timedelta,
+) -> float | None:
+    """Return the mean outdoor temperature expected for the coming hours.
+
+    Only the announced change is taken from the forecast and applied to the own
+    sensor. A constant offset between weather station and house drops out.
+    """
+    if outdoor is None or not points:
+        return None
+    base = _value_at(points, now)
+    coming = [value for time_, value in points if now <= time_ <= now + span]
+    # Hourly values are expected. Too few of them would distort the mean.
+    if base is None or len(coming) < span / timedelta(hours=1) * 0.75:
+        return None
+    change = sum(coming) / len(coming) - base
+    if abs(change) > MAX_FORECAST_CHANGE:
+        return None
+    return outdoor + change
+
+
+@dataclass(frozen=True, slots=True)
+class Snapshot:
+    """All readings needed for one decision. None means no valid reading."""
+
+    now: datetime
+    mean: float | None
+    current: int | None
+    heating_stop: float | None
+    connected: bool
+    outdoor: float | None
+    nibe_avg: float | None
+    priority: float | None
+    compressor_status: float | None
+    defrost: float | None
+    supply: float | None
+    supply_calc: float | None
+    last_attempt: datetime | None
+    minimum: float | None
+    maximum: float | None
+    # Expected outdoor temperature, None if the forecast is off or unusable
+    forecast: float | None = None
+    # Safety beyond the connectivity: alarm, outdated readings, utility lock
+    alarm: bool = False
+    stale: bool = False
+    blocked: bool = False
+
+    @property
+    def forecast_decides(self) -> bool:
+        """Return whether the forecast is colder than the measured mean."""
+        return (
+            self.mean is not None
+            and self.forecast is not None
+            and self.forecast < self.mean
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class Evaluation:
+    """Result of a decision."""
+
+    result: CheckResult
+    target: int | None = None
+
+
+def evaluate(snap: Snapshot, settings: Settings) -> Evaluation:
+    """Run every safety check. Only READY permits a write."""
+    if not snap.connected:
+        return Evaluation(CheckResult.OFFLINE)
+    if (
+        snap.mean is None
+        or snap.current is None
+        or snap.heating_stop is None
+        or snap.outdoor is None
+        or snap.nibe_avg is None
+        or snap.priority is None
+        or snap.compressor_status is None
+        or snap.defrost is None
+    ):
+        return Evaluation(CheckResult.MISSING_DATA)
+
+    # The forecast can only bring a colder stage forward. It never delays one, and
+    # all safety checks keep using the measured values.
+    temperature = snap.mean
+    if snap.forecast is not None:
+        temperature = min(snap.mean, snap.forecast)
+    target = compute_target(temperature, snap.current, settings)
+    result = _first_blocker(snap, settings, target)
+    return Evaluation(result or CheckResult.READY, target)
+
+
+def _first_blocker(
+    snap: Snapshot, settings: Settings, target: int
+) -> CheckResult | None:
+    """Return the first reason that forbids a write."""
+    # evaluate() has already ruled out missing values.
+    assert snap.mean is not None
+    assert snap.heating_stop is not None
+    assert snap.outdoor is not None
+    assert snap.nibe_avg is not None
+    assert snap.priority is not None
+    assert snap.compressor_status is not None
+    assert snap.defrost is not None
+
+    # The target stays visible, but nothing is written while the readings are
+    # old, the heat pump reports an alarm or the utility locks it.
+    for flag, result in (
+        (snap.stale, CheckResult.STALE),
+        (snap.alarm, CheckResult.ALARM),
+        (snap.blocked, CheckResult.BLOCKED),
+    ):
+        if flag:
+            return result
+    if (
+        not -40 < snap.outdoor < 50
+        or abs(snap.mean - snap.nibe_avg) >= settings.max_deviation
+    ):
+        return CheckResult.IMPLAUSIBLE
+    if snap.mean >= snap.heating_stop:
+        return CheckResult.ABOVE_HEATING_STOP
+    if target == snap.current:
+        return CheckResult.NO_CHANGE
+    if (
+        snap.minimum is None
+        or snap.maximum is None
+        or not snap.minimum <= target <= snap.maximum
+    ):
+        return CheckResult.OUT_OF_RANGE
+    if 15 < snap.priority < 25:
+        return CheckResult.HOT_WATER
+    # Only standby (10) and heating (30) are allowed.
+    if not (5 < snap.priority < 15 or 25 < snap.priority < 35):
+        return CheckResult.IMPLAUSIBLE
+    if snap.defrost >= 0.5:
+        return CheckResult.DEFROST
+
+    running = 55 < snap.compressor_status < 65
+    if not (running or 15 < snap.compressor_status < 25):
+        return CheckResult.COMPRESSOR_STARTING
+    if running and (
+        snap.supply is None
+        or snap.supply_calc is None
+        or abs(snap.supply - snap.supply_calc) > settings.supply_tolerance
+    ):
+        return CheckResult.SUPPLY_DEVIATION
+    if snap.last_attempt is not None and snap.now - snap.last_attempt <= settings.lock:
+        return CheckResult.LOCKED
+    return None

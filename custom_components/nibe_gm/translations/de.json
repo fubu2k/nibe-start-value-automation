@@ -1,0 +1,616 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Entitäten der Regelung",
+        "description": "Aus myUplink erkannte Entitäten sind schon eingetragen. Diese passenden Entitäten sind noch deaktiviert. Aktiviere sie zuerst in myUplink, falls sie hier fehlen:\n\n{disabled}",
+        "data": {
+          "start_value": "Start Verdichter (Menü 4.9.3)",
+          "heating_stop": "Heizungsstopp",
+          "outdoor_raw": "Außentemperatur aktuell",
+          "nibe_avg": "Außentemperatur Mittel (BT1)",
+          "connectivity": "Verbindung der Wärmepumpe",
+          "priority": "Priorität",
+          "compressor_status": "Status Verdichter",
+          "defrost": "Abtauung",
+          "supply_actual": "Vorlauf (BT2)",
+          "supply_calc": "Berechneter Vorlauf, Heizkreis 1"
+        },
+        "data_description": {
+          "priority": "10 = Bereitschaft, 20 = Warmwasser, 30 = Heizen",
+          "compressor_status": "20 = aus, 40 = startet, 60 = läuft"
+        }
+      },
+      "statistics": {
+        "title": "Entitäten für Statistik und Dashboard",
+        "description": "Alle Felder sind freiwillig. Was fehlt, taucht im Dashboard nicht auf.\n\nAus myUplink erkannte Entitäten sind schon eingetragen. Diese passenden Entitäten sind noch deaktiviert. Aktiviere sie zuerst in myUplink, falls sie hier fehlen:\n\n{disabled}",
+        "data": {
+          "degree_minutes": "Gradminuten",
+          "frequency": "Verdichterfrequenz aktuell",
+          "frequency_requested": "Verdichterfrequenz gewünscht",
+          "number_of_starts": "Anzahl Starts",
+          "flow": "Durchfluss (BF1)",
+          "pump_speed": "Heizkreispumpe (GP1)",
+          "return_line": "Rücklauf (BT3)"
+        }
+      },
+      "stages": {
+        "title": "Stufen und Schwellen",
+        "description": "Die Standardwerte stammen von **einer** Anlage (VVM 320 E mit F2040) und passen nicht zu jedem Haus. Dein aktueller Startwert ist **{current}**. Schreib ihn dir auf, dann kannst du jederzeit zurück.\n\nNach der Einrichtung ist die Automatik **ausgeschaltet**. Du schaltest sie selbst ein.\n\nÜbernommen aus deiner Automation: {imported}. Dort stehen auch Prüfzeiten, Sperrzeit und Wartezeit, sie gelten mit. Ändern kannst du alles später im Dashboard oder unter Konfigurieren.",
+        "data": {
+          "stage_warm": "Startwert über der oberen Schwelle (mild)",
+          "stage_mild": "Startwert zwischen den Schwellen",
+          "stage_cold": "Startwert unter der unteren Schwelle (kalt)",
+          "t_high": "Obere Schwelle",
+          "t_low": "Untere Schwelle",
+          "hysteresis": "Hysterese (± an jeder Schwelle)",
+          "initial_writes": "Bisherige Schreibzugriffe"
+        },
+        "data_description": {
+          "initial_writes": "Stand deines alten Zählers, sonst 0."
+        }
+      },
+      "reconfigure": {
+        "title": "Entitäten der Regelung",
+        "description": "Aus myUplink erkannte Entitäten sind schon eingetragen. Diese passenden Entitäten sind noch deaktiviert. Aktiviere sie zuerst in myUplink, falls sie hier fehlen:\n\n{disabled}",
+        "data": {
+          "start_value": "Start Verdichter (Menü 4.9.3)",
+          "heating_stop": "Heizungsstopp",
+          "outdoor_raw": "Außentemperatur aktuell",
+          "nibe_avg": "Außentemperatur Mittel (BT1)",
+          "connectivity": "Verbindung der Wärmepumpe",
+          "priority": "Priorität",
+          "compressor_status": "Status Verdichter",
+          "defrost": "Abtauung",
+          "supply_actual": "Vorlauf (BT2)",
+          "supply_calc": "Berechneter Vorlauf, Heizkreis 1"
+        },
+        "data_description": {
+          "priority": "10 = Bereitschaft, 20 = Warmwasser, 30 = Heizen",
+          "compressor_status": "20 = aus, 40 = startet, 60 = läuft"
+        }
+      },
+      "reconfigure_statistics": {
+        "title": "Entitäten für Statistik und Dashboard",
+        "description": "Alle Felder sind freiwillig. Was fehlt, taucht im Dashboard nicht auf.\n\nAus myUplink erkannte Entitäten sind schon eingetragen. Diese passenden Entitäten sind noch deaktiviert. Aktiviere sie zuerst in myUplink, falls sie hier fehlen:\n\n{disabled}",
+        "data": {
+          "degree_minutes": "Gradminuten",
+          "frequency": "Verdichterfrequenz aktuell",
+          "frequency_requested": "Verdichterfrequenz gewünscht",
+          "number_of_starts": "Anzahl Starts",
+          "flow": "Durchfluss (BF1)",
+          "pump_speed": "Heizkreispumpe (GP1)",
+          "return_line": "Rücklauf (BT3)"
+        }
+      }
+    },
+    "error": {
+      "entity_missing": "Diese Entität gibt es nicht oder sie ist deaktiviert.",
+      "stages_not_ascending": "Die Startwerte müssen aufsteigen, zum Beispiel −300, −220, −150.",
+      "thresholds_too_close": "Der Abstand der Schwellen muss größer sein als die doppelte Hysterese."
+    },
+    "abort": {
+      "reconfigure_successful": "Die Entitäten wurden geändert."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Einstellungen",
+        "menu_options": {
+          "stages": "Stufen und Schwellen",
+          "timing": "Zeiten und Sicherheit",
+          "extras": "Quellen, Auswertung und Wetterprognose",
+          "monitoring": "Überwachung und Push-Meldungen",
+          "notify": "Benachrichtigung",
+          "dashboard": "Dashboard und Richtwerte"
+        }
+      },
+      "stages": {
+        "title": "Stufen und Schwellen",
+        "data": {
+          "stage_warm": "Startwert über der oberen Schwelle (mild)",
+          "stage_mild": "Startwert zwischen den Schwellen",
+          "stage_cold": "Startwert unter der unteren Schwelle (kalt)",
+          "t_high": "Obere Schwelle",
+          "t_low": "Untere Schwelle",
+          "hysteresis": "Hysterese (± an jeder Schwelle)"
+        }
+      },
+      "timing": {
+        "title": "Zeiten und Sicherheit",
+        "data": {
+          "time_1": "Prüfung 1",
+          "time_1_retry": "Wiederholung zu Prüfung 1",
+          "time_2": "Prüfung 2",
+          "time_2_retry": "Wiederholung zu Prüfung 2",
+          "lock_hours": "Sperrzeit nach einem Schreibversuch",
+          "max_errors": "Fehler in Folge bis zur Abschaltung",
+          "confirm_minutes": "Wartezeit auf Bestätigung",
+          "max_deviation": "Max. Abweichung eigenes Mittel zu BT1-Mittel",
+          "supply_tolerance": "Max. Abweichung Vorlauf Ist zu Soll"
+        },
+        "data_description": {
+          "lock_hours": "Bei zwei Prüfungen pro Tag 11 Stunden lassen. Mit 12 würde die zweite Prüfung um Sekunden blockiert.",
+          "supply_tolerance": "Gilt nur bei laufendem Verdichter."
+        }
+      },
+      "extras": {
+        "title": "Auswertung und Wetterprognose",
+        "description": "Alle Quellen sind freiwillig. Vorschläge kommen von deiner Wärmepumpe. Neue Quellen rechnen die letzten 10 Tage aus dem Recorder neu ein.\n\nNach der Auswahl einer Wetter-Entität erscheint der Schalter „Wetterprognose“. Er ist zuerst **aus**. Die Prognose kann eine kältere Zone nur vorziehen, nie hinauszögern.",
+        "data": {
+          "pump_type": "Art der Wärmepumpe",
+          "evaluate_zones": "Auswertung je Startwert",
+          "energy": "Stromverbrauch",
+          "heat_output": "Heizleistung",
+          "add_heat": "Zusatzheizung",
+          "room": "Raumtemperatur",
+          "hot_water_charging": "Warmwasser laden (BT6)",
+          "hot_water_top": "Warmwasser oben (BT7)",
+          "legionella": "Temperatur Legionellenschutz",
+          "alarm": "Alarm der Wärmepumpe",
+          "alarm_count": "Anzahl aktiver Alarme",
+          "block": "Sperrzeit des Netzbetreibers",
+          "weather": "Wetter-Entität",
+          "forecast_hours": "Vorausschau"
+        },
+        "data_description": {
+          "pump_type": "Bestimmt die Richtwerte im Dashboard, z. B. die übliche Arbeitszahl.",
+          "evaluate_zones": "Braucht Verdichterfrequenz und Anzahl Starts.",
+          "weather": "Nur Entitäten mit stündlicher Prognose. Leer lassen, wenn du keine Prognose willst.",
+          "energy": "Am besten ein Zähler in kWh. Eine Leistung in kW geht auch, dann rechnet die Integration selbst hoch.",
+          "heat_output": "Heizleistung des Verdichters in kW, z. B. „Heat capacity (EB101)“. Damit gibt es die Arbeitszahl.",
+          "add_heat": "Leistung des Heizstabs in kW.",
+          "room": "Ein Raum, der typisch für das Haus ist.",
+          "legionella": "Z. B. „Stopptemperatur periodische Erhöhung“. Sonst gilt der Wert unter „Überwachung“.",
+          "alarm": "Solange ein Alarm aktiv ist, schreibt die Automatik nichts.",
+          "block": "Freiwillig. myUplink meldet die EVU-Sperre nicht dokumentiert. Nimm z. B. einen Kontakt am Rundsteuerempfänger. Ist er an, schreibt die Automatik nichts."
+        }
+      },
+      "monitoring": {
+        "title": "Überwachung und Push-Meldungen",
+        "description": "Die Push-Meldungen laufen über die Aktionen unter „Benachrichtigung“. Jede Meldung kommt einmal pro Ereignis.",
+        "data": {
+          "add_heat_diff": "Startdifferenz Zusatzheizung (Menü 4.9.3)",
+          "room_target": "Gewünschte Raumtemperatur",
+          "hot_water_min": "Warmwasser oben mindestens",
+          "legionella_temp": "Temperatur Legionellenschutz",
+          "legionella_days": "Legionellenschutz spätestens alle",
+          "alerts": "Push-Meldungen"
+        },
+        "data_description": {
+          "add_heat_diff": "NIBE-Standard 700 GM unter dem Startwert des Verdichters.",
+          "room_target": "Für den Heizkurven-Hinweis."
+        }
+      },
+      "notify": {
+        "title": "Benachrichtigung",
+        "description": "Diese Aktionen laufen nach jeder Änderung, bei Fehlern und für die Push-Meldungen unter „Überwachung“. In Textfeldern stehen dir die Variablen `nachricht_titel` und `nachricht_text` zur Verfügung, wie im Blueprint.",
+        "data": {
+          "notify_actions": "Aktionen"
+        }
+      },
+      "dashboard": {
+        "title": "Dashboard und Richtwerte",
+        "data": {
+          "show_dashboard": "Dashboard in der Seitenleiste anzeigen",
+          "runtime_min": "Laufzeit pro Kaltstart: mindestens",
+          "runtime_good": "Laufzeit pro Kaltstart: gut ab"
+        },
+        "data_description": {
+          "runtime_min": "Darunter zeigt die Übersicht ❗. Standard 90 Minuten.",
+          "runtime_good": "Ab hier zeigt die Übersicht ✅. Standard 120 Minuten."
+        }
+      }
+    },
+    "error": {
+      "stages_not_ascending": "Die Startwerte müssen aufsteigen, zum Beispiel −300, −220, −150.",
+      "thresholds_too_close": "Der Abstand der Schwellen muss größer sein als die doppelte Hysterese.",
+      "invalid_actions": "Die Aktionen sind ungültig.",
+      "runtime_order": "„Gut ab“ muss mindestens so groß sein wie „mindestens“."
+    }
+  },
+  "entity": {
+    "switch": {
+      "automation": {
+        "name": "GM-Automatik"
+      },
+      "forecast": {
+        "name": "Wetterprognose"
+      }
+    },
+    "select": {
+      "pause": {
+        "name": "Pause",
+        "state": {
+          "off": "Keine Pause",
+          "1_day": "1 Tag",
+          "3_days": "3 Tage",
+          "7_days": "7 Tage",
+          "14_days": "14 Tage",
+          "30_days": "30 Tage"
+        }
+      }
+    },
+    "button": {
+      "check_now": {
+        "name": "Jetzt prüfen"
+      },
+      "reset_zones": {
+        "name": "Auswertung zurücksetzen"
+      }
+    },
+    "number": {
+      "stage_warm": {
+        "name": "Startwert mild"
+      },
+      "stage_mild": {
+        "name": "Startwert Übergang"
+      },
+      "stage_cold": {
+        "name": "Startwert kalt"
+      },
+      "t_high": {
+        "name": "Grenze mild"
+      },
+      "t_low": {
+        "name": "Grenze kalt"
+      },
+      "hysteresis": {
+        "name": "Puffer an den Grenzen"
+      },
+      "lock_hours": {
+        "name": "Sperrzeit nach Schreiben"
+      }
+    },
+    "time": {
+      "time_1": {
+        "name": "1. Prüfung"
+      },
+      "time_1_retry": {
+        "name": "Wiederholung 1. Prüfung"
+      },
+      "time_2": {
+        "name": "2. Prüfung"
+      },
+      "time_2_retry": {
+        "name": "Wiederholung 2. Prüfung"
+      }
+    },
+    "binary_sensor": {
+      "very_high_heating": {
+        "name": "Über 75 Hz Heizung"
+      },
+      "very_high_hot_water": {
+        "name": "Über 75 Hz Warmwasser"
+      }
+    },
+    "sensor": {
+      "status": {
+        "name": "Status",
+        "state": {
+          "ready": "Bereit, Startwert wird beim nächsten Mal angepasst",
+          "disabled": "Automatik aus",
+          "no_change": "Alles passt, nichts zu ändern",
+          "offline": "Wärmepumpe nicht erreichbar",
+          "missing_data": "Es fehlen Messwerte",
+          "implausible": "Messwerte passen nicht zusammen",
+          "above_heating_stop": "Zu warm zum Heizen",
+          "hot_water": "Macht gerade Warmwasser, versucht es später",
+          "defrost": "Taut gerade ab, versucht es später",
+          "compressor_starting": "Springt gerade an, versucht es später",
+          "supply_deviation": "Heizwasser noch nicht auf Temperatur, versucht es später",
+          "paused": "Macht Pause",
+          "locked": "Wartet bis zur nächsten erlaubten Änderung",
+          "out_of_range": "Zielwert von der Wärmepumpe nicht erlaubt",
+          "waiting": "Wartet auf Bestätigung der Wärmepumpe",
+          "stale": "Messwerte veraltet, keine Änderung",
+          "alarm": "Alarm der Wärmepumpe, keine Änderung",
+          "blocked": "Sperrzeit des Netzbetreibers, keine Änderung",
+          "changed": "Startwert geändert",
+          "not_confirmed": "Wärmepumpe hat die Änderung nicht bestätigt",
+          "self_disabled": "Nach Fehlern selbst abgeschaltet"
+        }
+      },
+      "last_result": {
+        "name": "Letztes Prüfergebnis",
+        "state": {
+          "ready": "Bereit, Startwert wird beim nächsten Mal angepasst",
+          "disabled": "Automatik aus",
+          "no_change": "Alles passt, nichts zu ändern",
+          "offline": "Wärmepumpe nicht erreichbar",
+          "missing_data": "Es fehlen Messwerte",
+          "implausible": "Messwerte passen nicht zusammen",
+          "above_heating_stop": "Zu warm zum Heizen",
+          "hot_water": "Macht gerade Warmwasser, versucht es später",
+          "defrost": "Taut gerade ab, versucht es später",
+          "compressor_starting": "Springt gerade an, versucht es später",
+          "supply_deviation": "Heizwasser noch nicht auf Temperatur, versucht es später",
+          "paused": "Macht Pause",
+          "locked": "Wartet bis zur nächsten erlaubten Änderung",
+          "out_of_range": "Zielwert von der Wärmepumpe nicht erlaubt",
+          "waiting": "Wartet auf Bestätigung der Wärmepumpe",
+          "stale": "Messwerte veraltet, keine Änderung",
+          "alarm": "Alarm der Wärmepumpe, keine Änderung",
+          "blocked": "Sperrzeit des Netzbetreibers, keine Änderung",
+          "changed": "Startwert geändert",
+          "not_confirmed": "Wärmepumpe hat die Änderung nicht bestätigt",
+          "self_disabled": "Nach Fehlern selbst abgeschaltet"
+        }
+      },
+      "target": {
+        "name": "Zielwert"
+      },
+      "outdoor_mean": {
+        "name": "Außentemperatur 6-h-Mittel"
+      },
+      "last_attempt": {
+        "name": "Letzte Änderung"
+      },
+      "last_check": {
+        "name": "Letzte Prüfung"
+      },
+      "next_check": {
+        "name": "Nächste Prüfung"
+      },
+      "errors": {
+        "name": "Schreibfehler in Folge",
+        "unit_of_measurement": "Fehler"
+      },
+      "writes": {
+        "name": "Schreibzugriffe",
+        "unit_of_measurement": "Zugriffe"
+      },
+      "degree_minutes": {
+        "name": "Gradminuten Langzeit"
+      },
+      "runtime_today": {
+        "name": "Laufzeit heute"
+      },
+      "very_high_heating_today": {
+        "name": "Zeit über 75 Hz Heizung heute"
+      },
+      "very_high_hot_water_today": {
+        "name": "Zeit über 75 Hz Warmwasser heute"
+      },
+      "share_low": {
+        "name": "Anteil bis 30 Hz"
+      },
+      "share_peak": {
+        "name": "Anteil über 50 Hz"
+      },
+      "frequency_mean": {
+        "name": "Frequenz Mittel im Betrieb 24 h"
+      },
+      "frequency_max": {
+        "name": "Frequenz Maximum 24 h"
+      },
+      "starts_today": {
+        "name": "Verdichterstarts heute",
+        "unit_of_measurement": "Starts"
+      },
+      "starts_week": {
+        "name": "Verdichterstarts diese Woche",
+        "unit_of_measurement": "Starts"
+      },
+      "starts_14_days": {
+        "name": "Verdichterstarts 14 Tage",
+        "unit_of_measurement": "Starts"
+      },
+      "starts_per_day": {
+        "name": "Verdichterstarts pro Tag",
+        "unit_of_measurement": "Starts"
+      },
+      "cold_per_year": {
+        "name": "Kaltstarts pro Jahr (hochgerechnet)",
+        "unit_of_measurement": "Starts"
+      },
+      "cold_today": {
+        "name": "Kaltstarts heute",
+        "unit_of_measurement": "Starts"
+      },
+      "cold_week": {
+        "name": "Kaltstarts diese Woche",
+        "unit_of_measurement": "Starts"
+      },
+      "after_defrost_today": {
+        "name": "Warmstarts nach Abtauung heute",
+        "unit_of_measurement": "Starts"
+      },
+      "after_defrost_week": {
+        "name": "Warmstarts nach Abtauung diese Woche",
+        "unit_of_measurement": "Starts"
+      },
+      "switch_today": {
+        "name": "Warmstarts durch Umschaltung heute",
+        "unit_of_measurement": "Starts"
+      },
+      "switch_week": {
+        "name": "Warmstarts durch Umschaltung diese Woche",
+        "unit_of_measurement": "Starts"
+      },
+      "defrosts_today": {
+        "name": "Abtauungen heute",
+        "unit_of_measurement": "Abtauungen"
+      },
+      "paused_until": {
+        "name": "Pause bis"
+      },
+      "forecast_mean": {
+        "name": "Erwartete Außentemperatur"
+      },
+      "decision_basis": {
+        "name": "Entscheidungsgrundlage",
+        "state": {
+          "measured": "6-h-Mittel",
+          "forecast": "Prognose",
+          "forecast_missing": "6-h-Mittel (Prognose fehlt)"
+        }
+      },
+      "zone_evaluation": {
+        "name": "Auswertung je Startwert"
+      },
+      "summary": {
+        "name": "Zusammenfassung",
+        "state": {
+          "good": "Alles gut",
+          "notice": "Bitte mal ansehen",
+          "problem": "Bitte handeln"
+        }
+      },
+      "defrosts_week": {
+        "name": "Abtauungen diese Woche",
+        "unit_of_measurement": "Abtauungen"
+      },
+      "cold_per_day": {
+        "name": "Kaltstarts pro Tag",
+        "unit_of_measurement": "Starts"
+      },
+      "after_defrost_per_day": {
+        "name": "Warmstarts nach Abtauung pro Tag",
+        "unit_of_measurement": "Starts"
+      },
+      "switch_per_day": {
+        "name": "Warmstarts durch Umschaltung pro Tag",
+        "unit_of_measurement": "Starts"
+      },
+      "defrosts_per_day": {
+        "name": "Abtauungen pro Tag",
+        "unit_of_measurement": "Abtauungen"
+      },
+      "runtime_per_start": {
+        "name": "Laufzeit pro Kaltstart"
+      },
+      "runtime_per_start_today": {
+        "name": "Laufzeit pro Kaltstart heute"
+      },
+      "energy_today": {
+        "name": "Strom heute"
+      },
+      "add_heat_today": {
+        "name": "Zusatzheizung heute"
+      },
+      "add_heat_energy_today": {
+        "name": "Zusatzheizung Energie heute"
+      },
+      "cop_today": {
+        "name": "Arbeitszahl heute (Schätzung)"
+      },
+      "add_heat_threshold": {
+        "name": "Heizstab ab"
+      },
+      "add_heat_margin": {
+        "name": "Abstand zum Heizstab"
+      },
+      "add_heat_margin_min": {
+        "name": "Knappster Abstand zum Heizstab heute"
+      },
+      "spread_today": {
+        "name": "Spreizung beim Heizen heute"
+      },
+      "flow_today": {
+        "name": "Durchfluss beim Heizen heute"
+      },
+      "hot_water_charges_today": {
+        "name": "Warmwasser-Ladungen heute",
+        "unit_of_measurement": "Ladungen"
+      },
+      "hot_water_runtime_today": {
+        "name": "Warmwasser-Laufzeit heute"
+      },
+      "hot_water_energy_today": {
+        "name": "Warmwasser-Strom heute"
+      },
+      "hot_water_share": {
+        "name": "Anteil Warmwasser am Strom"
+      },
+      "legionella_last": {
+        "name": "Legionellenschutz zuletzt"
+      },
+      "defrost_duration": {
+        "name": "Abtauung Ø Dauer"
+      },
+      "defrost_longest": {
+        "name": "Längste Abtauung"
+      },
+      "defrost_interval": {
+        "name": "Abtauung Ø Abstand"
+      },
+      "kwh_per_degree_day": {
+        "name": "Strom pro Heizgradtag"
+      },
+      "cop_heating_band": {
+        "name": "Arbeitszahl Heizen im Temperaturbereich (Schätzung)"
+      },
+      "room_7d": {
+        "name": "Raumtemperatur Ø 7 Tage"
+      },
+      "heating_curve": {
+        "name": "Heizkurve",
+        "state": {
+          "lower": "um 1 senken prüfen",
+          "ok": "passt",
+          "raise": "um 1 anheben prüfen"
+        }
+      },
+      "data_age": {
+        "name": "Alter der Messwerte"
+      },
+      "long_term": {
+        "name": "Langzeitauswertung"
+      },
+      "change_log": {
+        "name": "Änderungsprotokoll"
+      }
+    }
+  },
+  "exceptions": {
+    "stages_not_ascending": {
+      "message": "Die Startwerte müssen aufsteigen, zum Beispiel −300, −220, −150."
+    },
+    "thresholds_too_close": {
+      "message": "Der Abstand der Schwellen muss größer sein als die doppelte Hysterese."
+    },
+    "check_running": {
+      "message": "Es läuft schon eine Prüfung."
+    },
+    "not_loaded": {
+      "message": "Die NIBE Startwert-Automatik ist nicht geladen."
+    }
+  },
+  "issues": {
+    "self_disabled": {
+      "title": "GM-Automatik hat sich abgeschaltet",
+      "description": "{errors} Schreibversuche in Folge wurden nicht bestätigt. Sollwert: {target} GM, die Wärmepumpe meldet: {reported}.\n\nPrüfe myUplink und das Display der Wärmepumpe. Schalte die GM-Automatik danach wieder ein. Die Meldung verschwindet dann."
+    },
+    "conflicting_automation": {
+      "title": "Eine weitere Automation nutzt den Startwert",
+      "description": "Diese aktiven Automationen verwenden ebenfalls „Start Verdichter“:\n\n{automations}\n\nSchreibt eine davon den Wert, arbeiten beide gegeneinander und belasten den Speicher der Wärmepumpe. Schalte dann eine von beiden ab. Liest sie den Wert nur, kannst du die Meldung ignorieren."
+    }
+  },
+  "selector": {
+    "alerts": {
+      "options": {
+        "alarm": "Alarm der Wärmepumpe",
+        "stale": "Keine neuen Messwerte",
+        "add_heat": "Heizstab außerhalb Legionellenschutz",
+        "add_heat_margin": "Heizstab kurz vor dem Einsatz",
+        "hot_water_cold": "Warmwasser zu kalt (2 h)",
+        "defrost": "Auffällige Abtauung"
+      }
+    },
+    "pump_type": {
+      "options": {
+        "air_water": "Luft/Wasser (Außeneinheit, z. B. F2040)",
+        "brine_water": "Erdwärme (Sole/Wasser)",
+        "water_water": "Grundwasser (Wasser/Wasser)"
+      }
+    }
+  },
+  "services": {
+    "get_dashboard": {
+      "name": "Dashboard ausgeben",
+      "description": "Gibt das Dashboard als YAML zurück, damit du es in ein eigenes Dashboard kopieren und anpassen kannst."
+    }
+  }
+}

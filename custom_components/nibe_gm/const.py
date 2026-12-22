@@ -1,0 +1,272 @@
+"""Constants for the NIBE start value automation."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+from typing import Final
+
+DOMAIN: Final = "nibe_gm"
+MYUPLINK_DOMAIN: Final = "myuplink"
+
+# --- Source entities (stored in entry.data) ---------------------------------
+CONF_START_VALUE: Final = "start_value"
+CONF_HEATING_STOP: Final = "heating_stop"
+CONF_OUTDOOR: Final = "outdoor_raw"
+CONF_NIBE_AVG: Final = "nibe_avg"
+CONF_CONNECTIVITY: Final = "connectivity"
+CONF_PRIORITY: Final = "priority"
+CONF_COMPRESSOR_STATUS: Final = "compressor_status"
+CONF_DEFROST: Final = "defrost"
+CONF_SUPPLY: Final = "supply_actual"
+CONF_SUPPLY_CALC: Final = "supply_calc"
+
+CONF_DEGREE_MINUTES: Final = "degree_minutes"
+CONF_FREQUENCY: Final = "frequency"
+CONF_FREQUENCY_REQUESTED: Final = "frequency_requested"
+CONF_NUMBER_OF_STARTS: Final = "number_of_starts"
+CONF_FLOW: Final = "flow"
+CONF_PUMP_SPEED: Final = "pump_speed"
+CONF_RETURN: Final = "return_line"
+
+# Config key -> entity domain
+REQUIRED_ENTITIES: Final[dict[str, str]] = {
+    CONF_START_VALUE: "number",
+    CONF_HEATING_STOP: "number",
+    CONF_OUTDOOR: "sensor",
+    CONF_NIBE_AVG: "sensor",
+    CONF_CONNECTIVITY: "binary_sensor",
+    CONF_PRIORITY: "sensor",
+    CONF_COMPRESSOR_STATUS: "sensor",
+    CONF_DEFROST: "sensor",
+    CONF_SUPPLY: "sensor",
+    CONF_SUPPLY_CALC: "sensor",
+}
+OPTIONAL_ENTITIES: Final[dict[str, str]] = {
+    CONF_DEGREE_MINUTES: "sensor",
+    CONF_FREQUENCY: "sensor",
+    CONF_FREQUENCY_REQUESTED: "sensor",
+    CONF_NUMBER_OF_STARTS: "sensor",
+    CONF_FLOW: "sensor",
+    CONF_PUMP_SPEED: "sensor",
+    CONF_RETURN: "sensor",
+}
+
+# myUplink builds unique IDs as "<device id>-<parameter id>". The parameter ID
+# neither depends on the language nor on renamed entities.
+PARAMETER_IDS: Final[dict[str, str]] = {
+    CONF_START_VALUE: "47206",
+    CONF_HEATING_STOP: "47375",
+    CONF_OUTDOOR: "40004",
+    CONF_NIBE_AVG: "40067",
+    CONF_CONNECTIVITY: "connection_state",
+    CONF_PRIORITY: "49994",
+    CONF_COMPRESSOR_STATUS: "44064",
+    CONF_DEFROST: "44703",
+    CONF_SUPPLY: "40008",
+    CONF_SUPPLY_CALC: "43009",
+    CONF_DEGREE_MINUTES: "40941",
+    CONF_FREQUENCY: "44701",
+    CONF_FREQUENCY_REQUESTED: "40782",
+    CONF_NUMBER_OF_STARTS: "44069",
+    CONF_FLOW: "40072",
+    CONF_PUMP_SPEED: "44396",
+    CONF_RETURN: "40012",
+}
+
+CONF_INITIAL_WRITES: Final = "initial_writes"
+
+# --- Settings (stored in entry.options) -------------------------------------
+CONF_STAGE_WARM: Final = "stage_warm"
+CONF_STAGE_MILD: Final = "stage_mild"
+CONF_STAGE_COLD: Final = "stage_cold"
+CONF_T_HIGH: Final = "t_high"
+CONF_T_LOW: Final = "t_low"
+CONF_HYSTERESIS: Final = "hysteresis"
+
+CONF_TIME_1: Final = "time_1"
+CONF_TIME_1_RETRY: Final = "time_1_retry"
+CONF_TIME_2: Final = "time_2"
+CONF_TIME_2_RETRY: Final = "time_2_retry"
+CONF_LOCK_HOURS: Final = "lock_hours"
+CONF_MAX_ERRORS: Final = "max_errors"
+CONF_CONFIRM_MINUTES: Final = "confirm_minutes"
+CONF_MAX_DEVIATION: Final = "max_deviation"
+CONF_SUPPLY_TOLERANCE: Final = "supply_tolerance"
+
+CONF_NOTIFY_ACTIONS: Final = "notify_actions"
+CONF_SHOW_DASHBOARD: Final = "show_dashboard"
+CONF_RUNTIME_MIN: Final = "runtime_min"
+CONF_RUNTIME_GOOD: Final = "runtime_good"
+CONF_ADD_HEAT_DIFF: Final = "add_heat_diff"
+CONF_ROOM_TARGET: Final = "room_target"
+CONF_HOT_WATER_MIN: Final = "hot_water_min"
+CONF_LEGIONELLA_TEMP: Final = "legionella_temp"
+CONF_LEGIONELLA_DAYS: Final = "legionella_days"
+CONF_ALERTS: Final = "alerts"
+ALERTS: Final = (
+    "alarm",
+    "stale",
+    "add_heat",
+    "add_heat_margin",
+    "hot_water_cold",
+    "defrost",
+)
+
+# (minimum, maximum, step), shared by the forms and the sliders
+STAGE_RANGE: Final = (-600, -30, 10)
+T_HIGH_RANGE: Final = (-10.0, 20.0, 0.5)
+T_LOW_RANGE: Final = (-15.0, 15.0, 0.5)
+HYSTERESIS_RANGE: Final = (0.25, 3.0, 0.25)
+
+# Same unit as "start compressor" in myUplink. History graphs only draw values
+# with the same unit into one chart.
+UNIT_DEGREE_MINUTES: Final = "DM"
+
+CONF_EVALUATE_ZONES: Final = "evaluate_zones"
+CONF_PUMP_TYPE: Final = "pump_type"
+PUMP_TYPES: Final = ("air_water", "brine_water", "water_water")
+# Optional sources for efficiency and comfort (stored in entry.options)
+CONF_ENERGY: Final = "energy"
+CONF_ROOM: Final = "room"
+CONF_ADD_HEAT: Final = "add_heat"
+CONF_HEAT_OUTPUT: Final = "heat_output"
+CONF_HOT_WATER_CHARGING: Final = "hot_water_charging"
+CONF_HOT_WATER_TOP: Final = "hot_water_top"
+CONF_ALARM: Final = "alarm"
+CONF_BLOCK: Final = "block"
+CONF_ALARM_COUNT: Final = "alarm_count"
+CONF_LEGIONELLA: Final = "legionella"
+EXTRA_ENTITIES: Final = (
+    CONF_ENERGY,
+    CONF_ROOM,
+    CONF_ADD_HEAT,
+    CONF_HEAT_OUTPUT,
+    CONF_HOT_WATER_CHARGING,
+    CONF_HOT_WATER_TOP,
+    CONF_ALARM,
+    CONF_ALARM_COUNT,
+    CONF_LEGIONELLA,
+    CONF_BLOCK,
+)
+EXTRA_DOMAINS: Final[dict[str, list[str]]] = {
+    CONF_ALARM: ["binary_sensor"],
+    CONF_BLOCK: ["binary_sensor", "input_boolean", "switch"],
+    CONF_LEGIONELLA: ["number", "sensor", "input_number"],
+}
+# myUplink parameter IDs used for suggestions
+EXTRA_PARAMETER_IDS: Final[dict[str, str]] = {
+    CONF_ENERGY: "32486",
+    CONF_ROOM: "40033",
+    CONF_ADD_HEAT: "43084",
+    CONF_HEAT_OUTPUT: "50312",
+    CONF_HOT_WATER_CHARGING: "40014",
+    CONF_HOT_WATER_TOP: "40013",
+    CONF_ALARM: "has_alarm",
+    CONF_ALARM_COUNT: "45001",
+    CONF_LEGIONELLA: "47046",
+}
+CONF_WEATHER: Final = "weather"
+CONF_FORECAST_HOURS: Final = "forecast_hours"
+CONF_USE_FORECAST: Final = "use_forecast"
+
+TIME_KEYS: Final = (CONF_TIME_1, CONF_TIME_1_RETRY, CONF_TIME_2, CONF_TIME_2_RETRY)
+
+DEFAULT_OPTIONS: Final[dict[str, object]] = {
+    CONF_STAGE_WARM: -300,
+    CONF_STAGE_MILD: -220,
+    CONF_STAGE_COLD: -150,
+    CONF_T_HIGH: 5.0,
+    CONF_T_LOW: 2.0,
+    CONF_HYSTERESIS: 0.75,
+    CONF_TIME_1: "00:00:00",
+    CONF_TIME_1_RETRY: "01:00:00",
+    CONF_TIME_2: "12:00:00",
+    CONF_TIME_2_RETRY: "13:00:00",
+    CONF_LOCK_HOURS: 11,
+    CONF_MAX_ERRORS: 2,
+    CONF_CONFIRM_MINUTES: 5,
+    CONF_MAX_DEVIATION: 6,
+    CONF_SUPPLY_TOLERANCE: 5,
+    CONF_NOTIFY_ACTIONS: [],
+    CONF_SHOW_DASHBOARD: True,
+    CONF_RUNTIME_MIN: 90,
+    CONF_RUNTIME_GOOD: 120,
+    CONF_ADD_HEAT_DIFF: 700,
+    CONF_ROOM_TARGET: 21.0,
+    CONF_HOT_WATER_MIN: 38.0,
+    CONF_LEGIONELLA_TEMP: 55.0,
+    CONF_LEGIONELLA_DAYS: 14,
+    CONF_ALERTS: list(ALERTS),
+    CONF_EVALUATE_ZONES: True,
+    CONF_PUMP_TYPE: "air_water",
+    CONF_WEATHER: None,
+    CONF_FORECAST_HOURS: 12,
+    CONF_USE_FORECAST: False,
+}
+
+# --- Windows and limits -----------------------------------------------------
+MEAN_WINDOW: Final = timedelta(hours=6)
+# At least half of the window needs real readings, otherwise nothing is written.
+MEAN_MIN_COVERAGE: Final = timedelta(hours=3)
+FREQUENCY_WINDOW: Final = timedelta(hours=24)
+# A local day lasts up to 25 hours when daylight saving time ends.
+FREQUENCY_KEEP: Final = timedelta(hours=26)
+STARTS_WINDOW: Final = timedelta(days=14)
+# Runtimes per start need the compressor frequency of the whole window.
+RUNTIME_KEEP: Final = timedelta(days=15)
+UPDATE_INTERVAL: Final = timedelta(minutes=1)
+
+FREQUENCY_LOW: Final = 30.0
+FREQUENCY_PEAK: Final = 50.0
+FREQUENCY_VERY_HIGH: Final = 75.0
+
+ZONES_BACKFILL: Final = timedelta(days=10)
+ZONES_SAVE_INTERVAL: Final = timedelta(minutes=15)
+# Everything the evaluation per start value needs
+ZONE_KEYS: Final = (
+    CONF_START_VALUE,
+    CONF_HEATING_STOP,
+    CONF_OUTDOOR,
+    CONF_NIBE_AVG,
+    CONF_PRIORITY,
+    CONF_COMPRESSOR_STATUS,
+    CONF_DEFROST,
+    CONF_FREQUENCY,
+    CONF_NUMBER_OF_STARTS,
+)
+
+# Readings older than this are treated as missing: nothing is written.
+STALE_AFTER: Final = timedelta(minutes=30)
+# Readings myUplink reports on every poll, used to judge the data age
+FRESH_KEYS: Final = ("outdoor_raw", "supply_actual", "degree_minutes")
+# Belegte Untergrenze: Laufzeiten darunter schaden (EA Technology, BWP).
+RUNTIME_HARMFUL: Final = 10
+MONITOR_DAYS: Final = 400
+CHANGE_LOG_SIZE: Final = 100
+
+FORECAST_REFRESH: Final = timedelta(minutes=30)
+FORECAST_RETRY: Final = timedelta(minutes=5)
+FORECAST_MAX_AGE: Final = timedelta(hours=3)
+FORECAST_TIMEOUT: Final = 20
+
+PAUSE_OFF: Final = "off"
+PAUSE_DAYS: Final[dict[str, int]] = {
+    "1_day": 1,
+    "3_days": 3,
+    "7_days": 7,
+    "14_days": 14,
+    "30_days": 30,
+}
+
+STORAGE_VERSION: Final = 1
+STORAGE_KEY: Final = DOMAIN
+STORAGE_SAVE_DELAY: Final = 30
+
+DASHBOARD_URL_PATH: Final = "nibe-startwert"
+DASHBOARD_TITLE: Final = "NIBE Wärmepumpe"
+DASHBOARD_ICON: Final = "mdi:heat-pump"
+
+ISSUE_SELF_DISABLED: Final = "self_disabled"
+ISSUE_CONFLICT: Final = "conflicting_automation"
+
+SERVICE_GET_DASHBOARD: Final = "get_dashboard"

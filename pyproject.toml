@@ -1,0 +1,41 @@
+[tool.ruff]
+target-version = "py314"
+line-length = 88
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = [
+  "ANN401",  # Home Assistant signatures use Any
+  "ARG",     # arguments are given by Home Assistant
+  "COM812",  # conflicts with the formatter
+  "CPY001",  # the license is in the LICENSE file
+  "D203",    # conflicts with D211
+  "D213",    # conflicts with D212
+  "EM",      # exception texts in place are easier to read
+  "FBT",     # boolean parameters are given by Home Assistant
+  "RUF001",  # German texts contain typographic characters
+  "PLR0913", # long signatures are given by Home Assistant
+  "TC",      # Home Assistant imports types at runtime as well
+  "TRY003",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["ARG", "D103", "D107", "INP001", "PLR0917", "PLR2004", "S101", "SLF001"]
+"custom_components/nibe_gm/logic.py" = ["C901", "S101", "PLR2004", "PLR0911"]
+"custom_components/nibe_gm/history.py" = ["PLR2004"]
+"custom_components/nibe_gm/zones.py" = ["C901", "PLR0912", "PLR2004"]
+"custom_components/nibe_gm/coordinator.py" = ["S101", "PLR2004"]
+"custom_components/nibe_gm/config_flow.py" = ["PLR2004"]
+
+[tool.ruff.lint.isort]
+combine-as-imports = true
+force-sort-within-sections = true
+known-first-party = ["custom_components"]
+section-order = ["future", "standard-library", "third-party", "homeassistant", "first-party", "local-folder"]
+
+[tool.ruff.lint.isort.sections]
+homeassistant = ["homeassistant"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]

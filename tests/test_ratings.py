@@ -1,0 +1,199 @@
+"""Plain-language summary and guide values."""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.template import Template
+
+from custom_components.nibe_gm.dashboard_config import async_build_dashboard
+from custom_components.nibe_gm.logic import CheckResult
+from custom_components.nibe_gm.ratings import Level, Values, checks, summary
+
+from .conftest import HeatPump
+from .test_control import setup, value
+
+NOW = datetime(2026, 12, 16, 10, 30, tzinfo=ZoneInfo("Europe/Berlin"))
+STAGES = (-300, -220, -150)
+
+
+def rate(**values: object) -> dict[str, str]:
+    """Return name -> icon for the given values."""
+    return {row.name: row.as_dict()["icon"] for row in checks(Values(**values))}
+
+
+def test_guide_values() -> None:
+    """Values are rated against the guide values."""
+    per_day = "Kaltstarts pro Tag (Ø 14 Tage)"
+    per_year = "Kaltstarts pro Jahr (hochgerechnet)"
+    assert rate(cold_per_day=8) == {per_day: "✅", per_year: "✅"}
+    assert rate(cold_per_day=16) == {per_day: "⚠️", per_year: "⚠️"}
+    assert rate(cold_per_day=30) == {per_day: "❗", per_year: "❗"}
+    row = checks(Values(cold_per_day=16))[1].as_dict()
+    assert row["value"] == "5.840"
+    assert row["guide"] == "unter 5.500"
+    assert rate(defrosts_per_day=6.5) == {"Abtauungen pro Tag (Ø 14 Tage)": "ℹ️"}
+    assert rate(room=20.4)["Raumtemperatur"] == "✅"
+    assert rate(room=22.3)["Raumtemperatur"] == "⚠️"
+    assert rate(add_heat_hours=0.0)["Heizstab (heute)"] == "✅"
+    assert rate(add_heat_hours=1.5)["Heizstab (heute)"] == "⚠️"
+
+
+@pytest.mark.parametrize(
+    ("length", "outdoor", "icon"),
+    [
+        (130, 0.0, "✅"),
+        (100, 0.0, "⚠️"),
+        (45, 0.0, "❗"),
+        # Mild weather: short runs are hard to avoid, only harmful ones are red.
+        (45, 8.0, "⚠️"),
+        (75, 8.0, "⚠️"),
+        (8, 8.0, "❗"),
+        (130, 8.0, "✅"),
+    ],
+)
+def test_runtime_by_weather(length: float, outdoor: float, icon: str) -> None:
+    """The runtime is rated by the outdoor temperature."""
+    name = "Laufzeit pro Kaltstart (Ø 14 Tage)"
+    assert rate(run_length=length, outdoor_mean=outdoor) == {name: icon}
+    row = checks(Values(run_length=45, outdoor_mean=0.0))[0].as_dict()
+    assert row["value"] == "45 min"
+    assert row["guide"] == "mind. 1,5 h, Ziel 2 h"
+
+
+@pytest.mark.parametrize("pump_type", ["air_water", "brine_water", "water_water"])
+def test_cop_today_is_not_rated(pump_type: str) -> None:
+    """A single day is never rated against an annual mean."""
+    row = checks(Values(cop_today=2.1, pump_type=pump_type))[0]
+    assert row.level is None
+    assert "Schätzung" in row.name
+
+
+@pytest.mark.parametrize(
+    ("current", "earlier", "icon"),
+    [(3.6, 3.7, "✅"), (3.3, 3.7, "⚠️"), (3.0, 3.7, "❗"), (3.0, None, "ℹ️")],
+)
+def test_cop_within_band(current: float, earlier: float | None, icon: str) -> None:
+    """The performance factor is only compared within the same outdoor band."""
+    result = rate(cop_month=current, cop_earlier=earlier, cop_band=0)
+    assert result == {"Arbeitszahl Heizen bei 0 bis 3 °C (Schätzung)": icon}
+
+
+def test_monitoring_values() -> None:
+    """Margin, spread, flow, hot water, heating curve and defrosts."""
+    margin = "Abstand zum Heizstab (knappster heute)"
+    assert rate(add_heat_margin_min=450) == {margin: "✅"}
+    assert rate(add_heat_margin_min=200) == {margin: "⚠️"}
+    assert rate(add_heat_margin_min=60) == {margin: "❗"}
+    spread = "Spreizung beim Heizen (heute)"
+    assert rate(spread=6.0) == {spread: "✅"}
+    assert rate(spread=3.5) == {spread: "⚠️"}
+    assert rate(spread=11.0) == {spread: "❗"}
+    flow = "Durchfluss beim Heizen (heute)"
+    assert rate(flow=7.5) == {flow: "✅"}
+    assert rate(flow=6.2) == {flow: "⚠️"}
+    assert rate(flow=5.0) == {flow: "❗"}
+    assert rate(hot_water_top=45.0) == {"Warmwasser oben (BT7)": "✅"}
+    assert rate(hot_water_top=36.0) == {"Warmwasser oben (BT7)": "⚠️"}
+    assert rate(legionella_days=3.0) == {"Legionellenschutz zuletzt": "✅"}
+    assert rate(legionella_days=20.0) == {"Legionellenschutz zuletzt": "⚠️"}
+    curve = "Heizkurve (Raum Ø 7 Tage)"
+    assert rate(room_7d=21.2) == {curve: "✅"}
+    assert rate(room_7d=21.8) == {curve: "⚠️"}
+    assert "senken" in checks(Values(room_7d=21.8))[0].hint
+    assert "anheben" in checks(Values(room_7d=20.2))[0].hint
+    longest = "Längste Abtauung (14 Tage)"
+    assert rate(defrost_longest=4.5) == {longest: "✅"}
+    assert rate(defrost_longest=8.3) == {longest: "❗"}
+    assert rate(defrosts_warm=2) == {"Abtauungen über +7 °C (14 Tage)": "⚠️"}
+    assert rate(alarm=True) == {"Alarm der Wärmepumpe": "❗"}
+    assert rate(kwh_per_kd=0.62) == {"Strom pro Heizgradtag (Monat)": "ℹ️"}
+
+
+def describe(**values: object) -> tuple[Level, str]:
+    """Return the summary for a situation."""
+    defaults = {
+        "now": NOW,
+        "enabled": True,
+        "status": CheckResult.NO_CHANGE,
+        "last_result": None,
+        "paused_until": None,
+        "mean": 4.2,
+        "heating_stop": 11.0,
+        "current": -220,
+        "stages": STAGES,
+        "next_check": NOW.replace(hour=12, minute=0),
+        "rows": [],
+    }
+    return summary(**defaults | values)
+
+
+def test_sentences() -> None:
+    """The summary explains the situation in simple words."""
+    level, text = describe()
+    assert level is Level.GOOD
+    assert text == (
+        "Alles in Ordnung. Draußen sind es im Schnitt 4,2 °C. Eingestellt ist die "
+        "Stufe für die Übergangszeit. Die Wärmepumpe wartet dabei länger, bevor "
+        "sie anspringt. Nächste Prüfung heute um 12:00 Uhr."
+    )
+    _level, text = describe(current=-150, enabled=False)
+    assert "Die Wärmepumpe springt dabei früher an" in text
+    assert "Die Automatik ist aus." in text
+    pause = NOW + timedelta(days=1)
+    assert "Pause bis morgen um 10:30 Uhr" in describe(paused_until=pause)[1]
+    assert "Die Heizung ruht" in describe(mean=12.0)[1]
+    level, text = describe(status=CheckResult.OFFLINE)
+    assert level is Level.PROBLEM
+    assert text.startswith("Die Wärmepumpe ist gerade nicht erreichbar")
+    for status in (CheckResult.STALE, CheckResult.ALARM):
+        assert describe(status=status)[0] is Level.PROBLEM
+    level, text = describe(status=CheckResult.BLOCKED)
+    assert level is Level.NOTICE
+    assert "Netzbetreiber" in text
+    level, text = describe(enabled=False, last_result=CheckResult.SELF_DISABLED)
+    assert level is Level.PROBLEM
+    assert "selbst abgeschaltet" in text
+    rows = checks(Values(cold_per_day=25))
+    level, text = describe(rows=rows)
+    assert level is Level.PROBLEM
+    assert "springt öfter aus dem Stillstand an als nötig" in text
+    warm = checks(Values(room=22.5))
+    assert describe(rows=warm)[0] is Level.GOOD
+    cold = checks(Values(room=16.0))
+    assert describe(rows=cold) == (
+        Level.PROBLEM,
+        describe(rows=cold)[1],
+    )
+    assert "kühler als üblich" in describe(rows=cold)[1]
+
+
+async def test_overview(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """The overview view renders the traffic light and the guide values."""
+    hass.states.async_set("sensor.raum", "22.4", {"unit_of_measurement": "°C"})
+    hass.config_entries.async_update_entry(
+        entry,
+        options={**entry.options, "room": "sensor.raum", "pump_type": "brine_water"},
+    )
+    await setup(hass, entry)
+    # A warm room alone is no reason for a yellow light.
+    assert value(hass, entry, "summary") == "good"
+    views = async_build_dashboard(hass, entry)["views"]
+    assert [view["title"] for view in views] == ["Übersicht", "Details", "Verlauf"]
+    rendered = [
+        Template(card["content"], hass).async_render(parse_result=False)
+        for section in views[0]["sections"]
+        for card in section["cards"]
+        if card["type"] == "markdown"
+    ]
+    assert rendered[0].startswith("## 🟢 Alles gut")
+    assert "| Raumtemperatur | 22,4 °C | etwa 20 °C | ⚠️ |" in rendered[1]
+    assert "Erdwärme (Sole/Wasser)" in rendered[1]
+    assert "Sparschwein" in rendered[2]

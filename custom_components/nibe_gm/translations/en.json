@@ -1,0 +1,616 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Control entities",
+        "description": "Entities detected from myUplink are already filled in. These matching entities are still disabled. Enable them in myUplink first if they are missing here:\n\n{disabled}",
+        "data": {
+          "start_value": "Compressor start value (menu 4.9.3)",
+          "heating_stop": "Stop heating",
+          "outdoor_raw": "Current outdoor temperature",
+          "nibe_avg": "Average outdoor temperature (BT1)",
+          "connectivity": "Heat pump connectivity",
+          "priority": "Priority",
+          "compressor_status": "Compressor status",
+          "defrost": "Defrosting",
+          "supply_actual": "Supply line (BT2)",
+          "supply_calc": "Calculated supply, climate system 1"
+        },
+        "data_description": {
+          "priority": "10 = standby, 20 = hot water, 30 = heating",
+          "compressor_status": "20 = off, 40 = starting, 60 = running"
+        }
+      },
+      "statistics": {
+        "title": "Entities for statistics and dashboard",
+        "description": "All fields are optional. Whatever is missing does not show up on the dashboard.\n\nEntities detected from myUplink are already filled in. These matching entities are still disabled. Enable them in myUplink first if they are missing here:\n\n{disabled}",
+        "data": {
+          "degree_minutes": "Degree minutes",
+          "frequency": "Current compressor frequency",
+          "frequency_requested": "Requested compressor frequency",
+          "number_of_starts": "Number of starts",
+          "flow": "Flow sensor (BF1)",
+          "pump_speed": "Heating medium pump speed (GP1)",
+          "return_line": "Return line (BT3)"
+        }
+      },
+      "stages": {
+        "title": "Stages and thresholds",
+        "description": "The defaults come from **one** system (VVM 320 E with F2040) and do not suit every house. Your current start value is **{current}**. Write it down so you can always go back.\n\nAfter setup the automation is **turned off**. You turn it on yourself.\n\nTaken over from your automation: {imported}. Check times, lock and wait time from there apply as well. You can change everything later in the dashboard or under Configure.",
+        "data": {
+          "stage_warm": "Start value above the upper threshold (mild)",
+          "stage_mild": "Start value between the thresholds",
+          "stage_cold": "Start value below the lower threshold (cold)",
+          "t_high": "Upper threshold",
+          "t_low": "Lower threshold",
+          "hysteresis": "Hysteresis (± at each threshold)",
+          "initial_writes": "Previous write commands"
+        },
+        "data_description": {
+          "initial_writes": "Value of your old counter, otherwise 0."
+        }
+      },
+      "reconfigure": {
+        "title": "Control entities",
+        "description": "Entities detected from myUplink are already filled in. These matching entities are still disabled. Enable them in myUplink first if they are missing here:\n\n{disabled}",
+        "data": {
+          "start_value": "Compressor start value (menu 4.9.3)",
+          "heating_stop": "Stop heating",
+          "outdoor_raw": "Current outdoor temperature",
+          "nibe_avg": "Average outdoor temperature (BT1)",
+          "connectivity": "Heat pump connectivity",
+          "priority": "Priority",
+          "compressor_status": "Compressor status",
+          "defrost": "Defrosting",
+          "supply_actual": "Supply line (BT2)",
+          "supply_calc": "Calculated supply, climate system 1"
+        },
+        "data_description": {
+          "priority": "10 = standby, 20 = hot water, 30 = heating",
+          "compressor_status": "20 = off, 40 = starting, 60 = running"
+        }
+      },
+      "reconfigure_statistics": {
+        "title": "Entities for statistics and dashboard",
+        "description": "All fields are optional. Whatever is missing does not show up on the dashboard.\n\nEntities detected from myUplink are already filled in. These matching entities are still disabled. Enable them in myUplink first if they are missing here:\n\n{disabled}",
+        "data": {
+          "degree_minutes": "Degree minutes",
+          "frequency": "Current compressor frequency",
+          "frequency_requested": "Requested compressor frequency",
+          "number_of_starts": "Number of starts",
+          "flow": "Flow sensor (BF1)",
+          "pump_speed": "Heating medium pump speed (GP1)",
+          "return_line": "Return line (BT3)"
+        }
+      }
+    },
+    "error": {
+      "entity_missing": "This entity does not exist or is disabled.",
+      "stages_not_ascending": "The start values must ascend, for example −300, −220, −150.",
+      "thresholds_too_close": "The gap between the thresholds must exceed twice the hysteresis."
+    },
+    "abort": {
+      "reconfigure_successful": "The entities were changed."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Settings",
+        "menu_options": {
+          "stages": "Stages and thresholds",
+          "timing": "Times and safety",
+          "extras": "Sources, evaluation and weather forecast",
+          "monitoring": "Monitoring and push messages",
+          "notify": "Notification",
+          "dashboard": "Dashboard and guide values"
+        }
+      },
+      "stages": {
+        "title": "Stages and thresholds",
+        "data": {
+          "stage_warm": "Start value above the upper threshold (mild)",
+          "stage_mild": "Start value between the thresholds",
+          "stage_cold": "Start value below the lower threshold (cold)",
+          "t_high": "Upper threshold",
+          "t_low": "Lower threshold",
+          "hysteresis": "Hysteresis (± at each threshold)"
+        }
+      },
+      "timing": {
+        "title": "Times and safety",
+        "data": {
+          "time_1": "Check 1",
+          "time_1_retry": "Retry of check 1",
+          "time_2": "Check 2",
+          "time_2_retry": "Retry of check 2",
+          "lock_hours": "Lock time after a write attempt",
+          "max_errors": "Consecutive errors until shutdown",
+          "confirm_minutes": "Waiting time for confirmation",
+          "max_deviation": "Max. deviation of own mean from BT1 mean",
+          "supply_tolerance": "Max. deviation of supply from setpoint"
+        },
+        "data_description": {
+          "lock_hours": "Keep 11 hours for two checks a day. With 12, the second check would be blocked by seconds.",
+          "supply_tolerance": "Only applies while the compressor is running."
+        }
+      },
+      "extras": {
+        "title": "Evaluation and weather forecast",
+        "description": "All sources are optional. Suggestions come from your heat pump. New sources re-evaluate the last 10 days from the recorder.\n\nAfter you select a weather entity, the switch \"Weather forecast\" appears. It is **off** at first. The forecast can only bring a colder zone forward, never delay it.",
+        "data": {
+          "pump_type": "Heat pump type",
+          "evaluate_zones": "Evaluation per start value",
+          "energy": "Electricity",
+          "heat_output": "Heat output",
+          "add_heat": "Additional heat",
+          "room": "Room temperature",
+          "hot_water_charging": "Hot water charging (BT6)",
+          "hot_water_top": "Hot water top (BT7)",
+          "legionella": "Legionella protection temperature",
+          "alarm": "Heat pump alarm",
+          "alarm_count": "Number of active alarms",
+          "block": "Utility lock",
+          "weather": "Weather entity",
+          "forecast_hours": "Look-ahead"
+        },
+        "data_description": {
+          "pump_type": "Sets the guide values on the dashboard, e.g. the usual performance factor.",
+          "evaluate_zones": "Needs compressor frequency and number of starts.",
+          "weather": "Only entities with an hourly forecast. Leave empty for no forecast.",
+          "energy": "Ideally a meter in kWh. A power in kW works as well, the integration then integrates it.",
+          "heat_output": "Heat output of the compressor in kW, e.g. \"Heat capacity (EB101)\". Gives the performance factor.",
+          "add_heat": "Power of the immersion heater in kW.",
+          "room": "A room that is typical for the house.",
+          "legionella": "E.g. \"Stop temp. per. increase\". Otherwise the value under \"Monitoring\" applies.",
+          "alarm": "While an alarm is active, the automation writes nothing.",
+          "block": "Optional. myUplink does not report the utility lock in a documented way. Use e.g. a contact on the ripple control receiver. While on, the automation writes nothing."
+        }
+      },
+      "monitoring": {
+        "title": "Monitoring and push messages",
+        "description": "Push messages use the actions under \"Notification\". Each message comes once per event.",
+        "data": {
+          "add_heat_diff": "Start difference additional heat (menu 4.9.3)",
+          "room_target": "Desired room temperature",
+          "hot_water_min": "Hot water top at least",
+          "legionella_temp": "Legionella protection temperature",
+          "legionella_days": "Legionella protection at least every",
+          "alerts": "Push messages"
+        },
+        "data_description": {
+          "add_heat_diff": "NIBE default 700 DM below the compressor start value.",
+          "room_target": "For the heating curve hint."
+        }
+      },
+      "notify": {
+        "title": "Notification",
+        "description": "These actions run after every change, on errors and for the push messages under \"Monitoring\". The variables `nachricht_titel` (title) and `nachricht_text` (message) are available in templates, as in the blueprint.",
+        "data": {
+          "notify_actions": "Actions"
+        }
+      },
+      "dashboard": {
+        "title": "Dashboard and guide values",
+        "data": {
+          "show_dashboard": "Show dashboard in the sidebar",
+          "runtime_min": "Runtime per cold start: at least",
+          "runtime_good": "Runtime per cold start: good from"
+        },
+        "data_description": {
+          "runtime_min": "Below this the overview shows ❗. Default 90 minutes.",
+          "runtime_good": "From here the overview shows ✅. Default 120 minutes."
+        }
+      }
+    },
+    "error": {
+      "stages_not_ascending": "The start values must ascend, for example −300, −220, −150.",
+      "thresholds_too_close": "The gap between the thresholds must exceed twice the hysteresis.",
+      "invalid_actions": "The actions are invalid.",
+      "runtime_order": "\"Good from\" must be at least as large as \"at least\"."
+    }
+  },
+  "entity": {
+    "switch": {
+      "automation": {
+        "name": "Automation"
+      },
+      "forecast": {
+        "name": "Weather forecast"
+      }
+    },
+    "select": {
+      "pause": {
+        "name": "Pause",
+        "state": {
+          "off": "No pause",
+          "1_day": "1 day",
+          "3_days": "3 days",
+          "7_days": "7 days",
+          "14_days": "14 days",
+          "30_days": "30 days"
+        }
+      }
+    },
+    "button": {
+      "check_now": {
+        "name": "Check now"
+      },
+      "reset_zones": {
+        "name": "Reset evaluation"
+      }
+    },
+    "number": {
+      "stage_warm": {
+        "name": "Start value mild"
+      },
+      "stage_mild": {
+        "name": "Start value transition"
+      },
+      "stage_cold": {
+        "name": "Start value cold"
+      },
+      "t_high": {
+        "name": "Mild threshold"
+      },
+      "t_low": {
+        "name": "Cold threshold"
+      },
+      "hysteresis": {
+        "name": "Threshold hysteresis"
+      },
+      "lock_hours": {
+        "name": "Lock after writing"
+      }
+    },
+    "time": {
+      "time_1": {
+        "name": "1st check"
+      },
+      "time_1_retry": {
+        "name": "Retry 1st check"
+      },
+      "time_2": {
+        "name": "2nd check"
+      },
+      "time_2_retry": {
+        "name": "Retry 2nd check"
+      }
+    },
+    "binary_sensor": {
+      "very_high_heating": {
+        "name": "Above 75 Hz heating"
+      },
+      "very_high_hot_water": {
+        "name": "Above 75 Hz hot water"
+      }
+    },
+    "sensor": {
+      "status": {
+        "name": "Status",
+        "state": {
+          "ready": "Ready, the start value is adjusted next time",
+          "disabled": "Automation off",
+          "no_change": "All fine, nothing to change",
+          "offline": "Heat pump offline",
+          "missing_data": "Readings missing",
+          "implausible": "Readings do not match",
+          "above_heating_stop": "Too warm for heating",
+          "hot_water": "Heating water, will try later",
+          "defrost": "Defrosting, will try later",
+          "compressor_starting": "Starting up, will try later",
+          "supply_deviation": "Heating water not at temperature yet, will try later",
+          "paused": "Paused",
+          "locked": "Waiting for the next allowed change",
+          "out_of_range": "Target not allowed by the heat pump",
+          "waiting": "Waiting for the heat pump to confirm",
+          "stale": "Readings outdated, no change",
+          "alarm": "Heat pump alarm, no change",
+          "blocked": "Utility lock, no change",
+          "changed": "Start value changed",
+          "not_confirmed": "Heat pump did not confirm",
+          "self_disabled": "Turned itself off after errors"
+        }
+      },
+      "last_result": {
+        "name": "Last check result",
+        "state": {
+          "ready": "Ready, the start value is adjusted next time",
+          "disabled": "Automation off",
+          "no_change": "All fine, nothing to change",
+          "offline": "Heat pump offline",
+          "missing_data": "Readings missing",
+          "implausible": "Readings do not match",
+          "above_heating_stop": "Too warm for heating",
+          "hot_water": "Heating water, will try later",
+          "defrost": "Defrosting, will try later",
+          "compressor_starting": "Starting up, will try later",
+          "supply_deviation": "Heating water not at temperature yet, will try later",
+          "paused": "Paused",
+          "locked": "Waiting for the next allowed change",
+          "out_of_range": "Target not allowed by the heat pump",
+          "waiting": "Waiting for the heat pump to confirm",
+          "stale": "Readings outdated, no change",
+          "alarm": "Heat pump alarm, no change",
+          "blocked": "Utility lock, no change",
+          "changed": "Start value changed",
+          "not_confirmed": "Heat pump did not confirm",
+          "self_disabled": "Turned itself off after errors"
+        }
+      },
+      "target": {
+        "name": "Target value"
+      },
+      "outdoor_mean": {
+        "name": "Outdoor temperature 6 h mean"
+      },
+      "last_attempt": {
+        "name": "Last change"
+      },
+      "last_check": {
+        "name": "Last check"
+      },
+      "next_check": {
+        "name": "Next check"
+      },
+      "errors": {
+        "name": "Consecutive write errors",
+        "unit_of_measurement": "errors"
+      },
+      "writes": {
+        "name": "Write commands",
+        "unit_of_measurement": "writes"
+      },
+      "degree_minutes": {
+        "name": "Degree minutes long-term"
+      },
+      "runtime_today": {
+        "name": "Runtime today"
+      },
+      "very_high_heating_today": {
+        "name": "Time above 75 Hz heating today"
+      },
+      "very_high_hot_water_today": {
+        "name": "Time above 75 Hz hot water today"
+      },
+      "share_low": {
+        "name": "Share up to 30 Hz"
+      },
+      "share_peak": {
+        "name": "Share above 50 Hz"
+      },
+      "frequency_mean": {
+        "name": "Mean frequency while running 24 h"
+      },
+      "frequency_max": {
+        "name": "Maximum frequency 24 h"
+      },
+      "starts_today": {
+        "name": "Compressor starts today",
+        "unit_of_measurement": "starts"
+      },
+      "starts_week": {
+        "name": "Compressor starts this week",
+        "unit_of_measurement": "starts"
+      },
+      "starts_14_days": {
+        "name": "Compressor starts 14 days",
+        "unit_of_measurement": "starts"
+      },
+      "starts_per_day": {
+        "name": "Compressor starts per day",
+        "unit_of_measurement": "starts"
+      },
+      "cold_per_year": {
+        "name": "Cold starts per year (projected)",
+        "unit_of_measurement": "starts"
+      },
+      "cold_today": {
+        "name": "Cold starts today",
+        "unit_of_measurement": "starts"
+      },
+      "cold_week": {
+        "name": "Cold starts this week",
+        "unit_of_measurement": "starts"
+      },
+      "after_defrost_today": {
+        "name": "Warm starts after defrost today",
+        "unit_of_measurement": "starts"
+      },
+      "after_defrost_week": {
+        "name": "Warm starts after defrost this week",
+        "unit_of_measurement": "starts"
+      },
+      "switch_today": {
+        "name": "Mode switch starts today",
+        "unit_of_measurement": "starts"
+      },
+      "switch_week": {
+        "name": "Mode switch starts this week",
+        "unit_of_measurement": "starts"
+      },
+      "defrosts_today": {
+        "name": "Defrosts today",
+        "unit_of_measurement": "defrosts"
+      },
+      "paused_until": {
+        "name": "Paused until"
+      },
+      "forecast_mean": {
+        "name": "Expected outdoor temperature"
+      },
+      "decision_basis": {
+        "name": "Decision basis",
+        "state": {
+          "measured": "6 h mean",
+          "forecast": "Forecast",
+          "forecast_missing": "6 h mean (forecast missing)"
+        }
+      },
+      "zone_evaluation": {
+        "name": "Evaluation per start value"
+      },
+      "summary": {
+        "name": "Summary",
+        "state": {
+          "good": "All good",
+          "notice": "Please have a look",
+          "problem": "Action needed"
+        }
+      },
+      "defrosts_week": {
+        "name": "Defrosts this week",
+        "unit_of_measurement": "defrosts"
+      },
+      "cold_per_day": {
+        "name": "Cold starts per day",
+        "unit_of_measurement": "starts"
+      },
+      "after_defrost_per_day": {
+        "name": "Warm starts after defrost per day",
+        "unit_of_measurement": "starts"
+      },
+      "switch_per_day": {
+        "name": "Mode switch starts per day",
+        "unit_of_measurement": "starts"
+      },
+      "defrosts_per_day": {
+        "name": "Defrosts per day",
+        "unit_of_measurement": "defrosts"
+      },
+      "runtime_per_start": {
+        "name": "Runtime per cold start"
+      },
+      "runtime_per_start_today": {
+        "name": "Runtime per cold start today"
+      },
+      "energy_today": {
+        "name": "Electricity today"
+      },
+      "add_heat_today": {
+        "name": "Additional heat today"
+      },
+      "add_heat_energy_today": {
+        "name": "Additional heat energy today"
+      },
+      "cop_today": {
+        "name": "Performance factor today (estimate)"
+      },
+      "add_heat_threshold": {
+        "name": "Additional heat from"
+      },
+      "add_heat_margin": {
+        "name": "Margin to additional heat"
+      },
+      "add_heat_margin_min": {
+        "name": "Smallest margin to additional heat today"
+      },
+      "spread_today": {
+        "name": "Spread while heating today"
+      },
+      "flow_today": {
+        "name": "Flow while heating today"
+      },
+      "hot_water_charges_today": {
+        "name": "Hot water charges today",
+        "unit_of_measurement": "charges"
+      },
+      "hot_water_runtime_today": {
+        "name": "Hot water runtime today"
+      },
+      "hot_water_energy_today": {
+        "name": "Hot water electricity today"
+      },
+      "hot_water_share": {
+        "name": "Hot water share of electricity"
+      },
+      "legionella_last": {
+        "name": "Last legionella protection"
+      },
+      "defrost_duration": {
+        "name": "Defrost mean duration"
+      },
+      "defrost_longest": {
+        "name": "Longest defrost"
+      },
+      "defrost_interval": {
+        "name": "Defrost mean interval"
+      },
+      "kwh_per_degree_day": {
+        "name": "Electricity per degree day"
+      },
+      "cop_heating_band": {
+        "name": "Heating performance factor in band (estimate)"
+      },
+      "room_7d": {
+        "name": "Room temperature 7-day mean"
+      },
+      "heating_curve": {
+        "name": "Heating curve",
+        "state": {
+          "lower": "check lowering by 1",
+          "ok": "fine",
+          "raise": "check raising by 1"
+        }
+      },
+      "data_age": {
+        "name": "Age of readings"
+      },
+      "long_term": {
+        "name": "Long-term evaluation"
+      },
+      "change_log": {
+        "name": "Change log"
+      }
+    }
+  },
+  "exceptions": {
+    "stages_not_ascending": {
+      "message": "The start values must ascend, for example −300, −220, −150."
+    },
+    "thresholds_too_close": {
+      "message": "The gap between the thresholds must exceed twice the hysteresis."
+    },
+    "check_running": {
+      "message": "A check is already running."
+    },
+    "not_loaded": {
+      "message": "The NIBE start value automation is not loaded."
+    }
+  },
+  "issues": {
+    "self_disabled": {
+      "title": "Automation turned itself off",
+      "description": "{errors} consecutive write attempts were not confirmed. Target: {target} GM, the heat pump reports: {reported}.\n\nCheck myUplink and the heat pump display, then turn the automation back on. This message then disappears."
+    },
+    "conflicting_automation": {
+      "title": "Another automation uses the start value",
+      "description": "These active automations also use the compressor start value:\n\n{automations}\n\nIf one of them writes the value, both work against each other and wear the heat pump's memory. In that case turn one of them off. If it only reads the value, you can ignore this message."
+    }
+  },
+  "selector": {
+    "alerts": {
+      "options": {
+        "alarm": "Heat pump alarm",
+        "stale": "No new readings",
+        "add_heat": "Add heat outside legionella protection",
+        "add_heat_margin": "Add heat close to starting",
+        "hot_water_cold": "Hot water too cold (2 h)",
+        "defrost": "Unusual defrost"
+      }
+    },
+    "pump_type": {
+      "options": {
+        "air_water": "Air to water (outdoor unit, e.g. F2040)",
+        "brine_water": "Ground source (brine to water)",
+        "water_water": "Ground water (water to water)"
+      }
+    }
+  },
+  "services": {
+    "get_dashboard": {
+      "name": "Get dashboard",
+      "description": "Returns the dashboard as YAML so you can copy it into your own dashboard and adapt it."
+    }
+  }
+}
