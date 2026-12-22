@@ -445,9 +445,13 @@ def _reference_room(room: float, values: Values, t: Texts) -> Check:
         if diff > 0
         else t(
             "Dieser Raum ist kühler als gewünscht. Stell zuerst den Thermostat in "
-            "diesem Raum höher. Die Heizkurve wirkt auf das ganze Haus.",
+            "diesem Raum höher. Ist er schon ganz offen, prüfe den Durchfluss "
+            "für diesen Raum am Heizkreisverteiler. Die Heizkurve wirkt auf das "
+            "ganze Haus.",
             "This room is cooler than you want. Turn up the thermostat in this "
-            "room first. The heating curve affects the whole house.",
+            "room first. If it is already fully open, check the water flow for "
+            "this room at the heating manifold. The heating curve affects the "
+            "whole house.",
         ),
         comfort=True,
     )

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.10.1
+
+- Better hint for a reference room that is too cool: if its thermostat is already fully open, check the water flow for this room at the heating manifold.
+
 ## 1.10.0
 
 - **New: reference room (optional).** Choose the temperature sensor of a second room you want to keep an eye on, for example the bathroom: *Configure → Sources, evaluation and weather forecast*. Set the temperature you want there under *Configure → Monitoring and push messages*.

@@ -184,6 +184,9 @@ def test_reference_room() -> None:
     cold = checks(Values(reference_room=12.0, reference_room_target=23.0))
     assert cold[0].as_dict()["icon"] == "⚠️"
     assert "höher" in cold[0].hint
+    assert "Heizkreisverteiler" in cold[0].hint
+    warm = checks(Values(reference_room=26.0, reference_room_target=23.0))
+    assert "Heizkreisverteiler" not in warm[0].hint
     assert describe(rows=cold)[0] is Level.GOOD
 
 

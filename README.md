@@ -250,7 +250,7 @@ If you added a room temperature, the integration compares the 7-day average with
 
 ### Reference room
 
-You can add the sensor of a second room, for example the bathroom. It has its own wanted temperature, because a bathroom is usually warmer than the rest of the house. The overview compares the average of the last 24 hours with it. If only this room is too warm or too cold, adjust its thermostat first. The value appears once there are 12 hours of readings, with the history of Home Assistant usually at once. The heating curve affects the whole house, so its hint only uses the room temperature above.
+You can add the sensor of a second room, for example the bathroom. It has its own wanted temperature, because a bathroom is usually warmer than the rest of the house. The overview compares the average of the last 24 hours with it. If only this room is too warm or too cold, adjust its thermostat first. If the room is too cold although the thermostat is fully open, check the water flow for this room at the heating manifold. The value appears once there are 12 hours of readings, with the history of Home Assistant usually at once. The heating curve affects the whole house, so its hint only uses the room temperature above.
 
 ### Change log
 
