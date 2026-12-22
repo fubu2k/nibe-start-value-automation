@@ -107,7 +107,7 @@ def test_same_defaults_as_blueprint() -> None:
         ({"nibe_avg": 6.0}, CheckResult.IMPLAUSIBLE),
         ({"nibe_avg": 5.9}, CheckResult.READY),
         ({"heating_stop": 0.0}, CheckResult.ABOVE_HEATING_STOP),
-        ({"current": -220}, CheckResult.NO_CHANGE),
+        ({"current": -150}, CheckResult.NO_CHANGE),
         ({"priority": 20.0}, CheckResult.HOT_WATER),
         ({"priority": 30.0}, CheckResult.READY),
         ({"priority": 40.0}, CheckResult.IMPLAUSIBLE),

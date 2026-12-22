@@ -4,6 +4,8 @@
 
 - Die Einrichtung übernimmt die Werte der laufenden Automation (Blueprint oder handgeschriebene Vorlage): Stufen, Schwellen, Puffer, Prüfzeiten, Sperrzeit, Wartezeit, Grenzen der Plausibilitätsprüfungen und den Zähler der Schreibzugriffe.
 - Prüfzeiten als Zeit-Entitäten und Sperrzeit als Schieberegler im Dashboard. Eine geänderte Zeit gilt sofort.
+- Einfach erklärt, warum selten geschrieben wird: Der Startwert liegt in einem EEPROM mit begrenzter Zahl an Schreibvorgängen.
+- Standard der unteren Grenze jetzt +2 °C statt −3 °C, in Integration und Blueprint.
 
 ## 1.6.0
 

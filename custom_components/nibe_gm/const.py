@@ -176,7 +176,7 @@ DEFAULT_OPTIONS: Final[dict[str, object]] = {
     CONF_STAGE_MILD: -220,
     CONF_STAGE_COLD: -150,
     CONF_T_HIGH: 5.0,
-    CONF_T_LOW: -3.0,
+    CONF_T_LOW: 2.0,
     CONF_HYSTERESIS: 0.75,
     CONF_TIME_1: "00:00:00",
     CONF_TIME_1_RETRY: "01:00:00",

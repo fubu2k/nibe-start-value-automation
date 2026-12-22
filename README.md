@@ -100,7 +100,9 @@ Es lässt sich nicht direkt bearbeiten. Willst du es anpassen, führe unter *Ent
 
 ## Prüfzeiten und Sperrzeit im Dashboard
 
-Die vier Prüfzeiten (2 Prüfungen, je eine Wiederholung) und die Sperrzeit stellst du in den Details unter „Prüfzeiten und Sperrzeit“ ein. Tippe auf eine Zeit, um sie zu ändern. Die neue Zeit gilt sofort, ohne Neustart.
+Die vier Prüfzeiten (2 Prüfungen, je eine Wiederholung) und die Sperrzeit stellst du in den Details unter „Prüfzeiten und Sperrzeit“ ein.
+
+**Warum so selten schreiben?** Den Startwert speichert die Wärmepumpe dauerhaft in einem Speicherbaustein (EEPROM). Solche Bausteine halten nur eine begrenzte Zahl von Schreibvorgängen aus. NIBE nennt keine Zahl, bei üblichen Bausteinen sind es grob 100.000. Ist der Baustein verbraucht, muss meist die Steuerplatine getauscht werden. Die Sperrzeit begrenzt die Änderungen auf höchstens zwei am Tag, gut 700 im Jahr. Tippe auf eine Zeit, um sie zu ändern. Die neue Zeit gilt sofort, ohne Neustart.
 
 Die Integration prüft genau wie die Automation: nur in der Heizzeit, nicht bei Warmwasser, Abtauung oder Verdichterstart, Vorlauf höchstens 5 K vom Soll, 6-h-Mittel höchstens 6 K vom NIBE-Mittel, höchstens eine Stufe pro Änderung und erst nach Ablauf der Sperrzeit. Bewährt sind Prüfungen um 00:00 und 12:00, je eine Stunde später wiederholt, und 11 Stunden Sperre. Die Sperrzeit sollte etwas kürzer sein als der Abstand der beiden Prüfungen, sonst entfällt jede zweite Änderung.
 
@@ -283,8 +285,8 @@ Die Automation stellt diesen Wert **in 3 Stufen** ein. Sie schaut dafür auf die
 | Außentemperatur (6-Stunden-Durchschnitt) | Startwert (Standard) |
 |---|---|
 | über 5 °C | −300 |
-| −3 bis 5 °C | −220 |
-| unter −3 °C | −150 |
+| 2 bis 5 °C | −220 |
+| unter 2 °C | −150 |
 
 **Wann schaut sie nach?** Zweimal am Tag: um 00:00 und um 12:00 Uhr. Ging es zu diesen Zeiten nicht (zum Beispiel wegen Warmwasser), versucht sie es eine Stunde später noch einmal.
 
@@ -433,7 +435,7 @@ Bei Weg B nimmst du die Namen, die du selbst vergeben hast.
 
 ### Bereiche 3 und 4: Stufen und Zeiten (kannst du so lassen)
 
-Standard: Startwerte −300 / −220 / −150, Grenzen bei 5 °C und −3 °C, Puffer 0,75 Grad, Prüfung um 00:00 und 12:00 Uhr mit Wiederholung eine Stunde später, mindestens 11 Stunden zwischen zwei Schreibvorgängen.
+Standard: Startwerte −300 / −220 / −150, Grenzen bei 5 °C und 2 °C, Puffer 0,75 Grad, Prüfung um 00:00 und 12:00 Uhr mit Wiederholung eine Stunde später, mindestens 11 Stunden zwischen zwei Schreibvorgängen.
 
 **Ändere das nur, wenn du genau weißt, was du tust.** Die drei Startwerte müssen von klein nach groß geordnet sein (zum Beispiel −300, −220, −150). Sonst läuft die Automation nie.
 

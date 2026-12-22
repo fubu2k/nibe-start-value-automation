@@ -231,6 +231,10 @@ sammelt: bei mildem Wetter mehr, bei Kälte weniger.
 **Warum das Ganze?** Jeder Start belastet die Wärmepumpe. Weniger und dafür \
 längere Läufe schonen sie und sparen oft Strom.
 
+**Warum ändert sie so selten etwas?** Die Wärmepumpe merkt sich den Wert in \
+einem Speicher, der sich mit jedem Schreiben ein wenig abnutzt. Deshalb ändert \
+die Automatik höchstens zweimal am Tag etwas, meist viel seltener.
+
 **Was muss ich tun?** Meistens nichts. Bei 🟡 oder 🔴 steht oben, was los ist. \
 Die Wärmepumpe heizt in jedem Fall weiter, auch wenn die Automatik aus ist.
 
@@ -309,6 +313,27 @@ CHANGES = (
     "Noch keine Änderung geschrieben.\n"
     "{%- endif %}\n"
 )
+
+
+SCHEDULE_NOTE = """\
+**Wann prüft die Automatik?** Zweimal am Tag schaut sie, ob ein anderer \
+Startwert besser passt. Ging es gerade nicht, zum Beispiel weil Warmwasser \
+gemacht wurde, versucht sie es zur Wiederholung noch einmal.
+
+**Warum so selten?** Den Startwert speichert die Wärmepumpe dauerhaft in einem \
+Speicherbaustein (EEPROM). Der hält nur eine begrenzte Zahl von Schreibvorgängen \
+aus, ähnlich wie ein Radiergummi, der sich mit jedem Mal abnutzt. Wie viele \
+genau, sagt NIBE nicht. Bei üblichen Bausteinen sind es grob 100.000. Ist der \
+Baustein verbraucht, muss meist die Steuerplatine getauscht werden.
+
+**Was macht die Sperrzeit?** Nach jedem Schreiben wartet die Automatik \
+mindestens so lange, bevor sie wieder schreiben darf. So sind es höchstens zwei \
+Änderungen am Tag, gut 700 im Jahr, weit unter der Grenze. Bewährt: Prüfung um \
+00:00 und 12:00, je eine Stunde später wiederholen, 11 Stunden Sperre. Die \
+Sperrzeit sollte etwas kürzer sein als der Abstand der beiden Prüfungen, sonst \
+fällt jede zweite Änderung weg.
+
+Tippe auf eine Zeit, um sie zu ändern. Sie gilt sofort."""
 
 
 CURVE_NOTE = (
@@ -566,15 +591,7 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
             slider(
                 CONF_LOCK_HOURS, "Sperrzeit nach Schreiben", "mdi:lock-clock", "red"
             ),
-            _note(
-                "Zu diesen Zeiten prüft die Automatik, ob ein anderer Startwert "
-                "passt. Die Wiederholung greift, wenn die Prüfung gerade nicht "
-                "durfte, z. B. wegen Warmwasser. Die Sperrzeit schützt den Speicher "
-                "der Wärmepumpe: Sie sollte etwas kürzer sein als der Abstand der "
-                "beiden Prüfungen, sonst entfällt jede zweite Änderung. Bewährt: "
-                "00:00 und 12:00, je 1 Stunde später wiederholen, 11 Stunden Sperre. "
-                "Tippe auf eine Zeit, um sie zu ändern."
-            ),
+            _note(SCHEDULE_NOTE),
         ],
         [
             _heading("Außentemperatur", "mdi:thermometer"),

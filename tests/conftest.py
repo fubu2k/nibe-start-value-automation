@@ -128,7 +128,8 @@ def entry(hass: HomeAssistant) -> Generator[MockConfigEntry]:
         domain=DOMAIN,
         title="NIBE Startwert-Automatik",
         data={**ENTITIES, "initial_writes": 18},
-        options=dict(DEFAULT_OPTIONS),
+        # The scenarios assume 0 °C in the middle zone, so the lower limit is -3.
+        options={**DEFAULT_OPTIONS, "t_low": -3.0},
     )
     item.add_to_hass(hass)
     return item
