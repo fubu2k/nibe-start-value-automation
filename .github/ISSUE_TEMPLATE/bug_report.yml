@@ -1,0 +1,49 @@
+name: Something does not work
+description: Report a bug, in English or German
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for the report! English or German is fine.
+
+        **Is the heat pump behaving strangely?** Turn off the switch *Automation* first. The heat pump keeps heating without it.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happens, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it ourselves?
+      description: The steps, or when it happened.
+  - type: input
+    id: version
+    attributes:
+      label: Version of the integration
+      placeholder: 1.9.0
+    validations:
+      required: true
+  - type: input
+    id: ha
+    attributes:
+      label: Version of Home Assistant
+      placeholder: 2026.12.3
+    validations:
+      required: true
+  - type: input
+    id: pump
+    attributes:
+      label: Heat pump
+      placeholder: VVM 320 E with F2040
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics file
+      description: >-
+        Settings → Devices & services → NIBE Startwert-Automatik → three dots → Download diagnostics.
+        It contains no passwords, but look through it before you share it.
