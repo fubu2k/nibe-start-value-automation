@@ -2,6 +2,7 @@
 
 ## 1.9.0
 
+- **New name of the repository and in the Marketplace:** `nibe-start-value-automation` and "NIBE Start Value Automation". Old links lead to the new address. Your entities, settings and history stay as they are.
 - **New layout of the dashboard without empty spaces.** Details and History now use the whole width, with one block per topic and charts of the same height.
 - New **Settings** page: switch, pause, sliders, check times, weather forecast and change log. The Details page now only shows readings.
 - The overview lists every value that is off below the traffic light, so you see why it is yellow or red. The table shows these values first.
