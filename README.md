@@ -223,7 +223,7 @@ The sliders and times are on the dashboard under *Settings*. Everything else is 
 | *Repairs* warns about a second automation | Another automation also uses the start value. Turn it off. Only one may write. |
 | No push messages arrive | Run your actions under *Configure → Notification* once by hand in the developer tools. Check which messages are selected under *Configure → Monitoring and push messages*. |
 | The dashboard is missing in the sidebar | Turn on *Show dashboard in the sidebar* under *Configure → Dashboard, language and guide values*. |
-| A chart or a card is missing | Its source entity is not selected. Add it under *Configure* or through *Reconfigure*. |
+| A chart or a card is missing | Its source entity is not selected. Add it under *Configure* or through *Reconfigure*. Some charts need a second source or a sensor with long-term statistics ([which ones](docs/guide.md#the-history-page)). |
 
 **More details for a bug report:** open the integration under *Devices & services*, choose *Enable debug logging*, wait until the problem shows up again and turn it off. Home Assistant then offers the log as a download. When the heat pump goes offline and when it is back, the log gets one line each.
 

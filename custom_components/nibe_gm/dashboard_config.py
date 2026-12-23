@@ -1128,14 +1128,14 @@ def _electricity_question(own: _HistorySources, t: Texts) -> Card | None:
         ],
         _note(
             t(
-                "An kalten Tagen braucht die Wärmepumpe mehr Strom, und die "
-                "Arbeitszahl (so viel Wärme wird aus 1 kWh Strom) sinkt. Im Sommer "
-                "ist sie auch niedrig, weil dann fast nur Warmwasser gemacht wird. "
-                "Beides ist normal.",
-                "On cold days the heat pump needs more electricity, and the "
-                "performance factor (how much heat you get from 1 kWh of electricity) "
-                "drops. In summer it is low too, because the heat pump then makes "
-                "almost only hot water. Both are normal.",
+                "Normal ist: An kalten Tagen braucht die Wärmepumpe mehr Strom, und "
+                "die Arbeitszahl (so viel Wärme wird aus 1 kWh Strom) sinkt. Im "
+                "Sommer ist sie auch niedrig, weil dann fast nur Warmwasser gemacht "
+                "wird.",
+                "This is normal: on cold days the heat pump needs more electricity, "
+                "and the performance factor (how much heat you get from 1 kWh of "
+                "electricity) drops. In summer it is low too, because the heat pump "
+                "then makes almost only hot water.",
             )
             if own.sensor_if("cop_today", CONF_ENERGY)
             else t(
@@ -1156,33 +1156,6 @@ def _heat_flow_question(own: _HistorySources, t: Texts) -> Card | None:
         t("Spreizung", "Supply − return"),
         "purple",
     )
-    flow_notes = [
-        _note(
-            t(
-                "Bei mildem Wetter ist der Vorlauf oft wärmer als sein Sollwert. Die "
-                "Wärmepumpe kann ihre Leistung nicht beliebig klein stellen. Sie heizt "
-                "dann kurz etwas wärmer und macht danach Pause. Kurze Spitzen direkt "
-                "nach dem Warmwasser sind normal.",
-                "In mild weather, the supply is often warmer than its target. The heat "
-                "pump can only turn down its output so far. It then heats a little "
-                "warmer for a short time and takes a break afterwards. Short peaks "
-                "right after hot water are normal.",
-            )
-        )
-    ]
-    if spread[0] is not None:
-        flow_notes.append(
-            _note(
-                t(
-                    "Die Spreizung ist der Unterschied zwischen Vorlauf und Rücklauf. "
-                    "An milden Tagen und in gut gedämmten Häusern ist sie klein, das "
-                    "ist normal.",
-                    "Supply minus return is the difference between the two water "
-                    "temperatures. On mild days and in well-insulated houses it is "
-                    "small, which is normal.",
-                )
-            )
-        )
     return _question(
         _heading(
             t("Fließt die Wärme gut?", "Does the heat flow well?"),
@@ -1271,7 +1244,18 @@ def _heat_flow_question(own: _HistorySources, t: Texts) -> Card | None:
                 for heading, days, period in _long_spans(t)
             ),
         ],
-        *flow_notes,
+        _note(
+            t(
+                "Bei mildem Wetter ist der Vorlauf oft wärmer als sein Sollwert. Die "
+                "Wärmepumpe kann ihre Leistung nicht beliebig klein stellen. Sie heizt "
+                "dann kurz etwas wärmer und macht danach Pause. Kurze Spitzen direkt "
+                "nach dem Warmwasser sind normal.",
+                "In mild weather, the supply is often warmer than its target. The heat "
+                "pump can only turn down its output so far. It then heats a little "
+                "warmer for a short time and takes a break afterwards. Short peaks "
+                "right after hot water are normal.",
+            )
+        ),
     )
 
 

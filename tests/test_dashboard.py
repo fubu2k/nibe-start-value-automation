@@ -189,6 +189,10 @@ async def test_history_by_question(
     warm, calm, electricity, flow = charts.values()
     for spans in charts.values():
         assert list(spans) == [DAY, MONTH, YEAR]
+    # One short text below the charts of each question
+    for section in config["views"][2]["sections"]:
+        kinds = [card["type"] for card in section["cards"]]
+        assert kinds.count("markdown") == 1
 
     def names(card: dict[str, Any]) -> list[str]:
         return [row["name"] for row in card["entities"]]
