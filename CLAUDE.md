@@ -82,7 +82,8 @@ Code and data:
 - Short sentences, everyday words, no marketing. Explain a technical term where it appears for the first time.
 - Every warning says what is wrong **and** what to do.
 - Every guide value names its source. If there is none, say "our own target" and make it adjustable. Never invent a
-  number from the manufacturer.
+  number from the manufacturer. Exception: an own value may stay fixed if it only affects the display, does not depend
+  on the heat pump, is named as our own in `docs/guide.md` and the owner agreed to it.
 - Entity keys and `unique_id`s never change. Otherwise users lose their history. Renaming only changes the text.
 - A changed default only applies to new setups. Saved options stay. Say so in the changelog.
 

@@ -71,8 +71,6 @@ SPREAD_ACCEPTABLE = (3, 8)
 SPREAD_LOW_OUTPUT = (3, 5)
 # Minutes at high output a day needs before its spread is rated
 SPREAD_MIN_MINUTES = 30
-# Down to 10 % below the minimum flow is only a notice (our own value).
-FLOW_ACCEPTABLE = 0.9
 
 
 @dataclass(frozen=True, slots=True)
@@ -677,10 +675,8 @@ def _circuit(values: Values, t: Texts) -> list[Check]:
                     f"mind. {t.number(values.flow_min)} l/min",
                     f"at least {t.number(values.flow_min)} l/min",
                 ),
-                _rate(
-                    values.flow >= values.flow_min,
-                    values.flow >= values.flow_min * FLOW_ACCEPTABLE,
-                ),
+                # The heating pump regulates the flow itself, so this is no alarm.
+                Level.GOOD if values.flow >= values.flow_min else Level.NOTICE,
                 _too_little_water(t),
             )
         )

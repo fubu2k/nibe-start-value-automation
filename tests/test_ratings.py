@@ -158,7 +158,8 @@ def test_minimum_flow() -> None:
     flow = "Durchfluss beim Heizen (heute)"
     assert rate(flow=7.2) == {flow: "✅"}
     assert rate(flow=7.1) == {flow: "⚠️"}
-    assert rate(flow=6.0) == {flow: "❗"}
+    # Never a problem: the heating pump regulates the flow itself.
+    assert rate(flow=2.0) == {flow: "⚠️"}
     assert rate(flow=6.0, flow_min=5.4) == {flow: "✅"}
     assert rate(flow=14.0, flow_min=15.0) == {flow: "⚠️"}
     (row,) = checks(Values(flow=6.0))

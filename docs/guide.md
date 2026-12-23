@@ -70,7 +70,7 @@ The **Status** sensor shows what is stopping a write right now, for example "Hea
 | Margin to the additional heat | smallest value of the day at least 300 DM, below 100 DM ❗ | NIBE: additional heat starts 700 DM below the start value |
 | Supply minus return at low output (below 50 Hz) | 3 to 5 K, for information only. Never a warning | our own value |
 | Supply minus return at high output (from 50 Hz) | 5 to 7 K ✅, 3 to 8 K ℹ️ without a warning, outside ⚠️. Only rated after 30 minutes of readings on that day | 5 to 7 K: BWP, *Leitfaden Hydraulik*. 3 and 8 K, 30 minutes and 50 Hz: our own values. The 50 Hz are adjustable |
-| Water flow while heating | at least 7.2 l/min ✅ (adjustable), up to 10 % less ⚠️, below that ❗ | NIBE, F2040 installer manual (IHB 231846-8), value of the F2040-8. The 10 %: our own value |
+| Water flow while heating | at least 7.2 l/min ✅ (adjustable), below that ⚠️ | NIBE, F2040 installer manual (IHB 231846-8), value of the F2040-8 |
 | Hot water at the top of the tank (BT7) | at least 38 °C (adjustable) | |
 | Legionella protection | at least every 14 days (adjustable) | |
 | Additional heat | 0 hours | |
