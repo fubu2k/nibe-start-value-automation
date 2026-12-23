@@ -170,6 +170,7 @@ def every_values() -> Iterator[Values]:
     yield Values(spread_high=4.0, spread_high_minutes=10)
     yield Values(spread_high=9.0, spread_high_minutes=60, flow=9.0, flow_minutes=60)
     yield Values(flow=5.0, flow_minutes=10)
+    yield Values(spread_high=9.0, spread_high_minutes=60)
 
 
 def test_ratings_in_english() -> None:

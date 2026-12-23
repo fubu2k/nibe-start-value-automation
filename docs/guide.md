@@ -101,7 +101,16 @@ Supply minus return is the difference between the warm water that flows to the h
 | F2040-12 | 9.0 l/min |
 | F2040-16 | 15.0 l/min |
 
-For any other outdoor unit, enter the value from its own manual. If too little water flows, check the dirt filter and the valves, and leave the heating pump on automatic.
+For any other outdoor unit, enter the value from its own manual.
+
+**If too little water flows**, go through these steps in this order. The menus are those of the VVM 320 (NIBE installer manual IHB 231357), other indoor units have different ones. Steps 2 to 4 are best done together with your heating installer.
+
+1. Clean the dirt filter, open the valves and the heating circuits, and bleed the system.
+2. Check the type of the heating system in menu 5.1.14. The factory setting is *radiator*. With underfloor heating, choose *floor heat.*
+3. Leave the pump on *auto* (NIBE recommends it) and raise *min. allowed speed* in menu 5.11.1.2 a little.
+4. Only if that does not help: a manual speed in menu 5.11.1.2, as high as needed and not simply the maximum.
+
+**Running the pump at full speed all the time is no solution.** It hides a blocked filter instead of cleaning it, it uses more electricity, and at low output the difference between supply and return gets even smaller.
 
 You choose the type of your heat pump under *Configure → Sources, evaluation and weather forecast*. A slightly warmer home shows up in the table, but it only changes the traffic light if it is far off. After all, that is a matter of taste.
 

@@ -590,13 +590,23 @@ def _add_heat(values: Values, t: Texts) -> list[Check]:
     return rows
 
 
-def _too_little_water(t: Texts) -> str:
-    """Say what to do if too little water flows."""
-    return t(
-        "Es fließt zu wenig Wasser. Prüfe Schmutzfilter und Ventile. Lass die "
-        "Heizungspumpe auf Automatik.",
-        "Too little water is flowing. Check the dirt filter and the valves. Leave "
-        "the heating pump on automatic.",
+def _too_little_water(t: Texts, *, measured: bool = True) -> str:
+    """Say what to do if too little water flows, or if it only seems so."""
+    cause = (
+        t("Es fließt zu wenig Wasser. ", "Too little water is flowing. ")
+        if measured
+        else t(
+            "Vielleicht fließt zu wenig Wasser. ",
+            "Maybe too little water is flowing. ",
+        )
+    )
+    return cause + t(
+        "Prüfe Schmutzfilter und Ventile. Lass die Heizungspumpe auf Automatik. "
+        "Bleibt es dabei, frag deinen Heizungsbauer nach den Pumpeneinstellungen "
+        "(VVM 320: Menü 5.1.14 und 5.11.1.2).",
+        "Check the dirt filter and the valves. Leave the heating pump on automatic. "
+        "If nothing changes, ask your heating installer about the pump settings "
+        "(VVM 320: menus 5.1.14 and 5.11.1.2).",
     )
 
 
@@ -641,7 +651,8 @@ def _spread_high(values: Values, spread: float, t: Texts) -> Check:
         )
     elif spread > SPREAD_ACCEPTABLE[1]:
         level = Level.NOTICE
-        # Do not claim too little water if the measured flow is fine.
+        # Only claim what has been measured.
+        flow = _rate_flow(values)
         hint = (
             t(
                 "Die Spreizung ist groß, aber es fließt genug Wasser. Beobachte, ob "
@@ -649,12 +660,12 @@ def _spread_high(values: Values, spread: float, t: Texts) -> Check:
                 "The difference between supply and return is large, but enough water "
                 "is flowing. Watch whether it stays that way.",
             )
-            if _rate_flow(values) is Level.GOOD
+            if flow is Level.GOOD
             else t(
                 "Die Spreizung ist groß. ",
                 "The difference between supply and return is large. ",
             )
-            + _too_little_water(t)
+            + _too_little_water(t, measured=flow is not None)
         )
     return Check(
         t(

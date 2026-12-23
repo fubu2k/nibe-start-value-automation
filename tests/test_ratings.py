@@ -167,7 +167,8 @@ def test_minimum_flow() -> None:
     assert row.guide == "mind. 7,2 l/min"
     assert row.hint == (
         "Es fließt zu wenig Wasser. Prüfe Schmutzfilter und Ventile. Lass die "
-        "Heizungspumpe auf Automatik."
+        "Heizungspumpe auf Automatik. Bleibt es dabei, frag deinen Heizungsbauer "
+        "nach den Pumpeneinstellungen (VVM 320: Menü 5.1.14 und 5.11.1.2)."
     )
 
 
@@ -181,20 +182,25 @@ def test_flow_needs_half_an_hour(flow: float) -> None:
 
 
 @pytest.mark.parametrize(
-    ("flow", "minutes", "enough_water"),
-    [(8.0, 60, True), (6.0, 60, False), (8.0, 10, False), (None, 0, False)],
+    ("flow", "minutes", "text"),
+    [
+        (8.0, 60, "es fließt genug Wasser"),
+        (6.0, 60, "Es fließt zu wenig Wasser"),
+        (6.0, 10, "Vielleicht fließt zu wenig Wasser"),
+        (None, 0, "Vielleicht fließt zu wenig Wasser"),
+    ],
 )
-def test_large_spread_does_not_contradict_the_flow(
-    flow: float | None, minutes: float, enough_water: bool
+def test_large_spread_only_claims_what_is_measured(
+    flow: float | None, minutes: float, text: str
 ) -> None:
-    """With a good flow, the hint does not claim that too little water flows."""
+    """The hint fits the measured flow and is a guess without one."""
     values = Values(
         spread_high=9.0, spread_high_minutes=60, flow=flow, flow_minutes=minutes
     )
     row = checks(values)[0]
     assert row.level is Level.NOTICE
-    assert ("es fließt genug Wasser" in row.hint) is enough_water
-    assert ("Es fließt zu wenig Wasser" in row.hint) is not enough_water
+    assert row.hint.count("Wasser") == 1
+    assert text in row.hint
 
 
 def describe(**values: object) -> tuple[Level, str]:
