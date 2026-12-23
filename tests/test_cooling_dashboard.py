@@ -9,6 +9,8 @@ from typing import Any
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
+from homeassistant.components.sensor import SensorDeviceClass
+from homeassistant.const import UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.template import Template
@@ -433,3 +435,59 @@ async def test_unit_changed_by_the_user(
 
     assert row("45", "min") == "45 min"
     assert row("0.75", "h") == "0,75 h"
+
+
+@pytest.mark.parametrize(
+    ("source", "keys"),
+    [
+        (COLD, ("cooling_cold_today", "cooling_performance")),
+        (DEW["humidity"], ("dew_point", "dew_point_margin")),
+        (DEW["dew_room"], ("dew_point", "dew_point_margin")),
+    ],
+)
+async def test_no_cards_while_a_source_is_turned_off(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    source: str,
+    keys: tuple[str, ...],
+) -> None:
+    """Figures that lost their source leave the pages, and come back with it."""
+    with_options(hass, entry, cooling_energy=COLD)
+    registry = er.async_get(hass)
+    if source != COLD:
+        domain, object_id = source.split(".")
+        registry.async_get_or_create(
+            domain, "test", object_id, suggested_object_id=object_id
+        )
+    before = await cooling_setup(hass, pump, entry)
+    figures = {entity_id(hass, entry, "sensor", key) for key in keys}
+    assert figures <= set(entities_in(before))
+
+    registry.async_update_entity(source, disabled_by=er.RegistryEntryDisabler.USER)
+    known = hass.states.get(source)
+    assert known is not None
+    hass.states.async_remove(source)
+    await hass.async_block_till_done()
+    config = async_build_dashboard(hass, entry)
+    text = json.dumps(config, ensure_ascii=False)
+    assert [item for item in figures if item in text] == []
+    assert_no_gaps(page(config, 2, "on"))
+    assert ("Am Taupunkt" in text) == (source == COLD)
+
+    registry.async_update_entity(source, disabled_by=None)
+    hass.states.async_set(source, known.state, known.attributes)
+    await hass.async_block_till_done()
+    assert async_build_dashboard(hass, entry) == before
+
+
+def test_differences_are_no_temperatures() -> None:
+    """3 K of difference are 3 °C of difference, not -270 °C."""
+    kelvin = [
+        item
+        for item in COOLING_SENSORS
+        if item.native_unit_of_measurement == UnitOfTemperature.KELVIN
+    ]
+    assert {item.key for item in kelvin} == {"cooling_spread_today", "dew_point_margin"}
+    for item in kelvin:
+        assert item.device_class is SensorDeviceClass.TEMPERATURE_DELTA

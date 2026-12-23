@@ -11,6 +11,7 @@ from homeassistant.const import ATTR_RESTORED, STATE_ON, Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 
+from .binary_sensor import COOLING_SENSORS as COOLING_BINARY
 from .const import (
     CONF_ADD_HEAT,
     CONF_ALARM,
@@ -59,9 +60,16 @@ from .const import (
 from .coordinator import NibeGmConfigEntry
 from .logic import Settings
 from .ratings import CURVE_MENU
+from .sensor import COOLING_SENSORS
 from .texts import Texts
 
 type Card = dict[str, Any]
+
+# The source that each figure for cooling needs, by the key of its entity
+COOLING_SOURCE_OF = {
+    **{item.key: item.cooling_source for item in COOLING_BINARY},
+    **{item.key: item.cooling_source for item in COOLING_SENSORS},
+}
 
 
 def _heading(text: str, icon: str, style: str = "subtitle") -> Card:
@@ -1948,6 +1956,9 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
             return None
         registry_entry = registry.async_get(entity_id)
         if registry_entry is None or registry_entry.disabled:
+            return None
+        # For cooling: the figure lost its source, which was turned off or is gone
+        if not entry.runtime_data.cooling_figure_usable(COOLING_SOURCE_OF.get(key)):
             return None
         # Left over in the registry from a source that is no longer selected
         state = hass.states.get(entity_id)

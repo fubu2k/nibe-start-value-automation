@@ -251,7 +251,7 @@ The 0.5 K, 3 minutes, 24 hours and 72 hours are our own values.
 **Sources:** the form finds them by the end of their myUplink ID, so names and language do not matter: 47374 (start cooling), 44270 (calculated supply temperature for cooling), 47343 (start active cooling), 44302 (cooling energy), 40737 (operating hours of cooling), 48731 (cooling curve), 48739 (cooling offset) and 47335 (time between heating and cooling). 47374, 44302, 44270, 47343 and 40737 are used so far, the others are for the hints that follow. A source you never set is taken from your heat pump as soon as its entity is turned on, also if you saved the form while it was still turned off. A field that was filled in and that you cleared stays empty.
 
 - **Source not selected:** its sensor does not exist. Without *Start cooling*, there is no sensor *Cooling season*.
-- **Source selected, but turned off or gone:** its sensor is unavailable, and *Settings → Repairs* names the entity to turn on. This also applies to *Automatic*.
+- **Source selected, but turned off or gone:** its sensor is unavailable, and *Settings → Repairs* names the entity to turn on. This also applies to *Automatic*. Its cards and charts are left out until the source is back. The recorded values stay.
 
 **Minimum supply temperature for cooling:** myUplink does not report this value (menu 1.9.3.2 on the VVM 320), so you enter it in the form. The default of 18 °C is the factory setting of the VVM 320. The stops at the limit are measured against it. The integration does not change it on the heat pump.
 
