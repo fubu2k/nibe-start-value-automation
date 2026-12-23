@@ -344,6 +344,13 @@ def test_heating_curve_menu() -> None:
         assert "Heizkurve (VVM 320: Menü 1.9.1.1, S-Serie: Menü 1.30.1)" in row.hint
 
 
+@pytest.mark.parametrize("reference", [22.0, 22.5, 23.0, 24.0])
+def test_no_hint_for_a_reference_room_that_fits(reference: float) -> None:
+    """A row that is fine carries no advice, also not in the attributes."""
+    (row,) = checks(Values(reference_room=reference, reference_room_target=23.0))
+    assert (row.level, row.hint) == (Level.GOOD, "")
+
+
 async def test_overview(
     hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
 ) -> None:

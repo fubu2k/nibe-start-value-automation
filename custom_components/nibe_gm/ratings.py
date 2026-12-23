@@ -592,19 +592,24 @@ def _reference_room(
     """
     target = values.reference_room_target
     diff = room - target
-    return Check(
-        t("Referenzraum (Ø 24 h)", "Reference room (Ø 24 h)"),
-        f"{t.number(room)} °C",
-        t(f"Wunsch {t.number(target)} °C", f"target {t.number(target)} °C"),
-        Level.GOOD if abs(diff) <= ROOM_GOOD else Level.NOTICE,
-        t(
+    if abs(diff) <= ROOM_GOOD:
+        level, hint = Level.GOOD, ""
+    elif diff > 0:
+        level = Level.NOTICE
+        hint = t(
             "Dieser Raum ist wärmer als gewünscht. Stell zuerst den Thermostat in "
             "diesem Raum niedriger. Die Heizkurve wirkt auf das ganze Haus.",
             "This room is warmer than you want. Turn down the thermostat in this "
             "room first. The heating curve affects the whole house.",
         )
-        if diff > 0
-        else _too_cool_hint(advice, t),
+    else:
+        level, hint = Level.NOTICE, _too_cool_hint(advice, t)
+    return Check(
+        t("Referenzraum (Ø 24 h)", "Reference room (Ø 24 h)"),
+        f"{t.number(room)} °C",
+        t(f"Wunsch {t.number(target)} °C", f"target {t.number(target)} °C"),
+        level,
+        hint,
         comfort=True,
     )
 
