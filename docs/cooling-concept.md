@@ -159,13 +159,13 @@ off until the user selects it.
 
 ### Dashboard (only cards that Home Assistant brings along)
 
-- **Overview:** a tile "Kühlung" / "Cooling" with starts, runtime per start, stops at the limit and the margin to the
-  dew point. Only visible in the cooling view.
+- **Overview:** a block "Kühlung" / "Cooling" with starts, runtime per start, stops at the limit, water flow and the
+  margin to the dew point, next to their targets. Only visible in the cooling view.
 - **History:** the four questions stay. In the cooling view, each one shows its version for cooling:
 
 | Question | 24 hours | 30 days and 12 months |
 |---|---|---|
-| Ist es kühl genug? / Is it cool enough? | Room, outdoor, dew point | Room, cooling degree days |
+| Ist es kühl genug? / Is it cool enough? | Room, reference room, outdoor | Room, cooling degree days |
 | Läuft sie ruhig? / Does it run calmly? | Frequency; degree minutes with the line *Start active cooling*; cooling starts per hour | Starts, runtime per start, stops at the limit |
 | Wie viel Strom braucht sie? / How much electricity does it need? | Cooling electricity per hour | Cooling energy, cooling electricity, performance factor |
 | Fließt die Kälte gut ab? / Does the cold flow well? | Supply, target for cooling, return, line of the minimum supply, dew point | Spread and flow while cooling |

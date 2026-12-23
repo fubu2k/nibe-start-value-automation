@@ -1353,13 +1353,13 @@ def _cool_question(own: _HistorySources, t: Texts) -> Card | None:
         _note(
             t(
                 "Kühlgradtage sagen, wie viel Kühlung ein Tag gebraucht hat: je "
-                "heißer der Tag, desto höher der Balken. An Tagen unter 24 °C im "
-                "Schnitt steht dort 0. Der Fußboden kühlt langsam. Bis du es im Raum "
-                "merkst, vergehen einige Stunden.",
+                "heißer der Tag, desto höher der Balken. Jeder Balken zeigt den Tag "
+                "davor. War es im Schnitt unter 24 °C, steht dort 0. Der Fußboden "
+                "kühlt langsam. Bis du es im Raum merkst, vergehen einige Stunden.",
                 "Cooling degree days say how much cooling a day needed: the hotter the "
-                "day, the higher the bar. On days with an average below 24 °C it is 0. "
-                "The floor cools slowly. It takes a few hours until you notice it in "
-                "the room.",
+                "day, the higher the bar. Each bar shows the day before. If its "
+                "average was below 24 °C, it is 0. The floor cools slowly. It takes a "
+                "few hours until you notice it in the room.",
             )
         ),
     )
@@ -1459,9 +1459,10 @@ def _calm_cooling_question(own: _HistorySources, t: Texts) -> Card | None:
             + (
                 t(
                     " Die Gradminuten sagen der Wärmepumpe, wann sie anspringen soll. "
-                    "Zum Kühlen startet sie an der Linie „Start aktive Kühlung“.",
+                    "Zum Kühlen sollte sie an der Linie „Start aktive Kühlung“ "
+                    "starten.",
                     " The degree minutes tell the heat pump when to start. For cooling "
-                    "it starts at the line “Start active cooling”.",
+                    "it should start at the line “Start active cooling”.",
                 )
                 if degree_minutes and active_start
                 else ""
@@ -1630,10 +1631,21 @@ def _cold_flow_question(own: _HistorySources, t: Texts) -> Card | None:
             )
             + (
                 t(
-                    " Kommt er dem Taupunkt zu nah, kann der Boden feucht werden.",
-                    " If it gets too close to the dew point, the floor can get damp.",
+                    " Am Taupunkt setzt sich Wasser aus der Luft ab. Kommt der Vorlauf "
+                    "ihm zu nah, kann der Boden feucht werden.",
+                    " At the dew point, water from the air settles on cold surfaces. "
+                    "If the supply gets too close to it, the floor can get damp.",
                 )
                 if dew_point
+                else ""
+            )
+            + (
+                t(
+                    " Spreizung ist Rücklauf minus Vorlauf: So viel wärmer kommt das "
+                    "Wasser zurück.",
+                    " Return minus supply says how much warmer the water comes back.",
+                )
+                if own.sensor("cooling_spread_today")
                 else ""
             )
         ),
@@ -1737,8 +1749,10 @@ def _cooling_overview(
     )
     if sensor("dew_point_margin"):
         notes += (
-            " [[Auch der Abstand zum Taupunkt ist unser eigener Wert.||"
-            "The margin to the dew point is our own value too.]]"
+            " [[Auch der Abstand zum Taupunkt ist unser eigener Wert. Am Taupunkt "
+            "setzt sich Wasser aus der Luft ab, dann kann der Boden feucht werden.||"
+            "The margin to the dew point is our own value too. At the dew point, water "
+            "from the air settles, and the floor can get damp.]]"
         )
     if sensor("cooling_flow_today"):
         notes += (
