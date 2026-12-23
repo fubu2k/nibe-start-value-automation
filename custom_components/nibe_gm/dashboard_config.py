@@ -1470,10 +1470,11 @@ def _calm_cooling_question(own: _HistorySources, t: Texts) -> Card | None:
             + (
                 t(
                     " Die Gradminuten sagen der Wärmepumpe, wann sie anspringen soll. "
-                    "Zum Kühlen sollte sie an der Linie „Start aktive Kühlung“ "
-                    "starten.",
-                    " The degree minutes tell the heat pump when to start. For cooling "
-                    "it should start at the line “Start active cooling”.",
+                    "Wir erwarten, dass sie zum Kühlen an der Linie „Start aktive "
+                    "Kühlung“ startet. Geprüft ist das noch nicht.",
+                    " The degree minutes tell the heat pump when to start. We "
+                    "expect it to start cooling at the line “Start active cooling”. "
+                    "This has not been checked yet.",
                 )
                 if degree_minutes and active_start
                 else ""
