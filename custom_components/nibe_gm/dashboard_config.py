@@ -1356,13 +1356,13 @@ def _cool_question(own: _HistorySources, t: Texts) -> Card | None:
         _note(
             t(
                 "Kühlgradtage sagen, wie viel Kühlung ein Tag gebraucht hat: je "
-                "heißer der Tag, desto höher der Balken. Jeder Balken zeigt den Tag "
-                "davor. War es im Schnitt unter 24 °C, steht dort 0. Der Fußboden "
+                "heißer der Tag, desto mehr. Tage unter 24 °C im Schnitt zählen 0. In "
+                "der Grafik für 30 Tage zeigt jeder Balken den Tag davor. Der Fußboden "
                 "kühlt langsam. Bis du es im Raum merkst, vergehen einige Stunden.",
                 "Cooling degree days say how much cooling a day needed: the hotter the "
-                "day, the higher the bar. Each bar shows the day before. If its "
-                "average was below 24 °C, it is 0. The floor cools slowly. It takes a "
-                "few hours until you notice it in the room.",
+                "day, the more. Days with an average below 24 °C count as 0. In the "
+                "chart for 30 days, each bar shows the day before. The floor cools "
+                "slowly. It takes a few hours until you notice it in the room.",
             )
         ),
     )
@@ -1838,7 +1838,9 @@ def _cooling_details(
             reading("cooling_frequency_today", t("Frequenz Ø", "Frequency Ø"), "green"),
             reading("cooling_cold_today", t("Kälte heute", "Cold today"), "blue"),
             reading(
-                "cooling_electricity_today", t("Strom heute", "Energy today"), "amber"
+                "cooling_electricity_today",
+                t("Strom heute", "Electricity today"),
+                "amber",
             ),
             reading(
                 "cooling_performance", t("Arbeitszahl", "Performance factor"), "green"
