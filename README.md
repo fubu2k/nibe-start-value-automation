@@ -125,11 +125,21 @@ Some NIBE heat pumps can also cool through the underfloor heating. If yours does
 
 - **Cooling running** is on while the heat pump cools.
 - **Cooling season** is on while it is warm enough for cooling, or while the heat pump cooled in the last 24 hours.
-- **View** lets you choose *Auto*, *Heating* or *Cooling*. **Cooling view active** shows which one applies right now. The dashboard will use it to choose its charts.
+- **View** lets you choose *Auto*, *Heating* or *Cooling*. **Cooling view active** shows which one applies right now.
 
-You find *View* on the dashboard under *Settings*. The charts for cooling are not there yet.
+**The dashboard follows the season.** In the cooling season, the page *History* shows charts for cooling instead of heating. The four questions stay the same: Is it cool enough? Does it run calmly? How much electricity does it need? Does the cold flow well? After the season, the charts for heating come back by themselves.
 
-**Figures for cooling.** While the heat pump cools, the integration counts:
+![Charts for cooling: frequency, degree minutes, starts and stops at the limit](docs/cooling-history.png)
+
+With *View* on the page *Settings* you can switch by hand:
+
+![The selection of the view on the Settings page](docs/cooling-view.png)
+
+**Figures for cooling.** In the cooling view, the overview shows the most important ones next to their targets:
+
+![Figures for cooling with their targets on the overview](docs/cooling-figures.png)
+
+While the heat pump cools, the integration counts:
 
 - **Cooling starts** and the **runtime per cooling start**, today and over 7 days. Cooling starts no longer count as cold starts.
 - **Stops at the limit**: cooling runs that end because the water to the floor got too cold. Many of them mean that the heat pump cools in short bursts.
@@ -138,9 +148,11 @@ You find *View* on the dashboard under *Settings*. The charts for cooling are no
 - **Cooling degree days**: how much cooling a day needed.
 - **Dew point** (optional): with a humidity and a temperature sensor from one room, you see how far the water to the floor is above the dew point. Below 2 K the floor can get damp. A push message can warn you.
 
-You find them as entities of the integration. There is no picture and no tile on the dashboard for them yet. Our own targets are 30 minutes per cooling run and at most 10 cooling starts per day. You can change both ([details and sources](docs/guide.md#figures-for-cooling)).
+You find all of them on the page *Details* under *Cooling*:
 
-![The selection of the view on the Settings page](docs/cooling-view.png)
+![Every reading for cooling on the Details page](docs/cooling-details.png)
+
+Our own targets are 30 minutes per cooling run and at most 10 cooling starts per day. You can change both ([details and sources](docs/guide.md#figures-for-cooling)).
 
 This starts by itself as soon as the entity for *Start cooling* (number 47374) is turned on in myUplink. Without it, nothing new appears. You can change this under *Cooling* in the settings ([how it works](docs/guide.md#cooling-optional)):
 

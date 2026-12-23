@@ -1,0 +1,260 @@
+[
+ ["Übersicht", [
+  {"type": "grid", "cards": [
+   {"type": "heading", "heading": "Auf einen Blick"},
+   {"type": "markdown", "grid_options": {"columns": "full"}},
+   {"type": "tile", "name": "Automatik", "entity": "switch.nibe_startwert_automatik_gm_automatik", "grid_options": {"columns": 12}},
+   {"type": "tile", "name": "Pause", "entity": "select.nibe_startwert_automatik_pause", "grid_options": {"columns": 12}},
+   {"type": "tile", "name": "Im Haus", "entity": "sensor.room", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "Referenzraum", "entity": "sensor.bath", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "Draußen", "entity": "sensor.wp_outdoor", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "Strom heute", "entity": "sensor.nibe_startwert_automatik_strom_heute", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "Kaltstarts heute", "entity": "sensor.nibe_startwert_automatik_kaltstarts_heute", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "Abtauungen heute", "entity": "sensor.nibe_startwert_automatik_abtauungen_heute", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "Warmwasser", "entity": "sensor.bt7", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "Alarm", "entity": "binary_sensor.alarm", "grid_options": {"columns": 6}}
+  ]},
+  {"type": "grid", "cards": [
+   {"type": "heading", "heading": "Wie gut läuft sie?"},
+   {"type": "markdown", "grid_options": {"columns": "full"}}
+  ]},
+  {"type": "grid", "cards": [
+   {"type": "heading", "heading": "Kurz erklärt"},
+   {"type": "markdown", "grid_options": {"columns": "full"}},
+   {"type": "markdown", "grid_options": {"columns": "full"}}
+  ]}
+ ]],
+ ["Details", [
+  {"type": "grid", "column_span": 3, "cards": [
+   {"type": "heading", "heading": "Gradminuten und Heizstab"},
+   {"type": "tile", "name": "Gradminuten jetzt", "entity": "sensor.wp_degree_minutes", "grid_options": {"columns": 12}},
+   {"type": "tile", "name": "Startwert", "entity": "number.wp_start_compressor", "grid_options": {"columns": 12}},
+   {"type": "tile", "name": "Abstand zum Heizstab", "entity": "sensor.nibe_startwert_automatik_abstand_zum_heizstab", "grid_options": {"columns": 12}},
+   {"type": "tile", "name": "Knappster Abstand heute", "entity": "sensor.nibe_startwert_automatik_knappster_abstand_zum_heizstab_heute", "grid_options": {"columns": 12}},
+   {"type": "tile", "name": "Heizstab ab", "entity": "sensor.nibe_startwert_automatik_heizstab_ab", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "Heizstab jetzt", "entity": "sensor.add", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "Heizstab heute", "entity": "sensor.nibe_startwert_automatik_zusatzheizung_heute", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "Heizstab kWh", "entity": "sensor.nibe_startwert_automatik_zusatzheizung_energie_heute", "grid_options": {"columns": 6}},
+   {"type": "markdown", "grid_options": {"columns": "full"}},
+   {"type": "markdown", "grid_options": {"columns": "full"}}
+  ]},
+  {"type": "grid", "column_span": 3, "cards": [
+   {"type": "heading", "heading": "Laufzeit und Kaltstarts"},
+   {"type": "tile", "name": "Laufzeit pro Kaltstart (Ø 14 Tage)", "entity": "sensor.nibe_startwert_automatik_laufzeit_pro_kaltstart", "grid_options": {"columns": 12}},
+   {"type": "tile", "name": "Pro Start heute", "entity": "sensor.nibe_startwert_automatik_laufzeit_pro_kaltstart_heute", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "Gesamt heute", "entity": "sensor.nibe_startwert_automatik_laufzeit_heute", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "Kalt heute", "entity": "sensor.nibe_startwert_automatik_kaltstarts_heute", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "Kalt Woche", "entity": "sensor.nibe_startwert_automatik_kaltstarts_diese_woche", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "Kalt Ø / Tag", "entity": "sensor.nibe_startwert_automatik_kaltstarts_pro_tag", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "Kalt pro Jahr", "entity": "sensor.nibe_startwert_automatik_kaltstarts_pro_jahr_hochgerechnet", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "Alle heute", "entity": "sensor.nibe_startwert_automatik_verdichterstarts_heute", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "Alle Woche", "entity": "sensor.nibe_startwert_automatik_verdichterstarts_diese_woche", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "Alle Ø / Tag", "entity": "sensor.nibe_startwert_automatik_verdichterstarts_pro_tag", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "Zähler", "entity": "sensor.wp_starts", "grid_options": {"columns": 6}},
+   {"type": "markdown", "grid_options": {"columns": "full"}},
+   {"type": "markdown", "grid_options": {"columns": "full"}},
+   {"type": "markdown", "grid_options": {"columns": "full"}}
+  ]},
+  {"type": "grid", "column_span": 3, "cards": [
+   {"type": "heading", "heading": "Abtauungen und Warmstarts"},
+   {"type": "tile", "name": "Heute", "entity": "sensor.nibe_startwert_automatik_abtauungen_heute", "grid_options": {"columns": 12}},
+   {"type": "tile", "name": "Woche", "entity": "sensor.nibe_startwert_automatik_abtauungen_diese_woche", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "Ø pro Tag", "entity": "sensor.nibe_startwert_automatik_abtauungen_pro_tag", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "Ø Dauer (ca.)", "entity": "sensor.nibe_startwert_automatik_abtauung_o_dauer", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "Längste (ca.)", "entity": "sensor.nibe_startwert_automatik_langste_abtauung", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "Ø Abstand", "entity": "sensor.nibe_startwert_automatik_abtauung_o_abstand", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "Nach Abtauung Ø", "entity": "sensor.nibe_startwert_automatik_warmstarts_nach_abtauung_pro_tag", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "Davon heute", "entity": "sensor.nibe_startwert_automatik_warmstarts_nach_abtauung_heute", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "Davon Woche", "entity": "sensor.nibe_startwert_automatik_warmstarts_nach_abtauung_diese_woche", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "Wechsel heute", "entity": "sensor.nibe_startwert_automatik_warmstarts_durch_umschaltung_heute", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "Wechsel Woche", "entity": "sensor.nibe_startwert_automatik_warmstarts_durch_umschaltung_diese_woche", "grid_options": {"columns": 6}},
+   {"type": "markdown", "grid_options": {"columns": "full"}},
+   {"type": "markdown", "grid_options": {"columns": "full"}},
+   {"type": "markdown", "grid_options": {"columns": "full"}}
+  ]},
+  {"type": "grid", "column_span": 3, "cards": [
+   {"type": "heading", "heading": "Verdichter"},
+   {"type": "tile", "name": "Ist", "entity": "sensor.wp_frequency", "grid_options": {"columns": 12}},
+   {"type": "tile", "name": "Soll", "entity": "sensor.wp_frequency_requested", "grid_options": {"columns": 12}},
+   {"type": "tile", "name": "Taut gerade ab (1 = ja)", "entity": "sensor.wp_defrost", "grid_options": {"columns": 12}},
+   {"type": "tile", "name": "Ø (24 h)", "entity": "sensor.nibe_startwert_automatik_frequenz_mittel_im_betrieb_24_h", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "Max. (24 h)", "entity": "sensor.nibe_startwert_automatik_frequenz_maximum_24_h", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "≤ 30 Hz heute", "entity": "sensor.nibe_startwert_automatik_anteil_bis_30_hz", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "> 50 Hz heute", "entity": "sensor.nibe_startwert_automatik_anteil_uber_50_hz", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": ">75 Hz Heizen", "entity": "sensor.nibe_startwert_automatik_zeit_uber_75_hz_heizung_heute", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": ">75 Hz Wasser", "entity": "sensor.nibe_startwert_automatik_zeit_uber_75_hz_warmwasser_heute", "grid_options": {"columns": 6}},
+   {"type": "markdown", "grid_options": {"columns": "full"}}
+  ]},
+  {"type": "grid", "column_span": 3, "cards": [
+   {"type": "heading", "heading": "Heizkreis"},
+   {"type": "tile", "name": "Vorlauf Ist (BT2)", "entity": "sensor.wp_supply", "grid_options": {"columns": 12}},
+   {"type": "tile", "name": "Vorlauf Soll", "entity": "sensor.wp_supply_calc", "grid_options": {"columns": 12}},
+   {"type": "tile", "name": "Rücklauf (BT3)", "entity": "sensor.wp_return", "grid_options": {"columns": 12}},
+   {"type": "tile", "name": "Spreizung heute", "entity": "sensor.nibe_startwert_automatik_spreizung_beim_heizen_heute", "grid_options": {"columns": 12}},
+   {"type": "tile", "name": "Durchfluss", "entity": "sensor.wp_flow", "grid_options": {"columns": 12}},
+   {"type": "tile", "name": "Ø heute", "entity": "sensor.nibe_startwert_automatik_durchfluss_beim_heizen_heute", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "Pumpe GP1", "entity": "sensor.wp_pump", "grid_options": {"columns": 6}},
+   {"type": "markdown", "grid_options": {"columns": "full"}},
+   {"type": "markdown", "grid_options": {"columns": "full"}}
+  ]},
+  {"type": "grid", "column_span": 3, "cards": [
+   {"type": "heading", "heading": "Temperaturen, Heizkurve und Strom"},
+   {"type": "tile", "name": "Außen jetzt", "entity": "sensor.wp_outdoor", "grid_options": {"columns": 12}},
+   {"type": "tile", "name": "Außen 6 h", "entity": "sensor.nibe_startwert_automatik_aussentemperatur_6_h_mittel", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "NIBE-Mittel", "entity": "sensor.wp_outdoor_avg", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "Raum jetzt", "entity": "sensor.room", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "Raum 7 Tage", "entity": "sensor.nibe_startwert_automatik_raumtemperatur_o_7_tage", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "Referenzraum", "entity": "sensor.bath", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "Heizkurve", "entity": "sensor.nibe_startwert_automatik_heizkurve", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "Strom heute", "entity": "sensor.nibe_startwert_automatik_strom_heute", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "AZ heute", "entity": "sensor.nibe_startwert_automatik_arbeitszahl_heute_schatzung", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "Heizen/Gradtag", "entity": "sensor.nibe_startwert_automatik_heizstrom_pro_heizgradtag", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "AZ Heizen", "entity": "sensor.nibe_startwert_automatik_arbeitszahl_heizen_im_temperaturbereich_schatzung", "grid_options": {"columns": 6}},
+   {"type": "markdown", "grid_options": {"columns": "full"}}
+  ]},
+  {"type": "grid", "column_span": 3, "cards": [
+   {"type": "heading", "heading": "Warmwasser"},
+   {"type": "tile", "name": "Oben im Speicher (BT7)", "entity": "sensor.bt7", "grid_options": {"columns": 12}},
+   {"type": "tile", "name": "Laden (BT6)", "entity": "sensor.bt6", "grid_options": {"columns": 12}},
+   {"type": "tile", "name": "Anteil am Strom", "entity": "sensor.nibe_startwert_automatik_anteil_warmwasser_am_strom", "grid_options": {"columns": 12}},
+   {"type": "tile", "name": "Zuletzt heiß genug", "entity": "sensor.nibe_startwert_automatik_legionellenschutz_zuletzt", "grid_options": {"columns": 12}},
+   {"type": "tile", "name": "Legionellen", "entity": "number.legionella", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "Ladungen heute", "entity": "sensor.nibe_startwert_automatik_warmwasser_ladungen_heute", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "Laufzeit heute", "entity": "sensor.nibe_startwert_automatik_warmwasser_laufzeit_heute", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "Strom heute", "entity": "sensor.nibe_startwert_automatik_warmwasser_strom_heute", "grid_options": {"columns": 6}},
+   {"type": "markdown", "grid_options": {"columns": "full"}}
+  ]},
+  {"type": "grid", "column_span": 3, "cards": [
+   {"type": "heading", "heading": "Auswertungen"},
+   {"type": "markdown", "grid_options": {"columns": 12}},
+   {"type": "markdown", "grid_options": {"columns": 12}},
+   {"type": "markdown", "grid_options": {"columns": 12}},
+   {"type": "markdown", "grid_options": {"columns": 12}},
+   {"type": "markdown", "grid_options": {"columns": 12}},
+   {"type": "markdown", "grid_options": {"columns": 12}},
+   {"type": "markdown", "grid_options": {"columns": "full"}},
+   {"type": "markdown", "grid_options": {"columns": "full"}}
+  ]},
+  {"type": "grid", "column_span": 3, "cards": [
+   {"type": "heading", "heading": "Sicherheit"},
+   {"type": "tile", "name": "Alarm", "entity": "binary_sensor.alarm", "grid_options": {"columns": 12}},
+   {"type": "tile", "name": "Aktive Alarme", "entity": "sensor.alarms", "grid_options": {"columns": 12}},
+   {"type": "tile", "name": "Sperrzeit Netzbetreiber", "entity": "binary_sensor.block", "grid_options": {"columns": 12}},
+   {"type": "tile", "name": "Verbindung", "entity": "binary_sensor.wp_connectivity", "grid_options": {"columns": 12}},
+   {"type": "tile", "name": "Alter der Messwerte", "entity": "sensor.nibe_startwert_automatik_alter_der_messwerte", "grid_options": {"columns": 12}},
+   {"type": "tile", "name": "Fehler in Folge", "entity": "sensor.nibe_startwert_automatik_schreibfehler_in_folge", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "EEPROM-Schreibzugriffe", "entity": "sensor.nibe_startwert_automatik_schreibzugriffe", "grid_options": {"columns": 6}},
+   {"type": "markdown", "grid_options": {"columns": "full"}}
+  ]}
+ ]],
+ ["Verlauf", [
+  {"type": "grid", "column_span": 3, "cards": [
+   {"type": "heading", "heading": "Ist es warm genug?"},
+   {"type": "heading", "heading": "Letzte 24 Stunden"},
+   {"type": "history-graph", "title": "Temperaturen", "entities": [{"entity": "sensor.room", "name": "Raum", "color": "deep-orange"}, {"entity": "sensor.bath", "name": "Referenzraum", "color": "deep-purple"}, {"entity": "sensor.wp_outdoor", "name": "Außen", "color": "teal"}], "grid_options": {"columns": "full", "rows": 5}},
+   {"type": "history-graph", "title": "Warmwasser", "entities": [{"entity": "sensor.bt7", "name": "Oben (BT7)", "color": "red"}, {"entity": "sensor.bt6", "name": "Laden (BT6)", "color": "orange"}], "grid_options": {"columns": "full", "rows": 5}},
+   {"type": "heading", "heading": "Letzte 30 Tage (pro Tag)"},
+   {"type": "statistics-graph", "title": "Raumtemperatur (Ø)", "entities": [{"entity": "sensor.room", "name": "Raum", "color": "deep-orange"}, {"entity": "sensor.bath", "name": "Referenzraum", "color": "deep-purple"}], "grid_options": {"columns": "full", "rows": 5}},
+   {"type": "statistics-graph", "title": "Außentemperatur", "entities": [{"entity": "sensor.wp_outdoor", "name": "Außen", "color": "teal"}], "grid_options": {"columns": "full", "rows": 5}},
+   {"type": "heading", "heading": "Letzte 12 Monate (pro Monat)"},
+   {"type": "statistics-graph", "title": "Raumtemperatur (Ø)", "entities": [{"entity": "sensor.room", "name": "Raum", "color": "deep-orange"}, {"entity": "sensor.bath", "name": "Referenzraum", "color": "deep-purple"}], "grid_options": {"columns": "full", "rows": 5}},
+   {"type": "statistics-graph", "title": "Außentemperatur", "entities": [{"entity": "sensor.wp_outdoor", "name": "Außen", "color": "teal"}], "grid_options": {"columns": "full", "rows": 5}},
+   {"type": "markdown", "grid_options": {"columns": "full"}}
+  ]},
+  {"type": "grid", "column_span": 3, "cards": [
+   {"type": "heading", "heading": "Läuft sie ruhig?"},
+   {"type": "heading", "heading": "Letzte 24 Stunden"},
+   {"type": "history-graph", "title": "Verdichterfrequenz", "entities": [{"entity": "sensor.wp_frequency", "name": "Ist", "color": "green"}, {"entity": "sensor.wp_frequency_requested", "name": "Soll", "color": "amber"}], "grid_options": {"columns": "full", "rows": 5}},
+   {"type": "history-graph", "title": "Gradminuten und Startwert", "entities": [{"entity": "sensor.nibe_startwert_automatik_gradminuten_langzeit", "name": "Gradminuten", "color": "blue"}, {"entity": "number.wp_start_compressor", "name": "Startwert", "color": "red"}], "grid_options": {"columns": 24, "rows": 5}},
+   {"type": "statistics-graph", "title": "Starts nach Art (pro Stunde)", "entities": [{"entity": "sensor.nibe_startwert_automatik_kaltstarts_heute", "name": "Kalt", "color": "blue"}, {"entity": "sensor.nibe_startwert_automatik_warmstarts_nach_abtauung_heute", "name": "Nach Abtauung", "color": "orange"}, {"entity": "sensor.nibe_startwert_automatik_warmstarts_durch_umschaltung_heute", "name": "Umschaltung", "color": "grey"}], "grid_options": {"columns": 12, "rows": 5}},
+   {"type": "history-graph", "title": "Laufzeit pro Kaltstart (heute)", "entities": [{"entity": "sensor.nibe_startwert_automatik_laufzeit_pro_kaltstart_heute", "name": "Laufzeit", "color": "green"}], "grid_options": {"columns": 12, "rows": 5}},
+   {"type": "statistics-graph", "title": "Abtauungen (pro Stunde)", "entities": [{"entity": "sensor.nibe_startwert_automatik_abtauungen_heute", "name": "Abtauungen", "color": "light-blue"}], "grid_options": {"columns": 24, "rows": 5}},
+   {"type": "heading", "heading": "Letzte 30 Tage (pro Tag)"},
+   {"type": "statistics-graph", "title": "Verdichterfrequenz (Ø, Max)", "entities": [{"entity": "sensor.wp_frequency", "name": "Frequenz", "color": "green"}], "grid_options": {"columns": 24, "rows": 5}},
+   {"type": "statistics-graph", "title": "Starts nach Art", "entities": [{"entity": "sensor.nibe_startwert_automatik_kaltstarts_heute", "name": "Kalt", "color": "blue"}, {"entity": "sensor.nibe_startwert_automatik_warmstarts_nach_abtauung_heute", "name": "Nach Abtauung", "color": "orange"}, {"entity": "sensor.nibe_startwert_automatik_warmstarts_durch_umschaltung_heute", "name": "Umschaltung", "color": "grey"}], "grid_options": {"columns": 12, "rows": 5}},
+   {"type": "statistics-graph", "title": "Laufzeit pro Kaltstart", "entities": [{"entity": "sensor.nibe_startwert_automatik_laufzeit_pro_kaltstart", "name": "Laufzeit", "color": "green"}], "grid_options": {"columns": 12, "rows": 5}},
+   {"type": "statistics-graph", "title": "Abtauungen", "entities": [{"entity": "sensor.nibe_startwert_automatik_abtauungen_heute", "name": "Abtauungen", "color": "light-blue"}], "grid_options": {"columns": 24, "rows": 5}},
+   {"type": "heading", "heading": "Letzte 12 Monate (pro Monat)"},
+   {"type": "statistics-graph", "title": "Verdichterfrequenz (Ø, Max)", "entities": [{"entity": "sensor.wp_frequency", "name": "Frequenz", "color": "green"}], "grid_options": {"columns": 24, "rows": 5}},
+   {"type": "statistics-graph", "title": "Starts nach Art", "entities": [{"entity": "sensor.nibe_startwert_automatik_kaltstarts_heute", "name": "Kalt", "color": "blue"}, {"entity": "sensor.nibe_startwert_automatik_warmstarts_nach_abtauung_heute", "name": "Nach Abtauung", "color": "orange"}, {"entity": "sensor.nibe_startwert_automatik_warmstarts_durch_umschaltung_heute", "name": "Umschaltung", "color": "grey"}], "grid_options": {"columns": 12, "rows": 5}},
+   {"type": "statistics-graph", "title": "Laufzeit pro Kaltstart", "entities": [{"entity": "sensor.nibe_startwert_automatik_laufzeit_pro_kaltstart", "name": "Laufzeit", "color": "green"}], "grid_options": {"columns": 12, "rows": 5}},
+   {"type": "statistics-graph", "title": "Abtauungen", "entities": [{"entity": "sensor.nibe_startwert_automatik_abtauungen_heute", "name": "Abtauungen", "color": "light-blue"}], "grid_options": {"columns": 24, "rows": 5}},
+   {"type": "markdown", "grid_options": {"columns": "full"}}
+  ]},
+  {"type": "grid", "column_span": 3, "cards": [
+   {"type": "heading", "heading": "Wie viel Strom braucht sie?"},
+   {"type": "heading", "heading": "Letzte 24 Stunden"},
+   {"type": "statistics-graph", "title": "Strom (pro Stunde)", "entities": [{"entity": "sensor.nibe_startwert_automatik_strom_heute", "name": "Gesamt", "color": "amber"}, {"entity": "sensor.nibe_startwert_automatik_warmwasser_strom_heute", "name": "Davon Warmwasser", "color": "red"}], "grid_options": {"columns": "full", "rows": 5}},
+   {"type": "history-graph", "title": "Arbeitszahl (heute, Schätzung)", "entities": [{"entity": "sensor.nibe_startwert_automatik_arbeitszahl_heute_schatzung", "name": "Arbeitszahl", "color": "green"}], "grid_options": {"columns": "full", "rows": 5}},
+   {"type": "heading", "heading": "Letzte 30 Tage (pro Tag)"},
+   {"type": "statistics-graph", "title": "Strom", "entities": [{"entity": "sensor.nibe_startwert_automatik_strom_heute", "name": "Gesamt", "color": "amber"}, {"entity": "sensor.nibe_startwert_automatik_warmwasser_strom_heute", "name": "Davon Warmwasser", "color": "red"}], "grid_options": {"columns": "full", "rows": 5}},
+   {"type": "statistics-graph", "title": "Arbeitszahl (Ø, Schätzung)", "entities": [{"entity": "sensor.nibe_startwert_automatik_arbeitszahl_heute_schatzung", "name": "Arbeitszahl", "color": "green"}], "grid_options": {"columns": "full", "rows": 5}},
+   {"type": "heading", "heading": "Letzte 12 Monate (pro Monat)"},
+   {"type": "statistics-graph", "title": "Strom", "entities": [{"entity": "sensor.nibe_startwert_automatik_strom_heute", "name": "Gesamt", "color": "amber"}, {"entity": "sensor.nibe_startwert_automatik_warmwasser_strom_heute", "name": "Davon Warmwasser", "color": "red"}], "grid_options": {"columns": "full", "rows": 5}},
+   {"type": "statistics-graph", "title": "Arbeitszahl (Ø, Schätzung)", "entities": [{"entity": "sensor.nibe_startwert_automatik_arbeitszahl_heute_schatzung", "name": "Arbeitszahl", "color": "green"}], "grid_options": {"columns": "full", "rows": 5}},
+   {"type": "markdown", "grid_options": {"columns": "full"}}
+  ]},
+  {"type": "grid", "column_span": 3, "cards": [
+   {"type": "heading", "heading": "Fließt die Wärme gut?"},
+   {"type": "heading", "heading": "Letzte 24 Stunden"},
+   {"type": "history-graph", "title": "Vorlauf und Rücklauf", "entities": [{"entity": "sensor.wp_supply", "name": "Vorlauf Ist", "color": "red"}, {"entity": "sensor.wp_supply_calc", "name": "Vorlauf Soll", "color": "orange"}, {"entity": "sensor.wp_return", "name": "Rücklauf", "color": "blue"}], "grid_options": {"columns": 24, "rows": 5}},
+   {"type": "history-graph", "title": "Spreizung (Ø heute)", "entities": [{"entity": "sensor.nibe_startwert_automatik_spreizung_beim_heizen_heute", "name": "Spreizung", "color": "purple"}], "grid_options": {"columns": 12, "rows": 5}},
+   {"type": "history-graph", "title": "Durchfluss", "entities": [{"entity": "sensor.wp_flow", "name": "Durchfluss BF1", "color": "cyan"}], "grid_options": {"columns": 12, "rows": 5}},
+   {"type": "history-graph", "title": "Heizungspumpe", "entities": [{"entity": "sensor.wp_pump", "name": "Pumpe GP1", "color": "grey"}], "grid_options": {"columns": 24, "rows": 5}},
+   {"type": "heading", "heading": "Letzte 30 Tage (pro Tag)"},
+   {"type": "statistics-graph", "title": "Vorlauf und Rücklauf (Ø)", "entities": [{"entity": "sensor.wp_supply", "name": "Vorlauf Ist", "color": "red"}, {"entity": "sensor.wp_supply_calc", "name": "Vorlauf Soll", "color": "orange"}, {"entity": "sensor.wp_return", "name": "Rücklauf", "color": "blue"}], "grid_options": {"columns": "full", "rows": 5}},
+   {"type": "statistics-graph", "title": "Spreizung (Ø)", "entities": [{"entity": "sensor.nibe_startwert_automatik_spreizung_beim_heizen_heute", "name": "Spreizung", "color": "purple"}], "grid_options": {"columns": "full", "rows": 5}},
+   {"type": "statistics-graph", "title": "Durchfluss beim Heizen (Ø)", "entities": [{"entity": "sensor.nibe_startwert_automatik_durchfluss_beim_heizen_heute", "name": "Durchfluss", "color": "cyan"}], "grid_options": {"columns": "full", "rows": 5}},
+   {"type": "heading", "heading": "Letzte 12 Monate (pro Monat)"},
+   {"type": "statistics-graph", "title": "Vorlauf und Rücklauf (Ø)", "entities": [{"entity": "sensor.wp_supply", "name": "Vorlauf Ist", "color": "red"}, {"entity": "sensor.wp_supply_calc", "name": "Vorlauf Soll", "color": "orange"}, {"entity": "sensor.wp_return", "name": "Rücklauf", "color": "blue"}], "grid_options": {"columns": "full", "rows": 5}},
+   {"type": "statistics-graph", "title": "Spreizung (Ø)", "entities": [{"entity": "sensor.nibe_startwert_automatik_spreizung_beim_heizen_heute", "name": "Spreizung", "color": "purple"}], "grid_options": {"columns": "full", "rows": 5}},
+   {"type": "statistics-graph", "title": "Durchfluss beim Heizen (Ø)", "entities": [{"entity": "sensor.nibe_startwert_automatik_durchfluss_beim_heizen_heute", "name": "Durchfluss", "color": "cyan"}], "grid_options": {"columns": "full", "rows": 5}},
+   {"type": "markdown", "grid_options": {"columns": "full"}}
+  ]}
+ ]],
+ ["Einstellungen", [
+  {"type": "grid", "column_span": 3, "cards": [
+   {"type": "heading", "heading": "Automatik"},
+   {"type": "tile", "name": "Automatik (an / aus)", "entity": "switch.nibe_startwert_automatik_gm_automatik", "grid_options": {"columns": 12}},
+   {"type": "tile", "name": "Pause", "entity": "select.nibe_startwert_automatik_pause", "grid_options": {"columns": 12}},
+   {"type": "tile", "name": "Jetzt prüfen", "entity": "button.nibe_startwert_automatik_jetzt_prufen", "grid_options": {"columns": 12}},
+   {"type": "tile", "name": "Status", "entity": "sensor.nibe_startwert_automatik_status", "grid_options": {"columns": 12}},
+   {"type": "tile", "name": "Zielwert", "entity": "sensor.nibe_startwert_automatik_zielwert", "grid_options": {"columns": 12}},
+   {"type": "tile", "name": "EEPROM-Schreibzugriffe", "entity": "sensor.nibe_startwert_automatik_schreibzugriffe", "grid_options": {"columns": 12}},
+   {"type": "tile", "name": "Letztes Ergebnis", "entity": "sensor.nibe_startwert_automatik_letztes_prufergebnis", "grid_options": {"columns": 12}},
+   {"type": "tile", "name": "Pause bis", "entity": "sensor.nibe_startwert_automatik_pause_bis", "grid_options": {"columns": 12}},
+   {"type": "tile", "name": "Fehler in Folge", "entity": "sensor.nibe_startwert_automatik_schreibfehler_in_folge", "grid_options": {"columns": 12}}
+  ]},
+  {"type": "grid", "column_span": 3, "cards": [
+   {"type": "heading", "heading": "Temperaturzonen"},
+   {"type": "tile", "name": "Startwert mild", "entity": "number.nibe_startwert_automatik_startwert_mild", "grid_options": {"columns": 12}},
+   {"type": "tile", "name": "Grenze mild / Übergang", "entity": "number.nibe_startwert_automatik_grenze_mild", "grid_options": {"columns": 12}},
+   {"type": "tile", "name": "Startwert Übergang", "entity": "number.nibe_startwert_automatik_startwert_ubergang", "grid_options": {"columns": 12}},
+   {"type": "tile", "name": "Grenze Übergang / kalt", "entity": "number.nibe_startwert_automatik_grenze_kalt", "grid_options": {"columns": 12}},
+   {"type": "tile", "name": "Startwert kalt", "entity": "number.nibe_startwert_automatik_startwert_kalt", "grid_options": {"columns": 12}},
+   {"type": "tile", "name": "Puffer (±)", "entity": "number.nibe_startwert_automatik_puffer_an_den_grenzen", "grid_options": {"columns": 12}},
+   {"type": "markdown", "grid_options": {"columns": "full"}}
+  ]},
+  {"type": "grid", "column_span": 3, "cards": [
+   {"type": "heading", "heading": "Prüfzeiten und Sperrzeit"},
+   {"type": "tile", "name": "1. Prüfung", "entity": "time.nibe_startwert_automatik_1_prufung", "grid_options": {"columns": 12}},
+   {"type": "tile", "name": "2. Prüfung", "entity": "time.nibe_startwert_automatik_2_prufung", "grid_options": {"columns": 12}},
+   {"type": "tile", "name": "1. Wiederholung", "entity": "time.nibe_startwert_automatik_wiederholung_1_prufung", "grid_options": {"columns": 12}},
+   {"type": "tile", "name": "2. Wiederholung", "entity": "time.nibe_startwert_automatik_wiederholung_2_prufung", "grid_options": {"columns": 12}},
+   {"type": "tile", "name": "Nächste Prüfung", "entity": "sensor.nibe_startwert_automatik_nachste_prufung", "grid_options": {"columns": 12}},
+   {"type": "tile", "name": "Letzte Änderung", "entity": "sensor.nibe_startwert_automatik_letzte_anderung", "grid_options": {"columns": 12}},
+   {"type": "tile", "name": "Sperrzeit nach Schreiben", "entity": "number.nibe_startwert_automatik_sperrzeit_nach_schreiben", "grid_options": {"columns": "full"}},
+   {"type": "markdown", "grid_options": {"columns": "full"}}
+  ]},
+  {"type": "grid", "column_span": 3, "cards": [
+   {"type": "heading", "heading": "Wunschtemperaturen"},
+   {"type": "tile", "name": "Im Haus", "entity": "number.nibe_startwert_automatik_gewunschte_raumtemperatur", "grid_options": {"columns": "full"}},
+   {"type": "tile", "name": "Im Referenzraum", "entity": "number.nibe_startwert_automatik_gewunschte_temperatur_im_referenzraum", "grid_options": {"columns": "full"}},
+   {"type": "markdown", "grid_options": {"columns": "full"}}
+  ]},
+  {"type": "grid", "column_span": 3, "cards": [
+   {"type": "heading", "heading": "Änderungsprotokoll"},
+   {"type": "markdown", "grid_options": {"columns": "full"}}
+  ]}
+ ]]
+]

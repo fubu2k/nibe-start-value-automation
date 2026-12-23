@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from homeassistant.components.sensor import ATTR_STATE_CLASS, SensorStateClass
-from homeassistant.const import ATTR_RESTORED, Platform
+from homeassistant.const import ATTR_RESTORED, STATE_ON, Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 
@@ -17,6 +17,9 @@ from .const import (
     CONF_ALARM_COUNT,
     CONF_BLOCK,
     CONF_CONNECTIVITY,
+    CONF_COOLING_ACTIVE_START,
+    CONF_COOLING_HOURS,
+    CONF_COOLING_SUPPLY_CALC,
     CONF_DEFROST,
     CONF_DEGREE_MINUTES,
     CONF_ENERGY,
@@ -50,6 +53,7 @@ from .const import (
     CONF_TIME_1_RETRY,
     CONF_TIME_2,
     CONF_TIME_2_RETRY,
+    DEW_POINT_MARGIN,
     DOMAIN,
 )
 from .coordinator import NibeGmConfigEntry
@@ -251,6 +255,18 @@ def _question(
         if present := _charts(charts):
             cards += [period, *present]
     return _topic(heading, cards, notes)
+
+
+def _shown_if(card: Card, entity: str, *, on: bool) -> Card:
+    """Show a card or a section only while an entity is on, or only while it is not.
+
+    "Not on" includes unknown and unavailable, so one of the two always shows.
+    """
+    wanted = {"state": STATE_ON} if on else {"state_not": STATE_ON}
+    return {
+        **card,
+        "visibility": [{"condition": "state", "entity": entity, **wanted}],
+    }
 
 
 def _has_mean(hass: HomeAssistant, registry: er.EntityRegistry, entity_id: str) -> bool:
@@ -687,6 +703,16 @@ _MACRO = """\
 """
 
 
+# Writes the state of a sensor with its unit, or a dash while it has none
+_VALUE_MACRO = """\
+{%- macro value(id, digits, unit) -%}
+{%- if states(id) | is_number -%}{{ show(states(id) | float, digits) }}{{ unit }}
+{%- else -%}–
+{%- endif -%}
+{%- endmacro -%}
+"""
+
+
 def _markdown_table(rows: str, columns: list[_COLUMN]) -> str:
     """Build a markdown table as a Jinja loop over the given rows."""
     header = "| " + " | ".join(column[0] for column in columns) + " |"
@@ -769,6 +795,8 @@ class _HistorySources:
     sensor: Callable[[str], str | None]
     # A source entity, but only if Home Assistant keeps long-term averages for it
     averaged: Callable[[str], str | None]
+    # A source for cooling, but only if it is turned on in myUplink
+    cooling: Callable[[str], str | None]
 
     def sensor_if(self, key: str, *needed: str) -> str | None:
         """Return an own sensor if all sources that its value needs are there.
@@ -1259,14 +1287,619 @@ def _heat_flow_question(own: _HistorySources, t: Texts) -> Card | None:
     )
 
 
-def _history_view(own: _HistorySources, t: Texts) -> list[Card | None]:
-    """Build the history page, one topic per question."""
-    return [
+def _cool_question(own: _HistorySources, t: Texts) -> Card | None:
+    """Show the temperatures indoors and outdoors in the cooling season."""
+    room_name = t("Raum", "Room")
+    reference_name = t("Referenzraum", "Reference room")
+    degree_days = (
+        own.sensor("cooling_degree_days"),
+        t("Kühlgradtage", "Cooling degree days"),
+        "amber",
+    )
+    return _question(
+        _heading(
+            t("Ist es kühl genug?", "Is it cool enough?"),
+            "mdi:home-thermometer",
+            "title",
+        ),
+        [
+            (
+                _day_heading(t),
+                [
+                    _history(
+                        t("Temperaturen", "Temperatures"),
+                        24,
+                        (own.source(CONF_ROOM), room_name, "deep-orange"),
+                        (
+                            own.source(CONF_REFERENCE_ROOM),
+                            reference_name,
+                            "deep-purple",
+                        ),
+                        (own.source(CONF_OUTDOOR), t("Außen", "Outdoor"), "teal"),
+                    ),
+                ],
+            ),
+            *(
+                (
+                    heading,
+                    [
+                        _lines(
+                            t("Raumtemperatur (Ø)", "Room temperature (Ø)"),
+                            days,
+                            period,
+                            (own.averaged(CONF_ROOM), room_name, "deep-orange"),
+                            (
+                                own.averaged(CONF_REFERENCE_ROOM),
+                                reference_name,
+                                "deep-purple",
+                            ),
+                        ),
+                        _statistics_many(
+                            t(
+                                "Kühlgradtage (Ø pro Tag)",
+                                "Cooling degree days (Ø per day)",
+                            ),
+                            (degree_days,),
+                            days=days,
+                            period=period,
+                            stat_types=["mean"],
+                            chart_type="bar",
+                        ),
+                    ],
+                )
+                for heading, days, period in _long_spans(t)
+            ),
+        ],
+        _note(
+            t(
+                "Kühlgradtage sagen, wie viel Kühlung ein Tag gebraucht hat: je "
+                "heißer der Tag, desto höher der Balken. An Tagen unter 24 °C im "
+                "Schnitt steht dort 0. Der Fußboden kühlt langsam. Bis du es im Raum "
+                "merkst, vergehen einige Stunden.",
+                "Cooling degree days say how much cooling a day needed: the hotter the "
+                "day, the higher the bar. On days with an average below 24 °C it is 0. "
+                "The floor cools slowly. It takes a few hours until you notice it in "
+                "the room.",
+            )
+        ),
+    )
+
+
+def _calm_cooling_question(own: _HistorySources, t: Texts) -> Card | None:
+    """Show how the compressor runs while cooling, its starts and stops."""
+    starts = (
+        (own.sensor("cooling_starts_today"), t("Kühlstarts", "Cooling starts"), "blue"),
+        (
+            own.sensor("cooling_aborts_today"),
+            t("Abbrüche an der Grenze", "Stops at the limit"),
+            "red",
+        ),
+    )
+    degree_minutes = own.sensor("degree_minutes")
+    active_start = own.cooling(CONF_COOLING_ACTIVE_START)
+    return _question(
+        _heading(
+            t("Läuft sie ruhig?", "Does it run calmly?"), "mdi:sine-wave", "title"
+        ),
+        [
+            (
+                _day_heading(t),
+                [
+                    _history(
+                        t("Verdichterfrequenz", "Compressor frequency"),
+                        24,
+                        (own.source(CONF_FREQUENCY), t("Ist", "Actual"), "green"),
+                        (
+                            own.source(CONF_FREQUENCY_REQUESTED),
+                            t("Soll", "Requested"),
+                            "amber",
+                        ),
+                    ),
+                    _history(
+                        t("Gradminuten", "Degree minutes"),
+                        24,
+                        (degree_minutes, t("Gradminuten", "Degree minutes"), "blue"),
+                        (
+                            active_start,
+                            t("Start aktive Kühlung", "Start active cooling"),
+                            "red",
+                        ),
+                    )
+                    if degree_minutes
+                    else None,
+                    _bars(
+                        t(
+                            "Kühlstarts und Abbrüche (pro Stunde)",
+                            "Cooling starts and stops at the limit (per hour)",
+                        ),
+                        *PER_HOUR,
+                        *starts,
+                    ),
+                ],
+            ),
+            *(
+                (
+                    heading,
+                    [
+                        _bars(
+                            t(
+                                "Kühlstarts und Abbrüche",
+                                "Cooling starts and stops at the limit",
+                            ),
+                            days,
+                            period,
+                            *starts,
+                        ),
+                        _lines(
+                            t("Laufzeit pro Kühlstart", "Runtime per cooling start"),
+                            days,
+                            period,
+                            (
+                                own.sensor("cooling_runtime_per_start"),
+                                t("Laufzeit", "Runtime"),
+                                "green",
+                            ),
+                        ),
+                    ],
+                )
+                for heading, days, period in _long_spans(t)
+            ),
+        ],
+        _note(
+            t(
+                "Wenige lange Läufe sind gut. Ein Abbruch an der Grenze heißt: Das "
+                "Wasser zum Fußboden wurde zu kalt, und die Wärmepumpe hat "
+                "abgeschaltet. Das kommt vor, wenn der Fußboden schon kalt ist. In "
+                "einer Pause nimmt er wieder Wärme auf.",
+                "A few long runs are good. A stop at the limit means: the water to the "
+                "floor got too cold and the heat pump switched off. This happens when "
+                "the floor is already cold. During a pause, the floor takes up heat "
+                "again.",
+            )
+            + (
+                t(
+                    " Die Gradminuten sagen der Wärmepumpe, wann sie anspringen soll. "
+                    "Zum Kühlen startet sie an der Linie „Start aktive Kühlung“.",
+                    " The degree minutes tell the heat pump when to start. For cooling "
+                    "it starts at the line “Start active cooling”.",
+                )
+                if degree_minutes and active_start
+                else ""
+            )
+        ),
+    )
+
+
+def _cooling_electricity_question(own: _HistorySources, t: Texts) -> Card | None:
+    """Show the electricity for cooling and the cold it gives."""
+    electricity = (
+        own.sensor("cooling_electricity_today"),
+        t("Strom", "Electricity"),
+        "amber",
+    )
+    cold = (own.sensor("cooling_cold_today"), t("Kälte", "Cooling energy"), "blue")
+    title = (
+        t("Kälte und Strom", "Cooling energy and electricity")
+        if cold[0] and electricity[0]
+        else t("Kälte", "Cooling energy")
+        if cold[0]
+        else t("Strom fürs Kühlen", "Electricity for cooling")
+    )
+    performance = own.sensor("cooling_performance")
+    return _question(
+        _heading(
+            t("Wie viel Strom braucht sie?", "How much electricity does it need?"),
+            "mdi:lightning-bolt",
+            "title",
+        ),
+        [
+            (
+                _day_heading(t),
+                [
+                    _bars(
+                        t(
+                            "Strom fürs Kühlen (pro Stunde)",
+                            "Electricity for cooling (per hour)",
+                        ),
+                        *PER_HOUR,
+                        electricity,
+                    ),
+                ],
+            ),
+            *(
+                (
+                    heading,
+                    [
+                        _bars(title, days, period, cold, electricity),
+                        _lines(
+                            t(
+                                "Arbeitszahl Kühlen (Ø, Schätzung)",
+                                "Cooling performance factor (Ø, estimate)",
+                            ),
+                            days,
+                            period,
+                            (
+                                performance,
+                                t("Arbeitszahl", "Performance factor"),
+                                "green",
+                            ),
+                        ),
+                    ],
+                )
+                for heading, days, period in _long_spans(t)
+            ),
+        ],
+        _note(
+            t(
+                "An heißen Tagen braucht die Wärmepumpe mehr Strom, das ist normal.",
+                "On hot days the heat pump needs more electricity, which is normal.",
+            )
+            + (
+                t(
+                    " Die Arbeitszahl sagt, wie viel Kälte aus 1 kWh Strom wird. "
+                    "Höher ist besser. Sie ist eine Schätzung aus den letzten 7 Tagen.",
+                    " The performance factor says how much cooling you get from 1 kWh "
+                    "of electricity. Higher is better. It is an estimate from the last "
+                    "7 days.",
+                )
+                if performance
+                else ""
+            )
+        ),
+    )
+
+
+def _cold_flow_question(own: _HistorySources, t: Texts) -> Card | None:
+    """Show the water to the floor while cooling and its limits."""
+    dew_point = own.sensor("dew_point")
+    return _question(
+        _heading(
+            t("Fließt die Kälte gut ab?", "Does the cold flow well?"),
+            "mdi:waves-arrow-right",
+            "title",
+        ),
+        [
+            (
+                _day_heading(t),
+                [
+                    _history(
+                        t("Vorlauf und Rücklauf", "Supply and return"),
+                        24,
+                        (
+                            own.source(CONF_SUPPLY),
+                            t("Vorlauf Ist", "Supply now"),
+                            "red",
+                        ),
+                        (
+                            own.cooling(CONF_COOLING_SUPPLY_CALC),
+                            t("Vorlauf Soll Kühlen", "Supply target for cooling"),
+                            "orange",
+                        ),
+                        (own.source(CONF_RETURN), t("Rücklauf", "Return"), "blue"),
+                        (
+                            own.sensor("cooling_supply_min"),
+                            t("Mindestvorlauf", "Minimum supply"),
+                            "purple",
+                        ),
+                        (dew_point, t("Taupunkt", "Dew point"), "teal"),
+                    ),
+                ],
+            ),
+            *(
+                (
+                    heading,
+                    [
+                        _lines(
+                            t(
+                                "Spreizung beim Kühlen (Ø)",
+                                "Return minus supply while cooling (Ø)",
+                            ),
+                            days,
+                            period,
+                            (
+                                own.sensor("cooling_spread_today"),
+                                t("Spreizung", "Return − supply"),
+                                "purple",
+                            ),
+                        ),
+                        _lines(
+                            t("Durchfluss beim Kühlen (Ø)", "Flow while cooling (Ø)"),
+                            days,
+                            period,
+                            (
+                                own.sensor("cooling_flow_today"),
+                                t("Durchfluss", "Flow"),
+                                "cyan",
+                            ),
+                        ),
+                    ],
+                )
+                for heading, days, period in _long_spans(t)
+            ),
+        ],
+        _note(
+            t(
+                "Vorlauf heißt das Wasser zum Fußboden, Rücklauf das Wasser zurück. "
+                "Beim Kühlen ist der Rücklauf wärmer. Der Vorlauf soll über der Linie "
+                "„Mindestvorlauf“ bleiben. Erreicht er sie, schaltet die Wärmepumpe "
+                "ab.",
+                "Supply is the water to the floor, return is the water that comes "
+                "back. While cooling, the return is warmer. The supply should stay "
+                "above the line “Minimum supply”. If it gets there, the heat pump "
+                "switches off.",
+            )
+            + (
+                t(
+                    " Kommt er dem Taupunkt zu nah, kann der Boden feucht werden.",
+                    " If it gets too close to the dew point, the floor can get damp.",
+                )
+                if dew_point
+                else ""
+            )
+        ),
+    )
+
+
+def _history_view(
+    own: _HistorySources, cooling_view: str | None, t: Texts
+) -> list[Card | None]:
+    """Build the history page, one topic per question.
+
+    While cooling is evaluated, the page has both versions of the questions, and
+    "Cooling view active" decides which ones show. Without it there is no
+    condition at all.
+    """
+    heating = [
         _warm_question(own, t),
         _calm_question(own, t),
         _electricity_question(own, t),
         _heat_flow_question(own, t),
     ]
+    if cooling_view is None:
+        return heating
+    cooling = [
+        _cool_question(own, t),
+        _calm_cooling_question(own, t),
+        _cooling_electricity_question(own, t),
+        _cold_flow_question(own, t),
+    ]
+    return [
+        section and _shown_if(section, cooling_view, on=on)
+        for sections, on in ((heating, False), (cooling, True))
+        for section in sections
+    ]
+
+
+def _cooling_overview(
+    sensor: Callable[[str], str | None], cooling_view: str | None, t: Texts
+) -> list[Card]:
+    """Build the block for the overview that only shows in the cooling view.
+
+    The targets come from the attributes of the sensors, so they always fit the
+    settings.
+    """
+    if cooling_view is None:
+        return []
+    at_least = "[[mind.||at least]]"
+    # Each one has: sensor, name, digits, unit and target.
+    figures: tuple[tuple[str, str, int, str, str], ...] = (
+        (
+            "cooling_starts_today",
+            "[[Starts heute||Starts today]]",
+            0,
+            "",
+            "[[höchstens||at most]] {{ show(state_attr('%s', 'own_target_max'), 0) }}",
+        ),
+        (
+            "cooling_runtime_per_start",
+            "[[Laufzeit pro Start (7 Tage)||Runtime per start (7 days)]]",
+            0,
+            " min",
+            at_least + " {{ show(state_attr('%s', 'own_target_min'), 0) }} min",
+        ),
+        (
+            "cooling_aborts_today",
+            "[[Abbrüche an der Grenze heute||Stops at the limit today]]",
+            0,
+            "",
+            "–",
+        ),
+        (
+            "cooling_flow_today",
+            "[[Durchfluss heute||Water flow today]]",
+            1,
+            " l/min",
+            at_least + " {{ show(state_attr('%s', 'minimum')) }} l/min",
+        ),
+        (
+            "dew_point_margin",
+            "[[Abstand zum Taupunkt||Margin to the dew point]]",
+            1,
+            " K",
+            f"{at_least} {DEW_POINT_MARGIN:.0f} K",
+        ),
+    )
+    present = [
+        (entity, name, digits, unit, target)
+        for key, name, digits, unit, target in figures
+        if (entity := sensor(key)) is not None
+    ]
+    if not present:
+        return []
+    rows = "\n".join(
+        f"| {name} | {{{{ value('{entity}', {digits}, '{unit}') }}}} "
+        f"| {target.replace('%s', entity)} |"
+        for entity, name, digits, unit, target in present
+    )
+    notes = (
+        "[[Die Zielwerte für Starts und Laufzeit sind unsere eigenen, keine Vorgabe "
+        "von NIBE.||The targets for starts and runtime are our own, not from NIBE.]]"
+    )
+    if sensor("dew_point_margin"):
+        notes += (
+            " [[Auch der Abstand zum Taupunkt ist unser eigener Wert.||"
+            "The margin to the dew point is our own value too.]]"
+        )
+    if sensor("cooling_flow_today"):
+        notes += (
+            " [[Der Mindestdurchfluss kommt aus deinen Einstellungen. Voreingestellt "
+            "ist der Wert der F2040-8 aus dem NIBE-Handbuch.||"
+            "The minimum water flow comes from your settings. The default is the "
+            "value of the F2040-8 from the NIBE manual.]]"
+        )
+    table = {
+        "type": "markdown",
+        "content": t.template(
+            f"{_MACRO}{_VALUE_MACRO}"
+            "| [[Wert||Value]] | [[Bei dir||Yours]] | [[Zielwert||Target]] |\n"
+            f"|:--|--:|--:|\n{rows}\n\n{notes}"
+        ),
+        "grid_options": {"columns": "full"},
+    }
+    heading = _heading(t("Kühlung", "Cooling"), "mdi:snowflake-thermometer")
+    return [_shown_if(card, cooling_view, on=True) for card in (heading, table)]
+
+
+def _cooling_details(
+    own: Callable[[Platform, str], str | None],
+    cooling: Callable[[str], str | None],
+    t: Texts,
+) -> Card | None:
+    """Build the topic with every reading for cooling."""
+
+    def reading(key: str, name: str, color: str) -> Card | None:
+        """Build a tile for an own sensor."""
+        return _tile(own(Platform.SENSOR, key), name, color=color)
+
+    if own(Platform.BINARY_SENSOR, "cooling_view") is None:
+        return None
+    return _topic(
+        _heading(t("Kühlung", "Cooling"), "mdi:snowflake-thermometer", "title"),
+        _row(
+            _tile(
+                own(Platform.BINARY_SENSOR, "cooling_active"),
+                t("Kühlt gerade", "Cooling now"),
+                color="blue",
+            ),
+            _tile(
+                own(Platform.BINARY_SENSOR, "cooling_season"),
+                t("Kühlsaison", "Cooling season"),
+                color="blue",
+            ),
+            reading(
+                "cooling_starts_today", t("Starts heute", "Starts today"), "orange"
+            ),
+            reading(
+                "cooling_runtime_today", t("Laufzeit heute", "Runtime today"), "green"
+            ),
+            reading(
+                "cooling_runtime_per_start_today",
+                t("Pro Start heute", "Per start today"),
+                "green",
+            ),
+            reading(
+                "cooling_runtime_per_start",
+                t("Pro Start (7 Tage)", "Per start (7 days)"),
+                "green",
+            ),
+            reading("cooling_aborts_today", t("Abbrüche heute", "Limit stops"), "red"),
+            reading(
+                "cooling_abort_share",
+                t("Abbrüche (7 Tage)", "Limit stops (7 d)"),
+                "red",
+            ),
+            _tile(
+                cooling(CONF_COOLING_SUPPLY_CALC),
+                t("Vorlauf Soll", "Supply target"),
+                color="orange",
+            ),
+            reading("cooling_supply_min", t("Mindestvorlauf", "Min. supply"), "purple"),
+            reading(
+                "cooling_spread_today", t("Spreizung", "Return − supply"), "purple"
+            ),
+            reading("cooling_flow_today", t("Durchfluss", "Water flow"), "cyan"),
+            reading("cooling_frequency_today", t("Frequenz Ø", "Frequency Ø"), "green"),
+            reading("cooling_cold_today", t("Kälte heute", "Cold today"), "blue"),
+            reading(
+                "cooling_electricity_today", t("Strom heute", "Energy today"), "amber"
+            ),
+            reading(
+                "cooling_performance", t("Arbeitszahl", "Performance factor"), "green"
+            ),
+            reading(
+                "cooling_degree_days",
+                t("Gradtage gestern", "Degree days"),
+                "amber",
+            ),
+            _tile(
+                cooling(CONF_COOLING_HOURS),
+                t("Kühlstunden", "Cooling hours"),
+                color="grey",
+            ),
+            reading("dew_point", t("Taupunkt", "Dew point"), "teal"),
+            reading(
+                "dew_point_margin", t("Abstand Taupunkt", "Dew point margin"), "teal"
+            ),
+        ),
+        _note(
+            t(
+                "Beim Kühlen fließt kühles Wasser durch den Fußboden und nimmt Wärme "
+                "aus dem Raum mit. Das Wasser zum Fußboden heißt Vorlauf. Er darf "
+                "nicht kälter werden als der Mindestvorlauf, sonst kann der Boden "
+                "feucht werden. An dieser Grenze schaltet die Wärmepumpe ab. Das zählt "
+                "hier als Abbruch.",
+                "While cooling, cool water flows through the floor and takes heat out "
+                "of the room. The water to the floor is called supply. It must not get "
+                "colder than the minimum supply, otherwise the floor can get damp. At "
+                "this limit the heat pump switches off. Here this counts as a limit "
+                "stop.",
+            )
+        ),
+        _note(
+            t(
+                "Spreizung ist Rücklauf minus Vorlauf. Die Arbeitszahl (7 Tage, "
+                "Schätzung) sagt, wie viel Kälte aus 1 kWh Strom wird. Kühlgradtage "
+                "sagen, wie viel Kühlung der Tag gebraucht hat (nach Eurostat). Die "
+                "Integration liest fürs Kühlen nur und ändert nichts an der "
+                "Wärmepumpe.",
+                "Return minus supply is how much the water warms up in the floor. The "
+                "performance factor (7 days, estimate) says how much cooling you get "
+                "from 1 kWh of electricity. Cooling degree days say how much cooling "
+                "the day needed (Eurostat). For cooling, the integration only reads. "
+                "It changes nothing on the heat pump.",
+            )
+        ),
+    )
+
+
+def _view_selection(entity: str | None, t: Texts) -> Card | None:
+    """Build the selection of the view. It changes the display only.
+
+    It is only there while cooling is evaluated.
+    """
+    if entity is None:
+        return None
+    return _topic(
+        _heading(t("Ansicht", "View"), "mdi:swap-horizontal", "title"),
+        _tile(
+            entity,
+            t("Ansicht", "View"),
+            "full",
+            features=[{"type": "select-options"}],
+        ),
+        _note(
+            t(
+                "Auto wählt in der Kühlsaison Kühlen, sonst Heizen. Der Sensor "
+                "„Kühl-Ansicht aktiv“ zeigt, was gerade gilt. Davon hängt ab, welche "
+                "Grafiken die Seite „Verlauf“ zeigt und ob die Übersicht Werte zur "
+                "Kühlung hat. Die Auswahl ändert nichts an der Wärmepumpe.",
+                "Auto picks cooling in the cooling season, otherwise heating. The "
+                "sensor “Cooling view active” shows what applies right now. It decides "
+                "which charts the page “History” shows and whether the overview has "
+                "figures for cooling. The selection changes nothing on the heat pump.",
+            )
+        ),
+    )
 
 
 @callback
@@ -1314,6 +1947,8 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
         )
 
     button = own(Platform.BUTTON, "check_now")
+    # Only there while cooling is evaluated
+    cooling_view = own(Platform.BINARY_SENSOR, "cooling_view")
     settings = entry.runtime_data.settings
     t = entry.runtime_data.texts
 
@@ -1352,33 +1987,6 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
             _tile(sensor("paused_until"), t("Pause bis", "Paused until")),
             _tile(sensor("errors"), t("Fehler in Folge", "Errors in a row")),
         ),
-    )
-    # Only there while cooling is evaluated. It changes the display only.
-    view_select = own(Platform.SELECT, "view")
-    view = (
-        _topic(
-            _heading(t("Ansicht", "View"), "mdi:swap-horizontal", "title"),
-            _tile(
-                view_select,
-                t("Ansicht", "View"),
-                "full",
-                features=[{"type": "select-options"}],
-            ),
-            _note(
-                t(
-                    "Auto wählt in der Kühlsaison Kühlen, sonst Heizen. Der "
-                    "Sensor „Kühl-Ansicht aktiv“ zeigt, was gerade gilt. "
-                    "Grafiken fürs Kühlen gibt es noch nicht. Die Auswahl "
-                    "ändert nichts an der Wärmepumpe.",
-                    "Auto picks cooling in the cooling season, otherwise "
-                    "heating. The sensor “Cooling view active” shows what "
-                    "applies right now. There are no charts for cooling yet. "
-                    "The selection changes nothing on the heat pump.",
-                )
-            ),
-        )
-        if view_select
-        else None
     )
     zones = _topic(
         # Ordered from warm to cold, like on a thermometer.
@@ -2117,7 +2725,9 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
             source=source,
             sensor=sensor,
             averaged=averaged,
+            cooling=entry.runtime_data.cooling_source,
         ),
+        cooling_view,
         t,
     )
 
@@ -2174,6 +2784,7 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                     ),
                     _tile(source(CONF_ALARM), t("Alarm", "Alarm"), color="red"),
                 ),
+                *_cooling_overview(sensor, cooling_view, t),
             ]
         ),
         _section(
@@ -2215,6 +2826,7 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 circuit,
                 temperatures,
                 hot_water,
+                _cooling_details(own, entry.runtime_data.cooling_source, t),
                 efficiency,
                 safety,
             ),
@@ -2223,7 +2835,7 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 t("Einstellungen", "Settings"),
                 "einstellungen",
                 automation,
-                view,
+                _view_selection(own(Platform.SELECT, "view"), t),
                 zones,
                 schedule,
                 rooms,

@@ -246,9 +246,9 @@ Without the evaluation there are no entities and no hints about cooling.
 
 The 0.5 K, 3 minutes, 24 hours and 72 hours are our own values.
 
-**View:** the selection *View* has *Auto*, *Heating* and *Cooling*. *Cooling view active* is on if the view is *Cooling*, or if it is *Auto* and the cooling season is on. The dashboard will use this one entity to switch its charts. You change the view on the dashboard under *Settings*, as soon as cooling is evaluated.
+**View:** the selection *View* has *Auto*, *Heating* and *Cooling*. *Cooling view active* is on if the view is *Cooling*, or if it is *Auto* and the cooling season is on. The dashboard uses this one entity to switch ([more](#cooling-on-the-dashboard)). You change the view on the dashboard under *Settings*, as soon as cooling is evaluated.
 
-**Sources:** the form finds them by the end of their myUplink ID, so names and language do not matter: 47374 (start cooling), 44270 (calculated supply temperature for cooling), 47343 (start active cooling), 44302 (cooling energy), 40737 (operating hours of cooling), 48731 (cooling curve), 48739 (cooling offset) and 47335 (time between heating and cooling). 47374 and 44302 are used so far, the others are for the charts and hints that follow. A source you never set is taken from your heat pump as soon as its entity is turned on, also if you saved the form while it was still turned off. A field that was filled in and that you cleared stays empty.
+**Sources:** the form finds them by the end of their myUplink ID, so names and language do not matter: 47374 (start cooling), 44270 (calculated supply temperature for cooling), 47343 (start active cooling), 44302 (cooling energy), 40737 (operating hours of cooling), 48731 (cooling curve), 48739 (cooling offset) and 47335 (time between heating and cooling). 47374, 44302, 44270, 47343 and 40737 are used so far, the others are for the hints that follow. A source you never set is taken from your heat pump as soon as its entity is turned on, also if you saved the form while it was still turned off. A field that was filled in and that you cleared stays empty.
 
 - **Source not selected:** its sensor does not exist. Without *Start cooling*, there is no sensor *Cooling season*.
 - **Source selected, but turned off or gone:** its sensor is unavailable, and *Settings → Repairs* names the entity to turn on. This also applies to *Automatic*.
@@ -272,6 +272,7 @@ They only exist while cooling is evaluated. All of them have long-term statistic
 | Cooling electricity today | Everything the heat pump uses while it cools | electricity meter |
 | Cooling performance factor (7 days, estimate) | Cooling energy divided by cooling electricity. Only from 1 kWh of electricity on | both of the above |
 | Cooling degree days yesterday | How much cooling the day needed | |
+| Minimum supply temperature for cooling | The value from your settings. It is not read from the heat pump. The chart of the supply needs it for its line | |
 | Dew point in the room, Supply margin to the dew point | See below | humidity and temperature of one room |
 
 *7 days* means today and the six days before.
@@ -302,7 +303,23 @@ Without the evaluation of cooling, everything is counted as before.
 | Margin to the dew point | at least 2 K | our own value, fixed. Trade sources name 1 to 2 K |
 | Cooling degree days | average outdoor temperature of the day minus 21 °C, only on days with an average of 24 °C or more | Eurostat, data set *nrg_chdd* |
 
-The three adjustable values are under *Configure → Cooling*. The sensors show them as attributes. They are not rated yet, the hints follow.
+The three adjustable values are under *Configure → Cooling*. The sensors show them as attributes, and the overview shows them next to your values. They are not rated yet, the hints follow.
+
+### Cooling on the dashboard
+
+While *Cooling view active* is on:
+
+- **Overview:** the block *Cooling* appears with the main figures and their targets.
+- **History:** the four questions show their charts for cooling. Otherwise they show the charts for heating.
+
+It switches at once, without reloading the page. If the sensor has no state, the charts for heating show. The page *Details* has the topic *Cooling* with every reading all year round. If cooling is not evaluated, the dashboard looks exactly as in 1.16.0.
+
+![Charts for cooling with simulated values](cooling-history.png)
+
+- **Supply and return:** the line *Minimum supply* is the value from your settings, not a reading. *Supply target for cooling* needs parameter 44270 and the dew point needs its two sensors. Without them, their lines are left out.
+- **Degree minutes:** the line *Start active cooling* is parameter 47343. We expect the degree minutes to rise to this line while the heat pump waits to cool. This could not be checked on a running system in winter.
+- **Cooling degree days:** each bar shows the average of the sensor *Cooling degree days yesterday*. So the bar of a day belongs to the day before. For 12 months, it is the average per day of the month.
+- **Runtime per cooling start and performance factor** are averages over 7 days, so their lines react slowly.
 
 **Not used:** *Cooling permitted* (parameter 48241). It is unclear whether it shows the one-time release of cooling by the installer or the current state. It only appears in the diagnostics.
 

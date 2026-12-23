@@ -650,6 +650,14 @@ COOLING_SENSORS: tuple[NibeGmSensorDescription, ...] = (
         native_unit_of_measurement="Kd",
         suggested_display_precision=1,
     ),
+    # The value from the settings. A chart can only draw a line for an entity.
+    _cooling(
+        "cooling_supply_min",
+        lambda cooling: cooling.supply_min,
+        device_class=SensorDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        suggested_display_precision=1,
+    ),
     _cooling(
         "dew_point",
         lambda cooling: cooling.dew_point,

@@ -843,10 +843,6 @@ async def test_view_on_the_settings_page(
     assert len(added) == 1
     assert_no_gaps(added)
     assert set(entities_in(added[0])) == {entity_id(hass, entry, "select", "view")}
-    # The other pages do not change in this step.
-    assert [view["sections"] for view in built["views"][:3]] == [
-        view["sections"] for view in without["views"][:3]
-    ]
 
     await change_options(hass, entry, cooling="off")
     assert async_build_dashboard(hass, entry) == without

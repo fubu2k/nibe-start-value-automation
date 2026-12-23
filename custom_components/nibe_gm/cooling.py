@@ -253,6 +253,8 @@ class CoolingFigures:
     electricity_today: float | None = None
     performance: float | None = None
     degree_days: float | None = None
+    # From the settings, not measured
+    supply_min: float | None = None
     dew_point: float | None = None
     dew_point_margin: float | None = None
 

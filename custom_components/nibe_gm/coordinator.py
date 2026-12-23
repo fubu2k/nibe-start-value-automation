@@ -1324,6 +1324,10 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         """Return whether a source for cooling is selected and usable."""
         return key in self.cooling_sources and key not in self.cooling_missing()
 
+    def cooling_source(self, key: str) -> str | None:
+        """Return a source for cooling unless it is gone or turned off."""
+        return self.cooling_sources[key] if self.cooling_source_available(key) else None
+
     @callback
     def _async_check_cooling_sources(self) -> None:
         """Name the entities to turn on if a source for cooling is missing."""
@@ -1547,6 +1551,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
                 else None
             ),
             degree_days=None if degree_days is None else round(degree_days, 1),
+            supply_min=self.settings.cooling_supply_min,
             dew_point=dew,
             dew_point_margin=margin,
         )

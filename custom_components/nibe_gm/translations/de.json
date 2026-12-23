@@ -745,6 +745,9 @@
       "cooling_degree_days": {
         "name": "Kühlgradtage gestern"
       },
+      "cooling_supply_min": {
+        "name": "Mindestvorlauf Kühlung"
+      },
       "dew_point": {
         "name": "Taupunkt im Raum"
       },
