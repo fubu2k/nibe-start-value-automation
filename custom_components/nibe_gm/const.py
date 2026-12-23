@@ -188,6 +188,8 @@ TIME_KEYS: Final = (CONF_TIME_1, CONF_TIME_1_RETRY, CONF_TIME_2, CONF_TIME_2_RET
 # From this compressor frequency on, the output counts as high. This is our own
 # value, NIBE does not name one.
 DEFAULT_HIGH_OUTPUT_FROM: Final = 50.0
+# Minimum flow while heating of the F2040-8: 0.12 l/s (NIBE, IHB 231846-8)
+DEFAULT_FLOW_MIN: Final = 7.2
 
 DEFAULT_OPTIONS: Final[dict[str, object]] = {
     CONF_STAGE_WARM: -300,
@@ -209,8 +211,7 @@ DEFAULT_OPTIONS: Final[dict[str, object]] = {
     CONF_SHOW_DASHBOARD: True,
     CONF_RUNTIME_MIN: 45,
     CONF_RUNTIME_GOOD: 60,
-    # Minimum flow while heating of the F2040-8: 0.12 l/s (NIBE, IHB 231846-8)
-    CONF_FLOW_MIN: 7.2,
+    CONF_FLOW_MIN: DEFAULT_FLOW_MIN,
     CONF_HIGH_OUTPUT_FROM: DEFAULT_HIGH_OUTPUT_FROM,
     CONF_ADD_HEAT_DIFF: 700,
     CONF_ROOM_TARGET: 21.0,

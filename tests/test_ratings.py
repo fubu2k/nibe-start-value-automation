@@ -156,18 +156,45 @@ def test_spread_needs_half_an_hour(spread: float) -> None:
 def test_minimum_flow() -> None:
     """The flow is compared with the minimum of the own outdoor unit."""
     flow = "Durchfluss beim Heizen (heute)"
-    assert rate(flow=7.2) == {flow: "✅"}
-    assert rate(flow=7.1) == {flow: "⚠️"}
+    enough = {"flow_minutes": 30}
+    assert rate(flow=7.2, **enough) == {flow: "✅"}
+    assert rate(flow=7.1, **enough) == {flow: "⚠️"}
     # Never a problem: the heating pump regulates the flow itself.
-    assert rate(flow=2.0) == {flow: "⚠️"}
-    assert rate(flow=6.0, flow_min=5.4) == {flow: "✅"}
-    assert rate(flow=14.0, flow_min=15.0) == {flow: "⚠️"}
-    (row,) = checks(Values(flow=6.0))
+    assert rate(flow=2.0, **enough) == {flow: "⚠️"}
+    assert rate(flow=6.0, flow_min=5.4, **enough) == {flow: "✅"}
+    assert rate(flow=14.0, flow_min=15.0, **enough) == {flow: "⚠️"}
+    (row,) = checks(Values(flow=6.0, flow_minutes=30))
     assert row.guide == "mind. 7,2 l/min"
     assert row.hint == (
         "Es fließt zu wenig Wasser. Prüfe Schmutzfilter und Ventile. Lass die "
         "Heizungspumpe auf Automatik."
     )
+
+
+@pytest.mark.parametrize("flow", [2.0, 9.0])
+def test_flow_needs_half_an_hour(flow: float) -> None:
+    """With less than 30 minutes of heating the flow is not rated."""
+    (row,) = checks(Values(flow=flow, flow_minutes=29))
+    assert row.level is None
+    assert row.guide == "erst ab 30 min Messzeit"
+    assert row.hint == ""
+
+
+@pytest.mark.parametrize(
+    ("flow", "minutes", "enough_water"),
+    [(8.0, 60, True), (6.0, 60, False), (8.0, 10, False), (None, 0, False)],
+)
+def test_large_spread_does_not_contradict_the_flow(
+    flow: float | None, minutes: float, enough_water: bool
+) -> None:
+    """With a good flow, the hint does not claim that too little water flows."""
+    values = Values(
+        spread_high=9.0, spread_high_minutes=60, flow=flow, flow_minutes=minutes
+    )
+    row = checks(values)[0]
+    assert row.level is Level.NOTICE
+    assert ("es fließt genug Wasser" in row.hint) is enough_water
+    assert ("Es fließt zu wenig Wasser" in row.hint) is not enough_water
 
 
 def describe(**values: object) -> tuple[Level, str]:

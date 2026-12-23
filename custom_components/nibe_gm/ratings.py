@@ -31,6 +31,7 @@ from datetime import datetime
 from enum import IntEnum
 from typing import Any
 
+from .const import DEFAULT_FLOW_MIN, DEFAULT_HIGH_OUTPUT_FROM
 from .logic import CheckResult
 from .texts import GERMAN, Texts
 
@@ -69,8 +70,8 @@ MARGIN_GOOD, MARGIN_PROBLEM = 300, 100
 SPREAD_GOOD = (5, 7)
 SPREAD_ACCEPTABLE = (3, 8)
 SPREAD_LOW_OUTPUT = (3, 5)
-# Minutes at high output a day needs before its spread is rated
-SPREAD_MIN_MINUTES = 30
+# Minutes of readings a day needs before its spread or flow is rated
+RATING_MIN_MINUTES = 30
 
 
 @dataclass(frozen=True, slots=True)
@@ -191,9 +192,10 @@ class Values:
     spread_low: float | None = None
     spread_high: float | None = None
     spread_high_minutes: float = 0.0
-    high_output_from: float = 50.0
+    high_output_from: float = DEFAULT_HIGH_OUTPUT_FROM
     flow: float | None = None
-    flow_min: float = 7.2
+    flow_minutes: float = 0.0
+    flow_min: float = DEFAULT_FLOW_MIN
     hot_water_top: float | None = None
     hot_water_min: float = 38.0
     legionella_days: float | None = None
@@ -598,6 +600,24 @@ def _too_little_water(t: Texts) -> str:
     )
 
 
+def _too_early(t: Texts) -> str:
+    """Say that a value is only rated later."""
+    return t(
+        f"erst ab {RATING_MIN_MINUTES} min Messzeit",
+        f"only after {RATING_MIN_MINUTES} min of readings",
+    )
+
+
+def _rate_flow(values: Values) -> Level | None:
+    """Rate the flow, None without enough readings.
+
+    The heating pump regulates the flow itself, so too little is no alarm.
+    """
+    if values.flow is None or values.flow_minutes < RATING_MIN_MINUTES:
+        return None
+    return Level.GOOD if values.flow >= values.flow_min else Level.NOTICE
+
+
 def _spread_high(values: Values, spread: float, t: Texts) -> Check:
     """Rate the spread at high output, once there are enough readings."""
     hint = ""
@@ -607,11 +627,8 @@ def _spread_high(values: Values, spread: float, t: Texts) -> Check:
     )
     # Between good and a warning, the row is only shown.
     level: Level | None = None
-    if values.spread_high_minutes < SPREAD_MIN_MINUTES:
-        guide = t(
-            f"erst ab {SPREAD_MIN_MINUTES} min Messzeit",
-            f"only after {SPREAD_MIN_MINUTES} min of readings",
-        )
+    if values.spread_high_minutes < RATING_MIN_MINUTES:
+        guide = _too_early(t)
     elif SPREAD_GOOD[0] <= spread <= SPREAD_GOOD[1]:
         level = Level.GOOD
     elif spread < SPREAD_ACCEPTABLE[0]:
@@ -624,10 +641,21 @@ def _spread_high(values: Values, spread: float, t: Texts) -> Check:
         )
     elif spread > SPREAD_ACCEPTABLE[1]:
         level = Level.NOTICE
-        hint = t(
-            "Die Spreizung ist groß. ",
-            "The difference between supply and return is large. ",
-        ) + _too_little_water(t)
+        # Do not claim too little water if the measured flow is fine.
+        hint = (
+            t(
+                "Die Spreizung ist groß, aber es fließt genug Wasser. Beobachte, ob "
+                "das so bleibt.",
+                "The difference between supply and return is large, but enough water "
+                "is flowing. Watch whether it stays that way.",
+            )
+            if _rate_flow(values) is Level.GOOD
+            else t(
+                "Die Spreizung ist groß. ",
+                "The difference between supply and return is large. ",
+            )
+            + _too_little_water(t)
+        )
     return Check(
         t(
             f"Spreizung bei viel Leistung (heute, ab {values.high_output_from:.0f} Hz)",
@@ -667,17 +695,19 @@ def _circuit(values: Values, t: Texts) -> list[Check]:
     if values.spread_high is not None:
         rows.append(_spread_high(values, values.spread_high, t))
     if values.flow is not None:
+        level = _rate_flow(values)
         rows.append(
             Check(
                 t("Durchfluss beim Heizen (heute)", "Water flow while heating (today)"),
                 f"{t.number(values.flow)} l/min",
-                t(
+                _too_early(t)
+                if level is None
+                else t(
                     f"mind. {t.number(values.flow_min)} l/min",
                     f"at least {t.number(values.flow_min)} l/min",
                 ),
-                # The heating pump regulates the flow itself, so this is no alarm.
-                Level.GOOD if values.flow >= values.flow_min else Level.NOTICE,
-                _too_little_water(t),
+                level,
+                "" if level is None else _too_little_water(t),
             )
         )
     return rows

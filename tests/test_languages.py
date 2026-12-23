@@ -158,6 +158,7 @@ def every_values() -> Iterator[Values]:
                 spread_high=number,
                 spread_high_minutes=60,
                 flow=number,
+                flow_minutes=60,
                 hot_water_top=number,
                 legionella_days=number,
                 hot_water_share=0.2,
@@ -167,6 +168,8 @@ def every_values() -> Iterator[Values]:
             )
     yield Values(cop_month=3.0, cop_band=0, room_7d=21.0)
     yield Values(spread_high=4.0, spread_high_minutes=10)
+    yield Values(spread_high=9.0, spread_high_minutes=60, flow=9.0, flow_minutes=60)
+    yield Values(flow=5.0, flow_minutes=10)
 
 
 def test_ratings_in_english() -> None:

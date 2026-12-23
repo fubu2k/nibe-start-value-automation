@@ -199,6 +199,7 @@ class Monitoring:
     spread_high_today: float | None = None
     spread_high_minutes: float = 0.0
     flow_today: float | None = None
+    flow_minutes: float = 0.0
     hw_charges_today: int | None = None
     hw_runtime_today: float | None = None
     hw_energy_today: float | None = None
@@ -1041,6 +1042,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
                     spread_high_minutes=monitoring.spread_high_minutes,
                     high_output_from=self.settings.high_output_from,
                     flow=monitoring.flow_today,
+                    flow_minutes=monitoring.flow_minutes,
                     flow_min=self.settings.flow_min,
                     hot_water_top=monitoring.hot_water_top,
                     hot_water_min=self.settings.hot_water_min,
@@ -1148,6 +1150,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             spread_high_today=today_mean("spread_high"),
             spread_high_minutes=(0.0 if day is None else day.get("spread_high_s") / 60),
             flow_today=today_mean("flow"),
+            flow_minutes=0.0 if day is None else day.get("flow_s") / 60,
             hw_charges_today=None if day is None else round(day.get("hw_charges")),
             hw_runtime_today=(
                 None if day is None else round(day.get("hw_runtime") / 60)

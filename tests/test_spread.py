@@ -161,7 +161,8 @@ async def test_spread_reaches_the_overview(
     low = "Spreizung bei wenig Leistung (heute)"
     high = "Spreizung bei viel Leistung (heute, ab 60 Hz)"
     flow = "Durchfluss beim Heizen (heute)"
-    assert await heat(55, 30) == {low: "ℹ️", flow: "✅"}
+    assert await heat(55, 25) == {low: "ℹ️", flow: "ℹ️"}
+    assert await heat(55, 10) == {low: "ℹ️", flow: "✅"}
     assert await heat(60, 20) == {low: "ℹ️", high: "ℹ️", flow: "✅"}
     assert await heat(60, 15) == {low: "ℹ️", high: "⚠️", flow: "✅"}
 
