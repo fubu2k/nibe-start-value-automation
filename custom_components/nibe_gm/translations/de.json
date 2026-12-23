@@ -268,7 +268,8 @@
           "runtime_min": "Laufzeit pro Kaltstart: mindestens",
           "runtime_good": "Laufzeit pro Kaltstart: gut ab",
           "flow_min": "Mindestdurchfluss beim Heizen",
-          "high_output_from": "Viel Leistung ab (Verdichterfrequenz)"
+          "high_output_from": "Viel Leistung ab (Verdichterfrequenz)",
+          "mild_defrost_limit": "Abtauungen selten über (Außentemperatur)"
         },
         "data_description": {
           "show_dashboard": "Zeigt die Seite zur Wärmepumpe in der Seitenleiste. Schalte das aus, wenn du dein eigenes Dashboard baust.",
@@ -276,7 +277,8 @@
           "runtime_min": "Darunter zeigt die Übersicht bei Kälte ❗, bei mildem Wetter nur ⚠️. Standard 45 Minuten.",
           "runtime_good": "Ab hier zeigt die Übersicht ✅. Standard 60 Minuten.",
           "flow_min": "So viel Wasser muss beim Heizen mindestens fließen. Standard 7,2 l/min. Werte aus dem NIBE-Installateurhandbuch F2040 (IHB 231846-8): F2040-6 5,4 / F2040-8 7,2 / F2040-12 9,0 / F2040-16 15,0 l/min. Bei anderen Außengeräten steht der Wert im eigenen Handbuch.",
-          "high_output_from": "Ab dieser Frequenz bewertet die Übersicht die Spreizung (Vorlauf minus Rücklauf). Darunter zeigt sie sie nur an. 50 Hz ist unser eigener Wert, nicht von NIBE."
+          "high_output_from": "Ab dieser Frequenz bewertet die Übersicht die Spreizung (Vorlauf minus Rücklauf). Darunter zeigt sie sie nur an. 50 Hz ist unser eigener Wert, nicht von NIBE.",
+          "mild_defrost_limit": "Über dieser Temperatur sollte das Außengerät kaum noch abtauen. Ab 2 Abtauungen in 14 Tagen zeigt die Übersicht ⚠️. Darunter erst bei mehr als 3 Abtauungen über +7 °C am selben Tag. Gilt auch für die Push-Meldung. Standard +10 °C, das ist unser eigener Wert."
         }
       }
     },

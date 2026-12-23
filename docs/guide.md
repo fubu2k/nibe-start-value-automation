@@ -61,8 +61,8 @@ The **Status** sensor shows what is stopping a write right now, for example "Hea
 | Cold starts per year (projected) | below 5,500 | Fraunhofer ISE: 9 out of 10 systems stay below this |
 | Runtime per cold start | Below 10 minutes always ❗ (proven to be harmful). From 1 hour ✅. In cold weather below 45 minutes ❗. In mild weather only ⚠️ below 1 hour, because short runs are hard to avoid then | 10 minutes: EA Technology, BWP. 45 minutes and 1 hour: our own target, adjustable |
 | Defrosts per day | for information only, depends on the weather | |
-| Longest defrost | below 8 minutes (the F2040 stops after 8:20) | NIBE |
-| Defrosts above +7 °C | none | |
+| Longest defrost | about, for information only. ⚠️ only if there were at least 4 defrosts in 14 days and more than half of them were measured with 8 minutes or longer | the F2040 stops after 8:20 at the latest: NIBE technical manual F2040. 4 defrosts, half of them and 8 minutes: our own values |
+| Defrosts in mild weather (above +7 °C) | for information only. ⚠️ with more than 3 on the same day, or from 2 above +10 °C in 14 days on ([why](#defrosts-in-mild-weather)) | our own values. The +10 °C are adjustable |
 | Room temperature | within 1 °C of the temperature you want ✅, more than 2 °C off ❗. You can adjust the wanted temperature, the 1 and 2 °C are fixed. Each extra degree costs about 6 % more heating energy | our own target. Heating energy: German Environment Agency (UBA) |
 | Reference room (average of 24 hours) | within 1 °C of the temperature you want for this room ✅, otherwise ⚠️. Does not change the traffic light | our own target |
 | Heating curve | 7-day room average within ± 0.5 °C of the temperature you want | |
@@ -79,7 +79,23 @@ For orientation only, not as a rating: the average performance factor over a yea
 
 **Cold start and warm start:** A cold start means the compressor was standing still and starts again. A warm start comes right after a defrost, or when the heat pump switches between hot water and heating. The heat pump counts both, but only a cold start begins a new run. That is why the runtime per start only uses cold starts, and why the statistics show cold starts, warm starts and defrosts separately. For starts that Home Assistant has already recorded, the integration works out the type afterwards.
 
-You can change the guide values for the runtime, the minimum water flow and the limit between low and high output under *Configure → Dashboard, language and guide values*.
+You can change the guide values for the runtime, the minimum water flow, the limit between low and high output and the temperature above which defrosts are rare under *Configure → Dashboard, language and guide values*.
+
+### Defrosts in mild weather
+
+- **Defrosts at 6 to 10 °C are normal.** The outdoor unit is always a few degrees colder than the air. In damp weather, frost can form on it even if the air is well above zero. The heat pump briefly melts it.
+- **Up to +10 °C**, the overview only shows them. ⚠️ appears only with more than 3 defrosts above +7 °C **on the same day**. Defrosts above +10 °C count here too.
+- **Above +10 °C**, frost is rare. One defrost is still fine, ⚠️ appears from the second one within 14 days on. You can change the +10 °C under *Configure → Dashboard, language and guide values*.
+- The overview looks at the last 14 days. A ⚠️ can therefore stay for up to 14 days after the last unusual day.
+- **If you see ⚠️:** check whether leaves or dirt are stuck to the fins of the outdoor unit and whether the air can flow freely. If it stays like this, ask your heating installer.
+
+The +7 °C, the 3 defrosts per day, the 2 defrosts and the 14 days are our own values, NIBE does not name any.
+
+**Why is the length only "about"?** myUplink often reports new readings only every 5 minutes. A defrost of 6 minutes then looks like 5 or 10 minutes. That is why a single long defrost says nothing. Only if most of them look long, you get a hint, and there is no push message for it.
+
+**What NIBE says about the F2040** (technical manual): it usually defrosts after 37 minutes of running at the earliest and stops after 8 minutes 20 seconds at the latest.
+
+**Open question:** according to the same manual, the F2040 returns oil to the compressor after 3 hours of heating, as a "variant of the defrost". We do not know whether myUplink reports this as a defrost. If it does, it is counted like one here. The integration does nothing special about it. If you have observed this on your heat pump, please open an [issue](https://github.com/fubu2k/nibe-start-value-automation/issues).
 
 ### Supply minus return, and the water flow
 
@@ -211,7 +227,7 @@ Choose them under *Configure → Monitoring and push messages*. They are sent wi
 | Additional heat outside legionella protection | additional heat on for 15 minutes, but not while the hot water is heated up against legionella |
 | Additional heat about to start | degree minutes less than 100 DM above the point where the additional heat starts, for 10 minutes |
 | Hot water too cold | top of the tank (BT7) below the minimum for 2 hours |
-| Unusual defrost | defrost above +7 °C or up to the time limit, at most every 6 hours |
+| Unusual defrost | a defrost in mild weather begins, and it is the 4th or later above +7 °C on this day, or at least the 2nd above +10 °C (adjustable) in 14 days. At most every 6 hours. Never because of the length ([why](#defrosts-in-mild-weather)) |
 
 If you already have your own automation for cold hot water, turn one of the two off. Otherwise you get the message twice.
 

@@ -186,6 +186,7 @@ The sliders and times are on the dashboard under *Settings*. Everything else is 
 | say where push messages go | Notification |
 | change the language of the dashboard | Dashboard, language and guide values |
 | enter the minimum water flow of your outdoor unit ([values](docs/guide.md#supply-minus-return-and-the-water-flow)) | Dashboard, language and guide values |
+| change from which temperature on defrosts count as rare ([why](docs/guide.md#defrosts-in-mild-weather)) | Dashboard, language and guide values |
 
 **Example:** the sensors for the house and for the reference room are under *Sources, evaluation and weather forecast*:
 
@@ -223,7 +224,7 @@ The sliders and times are on the dashboard under *Settings*. Everything else is 
 | Start value | When the degree minutes fall to this number, the compressor starts. A lower number means fewer starts and longer runs. |
 | Compressor | The motor in the heat pump that produces the heat. |
 | Additional heat | The electric immersion heater. It helps out when the heat pump is not enough and uses a lot of electricity. |
-| Defrost | The outdoor unit melts its own ice. This is normal in cold, damp weather. |
+| Defrost | The outdoor unit melts its own ice. This is normal in damp weather, even at 6 to 10 °C ([more](docs/guide.md#defrosts-in-mild-weather)). |
 | Supply and return | The water that flows to the heating, and the cooler water that comes back. |
 | Performance factor | How many kWh of heat you get from 1 kWh of electricity. Higher is better. |
 

@@ -19,7 +19,9 @@ Sources of the guide values:
   limit between low and high output, 3 to 5 K and 3 to 8 K are our own values.
 - Minimum flow while heating: F2040 installer manual (NIBE, IHB 231846-8),
   adjustable because every outdoor unit has its own.
-- Defrost of the F2040: ends after 8 min 20 s at the latest (NIBE).
+- Defrost of the F2040: ends after 8 min 20 s at the latest (NIBE). How many
+  defrosts in mild weather or of 8 minutes and longer are unusual are our own
+  values. The length is rough, because myUplink often reports every 5 minutes.
 - Performance factor: only compared within the same outdoor band, never a
   single day against an annual mean.
 """
@@ -31,7 +33,12 @@ from datetime import datetime
 from enum import IntEnum
 from typing import Any
 
-from .const import DEFAULT_FLOW_MIN, DEFAULT_HIGH_OUTPUT_FROM
+from .const import (
+    DEFAULT_FLOW_MIN,
+    DEFAULT_HIGH_OUTPUT_FROM,
+    DEFAULT_MILD_DEFROST_LIMIT,
+    DEFROST_LONG_MINUTES,
+)
 from .logic import CheckResult
 from .texts import GERMAN, Texts
 
@@ -59,8 +66,12 @@ STARTS_PER_YEAR, STARTS_PER_YEAR_HIGH = 5500, 8000
 DAYS_PER_YEAR = 365
 # Runs below 10 minutes harm the compressor (EA Technology, BWP).
 RUNTIME_HARMFUL = 10
-# NIBE F2040 ends a defrost after 8 min 20 s at the latest.
-DEFROST_LONG, DEFROST_NEAR_LIMIT = 6.0, 8.0
+# Our own values for defrosts in mild weather: still fine on one day, and unusual
+# within 14 days if it is even warmer than the limit from the settings.
+MILD_DEFROSTS_PER_DAY = 3
+MILD_DEFROSTS_ABOVE_LIMIT = 2
+# Defrosts needed before their length is rated (our own value)
+DEFROSTS_MIN_COUNT = 4
 CURVE_STEP = 0.5
 # Same outdoor band, compared with earlier months
 COP_DROP_NOTICE, COP_DROP_PROBLEM = 0.05, 0.15
@@ -175,7 +186,14 @@ class Values:
     mild_from: float = 5.0
     defrosts_per_day: float | None = None
     defrost_longest: float | None = None
-    defrosts_warm: int = 0
+    # Of the last 14 days: with a known length, and of these 8 minutes or longer
+    defrosts_measured: int = 0
+    defrosts_long: int = 0
+    # Above +7 °C: all, the day with the most, and those above the limit
+    defrosts_mild: int = 0
+    defrosts_mild_per_day: int = 0
+    defrosts_above_limit: int = 0
+    mild_defrost_limit: float = DEFAULT_MILD_DEFROST_LIMIT
     room: float | None = None
     room_7d: float | None = None
     room_target: float = 21.0
@@ -318,8 +336,29 @@ def _starts(values: Values, t: Texts) -> list[Check]:
     ]
 
 
+def mild_defrosts_unusual(per_day: int, above_limit: int) -> bool:
+    """Tell if defrosts in mild weather are unusual, for rating and push message.
+
+    The outdoor unit is colder than the air. In damp weather, frost is normal even
+    at 6 to 10 °C, so only many on one day count. Above the limit it is rare.
+    """
+    return per_day > MILD_DEFROSTS_PER_DAY or above_limit >= MILD_DEFROSTS_ABOVE_LIMIT
+
+
+def mild_defrosts_hint(t: Texts) -> str:
+    """Say what is unusual and what to do, for rating and push message."""
+    return t(
+        "Das Außengerät taut auch bei mildem Wetter oft ab. Prüfe, ob Laub oder "
+        "Schmutz an den Lamellen hängt und ob die Luft frei strömen kann. Bleibt "
+        "es so, frag deinen Heizungsbauer.",
+        "The outdoor unit often defrosts even in mild weather. Check whether leaves "
+        "or dirt are stuck to the fins and whether the air can flow freely. If it "
+        "stays like this, ask your heating installer.",
+    )
+
+
 def _defrosts(values: Values, t: Texts) -> list[Check]:
-    """Show the defrosts and rate their length."""
+    """Show the defrosts, rate their length and those in mild weather."""
     rows = []
     if values.defrosts_per_day is not None:
         rows.append(
@@ -332,40 +371,66 @@ def _defrosts(values: Values, t: Texts) -> list[Check]:
             )
         )
     if values.defrost_longest is not None:
-        longest = values.defrost_longest
-        rows.append(
-            Check(
-                t("Längste Abtauung (14 Tage)", "Longest defrost (14 days)"),
-                f"{t.number(longest)} min",
-                t(
-                    f"unter {t.number(DEFROST_NEAR_LIMIT)} min (Grenze 8:20)",
-                    f"below {t.number(DEFROST_NEAR_LIMIT)} min (limit 8:20)",
-                ),
-                _rate(longest < DEFROST_LONG, longest < DEFROST_NEAR_LIMIT),
-                t(
-                    "Eine Abtauung lief bis an die Zeitgrenze. Dann wird das Eis evtl. "
-                    "nicht ganz frei: Außengerät auf Eis und Laub prüfen.",
-                    "A defrost ran up to the time limit. Some ice may then "
-                    "remain: check the outdoor unit for ice and leaves.",
-                ),
-            )
+        rows.append(_defrost_length(values, values.defrost_longest, t))
+    if values.defrosts_mild:
+        limit = values.mild_defrost_limit
+        degrees = t.number(limit, 0 if limit.is_integer() else 1)
+        unusual = mild_defrosts_unusual(
+            values.defrosts_mild_per_day, values.defrosts_above_limit
         )
-    if values.defrosts_warm:
         rows.append(
             Check(
-                t("Abtauungen über +7 °C (14 Tage)", "Defrosts above +7 °C (14 days)"),
-                str(values.defrosts_warm),
-                "0",
-                Level.NOTICE,
                 t(
-                    "Über +7 °C muss die Luft-Wärmepumpe kaum abtauen. Lamellen "
-                    "verschmutzt oder ein Fühler falsch?",
-                    "Above +7 °C, an air source heat pump hardly needs to "
-                    "defrost. Are the fins dirty or is a sensor wrong?",
+                    "Abtauungen bei mildem Wetter (14 Tage)",
+                    "Defrosts in mild weather (14 days)",
                 ),
+                str(values.defrosts_mild),
+                t(
+                    f"bis {MILD_DEFROSTS_PER_DAY} an einem Tag, über +{degrees} °C "
+                    f"nur {MILD_DEFROSTS_ABOVE_LIMIT - 1}",
+                    f"up to {MILD_DEFROSTS_PER_DAY} on one day, above +{degrees} °C "
+                    f"only {MILD_DEFROSTS_ABOVE_LIMIT - 1}",
+                ),
+                Level.NOTICE if unusual else None,
+                mild_defrosts_hint(t) if unusual else "",
             )
         )
     return rows
+
+
+def _defrost_length(values: Values, longest: float, t: Texts) -> Check:
+    """Show the longest defrost and rate how many of them were long.
+
+    With a reading every 5 minutes, a defrost of 6 minutes looks like 5 or 10.
+    A single long one says nothing, only most of them being long does.
+    """
+    level: Level | None = None
+    hint = ""
+    guide = t(
+        f"erst ab {DEFROSTS_MIN_COUNT} Abtauungen",
+        f"only after {DEFROSTS_MIN_COUNT} defrosts",
+    )
+    if values.defrosts_measured >= DEFROSTS_MIN_COUNT:
+        level = Level.GOOD
+        guide = t(
+            f"meist unter {DEFROST_LONG_MINUTES} min (Grenze 8:20)",
+            f"mostly below {DEFROST_LONG_MINUTES} min (limit 8:20)",
+        )
+        if values.defrosts_long * 2 > values.defrosts_measured:
+            level = Level.NOTICE
+            hint = t(
+                "Die meisten Abtauungen dauern lange, etwa bis zur Zeitgrenze. Dann "
+                "bleibt vielleicht Eis zurück. Prüfe das Außengerät auf Eis und Laub.",
+                "Most defrosts take long, about up to the time limit. Some ice may "
+                "then remain. Check the outdoor unit for ice and leaves.",
+            )
+    return Check(
+        t("Längste Abtauung (14 Tage)", "Longest defrost (14 days)"),
+        t(f"ca. {longest:.0f} min", f"about {longest:.0f} min"),
+        guide,
+        level,
+        hint,
+    )
 
 
 def _comfort(values: Values, t: Texts) -> list[Check]:

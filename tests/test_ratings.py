@@ -87,7 +87,7 @@ def test_cop_within_band(current: float, earlier: float | None, icon: str) -> No
 
 
 def test_monitoring_values() -> None:
-    """Margin, hot water, heating curve and defrosts."""
+    """Margin, hot water and heating curve."""
     margin = "Abstand zum Heizstab (knappster heute)"
     assert rate(add_heat_margin_min=450) == {margin: "✅"}
     assert rate(add_heat_margin_min=200) == {margin: "⚠️"}
@@ -101,10 +101,6 @@ def test_monitoring_values() -> None:
     assert rate(room_7d=21.8) == {curve: "⚠️"}
     assert "senken" in checks(Values(room_7d=21.8))[0].hint
     assert "anheben" in checks(Values(room_7d=20.2))[0].hint
-    longest = "Längste Abtauung (14 Tage)"
-    assert rate(defrost_longest=4.5) == {longest: "✅"}
-    assert rate(defrost_longest=8.3) == {longest: "❗"}
-    assert rate(defrosts_warm=2) == {"Abtauungen über +7 °C (14 Tage)": "⚠️"}
     assert rate(alarm=True) == {"Alarm der Wärmepumpe": "❗"}
     assert rate(kwh_per_kd=0.62) == {"Strom pro Heizgradtag (Monat)": "ℹ️"}
 

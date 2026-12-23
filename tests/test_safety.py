@@ -299,7 +299,6 @@ def test_defrosts() -> None:
         monitor.defrost(begin + timedelta(minutes=4, seconds=30), False, outdoor)
     stats = monitor.defrost_stats(start + timedelta(hours=3))
     assert stats == {"duration_min": 4.5, "longest_min": 4.5, "interval_min": 60}
-    assert monitor.warm_defrosts(start + timedelta(hours=3)) == 1
 
 
 def test_defrost_without_known_end_is_dropped() -> None:

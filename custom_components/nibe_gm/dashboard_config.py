@@ -296,7 +296,8 @@ Fraunhofer ISE (Starts pro Jahr), BWP-Leitfaden Hydraulik (Spreizung 5 bis 7 K \
 bei viel Leistung), NIBE (Mindestdurchfluss aus dem F2040-Installateurhandbuch \
 IHB 231846-8, Abtauung, Heizstab). Sie gelten für typische Häuser, dein Haus \
 kann abweichen. \
-Eigene Werte: Laufzeit je Kaltstart, Raumtemperaturen, Spreizung bei wenig \
+Eigene Werte: Laufzeit je Kaltstart, Zahl der Abtauungen bei mildem Wetter \
+(über +7 °C), Anteil langer Abtauungen, Raumtemperaturen, Spreizung bei wenig \
 Leistung, Warngrenzen 3 und 8 K und die Grenze zwischen wenig und viel Leistung. \
 Die Arbeitszahl ist eine Schätzung aus den Werten der Wärmepumpe. Sie wird nur \
 mit früheren Monaten bei gleicher Außentemperatur verglichen.||\
@@ -307,7 +308,8 @@ Fraunhofer ISE (starts per year), BWP hydraulics guide (supply minus return 5 to
 7 K at high output), NIBE (minimum flow from the F2040 installer manual \
 IHB 231846-8, defrost, additional heat). They are for typical houses, yours can \
 differ. \
-Our own values: runtime per cold start, room temperatures, supply minus return at \
+Our own values: runtime per cold start, number of defrosts in mild weather \
+(above +7 °C), share of long defrosts, room temperatures, supply minus return at \
 low output, the warning limits 3 and 8 K and the limit between low and high \
 output. \
 The performance factor is an estimate from the readings of the heat pump. It is \
@@ -405,12 +407,12 @@ DEFROST_BANDS = (
     "{% if rows -%}\n"
     "[[**Abtauungen je Außentemperatur** (14 Tage)||"
     "**Defrosts by outdoor temperature** (14 days)]]\n\n"
-    "| [[außen °C | pro Tag | Ø Dauer min | Tage||"
-    "Outdoor °C | per day | Ø length min | Days]] |\n"
+    "| [[außen °C | pro Tag | Ø Dauer ca. min | Tage||"
+    "Outdoor °C | per day | Ø length approx. min | Days]] |\n"
     "|:--|--:|--:|--:|\n"
     "{% for row in rows -%}\n"
     "| {{ row.from }} [[bis||to]] {{ row.to }} | {{ show(row.per_day) }} "
-    "| {{ show(row.duration_min) }} | {{ show(row.days) }} |\n"
+    "| {{ show(row.duration_min, 0) }} | {{ show(row.days) }} |\n"
     "{% endfor %}\n"
     "{%- else -%}\n"
     "[[Noch keine Abtauungen erfasst.||No defrosts recorded yet.]]\n"
@@ -1062,10 +1064,14 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 color="light-blue",
             ),
             _tile(
-                sensor("defrost_duration"), t("Ø Dauer", "Ø length"), color="light-blue"
+                sensor("defrost_duration"),
+                t("Ø Dauer (ca.)", "Ø length, approx."),
+                color="light-blue",
             ),
             _tile(
-                sensor("defrost_longest"), t("Längste", "Longest"), color="light-blue"
+                sensor("defrost_longest"),
+                t("Längste (ca.)", "Longest, approx."),
+                color="light-blue",
             ),
             _tile(
                 sensor("defrost_interval"),
@@ -1096,17 +1102,22 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
         ),
         _note(
             t(
-                "Bei Frost und feuchter Luft vereist die Außeneinheit. Sie taut "
-                "sich dann kurz selbst ab. Das ist normal und hängt vom Wetter ab. "
-                "Die F2040 taut frühestens nach 37 Minuten Lauf ab und bricht nach "
-                "8 Minuten 20 Sekunden ab. Abtauungen über +7 °C oder bis an diese "
-                "Grenze sind auffällig.",
-                "In frost and damp air, ice forms on the outdoor unit. It "
-                "then briefly melts the ice by itself. This is normal and "
-                "depends on the weather. The F2040 defrosts after 37 "
-                "minutes of running at the earliest and stops after 8 "
-                "minutes 20 seconds. Defrosts above +7 °C or up to this "
-                "limit are unusual.",
+                "Das Außengerät ist immer etwas kälter als die Luft. Bei feuchtem "
+                "Wetter kann sich deshalb auch bei 6 bis 10 Grad Reif bilden. Die "
+                "Wärmepumpe taut ihn kurz ab. Das ist normal. Die angezeigte Dauer "
+                "ist ungefähr, weil neue Messwerte oft nur alle 5 Minuten kommen.",
+                "The outdoor unit is always a little colder than the air. In damp "
+                "weather, frost can therefore form even at 6 to 10 degrees. The heat "
+                "pump briefly melts it. This is normal. The length shown is rough, "
+                "because new readings often come only every 5 minutes.",
+            )
+        ),
+        _note(
+            t(
+                "Die F2040 taut in der Regel frühestens nach 37 Minuten Lauf ab und "
+                "hört spätestens nach 8 Minuten 20 Sekunden wieder auf.",
+                "The F2040 usually defrosts after 37 minutes of running at the "
+                "earliest and stops after 8 minutes 20 seconds at the latest.",
             )
         ),
         _note(

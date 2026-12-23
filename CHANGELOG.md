@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.14.0
+
+- **Fixed: false warnings about defrosts in mild weather.** Until now, every defrost above +7 °C was a warning. But the outdoor unit is a few degrees colder than the air, so in damp weather frost can form even at 6 to 10 °C. This is normal. The new rules:
+  - Up to +10 °C: only shown. ⚠️ only with more than 3 defrosts above +7 °C on the same day.
+  - Above +10 °C: ⚠️ from 2 defrosts in 14 days on.
+  - These are our own values. The +10 °C can be changed under *Configure → Dashboard, language and guide values*. **They also apply to existing setups.**
+- **Fixed: false warnings about long defrosts.** myUplink often reports only every 5 minutes, so a defrost of 6 minutes can look like 10. The length is now shown as "about 5 min". ⚠️ appears only if there were at least 4 defrosts in 14 days and more than half of them were measured with 8 minutes or longer. It is never ❗ any more.
+- The push message *Unusual defrost* follows the same rules for mild weather. There is no message any more because of a single long defrost.
+- The line in the overview is now called *Defrosts in mild weather (14 days)*, and its hint says what to check.
+- The Details page explains why defrosts in mild weather are normal. The [guide](docs/guide.md#defrosts-in-mild-weather) has all rules and an open question about the oil return of the F2040.
+- Unchanged: during a defrost, the integration writes nothing to the heat pump.
+
 ## 1.13.0
 
 - **Supply minus return is now rated by output.** Until now, the overview always expected 5 to 7 K and said that the heating pump runs faster than necessary if it was less. But 5 to 7 K are meant for full output on the coldest day. At low output, a small difference is normal, especially in well-insulated houses.

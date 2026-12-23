@@ -107,6 +107,7 @@ from .const import (
     ISSUE_SELF_DISABLED,
     MEAN_MIN_COVERAGE,
     MEAN_WINDOW,
+    MILD_DEFROST_FROM,
     OPTIONAL_ENTITIES,
     PAUSE_DAYS,
     PAUSE_OFF,
@@ -145,13 +146,15 @@ from .logic import (
     expected_temperature,
     stage_errors,
 )
-from .monitor import WARM_DEFROST, Monitor, band_of
+from .monitor import MildDefrosts, Monitor, band_of
 from .ratings import (
     CURVE_STEP,
     DAYS_PER_YEAR,
     MARGIN_PROBLEM,
     Values as RatingValues,
     checks as rate_checks,
+    mild_defrosts_hint,
+    mild_defrosts_unusual,
     summary as build_summary,
 )
 from .texts import Texts, select_texts
@@ -161,7 +164,6 @@ PRIORITY_HOT_WATER = 20
 # BT6 may be this much below the legionella temperature while it heats up.
 LEGIONELLA_BAND = 10.0
 ADD_HEAT_ON = 0.05
-DEFROST_LIMIT_SECONDS = 8 * 60
 DEFROST_ALERT_GAP = timedelta(hours=6)
 ALERT_DELAYS: dict[str, timedelta] = {
     "alarm": timedelta(minutes=5),
@@ -735,7 +737,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
     def _record_defrost(
         self, timestamp: datetime, value: float, *, startup: bool
     ) -> None:
-        """Record a defrost in the monitor and warn if it is unusual.
+        """Record a defrost in the monitor and warn if there are too many.
 
         At startup the end of a defrost that ran during a restart is unknown.
         Counting it would add the downtime to its length.
@@ -744,8 +746,8 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         self._monitor.defrost(
             timestamp, active, self.number(CONF_OUTDOOR), known_end=not startup
         )
-        if not startup:
-            self._async_defrost_alert(timestamp, active=active)
+        if active and not startup:
+            self._async_defrost_alert(timestamp)
 
     @callback
     def _async_tick(self, _now: datetime) -> None:
@@ -955,6 +957,8 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         defrosts_per_day = tracker.per_day(now, defrosts=True)
         counted = tracker.last_count is not None
         monitoring = self._monitoring(now, snapshot, energy)
+        measured, long = self._monitor.long_defrosts(now)
+        mild = self._mild_defrosts(now)
         per_day = tracker.starts_per_day(now)
         return NibeGmData(
             status=status,
@@ -1023,7 +1027,12 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
                     mild_from=self.settings.thresholds[0],
                     defrosts_per_day=defrosts_per_day,
                     defrost_longest=monitoring.defrost_longest,
-                    defrosts_warm=self._monitor.warm_defrosts(now),
+                    defrosts_measured=measured,
+                    defrosts_long=long,
+                    defrosts_mild=mild.total,
+                    defrosts_mild_per_day=mild.most_per_day,
+                    defrosts_above_limit=mild.above_limit,
+                    mild_defrost_limit=self.settings.mild_defrost_limit,
                     room=self.value(CONF_ROOM),
                     room_7d=monitoring.room_7d,
                     room_target=self.settings.room_target,
@@ -1331,46 +1340,36 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
                 self._alerts_sent.add(name)
                 self._send(title, text)
 
+    def _mild_defrosts(self, now: datetime) -> MildDefrosts:
+        """Count the defrosts in mild weather, by local day."""
+        return self._monitor.mild_defrosts(
+            now, dt_util.get_default_time_zone(), self.settings.mild_defrost_limit
+        )
+
     @callback
-    def _async_defrost_alert(self, timestamp: datetime, *, active: bool) -> None:
-        """Warn about a defrost in warm weather or one that hit the time limit."""
+    def _async_defrost_alert(self, timestamp: datetime) -> None:
+        """Warn when a defrost begins and there are too many in mild weather.
+
+        Same rules as in the overview. But the overview looks back 14 days, while a
+        message needs a new reason: this defrost itself has to be one of them.
+        """
         if "defrost" not in self.settings.alerts or self._script is None:
             return
         last = self._alert_since.get("defrost")
         if last is not None and timestamp - last < DEFROST_ALERT_GAP:
             return
         outdoor = self.number(CONF_OUTDOOR)
-        defrost = self._monitor.defrosts[-1] if self._monitor.defrosts else None
-        text = None
-        if active and outdoor is not None and outdoor > WARM_DEFROST:
-            text = self.texts(
-                f"Abtauung bei {self.texts.number(outdoor)} °C. Über +7 °C ist das "
-                "ungewöhnlich. "
-                "Lamellen des Außengeräts prüfen.",
-                f"Defrost at {self.texts.number(outdoor)} °C. That is unusual above "
-                "+7 °C. Check "
-                "the fins of the outdoor unit.",
-            )
-        elif (
-            not active
-            and defrost is not None
-            and defrost.seconds is not None
-            and defrost.seconds >= DEFROST_LIMIT_SECONDS
-        ):
-            text = self.texts(
-                f"Die Abtauung lief {self.texts.number(defrost.seconds / 60)} "
-                "Minuten, bis an die "
-                "Zeitgrenze. Außengerät auf Eis prüfen.",
-                f"The defrost ran for {self.texts.number(defrost.seconds / 60)} "
-                "minutes, up to "
-                "the time limit. "
-                "Check the outdoor unit for ice.",
-            )
-        if text is not None:
+        if outdoor is None or outdoor <= MILD_DEFROST_FROM:
+            return
+        mild = self._mild_defrosts(timestamp)
+        above_limit = (
+            mild.above_limit if outdoor > self.settings.mild_defrost_limit else 0
+        )
+        if mild_defrosts_unusual(mild.today, above_limit):
             self._alert_since["defrost"] = timestamp
             self._send(
                 self.texts("❄️ Nibe: auffällige Abtauung", "❄️ Nibe: unusual defrost"),
-                text,
+                mild_defrosts_hint(self.texts),
             )
 
     def _send(self, title: str, text: str) -> None:

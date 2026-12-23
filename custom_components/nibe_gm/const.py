@@ -99,6 +99,7 @@ CONF_RUNTIME_MIN: Final = "runtime_min"
 CONF_RUNTIME_GOOD: Final = "runtime_good"
 CONF_FLOW_MIN: Final = "flow_min"
 CONF_HIGH_OUTPUT_FROM: Final = "high_output_from"
+CONF_MILD_DEFROST_LIMIT: Final = "mild_defrost_limit"
 CONF_ADD_HEAT_DIFF: Final = "add_heat_diff"
 CONF_ROOM_TARGET: Final = "room_target"
 CONF_REFERENCE_ROOM_TARGET: Final = "reference_room_target"
@@ -127,6 +128,7 @@ HYSTERESIS_RANGE: Final = (0.25, 3.0, 0.25)
 ROOM_TARGET_RANGE: Final = (16.0, 26.0, 0.5)
 FLOW_MIN_RANGE: Final = (3.0, 40.0, 0.1)
 HIGH_OUTPUT_RANGE: Final = (30, 100, 1)
+MILD_DEFROST_LIMIT_RANGE: Final = (7.0, 20.0, 0.5)
 # Readings outside mean that no room sensor is connected to the heat pump.
 ROOM_PLAUSIBLE: Final = (5.0, 40.0)
 
@@ -190,6 +192,13 @@ TIME_KEYS: Final = (CONF_TIME_1, CONF_TIME_1_RETRY, CONF_TIME_2, CONF_TIME_2_RET
 DEFAULT_HIGH_OUTPUT_FROM: Final = 50.0
 # Minimum flow while heating of the F2040-8: 0.12 l/s (NIBE, IHB 231846-8)
 DEFAULT_FLOW_MIN: Final = 7.2
+# Defrosts in mild weather. The outdoor unit is colder than the air, so in damp
+# weather frost can form well above 0 °C. All of these are our own values.
+MILD_DEFROST_FROM: Final = 7.0
+DEFAULT_MILD_DEFROST_LIMIT: Final = 10.0
+# A defrost that was measured this long counts as long (our own value). NIBE ends
+# a defrost of the F2040 after 8 min 20 s at the latest.
+DEFROST_LONG_MINUTES: Final = 8
 
 DEFAULT_OPTIONS: Final[dict[str, object]] = {
     CONF_STAGE_WARM: -300,
@@ -213,6 +222,7 @@ DEFAULT_OPTIONS: Final[dict[str, object]] = {
     CONF_RUNTIME_GOOD: 60,
     CONF_FLOW_MIN: DEFAULT_FLOW_MIN,
     CONF_HIGH_OUTPUT_FROM: DEFAULT_HIGH_OUTPUT_FROM,
+    CONF_MILD_DEFROST_LIMIT: DEFAULT_MILD_DEFROST_LIMIT,
     CONF_ADD_HEAT_DIFF: 700,
     CONF_ROOM_TARGET: 21.0,
     CONF_REFERENCE_ROOM_TARGET: 21.0,

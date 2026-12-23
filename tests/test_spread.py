@@ -114,11 +114,11 @@ async def test_stored_data_of_older_versions(
             "gm_min": None,
         }
     }
-    # Options saved before 1.13 do not know the new limits either.
+    # Options saved before 1.13 and 1.14 do not know the new limits either.
     old = {
         key: item
         for key, item in entry.options.items()
-        if key not in ("flow_min", "high_output_from")
+        if key not in ("flow_min", "high_output_from", "mild_defrost_limit")
     }
     hass.config_entries.async_update_entry(entry, options=old)
     await setup(hass, entry)
@@ -132,6 +132,7 @@ async def test_stored_data_of_older_versions(
     assert not [row for row in data.checks if "Spreizung" in row["name"]]
     assert entry.runtime_data.settings.flow_min == 7.2
     assert entry.runtime_data.settings.high_output_from == 50.0
+    assert entry.runtime_data.settings.mild_defrost_limit == 10.0
 
 
 async def test_spread_reaches_the_overview(

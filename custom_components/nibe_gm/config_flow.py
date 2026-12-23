@@ -58,6 +58,7 @@ from .const import (
     CONF_LOCK_HOURS,
     CONF_MAX_DEVIATION,
     CONF_MAX_ERRORS,
+    CONF_MILD_DEFROST_LIMIT,
     CONF_NOTIFY_ACTIONS,
     CONF_PUMP_TYPE,
     CONF_REFERENCE_ROOM,
@@ -84,6 +85,7 @@ from .const import (
     HIGH_OUTPUT_RANGE,
     HYSTERESIS_RANGE,
     LANGUAGES,
+    MILD_DEFROST_LIMIT_RANGE,
     MYUPLINK_DOMAIN,
     OPTIONAL_ENTITIES,
     PARAMETER_IDS,
@@ -231,6 +233,7 @@ DASHBOARD_SCHEMA = vol.Schema(
         vol.Required(CONF_RUNTIME_GOOD): _number(15, 480, 5, "min"),
         vol.Required(CONF_FLOW_MIN): _number(*FLOW_MIN_RANGE, "l/min"),
         vol.Required(CONF_HIGH_OUTPUT_FROM): _number(*HIGH_OUTPUT_RANGE, "Hz"),
+        vol.Required(CONF_MILD_DEFROST_LIMIT): _number(*MILD_DEFROST_LIMIT_RANGE, "°C"),
     }
 )
 
