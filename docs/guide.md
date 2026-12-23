@@ -68,8 +68,9 @@ The **Status** sensor shows what is stopping a write right now, for example "Hea
 | Heating curve | 7-day room average within ± 0.5 °C of the temperature you want | |
 | Performance factor | only compared with earlier months **at the same outdoor temperature**: down to −5 % ✅, down to −15 % ⚠️, worse ❗ | our own target |
 | Margin to the additional heat | smallest value of the day at least 300 DM, below 100 DM ❗ | NIBE: additional heat starts 700 DM below the start value |
-| Supply minus return while heating | 5 to 7 K with underfloor heating | BWP, VdZ |
-| Water flow while heating | at least 6.7 l/min (400 l/h) | NIBE, VVM 320 installer manual |
+| Supply minus return at low output (below 50 Hz) | 3 to 5 K, for information only. Never a warning | our own value |
+| Supply minus return at high output (from 50 Hz) | 5 to 7 K ✅, 3 to 8 K ℹ️ without a warning, outside ⚠️. Only rated after 30 minutes of readings on that day | 5 to 7 K: BWP, *Leitfaden Hydraulik*. 3 and 8 K, 30 minutes and 50 Hz: our own values. The 50 Hz are adjustable |
+| Water flow while heating | at least 7.2 l/min ✅ (adjustable), up to 10 % less ⚠️, below that ❗ | NIBE, F2040 installer manual (IHB 231846-8), value of the F2040-8. The 10 %: our own value |
 | Hot water at the top of the tank (BT7) | at least 38 °C (adjustable) | |
 | Legionella protection | at least every 14 days (adjustable) | |
 | Additional heat | 0 hours | |
@@ -78,7 +79,29 @@ For orientation only, not as a rating: the average performance factor over a yea
 
 **Cold start and warm start:** A cold start means the compressor was standing still and starts again. A warm start comes right after a defrost, or when the heat pump switches between hot water and heating. The heat pump counts both, but only a cold start begins a new run. That is why the runtime per start only uses cold starts, and why the statistics show cold starts, warm starts and defrosts separately. For starts that Home Assistant has already recorded, the integration works out the type afterwards.
 
-You can change the guide values for the runtime under *Configure → Dashboard, language and guide values*.
+You can change the guide values for the runtime, the minimum water flow and the limit between low and high output under *Configure → Dashboard, language and guide values*.
+
+### Supply minus return, and the water flow
+
+Supply minus return is the difference between the warm water that flows to the heating and the cooler water that comes back.
+
+- **It depends on the output.** The BWP guide gives 5 to 7 K for the heat output *under design conditions*, so for the coldest day. With less output and the same water flow, the difference gets smaller. In mild weather and in well-insulated houses, 3 to 5 K are normal.
+- **More is not automatically better.** For a bigger difference, the heating water would have to be hotter, and that costs electricity. What matters is that enough water flows.
+- **Low and high output** are told apart by the compressor frequency. The limit of 50 Hz is our own value, NIBE does not name one. A changed limit counts for new readings only.
+- **The first 15 minutes do not count** after the compressor starts, after a defrost and after hot water. The temperatures have to settle first. The same applies after a restart of Home Assistant and after a gap in the readings. The 15 minutes are our own value.
+- The sensor *Spread while heating today* shows the average over low and high output together.
+- **Radiators:** The BWP guide allows up to 10 K for them. A warning between 8 and 10 K can then be ignored.
+
+**Minimum water flow while heating**, from the NIBE installer manual F2040 (IHB 231846-8). The manual gives liters per second, here in liters per minute:
+
+| Outdoor unit | Minimum flow |
+|---|---|
+| F2040-6 | 5.4 l/min |
+| F2040-8 (default) | 7.2 l/min |
+| F2040-12 | 9.0 l/min |
+| F2040-16 | 15.0 l/min |
+
+For any other outdoor unit, enter the value from its own manual. If too little water flows, check the dirt filter and the valves, and leave the heating pump on automatic.
 
 You choose the type of your heat pump under *Configure → Sources, evaluation and weather forecast*. A slightly warmer home shows up in the table, but it only changes the traffic light if it is far off. After all, that is a matter of taste.
 

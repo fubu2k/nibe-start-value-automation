@@ -27,6 +27,7 @@ from .const import (
     CONF_PRIORITY,
     CONF_ROOM,
     CONF_START_VALUE,
+    DEFAULT_HIGH_OUTPUT_FROM,
 )
 from .history import MAX_ENERGY_STEP, CompressorTracker
 from .monitor import Monitor
@@ -292,6 +293,7 @@ def replay(
     monitor: Monitor | None = None,
     time_zone: tzinfo | None = None,
     legionella_temp: float = 55.0,
+    high_output_from: float = DEFAULT_HIGH_OUTPUT_FROM,
 ) -> ZoneEvaluation:
     """Build the evaluation from recorded readings, minute by minute.
 
@@ -322,7 +324,13 @@ def replay(
                     result.add_start(timestamp)
         result.tick(now, readings)
         if monitor is not None:
-            monitor.tick(now, now.astimezone(time_zone), readings, legionella_temp)
+            monitor.tick(
+                now,
+                now.astimezone(time_zone),
+                readings,
+                legionella_temp,
+                high_output_from,
+            )
         now += timedelta(minutes=1)
     result.pending.clear()
     result.last_tick = None

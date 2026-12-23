@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.13.0
+
+- **Supply minus return is now rated by output.** Until now, the overview always expected 5 to 7 K and said that the heating pump runs faster than necessary if it was less. But 5 to 7 K are meant for full output on the coldest day. At low output, a small difference is normal, especially in well-insulated houses.
+  - Below 50 Hz: only shown, with 3 to 5 K for orientation. A small difference is never a warning.
+  - From 50 Hz: 5 to 7 K is good, 3 to 8 K gives no warning, outside of that ⚠️. It is only rated after 30 minutes of readings on that day.
+  - The 50 Hz are our own value. You can change them under *Configure → Dashboard, language and guide values*.
+- The first 15 minutes after a compressor start, after a defrost and after hot water no longer count, because the temperatures have to settle first. This also applies to the sensor *Spread while heating today*. It keeps its name and its history, but it can show slightly different values than before.
+- **New setting: minimum water flow while heating**, in the same place. The default is 7.2 l/min, the value for the F2040-8 from the NIBE installer manual. The old limit of 400 l/h for the VVM 320 is gone, because we found no proof for it in the NIBE manual. **The new limit also applies to existing setups.** If you have another outdoor unit, please enter its value ([list](docs/guide.md#supply-minus-return-and-the-water-flow)).
+- The water flow is now also evaluated if no return sensor is selected.
+- Clearer hint if too little water flows, and a simple explanation of supply minus return on the Details page.
+
 ## 1.12.1
 
 - Two tiles on the Details page have shorter names, so a phone no longer cuts them off: *After defrost Ø* (warm starts after a defrost, average per day) and *PF today* (performance factor of today, an estimate).

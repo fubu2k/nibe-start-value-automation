@@ -87,19 +87,11 @@ def test_cop_within_band(current: float, earlier: float | None, icon: str) -> No
 
 
 def test_monitoring_values() -> None:
-    """Margin, spread, flow, hot water, heating curve and defrosts."""
+    """Margin, hot water, heating curve and defrosts."""
     margin = "Abstand zum Heizstab (knappster heute)"
     assert rate(add_heat_margin_min=450) == {margin: "✅"}
     assert rate(add_heat_margin_min=200) == {margin: "⚠️"}
     assert rate(add_heat_margin_min=60) == {margin: "❗"}
-    spread = "Spreizung beim Heizen (heute)"
-    assert rate(spread=6.0) == {spread: "✅"}
-    assert rate(spread=3.5) == {spread: "⚠️"}
-    assert rate(spread=11.0) == {spread: "❗"}
-    flow = "Durchfluss beim Heizen (heute)"
-    assert rate(flow=7.5) == {flow: "✅"}
-    assert rate(flow=6.2) == {flow: "⚠️"}
-    assert rate(flow=5.0) == {flow: "❗"}
     assert rate(hot_water_top=45.0) == {"Warmwasser oben (BT7)": "✅"}
     assert rate(hot_water_top=36.0) == {"Warmwasser oben (BT7)": "⚠️"}
     assert rate(legionella_days=3.0) == {"Legionellenschutz zuletzt": "✅"}
@@ -115,6 +107,66 @@ def test_monitoring_values() -> None:
     assert rate(defrosts_warm=2) == {"Abtauungen über +7 °C (14 Tage)": "⚠️"}
     assert rate(alarm=True) == {"Alarm der Wärmepumpe": "❗"}
     assert rate(kwh_per_kd=0.62) == {"Strom pro Heizgradtag (Monat)": "ℹ️"}
+
+
+@pytest.mark.parametrize("spread", [0.5, 2.0, 4.0, 12.0])
+def test_spread_at_low_output_is_only_shown(spread: float) -> None:
+    """A small spread at low output is normal and never a warning."""
+    (row,) = checks(Values(spread_low=spread))
+    assert row.name == "Spreizung bei wenig Leistung (heute)"
+    assert row.guide == "3 bis 5 K bei wenig Leistung"
+    assert row.level is None
+    assert row.hint == ""
+    level, text = describe(rows=[row])
+    assert level is Level.GOOD
+    assert "Hinweis" not in text
+
+
+@pytest.mark.parametrize(
+    ("spread", "icon"),
+    [
+        (2.9, "⚠️"),
+        (3.0, "ℹ️"),
+        (4.9, "ℹ️"),
+        (5.0, "✅"),
+        (7.0, "✅"),
+        (7.1, "ℹ️"),
+        (8.0, "ℹ️"),
+        (8.1, "⚠️"),
+        (15.0, "⚠️"),
+    ],
+)
+def test_spread_at_high_output(spread: float, icon: str) -> None:
+    """5 to 7 K are good, and only below 3 or above 8 K there is a warning."""
+    name = "Spreizung bei viel Leistung (heute, ab 50 Hz)"
+    assert rate(spread_high=spread, spread_high_minutes=30) == {name: icon}
+    (row,) = checks(Values(spread_high=spread, spread_high_minutes=30))
+    assert bool(row.hint) is (icon == "⚠️")
+    assert "schneller" not in row.hint
+
+
+@pytest.mark.parametrize("spread", [1.0, 6.0, 12.0])
+def test_spread_needs_half_an_hour(spread: float) -> None:
+    """With less than 30 minutes at high output nothing is rated."""
+    (row,) = checks(Values(spread_high=spread, spread_high_minutes=29))
+    assert row.level is None
+    assert row.guide == "erst ab 30 min Messzeit"
+
+
+def test_minimum_flow() -> None:
+    """The flow is compared with the minimum of the own outdoor unit."""
+    flow = "Durchfluss beim Heizen (heute)"
+    assert rate(flow=7.2) == {flow: "✅"}
+    assert rate(flow=7.1) == {flow: "⚠️"}
+    assert rate(flow=6.0) == {flow: "❗"}
+    assert rate(flow=6.0, flow_min=5.4) == {flow: "✅"}
+    assert rate(flow=14.0, flow_min=15.0) == {flow: "⚠️"}
+    (row,) = checks(Values(flow=6.0))
+    assert row.guide == "mind. 7,2 l/min"
+    assert row.hint == (
+        "Es fließt zu wenig Wasser. Prüfe Schmutzfilter und Ventile. Lass die "
+        "Heizungspumpe auf Automatik."
+    )
 
 
 def describe(**values: object) -> tuple[Level, str]:

@@ -185,6 +185,7 @@ The sliders and times are on the dashboard under *Settings*. Everything else is 
 | turn push messages on or off | Monitoring and push messages |
 | say where push messages go | Notification |
 | change the language of the dashboard | Dashboard, language and guide values |
+| enter the minimum water flow of your outdoor unit ([values](docs/guide.md#supply-minus-return-and-the-water-flow)) | Dashboard, language and guide values |
 
 **Example:** the sensors for the house and for the reference room are under *Sources, evaluation and weather forecast*:
 

@@ -15,7 +15,9 @@ from .const import (
     CONF_ADD_HEAT_DIFF,
     CONF_ALERTS,
     CONF_CONFIRM_MINUTES,
+    CONF_FLOW_MIN,
     CONF_FORECAST_HOURS,
+    CONF_HIGH_OUTPUT_FROM,
     CONF_HOT_WATER_MIN,
     CONF_HYSTERESIS,
     CONF_LEGIONELLA_DAYS,
@@ -83,6 +85,8 @@ class Settings:
     forecast: timedelta
     runtime_min: float
     runtime_good: float
+    flow_min: float
+    high_output_from: float
     add_heat_diff: float
     room_target: float
     reference_room_target: float
@@ -114,6 +118,8 @@ class Settings:
             forecast=timedelta(hours=float(values[CONF_FORECAST_HOURS])),
             runtime_min=float(values[CONF_RUNTIME_MIN]),
             runtime_good=float(values[CONF_RUNTIME_GOOD]),
+            flow_min=float(values[CONF_FLOW_MIN]),
+            high_output_from=float(values[CONF_HIGH_OUTPUT_FROM]),
             add_heat_diff=float(values[CONF_ADD_HEAT_DIFF]),
             room_target=float(values[CONF_ROOM_TARGET]),
             reference_room_target=float(values[CONF_REFERENCE_ROOM_TARGET]),

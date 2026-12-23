@@ -292,17 +292,24 @@ SOURCES = """\
 [[Wärmepumpe: {{ state_attr(entity, 'pump_type') }}. \
 Richtwerte: Umweltbundesamt (Heizenergie je Grad), \
 {{ state_attr(entity, 'cop_source') }} (Arbeitszahl), \
-Fraunhofer ISE (Starts pro Jahr), BWP/VdZ (Spreizung), NIBE (Durchfluss, \
-Abtauung, Heizstab). Sie gelten für typische Häuser, dein Haus kann abweichen. \
-Eigene Zielwerte: Laufzeit je Kaltstart und Raumtemperaturen. \
+Fraunhofer ISE (Starts pro Jahr), BWP-Leitfaden Hydraulik (Spreizung 5 bis 7 K \
+bei viel Leistung), NIBE (Mindestdurchfluss aus dem F2040-Installateurhandbuch \
+IHB 231846-8, Abtauung, Heizstab). Sie gelten für typische Häuser, dein Haus \
+kann abweichen. \
+Eigene Werte: Laufzeit je Kaltstart, Raumtemperaturen, Spreizung bei wenig \
+Leistung, Warngrenzen 3 und 8 K und die Grenze zwischen wenig und viel Leistung. \
 Die Arbeitszahl ist eine Schätzung aus den Werten der Wärmepumpe. Sie wird nur \
 mit früheren Monaten bei gleicher Außentemperatur verglichen.||\
 Heat pump: {{ state_attr(entity, 'pump_type') }}. \
 Guide values: German Environment Agency UBA (heating energy per degree), \
 {{ state_attr(entity, 'cop_source') }} (performance factor), \
-Fraunhofer ISE (starts per year), BWP/VdZ (supply and return), NIBE (flow, \
-defrost, additional heat). They are for typical houses, yours can differ. \
-Our own targets: runtime per cold start and room temperatures. \
+Fraunhofer ISE (starts per year), BWP hydraulics guide (supply minus return 5 to \
+7 K at high output), NIBE (minimum flow from the F2040 installer manual \
+IHB 231846-8, defrost, additional heat). They are for typical houses, yours can \
+differ. \
+Our own values: runtime per cold start, room temperatures, supply minus return at \
+low output, the warning limits 3 and 8 K and the limit between low and high \
+output. \
 The performance factor is an estimate from the readings of the heat pump. It is \
 only compared with earlier months at the same outdoor temperature.]]
 """
@@ -1198,17 +1205,39 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
         ),
         _note(
             t(
-                "Spreizung = Vorlauf minus Rücklauf. Spreizung und Durchfluss von "
-                "heute werden nur gemessen, solange der Verdichter heizt. "
-                "Richtwert Fußbodenheizung: 5 bis 7 K. "
-                "Die VVM 320 "
-                "braucht mindestens 400 l/h (6,7 l/min) Durchfluss. Alle Verläufe "
-                "stehen unter „Verlauf“.",
-                "Supply minus return and the flow of today are only "
-                "measured while the compressor is heating. Guide value for "
-                "underfloor heating: 5 to 7 K. The VVM 320 needs a flow of "
-                "at least 400 l/h (6.7 l/min). You find all charts under "
-                "“History”.",
+                "Die Spreizung ist der Unterschied zwischen dem warmen Wasser, das "
+                "zur Heizung fließt, und dem kühleren Wasser, das zurückkommt. An "
+                "kalten Tagen gibt die Wärmepumpe viel Wärme ab, dann sind 5 bis 7 "
+                "Grad üblich. An milden Tagen und in gut gedämmten Häusern sind 3 "
+                "bis 5 Grad normal. Mehr ist nicht automatisch besser: Dafür müsste "
+                "das Heizwasser heißer sein, und das kostet Strom. Wichtig ist, dass "
+                "genug Wasser fließt.",
+                "Supply minus return is the difference between the warm water that "
+                "flows to the heating and the cooler water that comes back. On cold "
+                "days the heat pump delivers a lot of heat, then 5 to 7 degrees are "
+                "usual. On mild days and in well-insulated houses, 3 to 5 degrees are "
+                "normal. More is not automatically better: the heating water would "
+                "have to be hotter, and that costs electricity. What matters is that "
+                "enough water flows.",
+            )
+        ),
+        _note(
+            t(
+                "Spreizung und Durchfluss werden nur beim Heizen gemessen. Bei der "
+                "Spreizung zählen die ersten 15 Minuten nach einem Start, einer "
+                "Abtauung oder nach Warmwasser nicht mit. Viel Leistung heißt hier: "
+                f"ab {settings.high_output_from:.0f} Hz, das ist unser eigener Wert. "
+                "Mindestdurchfluss beim Heizen: "
+                f"{t.number(settings.flow_min)} l/min. Beide Werte änderst du in den "
+                "Einstellungen der Integration. Alle Verläufe stehen unter "
+                "„Verlauf“.",
+                "Supply minus return and the flow are only measured while heating. "
+                "For supply minus return, the first 15 minutes after a start, a "
+                "defrost or hot water do not count. High output means from "
+                f"{settings.high_output_from:.0f} Hz here, which is our own value. "
+                "Minimum flow while heating: "
+                f"{t.number(settings.flow_min)} l/min. You change both values in the "
+                "settings of the integration. You find all charts under “History”.",
             )
         ),
     )
