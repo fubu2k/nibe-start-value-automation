@@ -433,7 +433,7 @@ def test_cooling_runtime_between() -> None:
 
 def test_every_figure_has_long_term_statistics() -> None:
     """Each sensor for cooling has a state class and a unique key."""
-    assert len(KEYS) == len(COOLING_SENSORS) == 15
+    assert len(KEYS) == len(COOLING_SENSORS) == 16
     for description in COOLING_SENSORS:
         assert description.state_class is not None, description.key
     settings = Settings.from_options(DEFAULT_OPTIONS)
@@ -533,6 +533,7 @@ async def test_figures_of_a_cooling_run(
         "cooling_performance": "4.0",
         # The day before was filled from the recorded 28 °C: 28 minus 21.
         "cooling_degree_days": "7.0",
+        "cooling_supply_min": "18.0",
     }
     # The start belongs to cooling, not to the cold starts.
     assert value(hass, entry, "starts_today") == "1"

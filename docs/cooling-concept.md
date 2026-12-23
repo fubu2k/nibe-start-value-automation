@@ -1,7 +1,7 @@
 # Concept: evaluation of cooling (version 1.17.0)
 
-Status: concept, agreed with the owner on 2026-12-23. Pull requests 1 (detection) and 2 (figures) of section 7 are done,
-the others follow. Based on `main` at version 1.16.0.
+Status: concept, agreed with the owner on 2026-12-23. Pull requests 1 (detection), 2 (figures) and 3 (dashboard) of section 7
+are done, the others follow. Based on `main` at version 1.16.0.
 
 Some NIBE heat pumps can also cool through the underfloor heating. Until now the integration only looks at heating
 and hot water. This concept describes how cooling gets its own readings, charts and hints.
@@ -115,6 +115,7 @@ Keys never change later. Names can.
 | sensor `cooling_electricity_today` | Kühlstrom heute | Cooling electricity today | 2 |
 | sensor `cooling_performance` | Arbeitszahl Kühlen (7 Tage, Schätzung) | Cooling performance factor (7 days, estimate) | 2 |
 | sensor `cooling_degree_days` | Kühlgradtage gestern | Cooling degree days yesterday | 2 |
+| sensor `cooling_supply_min` | Mindestvorlauf Kühlung (from the settings, for the line in the chart) | Minimum supply temperature for cooling | 3 |
 | sensor `dew_point` | Taupunkt im Raum | Dew point in the room | 2 |
 | sensor `dew_point_margin` | Abstand Vorlauf zum Taupunkt | Supply margin to the dew point | 2 |
 | sensor `cooling_schedule` | Empfohlenes Zeitprogramm Kühlung | Recommended cooling schedule | 4 |
@@ -158,13 +159,13 @@ off until the user selects it.
 
 ### Dashboard (only cards that Home Assistant brings along)
 
-- **Overview:** a tile "Kühlung" / "Cooling" with starts, runtime per start, stops at the limit and the margin to the
-  dew point. Only visible in the cooling view.
+- **Overview:** a block "Kühlung" / "Cooling" with starts, runtime per start, stops at the limit, water flow and the
+  margin to the dew point, next to their targets. Only visible in the cooling view.
 - **History:** the four questions stay. In the cooling view, each one shows its version for cooling:
 
 | Question | 24 hours | 30 days and 12 months |
 |---|---|---|
-| Ist es kühl genug? / Is it cool enough? | Room, outdoor, dew point | Room, cooling degree days |
+| Ist es kühl genug? / Is it cool enough? | Room, reference room, outdoor | Room, cooling degree days |
 | Läuft sie ruhig? / Does it run calmly? | Frequency; degree minutes with the line *Start active cooling*; cooling starts per hour | Starts, runtime per start, stops at the limit |
 | Wie viel Strom braucht sie? / How much electricity does it need? | Cooling electricity per hour | Cooling energy, cooling electricity, performance factor |
 | Fließt die Kälte gut ab? / Does the cold flow well? | Supply, target for cooling, return, line of the minimum supply, dew point | Spread and flow while cooling |

@@ -87,6 +87,9 @@
       "cooling_degree_days": {
         "default": "mdi:sun-thermometer"
       },
+      "cooling_supply_min": {
+        "default": "mdi:thermometer-low"
+      },
       "cooling_flow_today": {
         "default": "mdi:waves-arrow-right"
       },

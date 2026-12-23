@@ -745,6 +745,9 @@
       "cooling_degree_days": {
         "name": "Cooling degree days yesterday"
       },
+      "cooling_supply_min": {
+        "name": "Minimum supply temperature for cooling"
+      },
       "dew_point": {
         "name": "Dew point in the room"
       },

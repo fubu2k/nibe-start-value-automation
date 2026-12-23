@@ -1303,26 +1303,42 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
 
     def cooling_missing(self) -> dict[str, str]:
         """Return the selected sources for cooling that are gone or turned off."""
-        registry = er.async_get(self.hass)
-        missing: dict[str, str] = {}
-        for key, entity_id in self.cooling_sources.items():
-            registered = registry.async_get(entity_id)
-            if registered is not None:
-                gone = registered.disabled
-            else:
-                # Entities without a registry entry appear a little later than
-                # this integration while Home Assistant starts.
-                gone = (
-                    self.hass.state is CoreState.running
-                    and self.hass.states.get(entity_id) is None
-                )
-            if gone:
-                missing[key] = entity_id
-        return missing
+        return {
+            key: entity_id
+            for key, entity_id in self.cooling_sources.items()
+            if self._source_gone(entity_id)
+        }
+
+    def _source_gone(self, entity_id: str) -> bool:
+        """Return whether an entity is turned off or no longer exists."""
+        registered = er.async_get(self.hass).async_get(entity_id)
+        if registered is not None:
+            return registered.disabled
+        # Entities without a registry entry appear a little later than this
+        # integration while Home Assistant starts.
+        return (
+            self.hass.state is CoreState.running
+            and self.hass.states.get(entity_id) is None
+        )
 
     def cooling_source_available(self, key: str) -> bool:
         """Return whether a source for cooling is selected and usable."""
         return key in self.cooling_sources and key not in self.cooling_missing()
+
+    def cooling_source(self, key: str) -> str | None:
+        """Return a source for cooling unless it is gone or turned off."""
+        return self.cooling_sources[key] if self.cooling_source_available(key) else None
+
+    def cooling_figure_usable(self, source: str | None) -> bool:
+        """Return whether a figure for cooling still has its source.
+
+        The dew point needs the humidity and the temperature of the room.
+        """
+        if source is None:
+            return True
+        if source in self.dew_sources:
+            return not any(map(self._source_gone, self.dew_sources.values()))
+        return self.cooling_source_available(source)
 
     @callback
     def _async_check_cooling_sources(self) -> None:
@@ -1547,6 +1563,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
                 else None
             ),
             degree_days=None if degree_days is None else round(degree_days, 1),
+            supply_min=self.settings.cooling_supply_min,
             dew_point=dew,
             dew_point_margin=margin,
         )
