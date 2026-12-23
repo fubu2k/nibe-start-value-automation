@@ -148,11 +148,12 @@ from .logic import (
 )
 from .monitor import MildDefrosts, Monitor, band_of
 from .ratings import (
-    CURVE_STEP,
     DAYS_PER_YEAR,
     MARGIN_PROBLEM,
+    CurveAdvice,
     Values as RatingValues,
     checks as rate_checks,
+    curve_advice,
     mild_defrosts_hint,
     mild_defrosts_unusual,
     summary as build_summary,
@@ -222,7 +223,7 @@ class Monitoring:
     kwh_per_kd_previous: float | None = None
     room_7d: float | None = None
     outdoor_7d: float | None = None
-    curve_step: int = 0
+    curve_advice: CurveAdvice | None = None
     cold_per_year: int | None = None
     days: int = 0
     changes: list[dict[str, Any]] = field(default_factory=list)
@@ -956,7 +957,10 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         cold_per_day = tracker.per_day(now, StartKind.COLD)
         defrosts_per_day = tracker.per_day(now, defrosts=True)
         counted = tracker.last_count is not None
-        monitoring = self._monitoring(now, snapshot, energy)
+        reference_room = self._reference_room.mean(
+            now - REFERENCE_ROOM_WINDOW, now, REFERENCE_ROOM_COVERAGE
+        )
+        monitoring = self._monitoring(now, snapshot, energy, reference_room)
         measured, long = self._monitor.long_defrosts(now)
         mild = self._mild_defrosts(now)
         per_day = tracker.starts_per_day(now)
@@ -1036,9 +1040,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
                     room=self.value(CONF_ROOM),
                     room_7d=monitoring.room_7d,
                     room_target=self.settings.room_target,
-                    reference_room=self._reference_room.mean(
-                        now - REFERENCE_ROOM_WINDOW, now, REFERENCE_ROOM_COVERAGE
-                    ),
+                    reference_room=reference_room,
                     reference_room_target=self.settings.reference_room_target,
                     cop_today=cop_today,
                     cop_month=monitoring.cop_month,
@@ -1098,7 +1100,11 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         }
 
     def _monitoring(
-        self, now: datetime, snapshot: Snapshot, energy: float | None
+        self,
+        now: datetime,
+        snapshot: Snapshot,
+        energy: float | None,
+        reference_room: float | None,
     ) -> Monitoring:
         """Evaluate the long-term monitoring."""
         monitor = self._monitor
@@ -1141,10 +1147,6 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             cop_band = band_of(band_source)
             cop_month, cop_earlier = monitor.cop_compared(this_month, cop_band)
         room_7d = monitor.mean_of(today, 7, "room")
-        curve_step = 0
-        if room_7d is not None:
-            diff = room_7d - settings.room_target
-            curve_step = (diff <= -CURVE_STEP) - (diff >= CURVE_STEP)
         cold_per_day = self._tracker.per_day(now, StartKind.COLD)
         return Monitoring(
             alarm=self.has_alarm(),
@@ -1182,7 +1184,12 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             kwh_per_kd_previous=None if previous is None else previous["kwh_per_kd"],
             room_7d=room_7d,
             outdoor_7d=outdoor_7d,
-            curve_step=curve_step,
+            curve_advice=curve_advice(
+                room_7d,
+                settings.room_target,
+                reference_room,
+                settings.reference_room_target,
+            ),
             cold_per_year=(
                 None if cold_per_day is None else round(cold_per_day * DAYS_PER_YEAR)
             ),

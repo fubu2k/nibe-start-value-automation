@@ -21,6 +21,7 @@ from homeassistant.helpers.template import Template
 from homeassistant.util import dt as dt_util
 
 from custom_components.nibe_gm.dashboard_config import async_build_dashboard
+from custom_components.nibe_gm.monitor import Monitor
 from custom_components.nibe_gm.zones import ZoneEvaluation, replay
 
 from .conftest import ENTITIES, HeatPump
@@ -260,9 +261,67 @@ async def test_reference_room_is_only_shown(
     assert row() is not None
     assert (row()["value"], row()["icon"]) == ("16,0 °C", "⚠️")
     assert coordinator.data.summary == data.summary
-    assert coordinator.data.monitoring.curve_step == data.monitoring.curve_step
+    assert coordinator.data.monitoring.curve_advice == data.monitoring.curve_advice
     assert pump.writes == []
     # A fresh room sensor does not hide that the heat pump went silent.
     freezer.tick(3 * 3600)
     hass.states.async_set("sensor.bath", "16", {"unit_of_measurement": "°C"})
     assert coordinator._data_age(dt_util.utcnow()) >= timedelta(hours=3)
+
+
+@pytest.mark.parametrize(
+    ("house", "reference", "state", "words"),
+    [
+        (22.0, None, "lower", "um 1 senken prüfen"),
+        (22.0, 23.0, "lower", "um 1 senken prüfen"),
+        (22.0, 21.5, "ok", "Verteile zuerst die Wärme besser"),
+        (20.0, 21.5, "raise", "um 1 anheben prüfen"),
+        (22.0, 25.0, "lower", "um 1 senken prüfen"),
+    ],
+    ids=["missing", "fits", "cool_in_warm_house", "cool_in_cool_house", "warm"],
+)
+async def test_heating_curve_sensor_and_overview_agree(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    monkeypatch: pytest.MonkeyPatch,
+    house: float,
+    reference: float | None,
+    state: str,
+    words: str,
+) -> None:
+    """Sensor and overview give the same advice, the control stays the same."""
+    hass.states.async_set("sensor.house", "21", {"unit_of_measurement": "°C"})
+    hass.states.async_set("sensor.bath", "23", {"unit_of_measurement": "°C"})
+    hass.config_entries.async_update_entry(
+        entry,
+        options={
+            **entry.options,
+            "room": "sensor.house",
+            "room_target": 21.0,
+            "reference_room": "sensor.bath",
+            "reference_room_target": 23.0,
+        },
+    )
+    await setup(hass, entry)
+    coordinator = entry.runtime_data
+    before = coordinator.data
+    monkeypatch.setattr(
+        Monitor,
+        "mean_of",
+        lambda _self, _today, _count, key: house if key == "room" else None,
+    )
+    coordinator._reference_room._samples.clear()
+    if reference is not None:
+        start = dt_util.utcnow() - timedelta(hours=24)
+        coordinator._reference_room.add(start, reference)
+    coordinator.async_refresh_data()
+    await hass.async_block_till_done()
+
+    assert value(hass, entry, "heating_curve") == state
+    hints = {row["name"]: row["hint"] for row in coordinator.data.checks}
+    assert words in hints["Heizkurve (Raum Ø 7 Tage)"]
+    assert ("Referenzraum (Ø 24 h)" in hints) is (reference is not None)
+    assert coordinator.data.summary == before.summary
+    assert coordinator.data.target == before.target
+    assert pump.writes == []

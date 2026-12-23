@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.15.0
+
+- **Fixed: contradicting hints about the heating curve.** If the house was too warm on average but the reference room more than 1 °C too cool, the overview and the sensor *Heating curve* suggested lowering the heating curve. That would have made the reference room even cooler. Now the overview says: distribute the heat better first. The sensor then shows "fine". If you use this sensor in your own automations, it no longer shows `lower` in this case.
+- **Fixed: wrong menu number for the heating curve.** Menu 1.30.1 belongs to the NIBE S series. On the VVM 320 it is menu 1.9.1.1. All texts now name both.
+- **The reference room is explained better:** which room to choose, and why it is not the room that happens to be the warmest right now. You find this in the settings, on the dashboard, in the README and in the [guide](docs/guide.md#reference-room).
+- Clearer hint if the reference room is too cool: three steps in the right order, from the valves to the heating curve.
+- Unchanged: the reference room does not change the start value or the traffic light, and nothing new is written to the heat pump.
+
 ## 1.14.0
 
 - **Fixed: false warnings about defrosts in mild weather.** Until now, every defrost above +7 °C was a warning. But the outdoor unit is a few degrees colder than the air, so in damp weather frost can form even at 6 to 10 °C. This is normal. The new rules:

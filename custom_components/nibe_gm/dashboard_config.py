@@ -52,6 +52,7 @@ from .const import (
 )
 from .coordinator import NibeGmConfigEntry
 from .logic import Settings
+from .ratings import CURVE_MENU
 from .texts import Texts
 
 type Card = dict[str, Any]
@@ -447,6 +448,18 @@ The overview uses them to tell whether it is too warm or too cool. They do not \
 change anything on the heat pump. Without a \
 reference room, only the room temperature counts, usually the room sensor of the \
 heat pump (BT50).]]
+
+[[**Was ist der Referenzraum?** Freiwillig: Wähle den Raum, der am wärmsten sein \
+soll und bei ganz offenen Ventilen als Erster zu kühl wird. Oft ist das das Bad. \
+Reicht die Wärme dort, reicht sie meist auch in den anderen Räumen. Der Raum wird \
+nur angezeigt und ändert nichts an der Wärmepumpe. Es ist nicht der Raum, der \
+gerade am wärmsten ist. Sonne, Ofen oder viele Geräte verfälschen den Wert.||\
+**What is the reference room?** Optional: choose the room that should be the \
+warmest and that gets too cool first when all valves are fully open. Often this is \
+the bathroom. If it is warm enough there, it is usually warm enough in the other \
+rooms too. The room is only shown and does not change anything on the heat pump. \
+It is not the room that happens to be the warmest right now. Sun, a stove or many \
+devices distort the reading.]]
 
 [[**Anderen Sensor wählen:** \
 [Integration öffnen](/config/integrations/integration/nibe_gm), dann Zahnrad → \
@@ -1299,13 +1312,23 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 f"Gewünscht sind {t.number(settings.room_target)} °C. Ist es über "
                 "eine Woche im Schnitt ein halbes Grad wärmer oder kühler, "
                 "lohnt es "
-                "sich, die Heizkurve (Menü 1.30.1) um 1 zu ändern. Der Startwert "
+                f"sich, die Heizkurve ({t(*CURVE_MENU)}) um 1 zu ändern. Der Startwert "
                 "ist dafür das falsche Mittel.",
                 f"You want {t.number(settings.room_target)} °C. If it is "
                 "half a degree warmer or cooler on average over one week, it "
                 "is worth changing the "
-                "heating curve (menu 1.30.1) by 1. The start value is the "
+                f"heating curve ({t(*CURVE_MENU)}) by 1. The start value is the "
                 "wrong tool for this.",
+            )
+            + (
+                t(
+                    " Ist der Referenzraum zu kühl, verteile zuerst die Wärme "
+                    "besser, bevor du die Heizkurve senkst.",
+                    " If the reference room is too cool, distribute the heat "
+                    "better first, before you lower the heating curve.",
+                )
+                if source(CONF_REFERENCE_ROOM)
+                else ""
             )
         ),
     )

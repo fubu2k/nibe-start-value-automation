@@ -217,7 +217,7 @@
           "heat_output": "Heat output of the compressor in kW, e.g. \"Heat capacity (EB101)\". Gives the performance factor.",
           "add_heat": "Power of the immersion heater in kW.",
           "room": "The easiest choice is the room sensor of the heat pump (BT50). Another room that is typical for the house works as well.",
-          "reference_room": "Optional: a second room you want to keep an eye on, e.g. the bathroom. It is only shown. Set its wanted temperature on the dashboard under \"Settings\". Without it, only the room temperature counts.",
+          "reference_room": "Optional: choose the room that should be the warmest and that gets too cool first when all valves are fully open. Often this is the bathroom. If it is warm enough there, it is usually warm enough in the other rooms too. The room is only shown and does not change anything on the heat pump.",
           "hot_water_charging": "Sensor BT6 in the hot water tank. The integration uses it to recognize the legionella protection.",
           "hot_water_top": "Sensor BT7 at the top of the tank. For the display and the push message \"Hot water too cold\".",
           "legionella": "E.g. \"Stop temp. per. increase\". Otherwise the value under \"Monitoring\" applies.",
