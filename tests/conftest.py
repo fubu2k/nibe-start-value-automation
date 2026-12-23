@@ -59,6 +59,18 @@ STATES = {
 }
 
 
+# myUplink gives these a state class, but not the water flow and the pump speed.
+MEASURED = {
+    "outdoor_raw",
+    "nibe_avg",
+    "supply_actual",
+    "supply_calc",
+    "return_line",
+    "frequency",
+    "frequency_requested",
+}
+
+
 class HeatPump:
     """Simulated heat pump behind the myUplink integration."""
 
@@ -83,7 +95,11 @@ class HeatPump:
 
     def set(self, key: str, value: Any) -> None:
         """Report a reading."""
-        attributes = {"min": -1000.0, "max": -30.0} if key == "start_value" else {}
+        attributes: dict[str, Any] = {}
+        if key == "start_value":
+            attributes = {"min": -1000.0, "max": -30.0}
+        elif key in MEASURED:
+            attributes = {"state_class": "measurement"}
         self.hass.states.async_set(ENTITIES[key], str(value), attributes)
 
     async def _set_value(self, call: ServiceCall) -> None:

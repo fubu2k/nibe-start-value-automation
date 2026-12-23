@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from typing import Any
 
-from homeassistant.const import Platform
+from homeassistant.components.sensor import ATTR_STATE_CLASS, SensorStateClass
+from homeassistant.const import ATTR_RESTORED, Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 
@@ -111,7 +113,11 @@ def _statistics_many(
     chart_type: str = "line",
 ) -> Card | None:
     """Build a statistics graph for several entities with names."""
-    rows = [{"entity": entity, "name": name} for entity, name, _ in entities if entity]
+    rows = [
+        {"entity": entity, "name": name, "color": color}
+        for entity, name, color in entities
+        if entity
+    ]
     if not rows:
         return None
     return {
@@ -209,21 +215,56 @@ def _topic(heading: Card, *parts: Card | Sequence[Card | None] | None) -> Card |
 CHART_ROWS = 5
 
 
-def _charts(heading: Card, charts: list[Card | None]) -> Card | None:
-    """Build a topic with charts of the same height, without gaps."""
-    present = [
-        {**chart, "grid_options": {"columns": GRID_COLUMNS, "rows": CHART_ROWS}}
-        for chart in charts
-        if chart is not None
+# Widths of the first charts, by how many are left over after full rows of small ones.
+# Every row is full on a page with three, two and one column: 24 and 12 share a row
+# with three columns. With two, 24 takes a whole row and 12 shares one with 12.
+FIRST_CHARTS: tuple[tuple[int | str, ...], ...] = (
+    (),
+    ("full",),
+    ("full", "full"),
+    ("full", "full", "full"),
+    (24, 12, 12, 24),
+    ("full", 24, 12, 12, 24),
+)
+
+
+def _charts(charts: Sequence[Card | None]) -> list[Card]:
+    """Give charts the same height and fill every row to the edge."""
+    present = [chart for chart in charts if chart is not None]
+    first = FIRST_CHARTS[len(present) % SMALL]
+    widths = [*first, *[GRID_COLUMNS] * (len(present) - len(first))]
+    return [
+        {**chart, "grid_options": {"columns": width, "rows": CHART_ROWS}}
+        for chart, width in zip(present, widths, strict=True)
     ]
-    # The most important charts come first and take the whole width. The rest
-    # fills the rows of a page with three columns, if possible also with two.
-    wide = len(present) % SMALL
-    if wide > PAGE_COLUMNS:
-        wide = len(present) % PAGE_COLUMNS
-    for chart in present[:wide]:
-        chart["grid_options"]["columns"] = "full"
-    return _topic(heading, present)
+
+
+def _question(
+    heading: Card, periods: Sequence[tuple[Card, Sequence[Card | None]]], *notes: Card
+) -> Card | None:
+    """Build a topic that answers one question with charts for several time spans.
+
+    Time spans without charts are left out together with their heading.
+    """
+    cards: list[Card | None] = []
+    for period, charts in periods:
+        if present := _charts(charts):
+            cards += [period, *present]
+    return _topic(heading, cards, notes)
+
+
+def _has_mean(hass: HomeAssistant, registry: er.EntityRegistry, entity_id: str) -> bool:
+    """Return if Home Assistant keeps long-term averages for an entity.
+
+    Without a state class there are none, and the chart would stay empty. In
+    myUplink this is the case for the water flow and the speed of the pump.
+    """
+    state = hass.states.get(entity_id)
+    state_class = state.attributes.get(ATTR_STATE_CLASS) if state else None
+    if state_class is None and (known := registry.async_get(entity_id)):
+        # Right after a restart, the entity may not have a state yet.
+        state_class = (known.capabilities or {}).get(ATTR_STATE_CLASS)
+    return state_class == SensorStateClass.MEASUREMENT
 
 
 def _view(title: str, path: str, *sections: Card | None) -> Card:
@@ -372,16 +413,17 @@ readings for experts. Under “Settings” you change thresholds and times.]]"""
 MONTHS = (
     "{%- set rows = (state_attr(entity, 'months') or [])[:13] -%}\n"
     "{% if rows -%}\n"
-    "[[**Strom pro Heizgradtag** (je kälter der Monat, desto mehr Heizgradtage)||"
-    "**Electricity per degree day** (the colder the month, the more degree days)]]"
+    "[[**Heizstrom pro Heizgradtag** (je kälter der Monat, desto mehr Heizgradtage)||"
+    "**Heating electricity per degree day** (the colder the month, the more degree "
+    "days)]]"
     "\n\n"
-    "| [[Monat | Strom kWh | Heizgradtage||"
-    "Month | Electricity kWh | Degree days]] | kWh/Kd |\n"
+    "| [[Monat | Heizstrom kWh | Heizgradtage||"
+    "Month | Heating kWh | Degree days]] | kWh/Kd |\n"
     "|:--|--:|--:|--:|\n"
     "{% for row in rows -%}\n"
     "{% if row.days -%}\n"
-    "| {{ row.month }} | {{ show(row.kwh, 0) }} | {{ show(row.degree_days, 0) }} "
-    "| {{ show(row.kwh_per_kd, 2) }} |\n"
+    "| {{ row.month }} | {{ show(row.heating_kwh, 0) }} "
+    "| {{ show(row.degree_days, 0) }} | {{ show(row.kwh_per_kd, 2) }} |\n"
     "{% else -%}\n"
     "| {{ row.month }} | – | – | – |\n"
     "{% endif -%}\n"
@@ -719,6 +761,514 @@ def _zone_tables(entity: str | None, sources: dict[str, str], t: Texts) -> list[
     return cards
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _HistorySources:
+    """Look up entities for the history page. All return None if there is none."""
+
+    source: Callable[[str], str | None]
+    sensor: Callable[[str], str | None]
+    # A source entity, but only if Home Assistant keeps long-term averages for it
+    averaged: Callable[[str], str | None]
+
+    def sensor_if(self, key: str, *needed: str) -> str | None:
+        """Return an own sensor if all sources that its value needs are there.
+
+        Home Assistant creates the sensor for one source already. Without the
+        others it never has a value, and its chart would stay empty.
+        """
+        if any(self.source(item) is None for item in needed):
+            return None
+        return self.sensor(key)
+
+
+# One bar per hour over one day
+PER_HOUR = (1, "hour")
+
+
+def _day_heading(t: Texts) -> Card:
+    """Build the heading of the last 24 hours."""
+    return _heading(t("Letzte 24 Stunden", "Last 24 hours"), "mdi:calendar-today")
+
+
+def _long_spans(t: Texts) -> tuple[tuple[Card, int, str], ...]:
+    """Return heading, days and length of a step of the long-term statistics."""
+    return (
+        (
+            _heading(
+                t("Letzte 30 Tage (pro Tag)", "Last 30 days (per day)"),
+                "mdi:calendar-month",
+            ),
+            30,
+            "day",
+        ),
+        (
+            _heading(
+                t("Letzte 12 Monate (pro Monat)", "Last 12 months (per month)"),
+                "mdi:calendar-range",
+            ),
+            365,
+            "month",
+        ),
+    )
+
+
+def _bars(
+    title: str, days: int, period: str, *entities: tuple[str | None, str, str]
+) -> Card | None:
+    """Build bars that show how much a counter grew in each step."""
+    return _statistics_many(
+        title,
+        entities,
+        days=days,
+        period=period,
+        stat_types=["change"],
+        chart_type="bar",
+    )
+
+
+def _lines(
+    title: str,
+    days: int,
+    period: str,
+    *entities: tuple[str | None, str, str],
+    extra: Sequence[str] = (),
+) -> Card | None:
+    """Build lines with the average of each step."""
+    return _statistics_many(
+        title,
+        entities,
+        days=days,
+        period=period,
+        stat_types=["mean", *extra],
+    )
+
+
+def _warm_question(own: _HistorySources, t: Texts) -> Card | None:
+    """Show the temperatures indoors and outdoors."""
+    room_name = t("Raum", "Room")
+    reference_name = t("Referenzraum", "Reference room")
+    outdoor_name = t("Außen", "Outdoor")
+    if own.source(CONF_ROOM) or own.source(CONF_REFERENCE_ROOM):
+        warm_note = t(
+            "Normal ist: Drinnen bleibt die Linie fast gerade, auch wenn es draußen "
+            "kälter wird. Kurze Spitzen durch Sonne, Kochen oder Duschen sind "
+            "harmlos.",
+            "This is normal: indoors the line stays almost flat, even when it gets "
+            "colder outside. Short peaks from sun, cooking or a shower are harmless.",
+        )
+    else:
+        warm_note = t(
+            "Hier siehst du, wie kalt es draußen ist. Wähle in den "
+            "Einstellungen der Integration einen Raumsensor, dann siehst du auch, "
+            "ob es drinnen gleichmäßig warm bleibt.",
+            "Here you see how cold it is outside. Choose a room sensor in the "
+            "settings of the integration, then you also see whether it stays evenly "
+            "warm indoors.",
+        )
+    return _question(
+        _heading(
+            t("Ist es warm genug?", "Is it warm enough?"),
+            "mdi:home-thermometer",
+            "title",
+        ),
+        [
+            (
+                _day_heading(t),
+                [
+                    _history(
+                        t("Temperaturen", "Temperatures"),
+                        24,
+                        (own.source(CONF_ROOM), room_name, "deep-orange"),
+                        (
+                            own.source(CONF_REFERENCE_ROOM),
+                            reference_name,
+                            "deep-purple",
+                        ),
+                        (own.source(CONF_OUTDOOR), outdoor_name, "teal"),
+                    ),
+                    _history(
+                        t("Warmwasser", "Hot water"),
+                        24,
+                        (
+                            own.source(CONF_HOT_WATER_TOP),
+                            t("Oben (BT7)", "Top (BT7)"),
+                            "red",
+                        ),
+                        (
+                            own.source(CONF_HOT_WATER_CHARGING),
+                            t("Laden (BT6)", "Charging (BT6)"),
+                            "orange",
+                        ),
+                    ),
+                ],
+            ),
+            *(
+                (
+                    heading,
+                    [
+                        _lines(
+                            t("Raumtemperatur (Ø)", "Room temperature (Ø)"),
+                            days,
+                            period,
+                            (own.averaged(CONF_ROOM), room_name, "deep-orange"),
+                            (
+                                own.averaged(CONF_REFERENCE_ROOM),
+                                reference_name,
+                                "deep-purple",
+                            ),
+                        ),
+                        _lines(
+                            t("Außentemperatur", "Outdoor temperature"),
+                            days,
+                            period,
+                            (own.averaged(CONF_OUTDOOR), outdoor_name, "teal"),
+                            extra=("min", "max"),
+                        ),
+                    ],
+                )
+                for heading, days, period in _long_spans(t)
+            ),
+        ],
+        _note(warm_note),
+    )
+
+
+def _calm_question(own: _HistorySources, t: Texts) -> Card | None:
+    """Show how the compressor runs, starts and defrosts."""
+    kinds = (
+        (own.sensor("cold_today"), t("Kalt", "Cold"), "blue"),
+        (
+            own.sensor("after_defrost_today"),
+            t("Nach Abtauung", "After defrost"),
+            "orange",
+        ),
+        (own.sensor("switch_today"), t("Umschaltung", "Switching"), "grey"),
+    )
+    melted = (own.sensor("defrosts_today"), t("Abtauungen", "Defrosts"), "light-blue")
+    defrost_note = t(
+        "Abtauungen bei feuchtem, kaltem Wetter sind normal.",
+        "Defrosts in damp, cold weather are normal.",
+    )
+    return _question(
+        _heading(
+            t("Läuft sie ruhig?", "Does it run calmly?"), "mdi:sine-wave", "title"
+        ),
+        [
+            (
+                _day_heading(t),
+                [
+                    _history(
+                        t("Verdichterfrequenz", "Compressor frequency"),
+                        24,
+                        (own.source(CONF_FREQUENCY), t("Ist", "Actual"), "green"),
+                        (
+                            own.source(CONF_FREQUENCY_REQUESTED),
+                            t("Soll", "Requested"),
+                            "amber",
+                        ),
+                    ),
+                    _history(
+                        t(
+                            "Gradminuten und Startwert",
+                            "Degree minutes and start value",
+                        )
+                        if own.sensor("degree_minutes")
+                        else t("Startwert", "Start value"),
+                        24,
+                        (
+                            own.sensor("degree_minutes"),
+                            t("Gradminuten", "Degree minutes"),
+                            "blue",
+                        ),
+                        (
+                            own.source(CONF_START_VALUE),
+                            t("Startwert", "Start value"),
+                            "red",
+                        ),
+                    ),
+                    _bars(
+                        t("Starts nach Art (pro Stunde)", "Starts by type (per hour)"),
+                        *PER_HOUR,
+                        *kinds,
+                    ),
+                    _history(
+                        t(
+                            "Laufzeit pro Kaltstart (heute)",
+                            "Runtime per cold start (today)",
+                        ),
+                        24,
+                        (
+                            own.sensor_if(
+                                "runtime_per_start_today", CONF_NUMBER_OF_STARTS
+                            ),
+                            t("Laufzeit", "Runtime"),
+                            "green",
+                        ),
+                    ),
+                    _bars(
+                        t("Abtauungen (pro Stunde)", "Defrosts (per hour)"),
+                        *PER_HOUR,
+                        melted,
+                    ),
+                ],
+            ),
+            *(
+                (
+                    heading,
+                    [
+                        _lines(
+                            t(
+                                "Verdichterfrequenz (Ø, Max)",
+                                "Compressor frequency (Ø, max)",
+                            ),
+                            days,
+                            period,
+                            (
+                                own.averaged(CONF_FREQUENCY),
+                                t("Frequenz", "Frequency"),
+                                "green",
+                            ),
+                            extra=("max",),
+                        ),
+                        _bars(
+                            t("Starts nach Art", "Starts by type"), days, period, *kinds
+                        ),
+                        _lines(
+                            t("Laufzeit pro Kaltstart", "Runtime per cold start"),
+                            days,
+                            period,
+                            (
+                                own.sensor_if(
+                                    "runtime_per_start", CONF_NUMBER_OF_STARTS
+                                ),
+                                t("Laufzeit", "Runtime"),
+                                "green",
+                            ),
+                        ),
+                        _bars(t("Abtauungen", "Defrosts"), days, period, melted),
+                    ],
+                )
+                for heading, days, period in _long_spans(t)
+            ),
+        ],
+        _note(
+            t(
+                "Wenige breite Blöcke bei der Frequenz sind gut, viele schmale nicht. ",
+                "A few wide blocks in the frequency chart are good, many narrow ones "
+                "are not. ",
+            )
+            + defrost_note
+            if own.source(CONF_FREQUENCY)
+            else defrost_note
+        ),
+    )
+
+
+def _electricity_question(own: _HistorySources, t: Texts) -> Card | None:
+    """Show the electricity and what it is used for."""
+    power = (
+        (own.sensor("energy_today"), t("Gesamt", "Total"), "amber"),
+        (
+            own.sensor("hot_water_energy_today"),
+            t("Davon Warmwasser", "Of this, hot water"),
+            "red",
+        ),
+    )
+    return _question(
+        _heading(
+            t("Wie viel Strom braucht sie?", "How much electricity does it need?"),
+            "mdi:lightning-bolt",
+            "title",
+        ),
+        [
+            (
+                _day_heading(t),
+                [
+                    _bars(
+                        t("Strom (pro Stunde)", "Electricity (per hour)"),
+                        *PER_HOUR,
+                        *power,
+                    ),
+                    _history(
+                        t(
+                            "Arbeitszahl (heute, Schätzung)",
+                            "Performance factor (today, estimate)",
+                        ),
+                        24,
+                        (
+                            own.sensor_if("cop_today", CONF_ENERGY),
+                            t("Arbeitszahl", "Performance factor"),
+                            "green",
+                        ),
+                    ),
+                ],
+            ),
+            *(
+                (
+                    heading,
+                    [
+                        _bars(t("Strom", "Electricity"), days, period, *power),
+                        _lines(
+                            t(
+                                "Arbeitszahl (Ø, Schätzung)",
+                                "Performance factor (Ø, estimate)",
+                            ),
+                            days,
+                            period,
+                            (
+                                own.sensor_if("cop_today", CONF_ENERGY),
+                                t("Arbeitszahl", "Performance factor"),
+                                "green",
+                            ),
+                        ),
+                    ],
+                )
+                for heading, days, period in _long_spans(t)
+            ),
+        ],
+        _note(
+            t(
+                "Normal ist: An kalten Tagen braucht die Wärmepumpe mehr Strom, und "
+                "die Arbeitszahl (so viel Wärme wird aus 1 kWh Strom) sinkt. Im "
+                "Sommer ist sie auch niedrig, weil dann fast nur Warmwasser gemacht "
+                "wird.",
+                "This is normal: on cold days the heat pump needs more electricity, "
+                "and the performance factor (how much heat you get from 1 kWh of "
+                "electricity) drops. In summer it is low too, because the heat pump "
+                "then makes almost only hot water.",
+            )
+            if own.sensor_if("cop_today", CONF_ENERGY)
+            else t(
+                "An kalten Tagen braucht die Wärmepumpe mehr Strom, das ist normal.",
+                "On cold days the heat pump needs more electricity, which is normal.",
+            )
+        ),
+    )
+
+
+def _heat_flow_question(own: _HistorySources, t: Texts) -> Card | None:
+    """Show the heating water."""
+    supply_name = t("Vorlauf Ist", "Supply now")
+    target_name = t("Vorlauf Soll", "Supply target")
+    return_name = t("Rücklauf", "Return")
+    spread = (
+        own.sensor_if("spread_today", CONF_FREQUENCY),
+        t("Spreizung", "Supply − return"),
+        "purple",
+    )
+    return _question(
+        _heading(
+            t("Fließt die Wärme gut?", "Does the heat flow well?"),
+            "mdi:waves-arrow-right",
+            "title",
+        ),
+        [
+            (
+                _day_heading(t),
+                [
+                    _history(
+                        t("Vorlauf und Rücklauf", "Supply and return"),
+                        24,
+                        (own.source(CONF_SUPPLY), supply_name, "red"),
+                        (own.source(CONF_SUPPLY_CALC), target_name, "orange"),
+                        (own.source(CONF_RETURN), return_name, "blue"),
+                    ),
+                    _history(
+                        t("Spreizung (Ø heute)", "Supply minus return (Ø today)"),
+                        24,
+                        spread,
+                    ),
+                    _history(
+                        t("Durchfluss", "Flow"),
+                        24,
+                        (
+                            own.source(CONF_FLOW),
+                            t("Durchfluss BF1", "Flow BF1"),
+                            "cyan",
+                        ),
+                    ),
+                    _history(
+                        t("Heizungspumpe", "Heating pump"),
+                        24,
+                        (
+                            own.source(CONF_PUMP_SPEED),
+                            t("Pumpe GP1", "Pump GP1"),
+                            "grey",
+                        ),
+                    ),
+                ],
+            ),
+            *(
+                (
+                    heading,
+                    [
+                        _lines(
+                            t("Vorlauf und Rücklauf (Ø)", "Supply and return (Ø)"),
+                            days,
+                            period,
+                            (own.averaged(CONF_SUPPLY), supply_name, "red"),
+                            (own.averaged(CONF_SUPPLY_CALC), target_name, "orange"),
+                            (own.averaged(CONF_RETURN), return_name, "blue"),
+                        ),
+                        _lines(
+                            t("Spreizung (Ø)", "Supply minus return (Ø)"),
+                            days,
+                            period,
+                            spread,
+                        ),
+                        _lines(
+                            t(
+                                "Durchfluss beim Heizen (Ø)",
+                                "Flow while heating (Ø)",
+                            ),
+                            days,
+                            period,
+                            (
+                                own.sensor_if("flow_today", CONF_FREQUENCY),
+                                t("Durchfluss", "Flow"),
+                                "cyan",
+                            ),
+                        ),
+                        _lines(
+                            t("Heizungspumpe (Ø)", "Heating pump (Ø)"),
+                            days,
+                            period,
+                            (
+                                own.averaged(CONF_PUMP_SPEED),
+                                t("Pumpe GP1", "Pump GP1"),
+                                "grey",
+                            ),
+                        ),
+                    ],
+                )
+                for heading, days, period in _long_spans(t)
+            ),
+        ],
+        _note(
+            t(
+                "Bei mildem Wetter ist der Vorlauf oft wärmer als sein Sollwert. Die "
+                "Wärmepumpe kann ihre Leistung nicht beliebig klein stellen. Sie heizt "
+                "dann kurz etwas wärmer und macht danach Pause. Kurze Spitzen direkt "
+                "nach dem Warmwasser sind normal.",
+                "In mild weather, the supply is often warmer than its target. The heat "
+                "pump can only turn down its output so far. It then heats a little "
+                "warmer for a short time and takes a break afterwards. Short peaks "
+                "right after hot water are normal.",
+            )
+        ),
+    )
+
+
+def _history_view(own: _HistorySources, t: Texts) -> list[Card | None]:
+    """Build the history page, one topic per question."""
+    return [
+        _warm_question(own, t),
+        _calm_question(own, t),
+        _electricity_question(own, t),
+        _heat_flow_question(own, t),
+    ]
+
+
 @callback
 def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card:
     """Return the complete dashboard configuration."""
@@ -735,11 +1285,22 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
         registry_entry = registry.async_get(entity_id)
         if registry_entry is None or registry_entry.disabled:
             return None
+        # Left over in the registry from a source that is no longer selected
+        state = hass.states.get(entity_id)
+        if state is not None and state.attributes.get(ATTR_RESTORED):
+            return None
         return entity_id
 
     def sensor(key: str) -> str | None:
         """Return the entity ID of an own sensor."""
         return own(Platform.SENSOR, key)
+
+    def averaged(key: str) -> str | None:
+        """Return a source entity if it has long-term averages."""
+        entity_id = source(key)
+        if entity_id is None or not _has_mean(hass, registry, entity_id):
+            return None
+        return entity_id
 
     def slider(key: str, name: str, icon: str, color: str) -> Card | None:
         """Build a tile with a slider."""
@@ -1334,7 +1895,10 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 t("AZ heute", "PF today"),
                 color="green",
             ),
-            _tile(sensor("kwh_per_degree_day"), t("Pro Gradtag", "Per degree day")),
+            _tile(
+                sensor("kwh_per_degree_day"),
+                t("Heizen/Gradtag", "Heating/deg. day"),
+            ),
             _tile(sensor("cop_heating_band"), t("AZ Heizen", "PF heating")),
         ),
         _note(
@@ -1462,15 +2026,17 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
             t(
                 "Heizgradtage messen, wie kalt ein Monat war (20 °C innen, "
                 "Heizgrenze "
-                "15 °C). Strom pro Heizgradtag macht Monate mit anderem Wetter "
-                "vergleichbar: Sinkt der Wert, läuft die Anlage sparsamer. Die "
+                "15 °C). Heizstrom pro Heizgradtag ist der Strom ohne Warmwasser. "
+                "Er macht Monate mit anderem Wetter vergleichbar: Sinkt der Wert, "
+                "läuft die Anlage sparsamer. Die "
                 "Arbeitszahl ist eine Schätzung aus den Werten der Wärmepumpe und "
                 "nur für Trends gedacht. Vergleiche nur Zeilen mit gleicher "
                 "Außentemperatur.",
                 "Degree days measure how cold a month was (20 °C inside, "
-                "heating below 15 °C outside). Electricity per degree day "
-                "makes months with different weather comparable: when it "
-                "goes down, the system runs more economically. The "
+                "heating below 15 °C outside). Heating electricity per "
+                "degree day leaves out hot water. It makes months with different "
+                "weather comparable: when it goes down, the system runs more "
+                "economically. The "
                 "performance factor is an estimate from the readings of the "
                 "heat pump and only meant for trends. Only compare rows "
                 "with the same outdoor temperature.",
@@ -1519,161 +2085,14 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
         ),
     )
 
-    kinds = (
-        (sensor("cold_today"), t("Kalt", "Cold"), "blue"),
-        (sensor("after_defrost_today"), t("Nach Abtauung", "After defrost"), "orange"),
-        (sensor("switch_today"), t("Umschaltung", "Switching"), "grey"),
+    history_view = _history_view(
+        _HistorySources(
+            source=source,
+            sensor=sensor,
+            averaged=averaged,
+        ),
+        t,
     )
-    supply = (
-        (source(CONF_SUPPLY), t("Vorlauf Ist", "Supply now"), "red"),
-        (source(CONF_SUPPLY_CALC), t("Vorlauf Soll", "Supply target"), "orange"),
-        (source(CONF_RETURN), t("Rücklauf", "Return"), "blue"),
-    )
-    frequency = (
-        (source(CONF_FREQUENCY), t("Ist", "Actual"), "green"),
-        (source(CONF_FREQUENCY_REQUESTED), t("Soll", "Requested"), "amber"),
-    )
-
-    def long_term(days: int, period: str) -> list[Card | None]:
-        """Build the statistics graphs for one time span."""
-        return [
-            _statistics_many(
-                t("Vorlauf und Rücklauf (Ø)", "Supply and return (Ø)"),
-                supply,
-                days=days,
-                period=period,
-                stat_types=["mean"],
-            ),
-            _statistics_many(
-                t("Verdichterfrequenz (Ø, Max)", "Compressor frequency (Ø, max)"),
-                ((source(CONF_FREQUENCY), t("Frequenz", "Frequency"), "green"),),
-                days=days,
-                period=period,
-                stat_types=["mean", "max"],
-            ),
-            _statistics_many(
-                t("Starts nach Art", "Starts by type"),
-                kinds,
-                days=days,
-                period=period,
-                stat_types=["change"],
-                chart_type="bar",
-            ),
-            _statistics_many(
-                t("Abtauungen", "Defrosts"),
-                (
-                    (
-                        sensor("defrosts_today"),
-                        t("Abtauungen", "Defrosts"),
-                        "light-blue",
-                    ),
-                ),
-                days=days,
-                period=period,
-                stat_types=["change"],
-                chart_type="bar",
-            ),
-            _statistics_many(
-                t("Laufzeit pro Kaltstart", "Runtime per cold start"),
-                (
-                    (
-                        sensor("runtime_per_start"),
-                        t("Laufzeit pro Kaltstart", "Runtime per cold start"),
-                        "green",
-                    ),
-                ),
-                days=days,
-                period=period,
-                stat_types=["mean"],
-            ),
-            _statistics_many(
-                t("Strom", "Electricity"),
-                ((sensor("energy_today"), t("Strom", "Electricity"), "amber"),),
-                days=days,
-                period=period,
-                stat_types=["change"],
-                chart_type="bar",
-            ),
-            _statistics_many(
-                t("Außentemperatur", "Outdoor temperature"),
-                ((source(CONF_OUTDOOR), t("Außen", "Outdoor"), "teal"),),
-                days=days,
-                period=period,
-                stat_types=["mean", "min", "max"],
-            ),
-        ]
-
-    today = [
-        _history(t("Vorlauf und Rücklauf", "Supply and return"), 24, *supply),
-        _history(t("Verdichterfrequenz", "Compressor frequency"), 24, *frequency),
-        _history(
-            t("Gradminuten und Startwert", "Degree minutes and start value"),
-            24,
-            (sensor("degree_minutes"), t("Gradminuten", "Degree minutes"), "blue"),
-            (source(CONF_START_VALUE), t("Startwert", "Start value"), "red"),
-        ),
-        _history(t("Starts nach Art", "Starts by type"), 24, *kinds),
-        _history(
-            t("Abtauungen", "Defrosts"),
-            24,
-            (sensor("defrosts_today"), t("Heute", "Today"), "light-blue"),
-        ),
-        _history(
-            t("Warmwasser", "Hot water"),
-            24,
-            (source(CONF_HOT_WATER_TOP), t("Oben (BT7)", "Top (BT7)"), "red"),
-            (
-                source(CONF_HOT_WATER_CHARGING),
-                t("Laden (BT6)", "Charging (BT6)"),
-                "orange",
-            ),
-        ),
-        _history(
-            t("Raum und außen", "Room and outdoor"),
-            24,
-            (source(CONF_ROOM), t("Raum", "Room"), "deep-orange"),
-            (
-                source(CONF_REFERENCE_ROOM),
-                t("Referenzraum", "Reference room"),
-                "deep-purple",
-            ),
-            (source(CONF_OUTDOOR), t("Außen", "Outdoor"), "teal"),
-        ),
-        _history(
-            t("Durchfluss", "Flow"),
-            24,
-            (source(CONF_FLOW), t("Durchfluss BF1", "Flow BF1"), "cyan"),
-        ),
-        _history(
-            t("Heizungspumpe", "Heating pump"),
-            24,
-            (source(CONF_PUMP_SPEED), t("Pumpe GP1", "Pump GP1"), "grey"),
-        ),
-    ]
-    history_view = [
-        _charts(
-            _heading(
-                t("Letzte 24 Stunden", "Last 24 hours"), "mdi:calendar-today", "title"
-            ),
-            today,
-        ),
-        _charts(
-            _heading(
-                t("Letzte 30 Tage (pro Tag)", "Last 30 days (per day)"),
-                "mdi:calendar-month",
-                "title",
-            ),
-            long_term(30, "day"),
-        ),
-        _charts(
-            _heading(
-                t("Letzte 12 Monate (pro Monat)", "Last 12 months (per month)"),
-                "mdi:calendar-range",
-                "title",
-            ),
-            long_term(365, "month"),
-        ),
-    ]
 
     summary = sensor("summary")
     sources = _template(summary, SOURCES, t)

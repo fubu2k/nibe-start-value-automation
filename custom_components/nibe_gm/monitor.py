@@ -248,8 +248,9 @@ class Monitor:
             day.add("flow_s", seconds)
         if mode == HOT_WATER and running:
             day.add("hw_runtime", seconds)
-            if energy is not None:
-                day.add("hw_energy", energy)
+        # Also without the compressor: the immersion heater can make hot water alone.
+        if mode == HOT_WATER and energy is not None:
+            day.add("hw_energy", energy)
         if mode == HOT_WATER and self.last_mode not in (HOT_WATER, None):
             day.add("hw_charges", 1)
         self.last_mode = mode
@@ -350,13 +351,18 @@ class Monitor:
         """Return electricity, degree days and performance per month."""
         rows: dict[str, dict[str, float]] = {}
         for key, day in self.days.items():
-            row = rows.setdefault(key[:7], {"kwh": 0.0, "kd": 0.0, "days": 0.0})
+            row = rows.setdefault(
+                key[:7], {"kwh": 0.0, "hw_kwh": 0.0, "kd": 0.0, "days": 0.0}
+            )
             if day.get("energy_s") >= FULL_DAY and day.degree_days is not None:
                 row["kwh"] += day.get("energy")
+                row["hw_kwh"] += day.get("hw_energy")
                 row["kd"] += day.degree_days
                 row["days"] += 1
         for (month, _band, mode), (heat, energy) in self.cop.items():
-            row = rows.setdefault(month, {"kwh": 0.0, "kd": 0.0, "days": 0.0})
+            row = rows.setdefault(
+                month, {"kwh": 0.0, "hw_kwh": 0.0, "kd": 0.0, "days": 0.0}
+            )
             row[f"heat_{mode}"] = row.get(f"heat_{mode}", 0.0) + heat
             row[f"el_{mode}"] = row.get(f"el_{mode}", 0.0) + energy
         result = []
@@ -366,13 +372,16 @@ class Monitor:
             energy = sum(
                 row.get(f"el_{mode}", 0.0) for mode in (HEATING, HOT_WATER, IDLE)
             )
+            # Hot water does not depend on the weather, so it must not count here.
+            heating_kwh = row["kwh"] - row["hw_kwh"]
             result.append(
                 {
                     "month": month,
                     "days": int(row["days"]),
                     "kwh": round(row["kwh"], 1),
+                    "heating_kwh": round(heating_kwh, 1),
                     "degree_days": round(row["kd"]),
-                    "kwh_per_kd": _ratio(row["kwh"], row["kd"], 2),
+                    "kwh_per_kd": _ratio(heating_kwh, row["kd"], 2),
                     "cop_heating": _ratio(
                         row.get(f"heat_{HEATING}", 0.0), row.get(f"el_{HEATING}", 0.0)
                     ),

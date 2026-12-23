@@ -622,7 +622,7 @@
         "name": "Abtauung Ø Abstand"
       },
       "kwh_per_degree_day": {
-        "name": "Strom pro Heizgradtag"
+        "name": "Heizstrom pro Heizgradtag"
       },
       "cop_heating_band": {
         "name": "Arbeitszahl Heizen im Temperaturbereich (Schätzung)"

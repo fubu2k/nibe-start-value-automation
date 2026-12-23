@@ -130,7 +130,7 @@ def test_monitoring_values() -> None:
     assert "senken" in checks(Values(room_7d=21.8))[0].hint
     assert "anheben" in checks(Values(room_7d=20.2))[0].hint
     assert rate(alarm=True) == {"Alarm der Wärmepumpe": "❗"}
-    assert rate(kwh_per_kd=0.62) == {"Strom pro Heizgradtag (Monat)": "ℹ️"}
+    assert rate(kwh_per_kd=0.62) == {"Heizstrom pro Heizgradtag (Monat)": "ℹ️"}
 
 
 @pytest.mark.parametrize(

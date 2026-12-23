@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.16.0
+
+- **Fixed: the electricity per degree day included hot water.** Hot water hardly depends on the weather. In well-insulated houses it distorted the value a lot. Now only the electricity for heating counts, and the value is called *Heating electricity per degree day*. **The value is lower than before.** Your heat pump does not suddenly need less electricity. With a sensor for the compressor frequency, the value drops on the day of the update, and the table by month is corrected for the past months too. Without one, the value goes down little by little over the first weeks. The entity ID stays the same.
+- **Fixed: hot water made by the immersion heater alone was missing** in the electricity for hot water. Without a sensor for the compressor frequency, the electricity for hot water was always missing. Both now count, so *Hot water electricity today* and the share of hot water can be higher than before. Days recorded before the update cannot be corrected in these two cases, so the months up to now still include this hot water.
+- **The History page now answers four questions:** Is it warm enough? Does it run calmly? How much electricity does it need? Does the heat flow well? Each one has charts for 24 hours, 30 days and 12 months, and a few simple sentences about what is normal.
+- **New charts for 30 days and 12 months:** room and reference room, supply minus return, water flow while heating, performance factor, and the electricity for hot water next to the total.
+- New charts for 24 hours: electricity per hour, performance factor, runtime per cold start and supply minus return.
+- Starts and defrosts of the last 24 hours are now bars per hour instead of a rising line. The current hour appears once it is over.
+- No more gaps between the charts on a small laptop screen.
+- No more empty charts: sensors without long-term statistics are left out of the charts for 30 days and 12 months, and charts whose sensor needs a second source only appear if you have selected both. Cards of a source that you no longer use disappear from the dashboard.
+- Unchanged: all limits, your settings and everything that is written to the heat pump.
+
 ## 1.15.1
 
 - **Fixed: missing legionella protection was not shown.** If the tank never got hot enough, the overview simply left the line out. Now it shows ⚠️ *not detected yet* after more than 14 full days of readings (or more than your own interval, if it is longer) and says what to check: menu 2.9.1 and the selected sensor (BT6). **For existing setups, the 14 days start with this update.**

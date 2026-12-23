@@ -53,6 +53,8 @@ def add_extras(
     """Use every optional source, so nothing is missing on the dashboard."""
     for entity_id, state, unit in EXTRAS.values():
         attributes = {"unit_of_measurement": unit} if unit else {}
+        if unit == "°C" and entity_id.startswith("sensor."):
+            attributes["state_class"] = "measurement"
         hass.states.async_set(entity_id, state, attributes)
     hass.config_entries.async_update_entry(
         entry,

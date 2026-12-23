@@ -90,12 +90,17 @@ Code and data:
 
 Dashboard:
 
-- Four pages: **Overview** for everyone, **Details** only readings, **History** only charts, **Settings** everything
-  that can be changed. Keep it that way.
+- Four pages: **Overview** for everyone, **Details** only readings, **History** charts with short explanations,
+  **Settings** everything that can be changed. Keep it that way.
 - Only cards that Home Assistant brings along, no extra downloads.
+- The History page answers questions, not a list of readings. Build each one with `_question`: the charts for 24 hours,
+  30 days and 12 months, then a few simple sentences about what is normal.
+- Charts for 30 days and 12 months need a sensor with a `state_class`. myUplink gives none for the water flow and the
+  pump speed. Use an own sensor, or look the source up with `averaged`, which leaves out sensors without one.
 - No empty spaces: build topics with `_topic`, tiles with `_row` and charts with `_charts`. They fill every row
   on a computer and a phone. The small tiles of the overview use `_pairs`.
-- Cards without a source are left out. The dashboard must also work with the required entities alone.
+- Cards without a source are left out, also if a sensor needs two sources and one is missing. The dashboard must also
+  work with the required entities alone.
 - Look at the result on a computer **and** a phone, in German **and** English.
 
 ## 5. Checks before every pull request

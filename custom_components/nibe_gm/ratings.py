@@ -728,8 +728,8 @@ def _efficiency(values: Values, t: Texts) -> list[Check]:
         rows.append(
             Check(
                 t(
-                    "Strom pro Heizgradtag (Monat)",
-                    "Electricity per degree day (month)",
+                    "Heizstrom pro Heizgradtag (Monat)",
+                    "Heating electricity per degree day (month)",
                 ),
                 f"{t.number(values.kwh_per_kd, 2)} kWh/Kd",
                 guide,
