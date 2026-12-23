@@ -1353,6 +1353,33 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
             _tile(sensor("errors"), t("Fehler in Folge", "Errors in a row")),
         ),
     )
+    # Only there while cooling is evaluated. It changes the display only.
+    view_select = own(Platform.SELECT, "view")
+    view = (
+        _topic(
+            _heading(t("Ansicht", "View"), "mdi:swap-horizontal", "title"),
+            _tile(
+                view_select,
+                t("Ansicht", "View"),
+                "full",
+                features=[{"type": "select-options"}],
+            ),
+            _note(
+                t(
+                    "Auto wählt in der Kühlsaison Kühlen, sonst Heizen. Der "
+                    "Sensor „Kühl-Ansicht aktiv“ zeigt, was gerade gilt. "
+                    "Grafiken fürs Kühlen gibt es noch nicht. Die Auswahl "
+                    "ändert nichts an der Wärmepumpe.",
+                    "Auto picks cooling in the cooling season, otherwise "
+                    "heating. The sensor “Cooling view active” shows what "
+                    "applies right now. There are no charts for cooling yet. "
+                    "The selection changes nothing on the heat pump.",
+                )
+            ),
+        )
+        if view_select
+        else None
+    )
     zones = _topic(
         # Ordered from warm to cold, like on a thermometer.
         _heading(
@@ -2196,6 +2223,7 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 t("Einstellungen", "Settings"),
                 "einstellungen",
                 automation,
+                view,
                 zones,
                 schedule,
                 rooms,

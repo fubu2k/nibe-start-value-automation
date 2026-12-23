@@ -14,8 +14,14 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
-from custom_components.nibe_gm.binary_sensor import BINARY_SENSORS
-from custom_components.nibe_gm.const import DEFAULT_OPTIONS, DOMAIN, PARAMETER_IDS
+from custom_components.nibe_gm.binary_sensor import BINARY_SENSORS, COOLING_SENSORS
+from custom_components.nibe_gm.const import (
+    COOLING_MODES,
+    DEFAULT_OPTIONS,
+    DOMAIN,
+    PARAMETER_IDS,
+    VIEWS,
+)
 from custom_components.nibe_gm.logic import CheckResult
 from custom_components.nibe_gm.number import NUMBERS
 from custom_components.nibe_gm.sensor import (
@@ -250,5 +256,10 @@ def test_translations_are_complete() -> None:
         )
     }
     assert set(entities["number"]) == {item.key for item in NUMBERS}
-    assert set(entities["binary_sensor"]) == {item.key for item in BINARY_SENSORS}
+    assert set(entities["binary_sensor"]) == {
+        item.key for item in (*BINARY_SENSORS, *COOLING_SENSORS)
+    }
+    assert set(entities["select"]) == {"pause", "view"}
+    assert set(entities["select"]["view"]["state"]) == set(VIEWS)
+    assert set(languages["de"]["selector"]["cooling"]["options"]) == set(COOLING_MODES)
     assert set(entities["sensor"]["status"]["state"]) == set(CheckResult)

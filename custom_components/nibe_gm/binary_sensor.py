@@ -1,4 +1,4 @@
-"""Binary sensors for high compressor frequencies."""
+"""Binary sensors for high compressor frequencies and for cooling."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from homeassistant.components.binary_sensor import (
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import CONF_FREQUENCY
+from .const import CONF_COOLING_START, CONF_FREQUENCY
 from .coordinator import NibeGmConfigEntry, NibeGmData
 from .entity import NibeGmEntity
 
@@ -26,6 +26,8 @@ class NibeGmBinarySensorDescription(BinarySensorEntityDescription):
     """Describes a binary sensor."""
 
     value_fn: Callable[[NibeGmData], bool | None]
+    # Source for cooling the sensor needs. Without it, the sensor is not created.
+    cooling_source: str | None = None
 
 
 BINARY_SENSORS: tuple[NibeGmBinarySensorDescription, ...] = (
@@ -43,6 +45,27 @@ BINARY_SENSORS: tuple[NibeGmBinarySensorDescription, ...] = (
     ),
 )
 
+# Only created while cooling is evaluated. They only read.
+COOLING_SENSORS: tuple[NibeGmBinarySensorDescription, ...] = (
+    NibeGmBinarySensorDescription(
+        key="cooling_active",
+        translation_key="cooling_active",
+        device_class=BinarySensorDeviceClass.RUNNING,
+        value_fn=lambda data: data.cooling_active,
+    ),
+    NibeGmBinarySensorDescription(
+        key="cooling_season",
+        translation_key="cooling_season",
+        value_fn=lambda data: data.cooling_season,
+        cooling_source=CONF_COOLING_START,
+    ),
+    NibeGmBinarySensorDescription(
+        key="cooling_view",
+        translation_key="cooling_view",
+        value_fn=lambda data: data.cooling_view,
+    ),
+)
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -56,12 +79,28 @@ async def async_setup_entry(
             NibeGmBinarySensor(coordinator, description)
             for description in BINARY_SENSORS
         )
+    if coordinator.evaluates_cooling:
+        async_add_entities(
+            NibeGmBinarySensor(coordinator, description)
+            for description in COOLING_SENSORS
+            if description.cooling_source is None
+            or description.cooling_source in coordinator.cooling_sources
+        )
 
 
 class NibeGmBinarySensor(NibeGmEntity, BinarySensorEntity):
-    """Shows whether the compressor runs above 75 Hz."""
+    """Shows a yes or no that the coordinator worked out."""
 
     entity_description: NibeGmBinarySensorDescription
+
+    @property
+    @override
+    def available(self) -> bool:
+        """Return False while the source of the sensor is gone or turned off."""
+        source = self.entity_description.cooling_source
+        return super().available and (
+            source is None or self.coordinator.cooling_source_available(source)
+        )
 
     @property
     @override

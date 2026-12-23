@@ -181,6 +181,57 @@ EXTRA_PARAMETER_IDS: Final[dict[str, str]] = {
     CONF_ALARM_COUNT: "45001",
     CONF_LEGIONELLA: "47046",
 }
+# --- Cooling (stored in entry.options) ---------------------------------------
+# The integration only reads for cooling. None of these is ever written.
+CONF_COOLING: Final = "cooling"
+COOLING_AUTO: Final = "auto"
+COOLING_ON: Final = "on"
+COOLING_OFF: Final = "off"
+COOLING_MODES: Final = (COOLING_AUTO, COOLING_ON, COOLING_OFF)
+CONF_COOLING_START: Final = "cooling_start"
+CONF_COOLING_SUPPLY_CALC: Final = "cooling_supply_calc"
+CONF_COOLING_ACTIVE_START: Final = "cooling_active_start"
+CONF_COOLING_ENERGY: Final = "cooling_energy"
+CONF_COOLING_HOURS: Final = "cooling_hours"
+CONF_COOLING_CURVE: Final = "cooling_curve"
+CONF_COOLING_OFFSET: Final = "cooling_offset"
+CONF_COOLING_SWITCH_TIME: Final = "cooling_switch_time"
+CONF_COOLING_SUPPLY_MIN: Final = "cooling_supply_min"
+# Config key -> entity domains, the first one is the domain myUplink uses. This
+# is a group of its own and must never be merged into EXTRA_ENTITIES: those are
+# part of the fingerprint of the evaluation per start value, and a new source
+# there would discard the days counted so far.
+COOLING_ENTITIES: Final[dict[str, list[str]]] = {
+    CONF_COOLING_START: ["number", "sensor", "input_number"],
+    CONF_COOLING_SUPPLY_CALC: ["sensor"],
+    CONF_COOLING_ACTIVE_START: ["number", "sensor", "input_number"],
+    CONF_COOLING_ENERGY: ["sensor"],
+    CONF_COOLING_HOURS: ["sensor"],
+    CONF_COOLING_CURVE: ["sensor", "number"],
+    CONF_COOLING_OFFSET: ["number", "sensor", "input_number"],
+    CONF_COOLING_SWITCH_TIME: ["sensor", "number"],
+}
+# myUplink parameter IDs used for suggestions
+COOLING_PARAMETER_IDS: Final[dict[str, str]] = {
+    CONF_COOLING_START: "47374",
+    CONF_COOLING_SUPPLY_CALC: "44270",
+    CONF_COOLING_ACTIVE_START: "47343",
+    CONF_COOLING_ENERGY: "44302",
+    CONF_COOLING_HOURS: "40737",
+    CONF_COOLING_CURVE: "48731",
+    CONF_COOLING_OFFSET: "48739",
+    CONF_COOLING_SWITCH_TIME: "47335",
+}
+# Factory value of the VVM 320 (menu 1.9.3.2). myUplink does not report it.
+DEFAULT_COOLING_SUPPLY_MIN: Final = 18.0
+# Limits of the form only, our own values
+COOLING_SUPPLY_MIN_RANGE: Final = (5.0, 30.0, 0.5)
+
+VIEW_AUTO: Final = "auto"
+VIEW_HEATING: Final = "heating"
+VIEW_COOLING: Final = "cooling"
+VIEWS: Final = (VIEW_AUTO, VIEW_HEATING, VIEW_COOLING)
+
 CONF_WEATHER: Final = "weather"
 CONF_FORECAST_HOURS: Final = "forecast_hours"
 CONF_USE_FORECAST: Final = "use_forecast"
@@ -236,6 +287,8 @@ DEFAULT_OPTIONS: Final[dict[str, object]] = {
     CONF_WEATHER: None,
     CONF_FORECAST_HOURS: 12,
     CONF_USE_FORECAST: False,
+    CONF_COOLING: COOLING_AUTO,
+    CONF_COOLING_SUPPLY_MIN: DEFAULT_COOLING_SUPPLY_MIN,
 }
 
 # --- Windows and limits -----------------------------------------------------
@@ -309,5 +362,6 @@ DASHBOARD_ICON: Final = "mdi:heat-pump"
 
 ISSUE_SELF_DISABLED: Final = "self_disabled"
 ISSUE_CONFLICT: Final = "conflicting_automation"
+ISSUE_COOLING_SOURCE: Final = "cooling_source_missing"
 
 SERVICE_GET_DASHBOARD: Final = "get_dashboard"

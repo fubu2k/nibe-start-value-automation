@@ -40,6 +40,8 @@ from .const import (
     CONF_ALERTS,
     CONF_BLOCK,
     CONF_CONFIRM_MINUTES,
+    CONF_COOLING,
+    CONF_COOLING_SUPPLY_MIN,
     CONF_ENERGY,
     CONF_EVALUATE_ZONES,
     CONF_FLOW_MIN,
@@ -76,6 +78,9 @@ from .const import (
     CONF_T_HIGH,
     CONF_T_LOW,
     CONF_WEATHER,
+    COOLING_ENTITIES,
+    COOLING_MODES,
+    COOLING_SUPPLY_MIN_RANGE,
     DEFAULT_OPTIONS,
     DOMAIN,
     EXTRA_DOMAINS,
@@ -99,7 +104,12 @@ from .const import (
     TIME_KEYS,
     UNIT_DEGREE_MINUTES,
 )
-from .coordinator import async_create_notify_script, parse_number
+from .coordinator import (
+    async_create_notify_script,
+    async_detect_cooling,
+    async_heat_pump_device,
+    parse_number,
+)
 from .logic import stage_errors
 from .migration import Imported, async_import_settings
 from .texts import select_texts
@@ -234,6 +244,23 @@ DASHBOARD_SCHEMA = vol.Schema(
         vol.Required(CONF_FLOW_MIN): _number(*FLOW_MIN_RANGE, "l/min"),
         vol.Required(CONF_HIGH_OUTPUT_FROM): _number(*HIGH_OUTPUT_RANGE, "Hz"),
         vol.Required(CONF_MILD_DEFROST_LIMIT): _number(*MILD_DEFROST_LIMIT_RANGE, "°C"),
+    }
+)
+# Everything here is only read. The integration writes nothing for cooling.
+COOLING_SCHEMA = vol.Schema(
+    {
+        vol.Required(CONF_COOLING): SelectSelector(
+            SelectSelectorConfig(
+                options=list(COOLING_MODES),
+                translation_key=CONF_COOLING,
+                mode=SelectSelectorMode.LIST,
+            )
+        ),
+        **{
+            vol.Optional(key): EntitySelector(EntitySelectorConfig(domain=domains))
+            for key, domains in COOLING_ENTITIES.items()
+        },
+        vol.Required(CONF_COOLING_SUPPLY_MIN): _number(*COOLING_SUPPLY_MIN_RANGE, "°C"),
     }
 )
 
@@ -470,6 +497,9 @@ class NibeGmConfigFlow(ConfigFlow, domain=DOMAIN):
 class NibeGmOptionsFlow(OptionsFlowWithReload):
     """Change the settings."""
 
+    # Sources for cooling that the form showed filled in or suggested
+    _cooling_offered: frozenset[str] = frozenset()
+
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -481,6 +511,7 @@ class NibeGmOptionsFlow(OptionsFlowWithReload):
                 "timing",
                 "extras",
                 "monitoring",
+                "cooling",
                 "notify",
                 "dashboard",
             ],
@@ -554,6 +585,43 @@ class NibeGmOptionsFlow(OptionsFlowWithReload):
         if user_input is not None:
             return self._save({CONF_ALERTS: [], **user_input})
         return self._show("monitoring", MONITORING_SCHEMA, None)
+
+    async def async_step_cooling(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Change whether cooling is evaluated, and its sources."""
+        if user_input is not None:
+            # A cleared field is missing in the input and has to stay empty.
+            # A field that was never filled is not stored: its entity may still
+            # be turned off in myUplink and is taken over once it is turned on.
+            cleared = dict.fromkeys(
+                key
+                for key in COOLING_ENTITIES
+                if key in self.config_entry.options or key in self._cooling_offered
+            )
+            return self._save({**cleared, **user_input})
+        found, disabled = async_detect_cooling(
+            self.hass,
+            async_heat_pump_device(self.hass, self.config_entry.data[CONF_START_VALUE]),
+        )
+        # Suggest only what has never been set. A cleared field stays empty.
+        suggestions = {
+            key: entity_id
+            for key, entity_id in found.items()
+            if key not in self.config_entry.options
+        }
+        self._cooling_offered = frozenset(suggestions)
+        values = {**DEFAULT_OPTIONS, **suggestions, **self.config_entry.options}
+        return self.async_show_form(
+            step_id="cooling",
+            data_schema=self.add_suggested_values_to_schema(COOLING_SCHEMA, values),
+            description_placeholders={
+                "disabled": "\n".join(
+                    f"- `{item}`" for item in sorted(set(disabled.values()))
+                )
+                or "–"
+            },
+        )
 
     async def async_step_notify(
         self, user_input: dict[str, Any] | None = None

@@ -51,7 +51,8 @@ rules:
     comment: >-
       Switch, pause and sliders are settings of the integration and must stay usable
       while the heat pump is offline. Calculated sensors show "unknown" when their
-      readings are missing, the status sensor names the reason.
+      readings are missing, the status sensor names the reason. The sensor for the
+      cooling season is unavailable while its selected source is turned off or gone.
   integration-owner: done
   log-when-unavailable: done
   parallel-updates: done

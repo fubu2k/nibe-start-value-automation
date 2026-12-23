@@ -38,6 +38,7 @@ from homeassistant.const import (
 from homeassistant.core import (
     CALLBACK_TYPE,
     Context,
+    CoreState,
     Event,
     EventStateChangedData,
     HomeAssistant,
@@ -45,7 +46,11 @@ from homeassistant.core import (
     callback,
 )
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
-from homeassistant.helpers import config_validation as cv, issue_registry as ir
+from homeassistant.helpers import (
+    config_validation as cv,
+    entity_registry as er,
+    issue_registry as ir,
+)
 from homeassistant.helpers.event import (
     async_track_state_change_event,
     async_track_time_change,
@@ -69,6 +74,8 @@ from .const import (
     CONF_BLOCK,
     CONF_COMPRESSOR_STATUS,
     CONF_CONNECTIVITY,
+    CONF_COOLING,
+    CONF_COOLING_START,
     CONF_DEFROST,
     CONF_DEGREE_MINUTES,
     CONF_ENERGY,
@@ -87,12 +94,18 @@ from .const import (
     CONF_PRIORITY,
     CONF_PUMP_TYPE,
     CONF_REFERENCE_ROOM,
+    CONF_RETURN,
     CONF_ROOM,
     CONF_START_VALUE,
     CONF_SUPPLY,
     CONF_SUPPLY_CALC,
     CONF_USE_FORECAST,
     CONF_WEATHER,
+    COOLING_AUTO,
+    COOLING_ENTITIES,
+    COOLING_MODES,
+    COOLING_ON,
+    COOLING_PARAMETER_IDS,
     DOMAIN,
     EXTRA_ENTITIES,
     FORECAST_MAX_AGE,
@@ -104,10 +117,12 @@ from .const import (
     FREQUENCY_WINDOW,
     FRESH_KEYS,
     ISSUE_CONFLICT,
+    ISSUE_COOLING_SOURCE,
     ISSUE_SELF_DISABLED,
     MEAN_MIN_COVERAGE,
     MEAN_WINDOW,
     MILD_DEFROST_FROM,
+    MYUPLINK_DOMAIN,
     OPTIONAL_ENTITIES,
     PAUSE_DAYS,
     PAUSE_OFF,
@@ -122,9 +137,17 @@ from .const import (
     STORAGE_VERSION,
     TIME_KEYS,
     UPDATE_INTERVAL,
+    VIEW_AUTO,
     ZONE_KEYS,
     ZONES_BACKFILL,
     ZONES_SAVE_INTERVAL,
+)
+from .cooling import (
+    CoolingDetector,
+    CoolingSeason,
+    Readings as CoolingReadings,
+    cooling_view,
+    valid_view,
 )
 from .history import (
     DEFROST_ON,
@@ -284,6 +307,11 @@ class NibeGmData:
     checks: list[dict[str, Any]]
     pump_type: str
     monitoring: Monitoring
+    # Cooling. None means unknown or that cooling is not evaluated.
+    cooling_active: bool | None = None
+    cooling_season: bool | None = None
+    cooling_view: bool | None = None
+    view: str = VIEW_AUTO
 
 
 def parse_number(state: State | None) -> float | None:
@@ -301,6 +329,41 @@ def parse_attribute(state: State | None, attribute: str) -> float | None:
     """Return a numeric attribute or None."""
     value = state.attributes.get(attribute) if state else None
     return float(value) if isinstance(value, (int, float)) else None
+
+
+@callback
+def async_detect_cooling(
+    hass: HomeAssistant, device_id: str | None
+) -> tuple[dict[str, str], dict[str, str]]:
+    """Find the myUplink entities for cooling on the heat pump device.
+
+    They are found by the end of their unique ID, so names and language do not
+    matter. Returns the enabled and the disabled entities per key.
+    """
+    found: dict[str, str] = {}
+    disabled: dict[str, str] = {}
+    if device_id is None:
+        return found, disabled
+    for entity in er.async_entries_for_device(
+        er.async_get(hass), device_id, include_disabled_entities=True
+    ):
+        if entity.platform != MYUPLINK_DOMAIN:
+            continue
+        for key, parameter_id in COOLING_PARAMETER_IDS.items():
+            if entity.domain in COOLING_ENTITIES[key] and entity.unique_id.endswith(
+                f"-{parameter_id}"
+            ):
+                (disabled if entity.disabled else found).setdefault(
+                    key, entity.entity_id
+                )
+    return found, disabled
+
+
+@callback
+def async_heat_pump_device(hass: HomeAssistant, start_value: str) -> str | None:
+    """Return the device the start value belongs to."""
+    start = er.async_get(hass).async_get(start_value)
+    return start.device_id if start else None
 
 
 async def async_create_notify_script(
@@ -339,6 +402,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
                 if entry.options.get(key)
             }
         )
+        self._setup_cooling(entry)
         # Factor to kWh (meter) or kW (power), set up once the states are known
         self._factors: dict[str, float] = {}
         self.energy_kind: str | None = None
@@ -395,6 +459,57 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             CONF_REFERENCE_ROOM: (self._reference_room, REFERENCE_ROOM_WINDOW),
         }
 
+    def _find_cooling(
+        self, entry: NibeGmConfigEntry
+    ) -> tuple[dict[str, str], set[str]]:
+        """Return the sources for cooling and the entities to watch.
+
+        Sources for cooling are a group of their own. They are only read. A
+        source that was never set is taken from the heat pump device, a field
+        that was cleared stays empty.
+        """
+        detected, detected_off = async_detect_cooling(
+            self.hass, async_heat_pump_device(self.hass, entry.data[CONF_START_VALUE])
+        )
+        sources: dict[str, str] = {
+            key: entity_id
+            for key in COOLING_ENTITIES
+            if isinstance(
+                entity_id := (
+                    entry.options[key] if key in entry.options else detected.get(key)
+                ),
+                str,
+            )
+            and entity_id
+        }
+        # Turning one of these on or off reloads the integration. That includes
+        # entities that are still turned off and were never set or cleared.
+        watched: set[str] = {
+            *sources.values(),
+            *(
+                entity_id
+                for key, entity_id in detected_off.items()
+                if key not in entry.options
+            ),
+        }
+        return sources, watched
+
+    def cooling_changed(self) -> bool:
+        """Return whether other sources would be found now than at the start."""
+        return self._find_cooling(self.config_entry) != (
+            self.cooling_sources,
+            self.cooling_watched,
+        )
+
+    def _setup_cooling(self, entry: NibeGmConfigEntry) -> None:
+        """Take over the sources and decide whether cooling is evaluated."""
+        self.cooling_sources, self.cooling_watched = self._find_cooling(entry)
+        self.evaluates_cooling = self._cooling_wanted()
+        self._detector = CoolingDetector()
+        self._season = CoolingSeason()
+        self._was_cooling = False
+        self.view: str = VIEW_AUTO
+
     # --- Setup and teardown -------------------------------------------------
 
     @override
@@ -434,10 +549,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             self._process(key, None, self._state(key), now)
 
         entry = self.config_entry
-        # One sensor can serve several purposes, for example room and outdoor.
-        keys: dict[str, list[str]] = {}
-        for key, entity_id in self.entities.items():
-            keys.setdefault(entity_id, []).append(key)
+        keys = self._listened()
 
         @callback
         def state_changed(event: Event[EventStateChangedData]) -> None:
@@ -458,6 +570,20 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         )
         self._async_schedule_checks()
         entry.async_on_unload(self._async_cancel_checks)
+
+    def _listened(self) -> dict[str, list[str]]:
+        """Return the keys per entity whose state changes are followed.
+
+        One sensor can serve several purposes, for example room and outdoor.
+        """
+        keys: dict[str, list[str]] = {}
+        for key, entity_id in self.entities.items():
+            keys.setdefault(entity_id, []).append(key)
+        if self.evaluates_cooling and (
+            start_cooling := self.cooling_sources.get(CONF_COOLING_START)
+        ):
+            keys.setdefault(start_cooling, []).append(CONF_COOLING_START)
+        return keys
 
     @callback
     def _async_schedule_checks(self) -> None:
@@ -524,6 +650,11 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             self._zones = ZoneEvaluation.from_dict(stored["zones"])
         if "monitor" in stored:
             self._monitor = Monitor.from_dict(stored["monitor"])
+        # This key is missing in data stored before version 1.17.
+        cooling = stored.get("cooling")
+        if isinstance(cooling, dict):
+            self._season = CoolingSeason.from_dict(cooling.get("season"))
+            self.view = valid_view(cooling.get("view"))
 
     @callback
     def _stored_data(self) -> dict[str, Any]:
@@ -548,6 +679,12 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         if self.evaluates_zones or self._zones.buckets:
             data["zones"] = self._zones.as_dict()
         data["monitor"] = self._monitor.as_dict()
+        if (
+            self.evaluates_cooling
+            or self.view != VIEW_AUTO
+            or self._season != CoolingSeason()
+        ):
+            data["cooling"] = {"season": self._season.as_dict(), "view": self.view}
         return data
 
     async def _async_recorded(self, key: str, span: timedelta) -> list[State]:
@@ -759,6 +896,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
     def _async_tick(self, _now: datetime) -> None:
         """Recalculate time-dependent values every minute."""
         self._async_check_conflicts()
+        self._async_check_cooling_sources()
         now = dt_util.utcnow()
         if self.paused_until is not None and now >= self.paused_until:
             self._clear_pause()
@@ -809,6 +947,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
     async def _async_update_data(self) -> NibeGmData:
         """Return the calculated values."""
         self._async_check_conflicts()
+        self._async_check_cooling_sources()
         return self._calculate()
 
     # --- Weather forecast ---------------------------------------------------
@@ -969,6 +1108,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         measured, long = self._monitor.long_defrosts(now)
         mild = self._mild_defrosts(now)
         per_day = tracker.starts_per_day(now)
+        cooling_active, cooling_season = self._cooling(now, snapshot)
         return NibeGmData(
             status=status,
             target=evaluation.target,
@@ -1024,6 +1164,14 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             ),
             cop_today=cop_today,
             monitoring=monitoring,
+            cooling_active=cooling_active,
+            cooling_season=cooling_season,
+            cooling_view=(
+                cooling_view(self.view, cooling_season)
+                if self.evaluates_cooling
+                else None
+            ),
+            view=self.view,
             **self._summary(
                 snapshot,
                 status,
@@ -1077,6 +1225,110 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
                 ),
             ),
         )
+
+    # --- Cooling (read only) -------------------------------------------------
+
+    def _cooling_wanted(self) -> bool:
+        """Return whether cooling is evaluated.
+
+        "Automatic" means: as soon as the entity for "start cooling" is turned on
+        in myUplink, or if the user selected a source for it. A source that was
+        selected and is turned off later is named under "Repairs". Anything
+        unexpected in the options counts as "automatic".
+        """
+        mode = self.config_entry.options.get(CONF_COOLING, COOLING_AUTO)
+        if mode == COOLING_ON:
+            return True
+        if mode != COOLING_AUTO and mode in COOLING_MODES:
+            return False
+        # Sources that were found by themselves are always turned on.
+        return CONF_COOLING_START in self.cooling_sources
+
+    def cooling_missing(self) -> dict[str, str]:
+        """Return the selected sources for cooling that are gone or turned off."""
+        registry = er.async_get(self.hass)
+        missing: dict[str, str] = {}
+        for key, entity_id in self.cooling_sources.items():
+            registered = registry.async_get(entity_id)
+            if registered is not None:
+                gone = registered.disabled
+            else:
+                # Entities without a registry entry appear a little later than
+                # this integration while Home Assistant starts.
+                gone = (
+                    self.hass.state is CoreState.running
+                    and self.hass.states.get(entity_id) is None
+                )
+            if gone:
+                missing[key] = entity_id
+        return missing
+
+    def cooling_source_available(self, key: str) -> bool:
+        """Return whether a source for cooling is selected and usable."""
+        return key in self.cooling_sources and key not in self.cooling_missing()
+
+    @callback
+    def _async_check_cooling_sources(self) -> None:
+        """Name the entities to turn on if a source for cooling is missing."""
+        missing = self.cooling_missing() if self.evaluates_cooling else {}
+        if not missing:
+            ir.async_delete_issue(self.hass, DOMAIN, ISSUE_COOLING_SOURCE)
+            return
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            ISSUE_COOLING_SOURCE,
+            is_fixable=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=ISSUE_COOLING_SOURCE,
+            translation_placeholders={
+                "entities": "\n".join(
+                    f"- `{item}`" for item in sorted(set(missing.values()))
+                )
+            },
+        )
+
+    def _cooling(
+        self, now: datetime, snapshot: Snapshot
+    ) -> tuple[bool | None, bool | None]:
+        """Return whether cooling is running and whether it is cooling season."""
+        if not self.evaluates_cooling:
+            return None, None
+        active = self._detector.update(
+            now,
+            CoolingReadings(
+                priority=snapshot.priority,
+                frequency=self.number(CONF_FREQUENCY),
+                has_frequency=CONF_FREQUENCY in self.entities,
+                compressor_status=snapshot.compressor_status,
+                supply=snapshot.supply,
+                return_line=self.number(CONF_RETURN),
+                defrost=snapshot.defrost,
+                outdoor_avg=snapshot.nibe_avg,
+                heating_stop=snapshot.heating_stop,
+            ),
+        )
+        source = self.cooling_sources.get(CONF_COOLING_START)
+        if source is None:
+            return active, None
+        cooling = active is True
+        before = self._season.active
+        season = self._season.update(
+            now,
+            snapshot.nibe_avg,
+            parse_number(self.hass.states.get(source)),
+            cooling=cooling,
+        )
+        if season != before or cooling != self._was_cooling:
+            self._store.async_delay_save(self._stored_data, STORAGE_SAVE_DELAY)
+        self._was_cooling = cooling
+        return active, season
+
+    async def async_set_view(self, view: str) -> None:
+        """Choose which charts the dashboard shows. Nothing is written."""
+        self.view = valid_view(view)
+        await self._store.async_save(self._stored_data())
+        self.async_refresh_data()
 
     def _summary(
         self,

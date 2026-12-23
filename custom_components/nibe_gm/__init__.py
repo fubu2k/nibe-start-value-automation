@@ -27,6 +27,7 @@ from homeassistant.helpers.typing import ConfigType
 
 from .const import (
     CONF_ADD_HEAT,
+    CONF_COOLING_START,
     CONF_ENERGY,
     CONF_FLOW,
     CONF_HEAT_OUTPUT,
@@ -39,6 +40,7 @@ from .const import (
     CONF_SHOW_DASHBOARD,
     DOMAIN,
     ISSUE_CONFLICT,
+    ISSUE_COOLING_SOURCE,
     ISSUE_SELF_DISABLED,
     SERVICE_GET_DASHBOARD,
     STORAGE_KEY,
@@ -151,6 +153,17 @@ def _async_remove_unused(hass: HomeAssistant, entry: NibeGmConfigEntry) -> None:
         )
         if source not in sources
     ]
+    if not entry.runtime_data.evaluates_cooling:
+        unused += [
+            (Platform.BINARY_SENSOR, "cooling_active"),
+            (Platform.BINARY_SENSOR, "cooling_view"),
+            (Platform.SELECT, "view"),
+        ]
+    if (
+        not entry.runtime_data.evaluates_cooling
+        or CONF_COOLING_START not in entry.runtime_data.cooling_sources
+    ):
+        unused.append((Platform.BINARY_SENSOR, "cooling_season"))
     if not entry.runtime_data.evaluates_zones:
         unused += [
             (Platform.SENSOR, "zone_evaluation"),
@@ -179,7 +192,12 @@ def _async_add_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> None:
 
 @callback
 def _async_follow_renames(hass: HomeAssistant, entry: NibeGmConfigEntry) -> None:
-    """Adjust the configuration when a source entity gets a new entity ID."""
+    """Adjust the configuration when a source entity gets a new entity ID.
+
+    Turning a source for cooling on or off reloads the integration, so that
+    "automatic" follows the entity for "start cooling" at once.
+    """
+    watched = entry.runtime_data.cooling_watched
 
     @callback
     def registry_updated(event: Event[EventEntityRegistryUpdatedData]) -> None:
@@ -188,6 +206,10 @@ def _async_follow_renames(hass: HomeAssistant, entry: NibeGmConfigEntry) -> None
             return
         old_entity_id = event.data.get("old_entity_id")
         if old_entity_id is None:
+            if event.data["entity_id"] in watched and (
+                "disabled_by" in event.data["changes"]
+            ):
+                hass.config_entries.async_schedule_reload(entry.entry_id)
             return
         data = {
             key: event.data["entity_id"] if value == old_entity_id else value
@@ -200,12 +222,16 @@ def _async_follow_renames(hass: HomeAssistant, entry: NibeGmConfigEntry) -> None
         hass.config_entries.async_update_entry(entry, data=data, options=options)
         hass.config_entries.async_schedule_reload(entry.entry_id)
 
-    tracked = list(entry.runtime_data.entities.values())
+    tracked = [*entry.runtime_data.entities.values(), *watched]
     if entry.runtime_data.weather is not None:
         tracked.append(entry.runtime_data.weather)
     entry.async_on_unload(
         async_track_entity_registry_updated_event(hass, tracked, registry_updated)
     )
+    # Something may have been turned on or off while the setup was still running,
+    # before anyone listened.
+    if entry.runtime_data.cooling_changed():
+        hass.config_entries.async_schedule_reload(entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: NibeGmConfigEntry) -> bool:
@@ -219,5 +245,5 @@ async def async_unload_entry(hass: HomeAssistant, entry: NibeGmConfigEntry) -> b
 async def async_remove_entry(hass: HomeAssistant, entry: NibeGmConfigEntry) -> None:
     """Delete the stored data and open repair issues."""
     await Store(hass, STORAGE_VERSION, STORAGE_KEY).async_remove()
-    for issue_id in (ISSUE_CONFLICT, ISSUE_SELF_DISABLED):
+    for issue_id in (ISSUE_CONFLICT, ISSUE_COOLING_SOURCE, ISSUE_SELF_DISABLED):
         ir.async_delete_issue(hass, DOMAIN, issue_id)
