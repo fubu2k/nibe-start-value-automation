@@ -478,12 +478,16 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             )
             and entity_id
         }
-        # Turning this entity on or off decides about "automatic".
-        self.cooling_watched: set[str] = set(self.cooling_sources.values())
-        if CONF_COOLING_START not in entry.options and (
-            candidate := detected_off.get(CONF_COOLING_START)
-        ):
-            self.cooling_watched.add(candidate)
+        # Turning one of these on or off reloads the integration. That includes
+        # entities that are still turned off and were never set or cleared.
+        self.cooling_watched: set[str] = {
+            *self.cooling_sources.values(),
+            *(
+                entity_id
+                for key, entity_id in detected_off.items()
+                if key not in entry.options
+            ),
+        }
         self.evaluates_cooling = self._cooling_wanted()
         self._detector = CoolingDetector()
         self._season = CoolingSeason()

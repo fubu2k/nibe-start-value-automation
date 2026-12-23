@@ -123,7 +123,7 @@ Some NIBE heat pumps can also cool through the underfloor heating. If yours does
 
 - **Cooling running** is on while the heat pump cools.
 - **Cooling season** is on while it is warm enough for cooling, or while the heat pump cooled in the last 24 hours.
-- **View** lets you choose *Auto*, *Heating* or *Cooling*. **Cooling view active** tells the dashboard which charts to show.
+- **View** lets you choose *Auto*, *Heating* or *Cooling*. **Cooling view active** shows which one applies right now. The dashboard will use it to choose its charts.
 
 ![The selection of the view on the Settings page](docs/cooling-view.png)
 

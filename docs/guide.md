@@ -223,7 +223,7 @@ Some NIBE heat pumps can also cool through the underfloor heating. The integrati
 
 **When is cooling evaluated?** You choose it under *Configure → Cooling → Evaluate cooling*:
 
-- *Automatic* (default): as soon as the entity for *Start cooling* (myUplink parameter 47374, menu 4.9.2 on the VVM 320) is turned on in myUplink. If you turn it on or off there, the integration follows at once. It also counts if you selected a source for *Start cooling* yourself in the form.
+- *Automatic* (default): as soon as the entity for *Start cooling* (myUplink parameter 47374, menu 4.9.2 on the VVM 320) is turned on in myUplink. The integration follows at once. It also counts if a source for *Start cooling* is saved in the form. The form fills in the entity it found, so saving the form selects it. If you turn a saved entity off in myUplink later, the entities for cooling stay: *Cooling season* is unavailable and *Settings → Repairs* names the entity. If you never saved the form, the entities for cooling disappear instead.
 - *On*: always. *Off*: never.
 
 Without the evaluation there are no entities and no hints about cooling.

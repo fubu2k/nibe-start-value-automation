@@ -1366,12 +1366,14 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
             ),
             _note(
                 t(
-                    "Auto zeigt in der Kühlsaison die Ansicht fürs Kühlen, sonst "
-                    "die fürs Heizen. Die Auswahl ändert nur die Anzeige, nichts "
-                    "an der Wärmepumpe.",
-                    "Auto shows the view for cooling in the cooling season, "
-                    "otherwise the one for heating. The selection only changes "
-                    "the display, nothing on the heat pump.",
+                    "Auto wählt in der Kühlsaison Kühlen, sonst Heizen. Der "
+                    "Sensor „Kühl-Ansicht aktiv“ zeigt, was gerade gilt. "
+                    "Grafiken fürs Kühlen gibt es noch nicht. Die Auswahl "
+                    "ändert nichts an der Wärmepumpe.",
+                    "Auto picks cooling in the cooling season, otherwise "
+                    "heating. The sensor “Cooling view active” shows what "
+                    "applies right now. There are no charts for cooling yet. "
+                    "The selection changes nothing on the heat pump.",
                 )
             ),
         )

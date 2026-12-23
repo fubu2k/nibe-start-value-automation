@@ -833,3 +833,32 @@ async def test_view_on_the_settings_page(
 
     await change_options(hass, entry, cooling="off")
     assert async_build_dashboard(hass, entry) == without
+
+
+@pytest.mark.parametrize("saved", [False, True])
+async def test_every_source_is_taken_over_once_it_is_turned_on(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry, saved: bool
+) -> None:
+    """Turning a source on in myUplink counts at once, a cleared one stays out."""
+    register(
+        hass,
+        disabled=True,
+        sources={"cooling_start": START_COOLING, "cooling_supply_calc": COOLING_SUPPLY},
+    )
+    if saved:
+        with_options(hass, entry, cooling_supply_calc=None)
+    await setup(hass, entry)
+    watched = {START_COOLING} if saved else {START_COOLING, COOLING_SUPPLY}
+    assert entry.runtime_data.cooling_watched == watched
+
+    registry = er.async_get(hass)
+    registry.async_update_entity(START_COOLING, disabled_by=None)
+    hass.states.async_set(START_COOLING, "23.0")
+    await hass.async_block_till_done()
+    registry.async_update_entity(COOLING_SUPPLY, disabled_by=None)
+    hass.states.async_set(COOLING_SUPPLY, "20.0")
+    await hass.async_block_till_done()
+    expected = {"cooling_start": START_COOLING}
+    if not saved:
+        expected["cooling_supply_calc"] = COOLING_SUPPLY
+    assert entry.runtime_data.cooling_sources == expected
