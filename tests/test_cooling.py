@@ -33,10 +33,12 @@ from custom_components.nibe_gm.cooling import (
     cooling_view,
     valid_view,
 )
+from custom_components.nibe_gm.dashboard_config import async_build_dashboard
 from custom_components.nibe_gm.diagnostics import async_get_config_entry_diagnostics
 
 from .conftest import ENTITIES, START, HeatPump
 from .test_control import entity_id, press, setup, switch
+from .test_dashboard import assert_no_gaps, entities_in
 from .test_safety import minutes
 
 COMPONENT = Path(__file__).parent.parent / "custom_components" / "nibe_gm"
@@ -460,8 +462,9 @@ async def test_source_not_selected(
     assert set(own(hass, entry)) == set(OWN) - {"cooling_season"}
 
 
+@pytest.mark.parametrize("mode", ["on", "auto"])
 async def test_source_turned_off_is_named(
-    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry, mode: str
 ) -> None:
     """A selected source that is turned off: unavailable, with a repair hint."""
     register(
@@ -472,7 +475,7 @@ async def test_source_turned_off_is_named(
     with_options(
         hass,
         entry,
-        cooling="on",
+        cooling=mode,
         cooling_start=START_COOLING,
         cooling_supply_calc=COOLING_SUPPLY,
     )
@@ -697,12 +700,13 @@ async def test_menu_item_cooling(
         {"cooling": "on", "cooling_start": START_COOLING, "cooling_supply_min": 19.0},
     )
     await hass.async_block_till_done()
+    # Only the field that was suggested and then cleared is stored as empty.
     assert entry.options == {
         **DEFAULT_OPTIONS,
         "t_low": -3.0,
         "cooling": "on",
         "cooling_supply_min": 19.0,
-        **dict.fromkeys(COOLING_ENTITIES),
+        "cooling_supply_calc": None,
         "cooling_start": START_COOLING,
     }
     assert entry.runtime_data.cooling_sources == {"cooling_start": START_COOLING}
@@ -762,3 +766,70 @@ async def test_unexpected_options_count_as_automatic(
     assert diagnostics["data"]["view"] == "auto"
     assert ENTITIES["nibe_avg"] in coordinator._listened()
     assert coordinator._listened()[START_COOLING] == ["cooling_start"]
+
+
+async def test_form_saved_while_the_entity_is_off(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """Saving the form does not switch "automatic" off for a disabled entity."""
+    register(hass, disabled=True)
+    await setup(hass, entry)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "cooling"}
+    )
+    assert result["description_placeholders"] == {"disabled": f"- `{START_COOLING}`"}
+    await hass.config_entries.options.async_configure(
+        result["flow_id"], {"cooling": "auto", "cooling_supply_min": 19.0}
+    )
+    await hass.async_block_till_done()
+    assert "cooling_start" not in entry.options
+    assert own(hass, entry) == {}
+    assert entry.runtime_data.cooling_watched == {START_COOLING}
+
+    er.async_get(hass).async_update_entity(START_COOLING, disabled_by=None)
+    hass.states.async_set(START_COOLING, "23.0")
+    await hass.async_block_till_done()
+    assert set(own(hass, entry)) == set(OWN)
+    assert entry.runtime_data.cooling_sources == {"cooling_start": START_COOLING}
+
+    # A field the user cleared stays empty, also after saving the form again.
+    await change_options(hass, entry, cooling_start=None)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "cooling"}
+    )
+    await hass.config_entries.options.async_configure(
+        result["flow_id"], {"cooling": "auto", "cooling_supply_min": 19.0}
+    )
+    await hass.async_block_till_done()
+    assert entry.options["cooling_start"] is None
+    assert own(hass, entry) == {}
+
+
+@pytest.mark.parametrize("language", ["de", "en"])
+async def test_view_on_the_settings_page(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry, language: str
+) -> None:
+    """The view can be changed on the dashboard, only while cooling is evaluated."""
+    hass.config.language = language
+    await setup(hass, entry)
+    without = async_build_dashboard(hass, entry)
+
+    register(hass)
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    built = async_build_dashboard(hass, entry)
+    settings = built["views"][3]["sections"]
+    before = without["views"][3]["sections"]
+    added = [section for section in settings if section not in before]
+    assert len(added) == 1
+    assert_no_gaps(added)
+    assert set(entities_in(added[0])) == {entity_id(hass, entry, "select", "view")}
+    # The other pages do not change in this step.
+    assert [view["sections"] for view in built["views"][:3]] == [
+        view["sections"] for view in without["views"][:3]
+    ]
+
+    await change_options(hass, entry, cooling="off")
+    assert async_build_dashboard(hass, entry) == without

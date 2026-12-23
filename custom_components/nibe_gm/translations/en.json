@@ -267,7 +267,7 @@
           "cooling_supply_min": "Minimum supply temperature for cooling (VVM 320: menu 1.9.3.2)"
         },
         "data_description": {
-          "cooling": "Automatic: cooling is evaluated as soon as the entity \"Start cooling\" is enabled in myUplink. On: always. Off: never. Without the evaluation there are no entities and no hints about cooling.",
+          "cooling": "Automatic: cooling is evaluated as soon as the entity \"Start cooling\" is enabled in myUplink, or if you selected a source for it yourself below. On: always. Off: never. Without the evaluation there are no entities and no hints about cooling.",
           "cooling_start": "Average outdoor temperature from which the heat pump may cool (myUplink parameter 47374). The integration uses it to detect the cooling season. Without this source, the sensor \"Cooling season\" does not exist.",
           "cooling_supply_calc": "How cold the heat pump wants the water to the floor to be (parameter 44270). For the charts about cooling.",
           "cooling_active_start": "From this many degree minutes on, the compressor starts to cool (parameter 47343). For the charts about cooling.",

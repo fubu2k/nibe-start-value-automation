@@ -1211,19 +1211,18 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
     def _cooling_wanted(self) -> bool:
         """Return whether cooling is evaluated.
 
-        "Automatic" means: as soon as the entity for "start cooling" is turned on.
-        Anything unexpected in the options counts as "automatic".
+        "Automatic" means: as soon as the entity for "start cooling" is turned on
+        in myUplink, or if the user selected a source for it. A source that was
+        selected and is turned off later is named under "Repairs". Anything
+        unexpected in the options counts as "automatic".
         """
         mode = self.config_entry.options.get(CONF_COOLING, COOLING_AUTO)
         if mode == COOLING_ON:
             return True
         if mode != COOLING_AUTO and mode in COOLING_MODES:
             return False
-        source = self.cooling_sources.get(CONF_COOLING_START)
-        if source is None:
-            return False
-        registered = er.async_get(self.hass).async_get(source)
-        return registered is None or not registered.disabled
+        # Sources that were found by themselves are always turned on.
+        return CONF_COOLING_START in self.cooling_sources
 
     def cooling_missing(self) -> dict[str, str]:
         """Return the selected sources for cooling that are gone or turned off."""

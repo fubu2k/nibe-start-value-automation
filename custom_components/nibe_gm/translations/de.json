@@ -267,7 +267,7 @@
           "cooling_supply_min": "Mindestvorlauf Kühlung (VVM 320: Menü 1.9.3.2)"
         },
         "data_description": {
-          "cooling": "Automatisch: Die Kühlung wird ausgewertet, sobald die Entität „Start Kühlung“ in myUplink aktiviert ist. An: immer. Aus: nie. Ohne Auswertung gibt es keine Entitäten und keine Hinweise zur Kühlung.",
+          "cooling": "Automatisch: Die Kühlung wird ausgewertet, sobald die Entität „Start Kühlung“ in myUplink aktiviert ist oder du unten selbst eine Quelle dafür gewählt hast. An: immer. Aus: nie. Ohne Auswertung gibt es keine Entitäten und keine Hinweise zur Kühlung.",
           "cooling_start": "Außentemperatur-Mittel, ab dem die Wärmepumpe kühlen darf (myUplink-Parameter 47374). Daran erkennt die Integration die Kühlsaison. Ohne diese Quelle gibt es den Sensor „Kühlsaison“ nicht.",
           "cooling_supply_calc": "So kalt soll das Wasser zum Fußboden laut Wärmepumpe sein (Parameter 44270). Für die Grafiken zur Kühlung.",
           "cooling_active_start": "Ab so vielen Gradminuten startet der Verdichter zum Kühlen (Parameter 47343). Für die Grafiken zur Kühlung.",

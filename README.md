@@ -117,13 +117,17 @@ Sorted by topic, with a short explanation below each one: additional heat, runti
 
 ### 11. Cooling: is the heat pump cooling? (optional)
 
+![The form for cooling in the settings](docs/cooling.png)
+
 Some NIBE heat pumps can also cool through the underfloor heating. If yours does, the integration notices it. It only reads for this. It changes nothing on the heat pump.
 
 - **Cooling running** is on while the heat pump cools.
 - **Cooling season** is on while it is warm enough for cooling, or while the heat pump cooled in the last 24 hours.
 - **View** lets you choose *Auto*, *Heating* or *Cooling*. **Cooling view active** tells the dashboard which charts to show.
 
-This starts by itself as soon as the entity for *Start cooling* (number 47374) is turned on in myUplink. Without it, nothing new appears. You can change this under *Cooling* in the settings ([how it works](docs/guide.md#cooling-optional)). The charts for cooling are not there yet, so this function has no picture yet.
+![The selection of the view on the Settings page](docs/cooling-view.png)
+
+This starts by itself as soon as the entity for *Start cooling* (number 47374) is turned on in myUplink. Without it, nothing new appears. You can change this under *Cooling* in the settings ([how it works](docs/guide.md#cooling-optional)). You find *View* on the dashboard under *Settings*. The charts for cooling are not there yet.
 
 ## Is it safe for my heat pump?
 

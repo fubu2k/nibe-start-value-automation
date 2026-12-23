@@ -223,7 +223,7 @@ Some NIBE heat pumps can also cool through the underfloor heating. The integrati
 
 **When is cooling evaluated?** You choose it under *Configure → Cooling → Evaluate cooling*:
 
-- *Automatic* (default): as soon as the entity for *Start cooling* (myUplink parameter 47374, menu 4.9.2 on the VVM 320) is turned on in myUplink. If you turn it on or off there, the integration follows at once.
+- *Automatic* (default): as soon as the entity for *Start cooling* (myUplink parameter 47374, menu 4.9.2 on the VVM 320) is turned on in myUplink. If you turn it on or off there, the integration follows at once. It also counts if you selected a source for *Start cooling* yourself in the form.
 - *On*: always. *Off*: never.
 
 Without the evaluation there are no entities and no hints about cooling.
@@ -242,12 +242,12 @@ Without the evaluation there are no entities and no hints about cooling.
 
 The 0.5 K, 3 minutes, 24 hours and 72 hours are our own values.
 
-**View:** the selection *View* has *Auto*, *Heating* and *Cooling*. *Cooling view active* is on if the view is *Cooling*, or if it is *Auto* and the cooling season is on. The dashboard will use this one entity to switch its charts.
+**View:** the selection *View* has *Auto*, *Heating* and *Cooling*. *Cooling view active* is on if the view is *Cooling*, or if it is *Auto* and the cooling season is on. The dashboard will use this one entity to switch its charts. You change the view on the dashboard under *Settings*, as soon as cooling is evaluated.
 
-**Sources:** the form finds them by the end of their myUplink ID, so names and language do not matter: 47374 (start cooling), 44270 (calculated supply temperature for cooling), 47343 (start active cooling), 44302 (cooling energy), 40737 (operating hours of cooling), 48731 (cooling curve), 48739 (cooling offset) and 47335 (time between heating and cooling). Only 47374 is used so far, the others are for the figures and charts that follow. A source you never set is taken from your heat pump if its entity is turned on. A field you cleared stays empty.
+**Sources:** the form finds them by the end of their myUplink ID, so names and language do not matter: 47374 (start cooling), 44270 (calculated supply temperature for cooling), 47343 (start active cooling), 44302 (cooling energy), 40737 (operating hours of cooling), 48731 (cooling curve), 48739 (cooling offset) and 47335 (time between heating and cooling). Only 47374 is used so far, the others are for the figures and charts that follow. A source you never set is taken from your heat pump as soon as its entity is turned on, also if you saved the form while it was still turned off. A field that was filled in and that you cleared stays empty.
 
 - **Source not selected:** its sensor does not exist. Without *Start cooling*, there is no sensor *Cooling season*.
-- **Source selected, but turned off or gone:** its sensor is unavailable, and *Settings → Repairs* names the entity to turn on.
+- **Source selected, but turned off or gone:** its sensor is unavailable, and *Settings → Repairs* names the entity to turn on. This also applies to *Automatic*.
 
 **Minimum supply temperature for cooling:** myUplink does not report this value (menu 1.9.3.2 on the VVM 320), so you enter it in the form. The default of 18 °C is the factory setting of the VVM 320. It is kept for the figures that follow. The integration does not change it on the heat pump.
 

@@ -497,6 +497,9 @@ class NibeGmConfigFlow(ConfigFlow, domain=DOMAIN):
 class NibeGmOptionsFlow(OptionsFlowWithReload):
     """Change the settings."""
 
+    # Sources for cooling that the form showed filled in or suggested
+    _cooling_offered: frozenset[str] = frozenset()
+
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -589,7 +592,13 @@ class NibeGmOptionsFlow(OptionsFlowWithReload):
         """Change whether cooling is evaluated, and its sources."""
         if user_input is not None:
             # A cleared field is missing in the input and has to stay empty.
-            cleared = dict.fromkeys(COOLING_ENTITIES)
+            # A field that was never filled is not stored: its entity may still
+            # be turned off in myUplink and is taken over once it is turned on.
+            cleared = dict.fromkeys(
+                key
+                for key in COOLING_ENTITIES
+                if key in self.config_entry.options or key in self._cooling_offered
+            )
             return self._save({**cleared, **user_input})
         found, disabled = async_detect_cooling(
             self.hass,
@@ -601,6 +610,7 @@ class NibeGmOptionsFlow(OptionsFlowWithReload):
             for key, entity_id in found.items()
             if key not in self.config_entry.options
         }
+        self._cooling_offered = frozenset(suggestions)
         values = {**DEFAULT_OPTIONS, **suggestions, **self.config_entry.options}
         return self.async_show_form(
             step_id="cooling",
