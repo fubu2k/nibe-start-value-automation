@@ -321,6 +321,13 @@ def test_heating_curve_with_reference_room(
     assert bool(hint) == bool(words)
     if advice is not CurveAdvice.LOWER:
         assert "um 1 senken" not in hint
+    # Never "raise the curve" for the reference room in a house that is too warm
+    if reference is not None and reference < 22.0:
+        room_hint = rows[-1].hint
+        assert "2. Sind andere Räume zu warm" in room_hint
+        warm_house = advice is CurveAdvice.SPREAD_HEAT
+        assert ("heb die Heizkurve um 1 an" in room_hint) is not warm_house
+        assert room_hint.endswith("Warte nach jedem Schritt ein bis zwei Tage.")
     # Comfort never colors the light here.
     assert describe(rows=rows)[0] is Level.GOOD
 

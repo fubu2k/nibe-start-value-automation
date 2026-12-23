@@ -268,7 +268,7 @@ Without a reference room, only the room temperature counts, usually the room sen
 
 1. Are the valves in this room fully open?
 2. If other rooms are too warm, close them a little at the heating manifold. Then more water flows here. Enough water has to flow overall ([minimum water flow](#supply-minus-return-and-the-water-flow)).
-3. If that is not enough, raise the heating curve by 1.
+3. If that is not enough, raise the heating curve by 1. The overview leaves this step out if the house is already too warm on average.
 
 **If the reference room is too warm,** turn down its thermostat first. The heating curve affects the whole house.
 

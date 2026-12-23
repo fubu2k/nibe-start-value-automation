@@ -553,11 +553,39 @@ def _comfort(values: Values, t: Texts) -> list[Check]:
             )
         )
     if values.reference_room is not None:
-        rows.append(_reference_room(values.reference_room, values, t))
+        rows.append(_reference_room(values.reference_room, values, advice, t))
     return rows
 
 
-def _reference_room(room: float, values: Values, t: Texts) -> Check:
+def _too_cool_hint(advice: CurveAdvice | None, t: Texts) -> str:
+    """Say step by step what helps a reference room that is too cool.
+
+    In a house that is already too warm, raising the heating curve is no option.
+    """
+    steps = t(
+        "Dieser Raum ist kühler als gewünscht. 1. Sind die Ventile in diesem "
+        "Raum ganz offen? 2. Sind andere Räume zu warm, dreh sie am "
+        "Heizkreisverteiler etwas zu. Dann fließt hier mehr Wasser. Dabei muss "
+        "insgesamt genug Wasser fließen. ",
+        "This room is cooler than you want. 1. Are the valves in this room "
+        "fully open? 2. If other rooms are too warm, close them a little at the "
+        "heating manifold. Then more water flows here. Enough water has to flow "
+        "overall. ",
+    )
+    if advice is not CurveAdvice.SPREAD_HEAT:
+        steps += t(
+            "3. Reicht das nicht, heb die Heizkurve um 1 an. ",
+            "3. If that is not enough, raise the heating curve by 1. ",
+        )
+    return steps + t(
+        "Warte nach jedem Schritt ein bis zwei Tage.",
+        "Wait one to two days after each step.",
+    )
+
+
+def _reference_room(
+    room: float, values: Values, advice: CurveAdvice | None, t: Texts
+) -> Check:
     """Compare the reference room with its own target.
 
     It never gets worse than a notice, so it does not change the traffic light.
@@ -576,18 +604,7 @@ def _reference_room(room: float, values: Values, t: Texts) -> Check:
             "room first. The heating curve affects the whole house.",
         )
         if diff > 0
-        else t(
-            "Dieser Raum ist kühler als gewünscht. 1. Sind die Ventile in diesem "
-            "Raum ganz offen? 2. Sind andere Räume zu warm, dreh sie am "
-            "Heizkreisverteiler etwas zu. Dann fließt hier mehr Wasser. Dabei muss "
-            "insgesamt genug Wasser fließen. 3. Reicht das nicht, heb die Heizkurve "
-            "um 1 an. Warte nach jedem Schritt ein bis zwei Tage.",
-            "This room is cooler than you want. 1. Are the valves in this room "
-            "fully open? 2. If other rooms are too warm, close them a little at the "
-            "heating manifold. Then more water flows here. Enough water has to flow "
-            "overall. 3. If that is not enough, raise the heating curve by 1. Wait "
-            "one to two days after each step.",
-        ),
+        else _too_cool_hint(advice, t),
         comfort=True,
     )
 
