@@ -129,6 +129,17 @@ Some NIBE heat pumps can also cool through the underfloor heating. If yours does
 
 You find *View* on the dashboard under *Settings*. The charts for cooling are not there yet.
 
+**Figures for cooling.** While the heat pump cools, the integration counts:
+
+- **Cooling starts** and the **runtime per cooling start**, today and over 7 days. Cooling starts no longer count as cold starts.
+- **Stops at the limit**: cooling runs that end because the water to the floor got too cold. Many of them mean that the heat pump cools in short bursts.
+- **Spread, water flow and compressor frequency** while cooling.
+- **Cooling energy, cooling electricity** and the **cooling performance factor** over 7 days. Electricity for cooling no longer counts as heating electricity.
+- **Cooling degree days**: how much cooling a day needed.
+- **Dew point** (optional): with a humidity and a temperature sensor from one room, you see how far the water to the floor is above the dew point. Below 2 K the floor can get damp. A push message can warn you.
+
+You find them as entities of the integration. There is no picture and no tile on the dashboard for them yet. Our own targets are 30 minutes per cooling run and at most 10 cooling starts per day. You can change both ([details and sources](docs/guide.md#figures-for-cooling)).
+
 ![The selection of the view on the Settings page](docs/cooling-view.png)
 
 This starts by itself as soon as the entity for *Start cooling* (number 47374) is turned on in myUplink. Without it, nothing new appears. You can change this under *Cooling* in the settings ([how it works](docs/guide.md#cooling-optional)):
@@ -195,6 +206,7 @@ myUplink creates a lot of entities, and most of them are off. You need these:
 | *Optional:* number of starts | `…number_of_starts` |
 | *Optional:* room temperature (BT50) | `…room_temperature_bt50` |
 | *Optional, if your heat pump can cool:* start cooling (number) | `…start_cooling` |
+| *Optional, for the cooling energy:* cooling, compressor only | `…cooling_compressor_only` |
 
 How to do it: go to *Settings → Devices & services → myUplink → Entities* and set the filter to show disabled entities. Open the entity, tap the gear icon and turn on **Enabled**. It appears after about a minute. The names can be slightly different on your system.
 
@@ -218,6 +230,7 @@ The sliders and times are on the dashboard under *Settings*. Everything else is 
 | turn push messages on or off | Monitoring and push messages |
 | say where push messages go | Notification |
 | turn the evaluation of cooling on or off, choose its sources | Cooling |
+| change the targets for cooling, choose the sensors for the dew point | Cooling |
 | change the language of the dashboard | Dashboard, language and guide values |
 | enter the minimum water flow of your outdoor unit ([values](docs/guide.md#supply-minus-return-and-the-water-flow)) | Dashboard, language and guide values |
 | change from which temperature on defrosts count as rare ([why](docs/guide.md#defrosts-in-mild-weather)) | Dashboard, language and guide values |

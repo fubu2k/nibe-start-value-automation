@@ -23,6 +23,10 @@ MAX_PLAUSIBLE_INCREMENT = 100
 MAX_CLASSIFIED_INCREMENT = 5
 DEFROST_FOLLOW_UP = timedelta(minutes=12)
 RUNNING_BEFORE_SWITCH = timedelta(minutes=7)
+# myUplink updates its entities one after the other. A start that could belong
+# to cooling waits this long at most for the heat pump to show what it does.
+COOLING_PENDING = timedelta(minutes=10)
+COOLING_SETTLE = timedelta(seconds=90)
 
 
 class StepHistory:
@@ -190,6 +194,8 @@ class StartKind(StrEnum):
     COLD = "cold"
     AFTER_DEFROST = "after_defrost"
     MODE_SWITCH = "mode_switch"
+    # Only used while cooling is evaluated
+    COOLING = "cooling"
 
 
 @dataclass(slots=True)
@@ -206,6 +212,9 @@ class CompressorTracker:
     status_changed: datetime | None = None
     # From here on every start has a kind (cold, after defrost, mode switch).
     classified_since: datetime | None = None
+    # Starts that wait to be sorted into cold or cooling. Not stored: after a
+    # restart their kind stays unknown.
+    pending: list[datetime] = field(default_factory=list)
 
     def update_defrost(self, timestamp: datetime, value: float) -> bool:
         """Process the defrost signal. Return True if it changed."""
@@ -227,9 +236,20 @@ class CompressorTracker:
             self.status_changed = timestamp
 
     def update_count(
-        self, timestamp: datetime, value: float, *, classify: bool
+        self,
+        timestamp: datetime,
+        value: float,
+        *,
+        classify: bool,
+        cooling: bool | None = None,
     ) -> bool:
-        """Process the start counter. Return True if it changed."""
+        """Process the start counter. Return True if it changed.
+
+        "cooling" only matters while cooling is evaluated. True: the heat pump
+        is cooling, so a cold start is a cooling start. False: it could start to
+        cool, so the start waits until "resolve_pending" sorts it. That way no
+        counter ever has to go down again. None: as without cooling.
+        """
         count = round(value)
         if count == self.last_count:
             return False
@@ -243,6 +263,11 @@ class CompressorTracker:
             kind = None
             if classify and increment <= MAX_CLASSIFIED_INCREMENT:
                 kind = self._classify(timestamp)
+                if kind is StartKind.COLD and cooling:
+                    kind = StartKind.COOLING
+                elif kind is StartKind.COLD and cooling is False:
+                    kind = None
+                    self.pending.append(timestamp)
             self.starts.append((timestamp, increment, kind))
         self._prune(timestamp)
         return True
@@ -262,12 +287,47 @@ class CompressorTracker:
             return StartKind.MODE_SWITCH
         return StartKind.COLD
 
-    def count_starts(self, start: datetime, kind: StartKind | None = None) -> int:
-        """Return the number of starts since a point in time."""
+    def resolve_pending(
+        self, now: datetime, *, cooling: bool, other_mode: bool
+    ) -> bool:
+        """Sort the waiting starts. Return True if one got its kind.
+
+        A start belongs to cooling as soon as a cooling run is seen. It is a
+        cold start if the heat pump heats or makes hot water instead, or if
+        nothing showed up in time.
+        """
+        kinds: dict[datetime, StartKind] = {}
+        waiting: list[datetime] = []
+        for timestamp in self.pending:
+            age = now - timestamp
+            if cooling:
+                kinds[timestamp] = StartKind.COOLING
+            elif age >= COOLING_PENDING or (other_mode and age >= COOLING_SETTLE):
+                kinds[timestamp] = StartKind.COLD
+            else:
+                waiting.append(timestamp)
+        self.pending = waiting
+        if not kinds:
+            return False
+        self.starts = [
+            (timestamp, count, kinds.get(timestamp) if kind is None else kind)
+            for timestamp, count, kind in self.starts
+        ]
+        return True
+
+    def count_starts(
+        self,
+        start: datetime,
+        kind: StartKind | None = None,
+        end: datetime | None = None,
+    ) -> int:
+        """Return the number of starts since a point in time, up to "end"."""
         return sum(
             count
             for timestamp, count, event_kind in self.starts
-            if timestamp >= start and (kind is None or event_kind is kind)
+            if timestamp >= start
+            and (end is None or timestamp < end)
+            and (kind is None or event_kind is kind)
         )
 
     def new_cold_starts(self, timestamp: datetime) -> int:

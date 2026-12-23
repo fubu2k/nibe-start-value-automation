@@ -56,6 +56,12 @@ OWN = {
     "cooling_view": "binary_sensor",
     "view": "select",
 }
+# The guide values of the form, unchanged
+TARGETS = {
+    "cooling_flow_min": 9.0,
+    "cooling_runtime_good": 30,
+    "cooling_starts_max": 10,
+}
 # A warm day on which the heat pump cools
 COOLING_DAY = {
     "outdoor_raw": "28.0",
@@ -692,6 +698,7 @@ async def test_menu_item_cooling(
         "cooling_start": START_COOLING,
         "cooling_supply_calc": COOLING_SUPPLY,
         "cooling_supply_min": 18.0,
+        **TARGETS,
     }
     assert result["description_placeholders"] == {
         "disabled": "- `sensor.wp_cooling_energy`"
@@ -699,7 +706,12 @@ async def test_menu_item_cooling(
 
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
-        {"cooling": "on", "cooling_start": START_COOLING, "cooling_supply_min": 19.0},
+        {
+            "cooling": "on",
+            "cooling_start": START_COOLING,
+            "cooling_supply_min": 19.0,
+            **TARGETS,
+        },
     )
     await hass.async_block_till_done()
     # Only the field that was suggested and then cleared is stored as empty.
@@ -710,6 +722,8 @@ async def test_menu_item_cooling(
         "cooling_supply_min": 19.0,
         "cooling_supply_calc": None,
         "cooling_start": START_COOLING,
+        "humidity": None,
+        "dew_room": None,
     }
     assert entry.runtime_data.cooling_sources == {"cooling_start": START_COOLING}
 
@@ -719,6 +733,7 @@ async def test_menu_item_cooling(
         "cooling": "on",
         "cooling_start": START_COOLING,
         "cooling_supply_min": 19.0,
+        **TARGETS,
     }
 
 
@@ -782,7 +797,7 @@ async def test_form_saved_while_the_entity_is_off(
     )
     assert result["description_placeholders"] == {"disabled": f"- `{START_COOLING}`"}
     await hass.config_entries.options.async_configure(
-        result["flow_id"], {"cooling": "auto", "cooling_supply_min": 19.0}
+        result["flow_id"], {"cooling": "auto", "cooling_supply_min": 19.0, **TARGETS}
     )
     await hass.async_block_till_done()
     assert "cooling_start" not in entry.options
@@ -802,7 +817,7 @@ async def test_form_saved_while_the_entity_is_off(
         result["flow_id"], {"next_step_id": "cooling"}
     )
     await hass.config_entries.options.async_configure(
-        result["flow_id"], {"cooling": "auto", "cooling_supply_min": 19.0}
+        result["flow_id"], {"cooling": "auto", "cooling_supply_min": 19.0, **TARGETS}
     )
     await hass.async_block_till_done()
     assert entry.options["cooling_start"] is None

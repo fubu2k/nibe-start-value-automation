@@ -248,12 +248,63 @@ The 0.5 K, 3 minutes, 24 hours and 72 hours are our own values.
 
 **View:** the selection *View* has *Auto*, *Heating* and *Cooling*. *Cooling view active* is on if the view is *Cooling*, or if it is *Auto* and the cooling season is on. The dashboard will use this one entity to switch its charts. You change the view on the dashboard under *Settings*, as soon as cooling is evaluated.
 
-**Sources:** the form finds them by the end of their myUplink ID, so names and language do not matter: 47374 (start cooling), 44270 (calculated supply temperature for cooling), 47343 (start active cooling), 44302 (cooling energy), 40737 (operating hours of cooling), 48731 (cooling curve), 48739 (cooling offset) and 47335 (time between heating and cooling). Only 47374 is used so far, the others are for the figures and charts that follow. A source you never set is taken from your heat pump as soon as its entity is turned on, also if you saved the form while it was still turned off. A field that was filled in and that you cleared stays empty.
+**Sources:** the form finds them by the end of their myUplink ID, so names and language do not matter: 47374 (start cooling), 44270 (calculated supply temperature for cooling), 47343 (start active cooling), 44302 (cooling energy), 40737 (operating hours of cooling), 48731 (cooling curve), 48739 (cooling offset) and 47335 (time between heating and cooling). 47374 and 44302 are used so far, the others are for the charts and hints that follow. A source you never set is taken from your heat pump as soon as its entity is turned on, also if you saved the form while it was still turned off. A field that was filled in and that you cleared stays empty.
 
 - **Source not selected:** its sensor does not exist. Without *Start cooling*, there is no sensor *Cooling season*.
 - **Source selected, but turned off or gone:** its sensor is unavailable, and *Settings → Repairs* names the entity to turn on. This also applies to *Automatic*.
 
-**Minimum supply temperature for cooling:** myUplink does not report this value (menu 1.9.3.2 on the VVM 320), so you enter it in the form. The default of 18 °C is the factory setting of the VVM 320. It is kept for the figures that follow. The integration does not change it on the heat pump.
+**Minimum supply temperature for cooling:** myUplink does not report this value (menu 1.9.3.2 on the VVM 320), so you enter it in the form. The default of 18 °C is the factory setting of the VVM 320. The stops at the limit are measured against it. The integration does not change it on the heat pump.
+
+### Figures for cooling
+
+They only exist while cooling is evaluated. All of them have long-term statistics.
+
+| Sensor | What it shows | Needs |
+|---|---|---|
+| Cooling starts today | Compressor starts for cooling | |
+| Cooling runtime today | How long the compressor cooled | |
+| Runtime per cooling start, today and over 7 days | Runtime divided by starts, in minutes | |
+| Stops at the limit today, and their share over 7 days | Cooling runs that ended at the minimum supply temperature | |
+| Spread while cooling today | Return minus supply. While cooling, the water that comes back is the warmer one | sensor for the return |
+| Flow while cooling today | Water flow while the compressor cools | sensor for the water flow |
+| Mean frequency while cooling today | Compressor frequency while it cools | sensor for the frequency |
+| Cooling energy today | Counter of the heat pump (parameter 44302) | *Cooling energy meter* under *Configure → Cooling* |
+| Cooling electricity today | Everything the heat pump uses while it cools | electricity meter |
+| Cooling performance factor (7 days, estimate) | Cooling energy divided by cooling electricity. Only from 1 kWh of electricity on | both of the above |
+| Cooling degree days yesterday | How much cooling the day needed | |
+| Dew point in the room, Supply margin to the dew point | See below | humidity and temperature of one room |
+
+*7 days* means today and the six days before.
+
+**How a cooling run is counted.** A run begins when cooling is detected while the compressor runs. It ends when the compressor stops or the heat pump switches to heating or hot water. If the detection drops out for a moment, the run goes on.
+
+**Cooling starts** come from the start counter of the heat pump (parameter 44069). myUplink often reports only every few minutes, so a short run can be over before the integration sees it. The counter still counts it. The runs the integration saw itself are counted too, and the higher number of the day applies. On a warm day, a new start waits until the integration knows what the heat pump does: cooling makes it a cooling start, hot water makes it a cold start. After 10 minutes without either it is a cold start. That way no counter ever goes down again. The 10 minutes are our own value.
+
+**While cooling is evaluated, two figures for heating change:**
+
+- Cooling starts are no longer cold starts. *Cold starts per day*, *Cold starts per year* and *Runtime per cold start* leave them and their runtime out. For the 14 days of *Runtime per cold start*, the cooling runtime of the first day is counted in proportion.
+- Electricity for cooling no longer counts in *Heating electricity per degree day*. Everything the heat pump uses while cooling is detected counts as cooling, also in standby.
+
+Without the evaluation of cooling, everything is counted as before.
+
+**A stop at the limit** is a cooling run that ends with the compressor stopping while the supply was at most 0.3 K above the *Minimum supply temperature for cooling*. After the stop the supply warms up at once, so the coldest reading of the last 5 minutes of the run counts. A run that hands over to hot water is no stop at the limit. Many stops at the limit mean that the floor cannot take up the cold fast enough: the water gets too cold and the heat pump switches off.
+
+**Dew point.** Air always holds some water. On a surface that is colder than the dew point, this water settles. The integration works out the dew point from the humidity and the temperature of one room (Magnus formula). *Supply margin to the dew point* is the supply temperature minus the dew point. The push message *Dew point too close* comes if the margin stays below 2 K for 10 minutes while the heat pump cools. It then helps to raise the minimum supply temperature for cooling (VVM 320: menu 1.9.3.2). Choose a room that is cooled and where the air is rather damp.
+
+| Value | Guide value | Source |
+|---|---|---|
+| Runtime per cooling start | at least 30 minutes (adjustable) | our own target |
+| Cooling starts per day | at most 10 (adjustable) | our own target |
+| Water flow while cooling | at least 9.0 l/min (adjustable) | NIBE installer manual F2040, value of the F2040-8 (0.15 l/s) |
+| Minimum supply temperature for cooling | 18 °C (adjustable) | factory setting of the VVM 320 |
+| Stop at the limit | at most 0.3 K above the minimum supply, coldest reading of the last 5 minutes | our own values, fixed |
+| Spread while cooling | only counted once a run has lasted 5 minutes, because supply and return have to settle first | our own value, fixed |
+| Margin to the dew point | at least 2 K | our own value, fixed. Trade sources name 1 to 2 K |
+| Cooling degree days | average outdoor temperature of the day minus 21 °C, only on days with an average of 24 °C or more | Eurostat, data set *nrg_chdd* |
+
+The three adjustable values are under *Configure → Cooling*. The sensors show them as attributes. They are not rated yet, the hints follow.
+
+**Not used:** *Cooling permitted* (parameter 48241). It is unclear whether it shows the one-time release of cooling by the installer or the current state. It only appears in the diagnostics.
 
 ## Monitoring
 
@@ -278,6 +329,7 @@ Choose them under *Configure → Monitoring and push messages*. They are sent wi
 | Additional heat outside legionella protection | additional heat on for 15 minutes, but not while the hot water is heated up against legionella |
 | Additional heat about to start | degree minutes less than 100 DM above the point where the additional heat starts, for 10 minutes |
 | Hot water too cold | top of the tank (BT7) below the minimum for 2 hours |
+| Dew point too close | while the heat pump cools, the supply is less than 2 K above the dew point in the room for 10 minutes. Needs the two sensors for the dew point ([more](#figures-for-cooling)). Off for setups from before version 1.17.0 until you select it |
 | Unusual defrost | a defrost in mild weather begins, and it is the 4th or later above +7 °C on this day, or at least the 2nd above +10 °C (adjustable) in 14 days. At most every 6 hours. Never because of the length ([why](#defrosts-in-mild-weather)) |
 
 If you already have your own automation for cold hot water, turn one of the two off. Otherwise you get the message twice.

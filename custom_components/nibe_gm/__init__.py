@@ -48,6 +48,7 @@ from .const import (
 )
 from .coordinator import NibeGmConfigEntry, NibeGmCoordinator
 from .dashboard_config import async_build_dashboard
+from .sensor import COOLING_SENSORS, cooling_sensors
 
 async_register_dashboard: Callable[[HomeAssistant, NibeGmConfigEntry], None] | None
 try:
@@ -164,6 +165,12 @@ def _async_remove_unused(hass: HomeAssistant, entry: NibeGmConfigEntry) -> None:
         or CONF_COOLING_START not in entry.runtime_data.cooling_sources
     ):
         unused.append((Platform.BINARY_SENSOR, "cooling_season"))
+    wanted = {item.key for item in cooling_sensors(entry.runtime_data)}
+    unused += [
+        (Platform.SENSOR, item.key)
+        for item in COOLING_SENSORS
+        if item.key not in wanted
+    ]
     if not entry.runtime_data.evaluates_zones:
         unused += [
             (Platform.SENSOR, "zone_evaluation"),
@@ -222,7 +229,11 @@ def _async_follow_renames(hass: HomeAssistant, entry: NibeGmConfigEntry) -> None
         hass.config_entries.async_update_entry(entry, data=data, options=options)
         hass.config_entries.async_schedule_reload(entry.entry_id)
 
-    tracked = [*entry.runtime_data.entities.values(), *watched]
+    tracked = [
+        *entry.runtime_data.entities.values(),
+        *watched,
+        *entry.runtime_data.dew_sources.values(),
+    ]
     if entry.runtime_data.weather is not None:
         tracked.append(entry.runtime_data.weather)
     entry.async_on_unload(

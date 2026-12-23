@@ -26,20 +26,29 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import (
     CONF_ADD_HEAT,
+    CONF_COOLING_ENERGY,
     CONF_DEGREE_MINUTES,
     CONF_ENERGY,
     CONF_FLOW,
     CONF_FREQUENCY,
     CONF_HEAT_OUTPUT,
     CONF_HOT_WATER_CHARGING,
+    CONF_HUMIDITY,
     CONF_NUMBER_OF_STARTS,
     CONF_RETURN,
     CONF_ROOM,
     UNIT_DEGREE_MINUTES,
 )
-from .coordinator import DecisionBasis, Monitoring, NibeGmConfigEntry, NibeGmData
+from .cooling import CoolingFigures
+from .coordinator import (
+    DecisionBasis,
+    Monitoring,
+    NibeGmConfigEntry,
+    NibeGmCoordinator,
+    NibeGmData,
+)
 from .entity import NibeGmEntity
-from .logic import CheckResult
+from .logic import CheckResult, Settings
 from .ratings import PUMP_TYPES, CurveAdvice
 
 PARALLEL_UPDATES = 0
@@ -54,12 +63,17 @@ class NibeGmSensorDescription(SensorEntityDescription):
     value_fn: Callable[[NibeGmData], date | datetime | float | str | None]
     # The sensor is only created if this optional source entity is configured.
     source: str | None = None
+    # Source for cooling or for the dew point the sensor needs as well
+    cooling_source: str | None = None
+    # Name and value of a guide value from the settings, shown as an attribute
+    guide: tuple[str, Callable[[Settings], float]] | None = None
 
 
 def _counter(
     key: str,
-    value_fn: Callable[[NibeGmData], int | None],
+    value_fn: Callable[[NibeGmData], float | None],
     source: str | None = CONF_NUMBER_OF_STARTS,
+    **kwargs: Any,
 ) -> NibeGmSensorDescription:
     """Describe a counter that resets every day or week."""
     return NibeGmSensorDescription(
@@ -68,13 +82,21 @@ def _counter(
         state_class=SensorStateClass.TOTAL_INCREASING,
         value_fn=value_fn,
         source=source,
+        **kwargs,
     )
 
 
 def _duration(
-    key: str, value_fn: Callable[[NibeGmData], float]
+    key: str,
+    value_fn: Callable[[NibeGmData], float | None],
+    source: str | None = CONF_FREQUENCY,
 ) -> NibeGmSensorDescription:
     """Describe a daily runtime in hours."""
+
+    def hours(data: NibeGmData) -> float | None:
+        seconds = value_fn(data)
+        return None if seconds is None else round(seconds / 3600, 2)
+
     return NibeGmSensorDescription(
         key=key,
         translation_key=key,
@@ -82,8 +104,8 @@ def _duration(
         state_class=SensorStateClass.TOTAL_INCREASING,
         native_unit_of_measurement=UnitOfTime.HOURS,
         suggested_display_precision=1,
-        value_fn=lambda data: round(value_fn(data) / 3600, 2),
-        source=CONF_FREQUENCY,
+        value_fn=hours,
+        source=source,
     )
 
 
@@ -379,17 +401,22 @@ def _gm(
 
 
 def _minutes(
-    key: str, value_fn: Callable[[Monitoring], float | None]
+    key: str,
+    value_fn: Callable[[Monitoring], float | None],
+    source: str | None = None,
+    **kwargs: Any,
 ) -> NibeGmSensorDescription:
     """Describe a duration in minutes."""
     return _monitored(
         key,
         value_fn,
+        source,
         device_class=SensorDeviceClass.DURATION,
         native_unit_of_measurement=UnitOfTime.MINUTES,
         state_class=SensorStateClass.MEASUREMENT,
         # Readings often come every 5 minutes only, so decimals would mislead.
         suggested_display_precision=0,
+        **kwargs,
     )
 
 
@@ -504,6 +531,162 @@ MONITORING_SENSORS: tuple[NibeGmSensorDescription, ...] = (
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
 )
+
+
+def _cool(
+    value_fn: Callable[[CoolingFigures], float | None],
+) -> Callable[[NibeGmData], float | None]:
+    """Read a figure for cooling."""
+    return lambda data: value_fn(data.monitoring.cooling)
+
+
+def _cooling(
+    key: str,
+    value_fn: Callable[[CoolingFigures], float | None],
+    source: str | None = None,
+    **kwargs: Any,
+) -> NibeGmSensorDescription:
+    """Describe a measured value for cooling."""
+    return NibeGmSensorDescription(
+        key=key,
+        translation_key=key,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=_cool(value_fn),
+        source=source,
+        **kwargs,
+    )
+
+
+# Only created while cooling is evaluated. They only read. Every one of them has
+# a state class, so that the charts for 30 days and 12 months work.
+COOLING_SENSORS: tuple[NibeGmSensorDescription, ...] = (
+    _counter(
+        "cooling_starts_today",
+        _cool(lambda cooling: cooling.starts_today),
+        None,
+        guide=("own_target_max", lambda settings: settings.cooling_starts_max),
+    ),
+    _duration(
+        "cooling_runtime_today",
+        _cool(
+            lambda cooling: (
+                None if cooling.runtime_today is None else cooling.runtime_today * 3600
+            )
+        ),
+        None,
+    ),
+    # In minutes: cooling runs are much shorter than heating runs.
+    _minutes(
+        "cooling_runtime_per_start_today",
+        lambda data: data.cooling.runtime_per_start_today,
+        guide=("own_target_min", lambda settings: settings.cooling_runtime_good),
+    ),
+    _minutes(
+        "cooling_runtime_per_start",
+        lambda data: data.cooling.runtime_per_start,
+        guide=("own_target_min", lambda settings: settings.cooling_runtime_good),
+    ),
+    _counter("cooling_aborts_today", _cool(lambda cooling: cooling.aborts_today), None),
+    _cooling(
+        "cooling_abort_share",
+        lambda cooling: cooling.abort_share,
+        native_unit_of_measurement=PERCENTAGE,
+        suggested_display_precision=0,
+    ),
+    _cooling(
+        "cooling_spread_today",
+        lambda cooling: cooling.spread_today,
+        CONF_RETURN,
+        device_class=SensorDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.KELVIN,
+        suggested_display_precision=1,
+    ),
+    _cooling(
+        "cooling_flow_today",
+        lambda cooling: cooling.flow_today,
+        CONF_FLOW,
+        native_unit_of_measurement="l/min",
+        suggested_display_precision=1,
+        guide=("minimum", lambda settings: settings.cooling_flow_min),
+    ),
+    _cooling(
+        "cooling_frequency_today",
+        lambda cooling: cooling.frequency_today,
+        CONF_FREQUENCY,
+        device_class=SensorDeviceClass.FREQUENCY,
+        native_unit_of_measurement=UnitOfFrequency.HERTZ,
+        suggested_display_precision=0,
+    ),
+    NibeGmSensorDescription(
+        key="cooling_cold_today",
+        translation_key="cooling_cold_today",
+        device_class=SensorDeviceClass.ENERGY,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+        suggested_display_precision=1,
+        value_fn=_cool(lambda cooling: cooling.cold_today),
+        cooling_source=CONF_COOLING_ENERGY,
+    ),
+    NibeGmSensorDescription(
+        key="cooling_electricity_today",
+        translation_key="cooling_electricity_today",
+        device_class=SensorDeviceClass.ENERGY,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+        suggested_display_precision=2,
+        value_fn=_cool(lambda cooling: cooling.electricity_today),
+        source=CONF_ENERGY,
+    ),
+    _cooling(
+        "cooling_performance",
+        lambda cooling: cooling.performance,
+        CONF_ENERGY,
+        cooling_source=CONF_COOLING_ENERGY,
+        suggested_display_precision=1,
+    ),
+    _cooling(
+        "cooling_degree_days",
+        lambda cooling: cooling.degree_days,
+        native_unit_of_measurement="Kd",
+        suggested_display_precision=1,
+    ),
+    _cooling(
+        "dew_point",
+        lambda cooling: cooling.dew_point,
+        cooling_source=CONF_HUMIDITY,
+        device_class=SensorDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        suggested_display_precision=1,
+    ),
+    _cooling(
+        "dew_point_margin",
+        lambda cooling: cooling.dew_point_margin,
+        cooling_source=CONF_HUMIDITY,
+        device_class=SensorDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.KELVIN,
+        suggested_display_precision=1,
+    ),
+)
+
+
+def cooling_sensors(coordinator: NibeGmCoordinator) -> list[NibeGmSensorDescription]:
+    """Return the sensors for cooling that have everything they need.
+
+    Without the evaluation of cooling there is none.
+    """
+    if not coordinator.evaluates_cooling:
+        return []
+    selected = {*coordinator.cooling_sources, *coordinator.dew_sources}
+    return [
+        description
+        for description in COOLING_SENSORS
+        if (description.source is None or description.source in coordinator.entities)
+        and (
+            description.cooling_source is None or description.cooling_source in selected
+        )
+    ]
+
+
 LOG_SENSOR = NibeGmSensorDescription(
     key="long_term",
     translation_key="long_term",
@@ -555,6 +738,10 @@ async def async_setup_entry(
         async_add_entities(
             NibeGmSensor(coordinator, description) for description in FORECAST_SENSORS
         )
+    async_add_entities(
+        NibeGmCoolingSensor(coordinator, description)
+        for description in cooling_sensors(coordinator)
+    )
     if coordinator.evaluates_zones:
         async_add_entities([NibeGmZoneSensor(coordinator, ZONE_SENSOR)])
 
@@ -569,6 +756,30 @@ class NibeGmSensor(NibeGmEntity, SensorEntity):
     def native_value(self) -> date | datetime | float | str | None:
         """Return the value."""
         return self.entity_description.value_fn(self.coordinator.data)
+
+
+class NibeGmCoolingSensor(NibeGmSensor):
+    """Shows a figure for cooling, with its guide value as an attribute."""
+
+    @property
+    @override
+    def available(self) -> bool:
+        """Return False while the source for cooling is gone or turned off."""
+        source = self.entity_description.cooling_source
+        return super().available and (
+            source is None
+            or source in self.coordinator.dew_sources
+            or self.coordinator.cooling_source_available(source)
+        )
+
+    @property
+    @override
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Return the guide value from the settings, if the sensor has one."""
+        if (guide := self.entity_description.guide) is None:
+            return None
+        name, value_fn = guide
+        return {name: value_fn(self.coordinator.settings)}
 
 
 class NibeGmZoneSensor(NibeGmSensor):

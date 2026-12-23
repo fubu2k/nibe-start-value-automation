@@ -15,6 +15,10 @@ from .const import (
     CONF_ADD_HEAT_DIFF,
     CONF_ALERTS,
     CONF_CONFIRM_MINUTES,
+    CONF_COOLING_FLOW_MIN,
+    CONF_COOLING_RUNTIME_GOOD,
+    CONF_COOLING_STARTS_MAX,
+    CONF_COOLING_SUPPLY_MIN,
     CONF_FLOW_MIN,
     CONF_FORECAST_HOURS,
     CONF_HIGH_OUTPUT_FROM,
@@ -96,6 +100,10 @@ class Settings:
     legionella_temp: float
     legionella_days: int
     alerts: frozenset[str]
+    cooling_supply_min: float
+    cooling_runtime_good: float
+    cooling_starts_max: int
+    cooling_flow_min: float
 
     @classmethod
     def from_options(cls, options: Mapping[str, Any]) -> Self:
@@ -130,6 +138,10 @@ class Settings:
             legionella_temp=float(values[CONF_LEGIONELLA_TEMP]),
             legionella_days=int(values[CONF_LEGIONELLA_DAYS]),
             alerts=frozenset(values[CONF_ALERTS]),
+            cooling_supply_min=float(values[CONF_COOLING_SUPPLY_MIN]),
+            cooling_runtime_good=float(values[CONF_COOLING_RUNTIME_GOOD]),
+            cooling_starts_max=int(values[CONF_COOLING_STARTS_MAX]),
+            cooling_flow_min=float(values[CONF_COOLING_FLOW_MIN]),
         )
 
 

@@ -26,6 +26,8 @@ from .const import (
     CONF_RETURN,
     CONF_ROOM,
     CONF_SUPPLY,
+    COOLING_DEGREE_BASE,
+    COOLING_DEGREE_FROM,
     DEFAULT_HIGH_OUTPUT_FROM,
     DEFROST_LONG_MINUTES,
     MILD_DEFROST_FROM,
@@ -42,6 +44,8 @@ FULL_DAY = 0.9 * DAY_SECONDS
 INSIDE = 20.0
 HEATING_LIMIT = 15.0
 HEATING, HOT_WATER, IDLE = "heating", "hot_water", "idle"
+# Only used while cooling is evaluated. Without it, cooling counts as idle.
+COOLING = "cooling"
 DEFROST_WINDOW = timedelta(days=14)
 MONTHS_KEPT = 24
 MIN_REFERENCE_KWH = 2.0
@@ -53,6 +57,9 @@ MAX_DEFROST_SECONDS = 15 * 60
 # Supply and return need this long to settle after a compressor start, a defrost
 # or hot water. Until then, the spread says nothing (our own value).
 SETTLING_TIME = timedelta(minutes=15)
+# Cooling runs are often short, so the spread counts earlier there (our own
+# value).
+COOLING_SETTLING_TIME = timedelta(minutes=5)
 
 DAY_FIELDS = (
     "energy",
@@ -75,6 +82,22 @@ DAY_FIELDS = (
     "hw_charges",
     # Time with a reading of BT6, since 1.15.1
     "charging_s",
+    # Cooling, since 1.17 and only while cooling is evaluated: compressor
+    # runtime, electricity and cooling energy, means while the compressor
+    # cools, and the runs that were seen to start, to end and to end at the
+    # minimum supply temperature
+    "cool_runtime",
+    "cool_energy",
+    "cool_cold",
+    "cool_spread",
+    "cool_spread_s",
+    "cool_flow",
+    "cool_flow_s",
+    "cool_frequency",
+    "cool_frequency_s",
+    "cool_runs",
+    "cool_ends",
+    "cool_aborts",
 )
 
 
@@ -124,6 +147,30 @@ class Day:
             return None
         return max(INSIDE - mean, 0.0) if mean < HEATING_LIMIT else 0.0
 
+    @property
+    def cooling_degree_days(self) -> float | None:
+        """Return the cooling degree days of a complete day, else None.
+
+        Eurostat: the daily mean minus 21 °C, only on days with a mean of 24 °C
+        or more.
+        """
+        mean = self.outdoor_mean
+        if mean is None or self.get("outdoor_s") < FULL_DAY:
+            return None
+        return mean - COOLING_DEGREE_BASE if mean >= COOLING_DEGREE_FROM else 0.0
+
+
+@dataclass(frozen=True, slots=True)
+class CoolingTick:
+    """What the monitor needs to know about cooling. Only read, never written."""
+
+    # Cooling is detected
+    active: bool
+    # A cooling run of the compressor is going on
+    running: bool
+    # Counter of the cooling energy in kWh, None without a source
+    cold_meter: float | None = None
+
 
 @dataclass(slots=True)
 class Defrost:
@@ -164,6 +211,9 @@ class Monitor:
     energy_kind: str | None = None
     # Since when the compressor heats without a break, None if it does not
     heating_since: datetime | None = None
+    # The same for cooling
+    cooling_since: datetime | None = None
+    last_cold: float | None = None
 
     # --- Updates -------------------------------------------------------------
 
@@ -174,18 +224,28 @@ class Monitor:
         readings: dict[str, float | None],
         legionella_temp: float,
         high_output_from: float = DEFAULT_HIGH_OUTPUT_FROM,
+        *,
+        cooling: CoolingTick | None = None,
     ) -> None:
-        """Add the time since the last call."""
+        """Add the time since the last call.
+
+        "cooling" is None unless cooling is evaluated. Then everything is
+        counted as before version 1.17.
+        """
         previous, self.last_tick = self.last_tick, now
         energy = self._energy_step(readings)
+        cold = self._cold_step(cooling)
         if previous is None or not timedelta(0) < now - previous <= MAX_GAP:
             self.last_mode = None
             # What happened in between is unknown, so the settling starts again.
             self.heating_since = None
+            self.cooling_since = None
             return
         seconds = (now - previous).total_seconds()
         day = self.days.setdefault(local.date().isoformat(), Day())
         mode = mode_of(readings.get(CONF_PRIORITY))
+        if cooling is not None and cooling.active:
+            mode = COOLING
         frequency = readings.get(CONF_FREQUENCY)
         running = frequency is not None and frequency > 0
         if self.energy_kind == "power":
@@ -203,6 +263,10 @@ class Monitor:
             )
         else:
             self.heating_since = None
+        if cooling is not None:
+            if cold:
+                day.add("cool_cold", cold)
+            self._add_cooling(day, previous, now, readings, running=cooling.running)
         charging = readings.get(CONF_HOT_WATER_CHARGING)
         if charging is not None:
             day.add("charging_s", seconds)
@@ -234,7 +298,13 @@ class Monitor:
             day.add("energy", energy)
             day.add("energy_s", seconds)
             heat = readings.get(CONF_HEAT_OUTPUT)
-            if heat is not None and heat >= 0 and outdoor is not None:
+            # Cooling makes no heat, so it has no place in the performance.
+            if (
+                heat is not None
+                and heat >= 0
+                and outdoor is not None
+                and mode != COOLING
+            ):
                 key = (local.strftime("%Y-%m"), band_of(outdoor), mode)
                 sums = self.cop.setdefault(key, [0.0, 0.0])
                 sums[0] += heat * seconds / 3600
@@ -251,6 +321,8 @@ class Monitor:
         # Also without the compressor: the immersion heater can make hot water alone.
         if mode == HOT_WATER and energy is not None:
             day.add("hw_energy", energy)
+        if mode == COOLING and energy is not None:
+            day.add("cool_energy", energy)
         if mode == HOT_WATER and self.last_mode not in (HOT_WATER, None):
             day.add("hw_charges", 1)
         self.last_mode = mode
@@ -281,6 +353,82 @@ class Monitor:
         for key in ("spread", "spread_high" if high else "spread_low"):
             day.add(key, (supply - back) * seconds)
             day.add(f"{key}_s", seconds)
+
+    def _add_cooling(
+        self,
+        day: Day,
+        previous: datetime,
+        now: datetime,
+        readings: dict[str, float | None],
+        *,
+        running: bool,
+    ) -> None:
+        """Add one tick of a cooling run of the compressor."""
+        if not running:
+            self.cooling_since = None
+            return
+        if self.cooling_since is None:
+            self.cooling_since = now
+        seconds = (now - previous).total_seconds()
+        day.add("cool_runtime", seconds)
+        frequency = readings.get(CONF_FREQUENCY)
+        if frequency is not None and frequency > 0:
+            day.add("cool_frequency", frequency * seconds)
+            day.add("cool_frequency_s", seconds)
+        if (flow := readings.get(CONF_FLOW)) is not None:
+            day.add("cool_flow", flow * seconds)
+            day.add("cool_flow_s", seconds)
+        supply, back = readings.get(CONF_SUPPLY), readings.get(CONF_RETURN)
+        if (
+            supply is None
+            or back is None
+            or previous - self.cooling_since < COOLING_SETTLING_TIME
+        ):
+            return
+        # While cooling, the water that comes back is the warmer one.
+        day.add("cool_spread", (back - supply) * seconds)
+        day.add("cool_spread_s", seconds)
+
+    def _cold_step(self, cooling: CoolingTick | None) -> float | None:
+        """Return the cooling energy of the last tick in kWh."""
+        meter = None if cooling is None else cooling.cold_meter
+        previous, self.last_cold = self.last_cold, meter
+        if meter is None or previous is None:
+            return None
+        step = meter - previous
+        return step if 0 <= step <= MAX_ENERGY_STEP else None
+
+    def cooling_run(
+        self, local: datetime, *, started: bool, ended: bool, aborted: bool
+    ) -> None:
+        """Count a cooling run that started, ended or ended at the limit."""
+        day = self.days.setdefault(local.date().isoformat(), Day())
+        for key, happened in (
+            ("cool_runs", started),
+            ("cool_ends", ended),
+            ("cool_aborts", aborted),
+        ):
+            if happened:
+                day.add(key, 1)
+
+    def cooling_runtime(self, start: datetime, end: datetime) -> float:
+        """Return the seconds the compressor cooled between two local times.
+
+        The sums are kept per day. Of the first day, the share after "start"
+        counts, as if the heat pump had cooled evenly over that day.
+        """
+        total = 0.0
+        day = start.date()
+        while day <= end.date():
+            seconds = self.days.get(day.isoformat(), Day()).get("cool_runtime")
+            if day == start.date():
+                passed = (
+                    start - start.replace(hour=0, minute=0, second=0, microsecond=0)
+                ).total_seconds()
+                seconds *= max(1 - passed / DAY_SECONDS, 0.0)
+            total += seconds
+            day += timedelta(days=1)
+        return total
 
     def _energy_step(self, readings: dict[str, float | None]) -> float | None:
         """Return the electricity of the last tick in kWh for a meter."""
@@ -347,8 +495,11 @@ class Monitor:
             2,
         )
 
-    def months(self) -> list[dict[str, Any]]:
-        """Return electricity, degree days and performance per month."""
+    def months(self, *, cooling: bool = False) -> list[dict[str, Any]]:
+        """Return electricity, degree days and performance per month.
+
+        With "cooling", every month also gets its columns for cooling.
+        """
         rows: dict[str, dict[str, float]] = {}
         for key, day in self.days.items():
             row = rows.setdefault(
@@ -359,6 +510,9 @@ class Monitor:
                 row["hw_kwh"] += day.get("hw_energy")
                 row["kd"] += day.degree_days
                 row["days"] += 1
+                row["cool_kwh"] = row.get("cool_kwh", 0.0) + day.get("cool_energy")
+                row["cold_kwh"] = row.get("cold_kwh", 0.0) + day.get("cool_cold")
+            row["cool_kd"] = row.get("cool_kd", 0.0) + (day.cooling_degree_days or 0.0)
         for (month, _band, mode), (heat, energy) in self.cop.items():
             row = rows.setdefault(
                 month, {"kwh": 0.0, "hw_kwh": 0.0, "kd": 0.0, "days": 0.0}
@@ -373,7 +527,15 @@ class Monitor:
                 row.get(f"el_{mode}", 0.0) for mode in (HEATING, HOT_WATER, IDLE)
             )
             # Hot water does not depend on the weather, so it must not count here.
-            heating_kwh = row["kwh"] - row["hw_kwh"]
+            # The same goes for cooling. Without cooling, its sum is zero.
+            heating_kwh = row["kwh"] - row["hw_kwh"] - row.get("cool_kwh", 0.0)
+            columns: dict[str, Any] = {}
+            if cooling:
+                columns = {
+                    "cooling_kwh": round(row.get("cool_kwh", 0.0), 1),
+                    "cold_kwh": round(row.get("cold_kwh", 0.0), 1),
+                    "cooling_degree_days": round(row.get("cool_kd", 0.0), 1),
+                }
             result.append(
                 {
                     "month": month,
@@ -391,6 +553,7 @@ class Monitor:
                     ),
                     "cop_total": _ratio(heat, energy) if energy >= 1 else None,
                 }
+                | columns
             )
         return result
 

@@ -8,8 +8,12 @@ from typing import Any
 from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.core import HomeAssistant
 
-from .const import CONF_NOTIFY_ACTIONS, CONF_WEATHER
-from .coordinator import NibeGmConfigEntry
+from .const import CONF_NOTIFY_ACTIONS, CONF_START_VALUE, CONF_WEATHER
+from .coordinator import (
+    NibeGmConfigEntry,
+    async_cooling_permitted,
+    async_heat_pump_device,
+)
 
 # The actions may contain device names, phone numbers or tokens. Weather entities
 # are often named after the place they are for.
@@ -24,6 +28,12 @@ async def async_get_config_entry_diagnostics(
     return {
         "entities": dict(coordinator.entities),
         "cooling_sources": dict(coordinator.cooling_sources),
+        "dew_sources": dict(coordinator.dew_sources),
+        # myUplink parameter 48241. It is unclear whether it shows the one-time
+        # release by the installer or the current state, so it is only shown here.
+        "cooling_permitted": async_cooling_permitted(
+            hass, async_heat_pump_device(hass, entry.data[CONF_START_VALUE])
+        ),
         "options": async_redact_data(dict(entry.options), TO_REDACT),
         "data": asdict(coordinator.data),
         "sources": {
