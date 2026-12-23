@@ -858,10 +858,10 @@ def _warm_question(own: _HistorySources, t: Texts) -> Card | None:
         )
     else:
         warm_note = t(
-            "Hier siehst du bisher nur, wie kalt es draußen ist. Wähle in den "
+            "Hier siehst du, wie kalt es draußen ist. Wähle in den "
             "Einstellungen der Integration einen Raumsensor, dann siehst du auch, "
             "ob es drinnen gleichmäßig warm bleibt.",
-            "So far you only see how cold it is outside. Choose a room sensor in the "
+            "Here you see how cold it is outside. Choose a room sensor in the "
             "settings of the integration, then you also see whether it stays evenly "
             "warm indoors.",
         )
@@ -1128,18 +1128,19 @@ def _electricity_question(own: _HistorySources, t: Texts) -> Card | None:
         ],
         _note(
             t(
+                "An kalten Tagen braucht die Wärmepumpe mehr Strom, und die "
+                "Arbeitszahl (so viel Wärme wird aus 1 kWh Strom) sinkt. Im Sommer "
+                "ist sie auch niedrig, weil dann fast nur Warmwasser gemacht wird. "
+                "Beides ist normal.",
+                "On cold days the heat pump needs more electricity, and the "
+                "performance factor (how much heat you get from 1 kWh of electricity) "
+                "drops. In summer it is low too, because the heat pump then makes "
+                "almost only hot water. Both are normal.",
+            )
+            if own.sensor_if("cop_today", CONF_ENERGY)
+            else t(
                 "An kalten Tagen braucht die Wärmepumpe mehr Strom, das ist normal.",
                 "On cold days the heat pump needs more electricity, which is normal.",
-            )
-            + (
-                t(
-                    " Die Arbeitszahl (so viel Wärme wird aus 1 kWh Strom) ist dann "
-                    "niedriger als an milden Tagen.",
-                    " The performance factor (how much heat you get from 1 kWh of "
-                    "electricity) is then lower than on mild days.",
-                )
-                if own.sensor_if("cop_today", CONF_ENERGY)
-                else ""
             )
         ),
     )
