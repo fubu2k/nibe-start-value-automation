@@ -266,13 +266,17 @@
           "show_dashboard": "Show dashboard in the sidebar",
           "language": "Language of the dashboard and push messages",
           "runtime_min": "Runtime per cold start: at least",
-          "runtime_good": "Runtime per cold start: good from"
+          "runtime_good": "Runtime per cold start: good from",
+          "flow_min": "Minimum water flow while heating",
+          "high_output_from": "High output from (compressor frequency)"
         },
         "data_description": {
           "show_dashboard": "Shows the page of the heat pump in the sidebar. Turn it off if you build your own dashboard.",
           "language": "Entity names and forms always follow the language of your Home Assistant profile. Languages other than German get English.",
           "runtime_min": "Below this the overview shows ❗ in cold weather and only ⚠️ in mild weather. Default 45 minutes.",
-          "runtime_good": "From here the overview shows ✅. Default 60 minutes."
+          "runtime_good": "From here the overview shows ✅. Default 60 minutes.",
+          "flow_min": "At least this much water has to flow while heating. Default 7.2 l/min. Values from the NIBE installer manual F2040 (IHB 231846-8): F2040-6 5.4 / F2040-8 7.2 / F2040-12 9.0 / F2040-16 15.0 l/min. For other outdoor units, look in their own manual.",
+          "high_output_from": "From this frequency on, the overview rates the difference between supply and return. Below it, the overview only shows it. 50 Hz is our own value, not from NIBE."
         }
       }
     },

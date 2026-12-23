@@ -14,8 +14,11 @@ Sources of the guide values:
 - Runtime per cold start: below 10 minutes is proven harmful. The goal is set
   by the user, 45 minutes at least and 60 minutes by default.
 - Cold starts per year: Fraunhofer ISE, 90 % of the plants below 5,500.
-- Spread for underfloor heating 5 to 7 K (BWP, VdZ), minimum flow of the
-  VVM 320 400 l/h (NIBE installer manual).
+- Spread 5 to 7 K at the heat output under design conditions, so on the coldest
+  day (BWP, Leitfaden Hydraulik). A smaller spread is normal at low output. The
+  limit between low and high output, 3 to 5 K and 3 to 8 K are our own values.
+- Minimum flow while heating: F2040 installer manual (NIBE, IHB 231846-8),
+  adjustable because every outdoor unit has its own.
 - Defrost of the F2040: ends after 8 min 20 s at the latest (NIBE).
 - Performance factor: only compared within the same outdoor band, never a
   single day against an annual mean.
@@ -28,6 +31,7 @@ from datetime import datetime
 from enum import IntEnum
 from typing import Any
 
+from .const import DEFAULT_FLOW_MIN, DEFAULT_HIGH_OUTPUT_FROM
 from .logic import CheckResult
 from .texts import GERMAN, Texts
 
@@ -62,10 +66,12 @@ CURVE_STEP = 0.5
 COP_DROP_NOTICE, COP_DROP_PROBLEM = 0.05, 0.15
 # Distance of the lowest degree minutes to the start of the add heat
 MARGIN_GOOD, MARGIN_PROBLEM = 300, 100
-# Underfloor heating: 5 to 7 K (BWP, VdZ); VVM 320 needs 400 l/h at least.
+# At high output: 5 to 7 K (BWP, Leitfaden Hydraulik). The rest are our own values.
 SPREAD_GOOD = (5, 7)
-SPREAD_ACCEPTABLE = (3, 9)
-FLOW_MIN, FLOW_ACCEPTABLE = 6.7, 6.0
+SPREAD_ACCEPTABLE = (3, 8)
+SPREAD_LOW_OUTPUT = (3, 5)
+# Minutes of readings a day needs before its spread or flow is rated
+RATING_MIN_MINUTES = 30
 
 
 @dataclass(frozen=True, slots=True)
@@ -182,8 +188,14 @@ class Values:
     cop_band: int | None = None
     add_heat_hours: float | None = None
     add_heat_margin_min: float | None = None
-    spread: float | None = None
+    # Spread of today at low and at high output
+    spread_low: float | None = None
+    spread_high: float | None = None
+    spread_high_minutes: float = 0.0
+    high_output_from: float = DEFAULT_HIGH_OUTPUT_FROM
     flow: float | None = None
+    flow_minutes: float = 0.0
+    flow_min: float = DEFAULT_FLOW_MIN
     hot_water_top: float | None = None
     hot_water_min: float = 38.0
     legionella_days: float | None = None
@@ -578,57 +590,135 @@ def _add_heat(values: Values, t: Texts) -> list[Check]:
     return rows
 
 
+def _too_little_water(t: Texts, *, measured: bool = True) -> str:
+    """Say what to do if too little water flows, or if it only seems so."""
+    cause = (
+        t("Es fließt zu wenig Wasser. ", "Too little water is flowing. ")
+        if measured
+        else t(
+            "Vielleicht fließt zu wenig Wasser. ",
+            "Maybe too little water is flowing. ",
+        )
+    )
+    return cause + t(
+        "Prüfe Schmutzfilter und Ventile. Lass die Heizungspumpe auf Automatik. "
+        "Bleibt es dabei, frag deinen Heizungsbauer nach den Pumpeneinstellungen "
+        "(VVM 320: Menü 5.1.14 und 5.11.1.2).",
+        "Check the dirt filter and the valves. Leave the heating pump on automatic. "
+        "If nothing changes, ask your heating installer about the pump settings "
+        "(VVM 320: menus 5.1.14 and 5.11.1.2).",
+    )
+
+
+def _too_early(t: Texts) -> str:
+    """Say that a value is only rated later."""
+    return t(
+        f"erst ab {RATING_MIN_MINUTES} min Messzeit",
+        f"only after {RATING_MIN_MINUTES} min of readings",
+    )
+
+
+def _rate_flow(values: Values) -> Level | None:
+    """Rate the flow, None without enough readings.
+
+    The heating pump regulates the flow itself, so too little is no alarm.
+    """
+    if values.flow is None or values.flow_minutes < RATING_MIN_MINUTES:
+        return None
+    return Level.GOOD if values.flow >= values.flow_min else Level.NOTICE
+
+
+def _spread_high(values: Values, spread: float, t: Texts) -> Check:
+    """Rate the spread at high output, once there are enough readings."""
+    hint = ""
+    guide = t(
+        f"{SPREAD_GOOD[0]} bis {SPREAD_GOOD[1]} K bei viel Leistung",
+        f"{SPREAD_GOOD[0]} to {SPREAD_GOOD[1]} K at high output",
+    )
+    # Between good and a warning, the row is only shown.
+    level: Level | None = None
+    if values.spread_high_minutes < RATING_MIN_MINUTES:
+        guide = _too_early(t)
+    elif SPREAD_GOOD[0] <= spread <= SPREAD_GOOD[1]:
+        level = Level.GOOD
+    elif spread < SPREAD_ACCEPTABLE[0]:
+        level = Level.NOTICE
+        hint = t(
+            "Die Spreizung ist klein, obwohl die Wärmepumpe viel leistet. Prüfe, ob "
+            "die Heizungspumpe auf Automatik steht.",
+            "The difference between supply and return is small although the heat "
+            "pump delivers a lot. Check that the heating pump is on automatic.",
+        )
+    elif spread > SPREAD_ACCEPTABLE[1]:
+        level = Level.NOTICE
+        # Only claim what has been measured.
+        flow = _rate_flow(values)
+        hint = (
+            t(
+                "Die Spreizung ist groß, aber es fließt genug Wasser. Beobachte, ob "
+                "das so bleibt.",
+                "The difference between supply and return is large, but enough water "
+                "is flowing. Watch whether it stays that way.",
+            )
+            if flow is Level.GOOD
+            else t(
+                "Die Spreizung ist groß. ",
+                "The difference between supply and return is large. ",
+            )
+            + _too_little_water(t, measured=flow is not None)
+        )
+    return Check(
+        t(
+            f"Spreizung bei viel Leistung (heute, ab {values.high_output_from:.0f} Hz)",
+            "Supply minus return at high output (today, from "
+            f"{values.high_output_from:.0f} Hz)",
+        ),
+        f"{t.number(spread)} K",
+        guide,
+        level,
+        hint,
+    )
+
+
 def _circuit(values: Values, t: Texts) -> list[Check]:
-    """Rate the spread and the flow while heating."""
+    """Show the spread by output and rate it with the flow while heating.
+
+    At low output a small spread is normal, so it is never rated there.
+    """
     rows = []
-    if values.spread is not None:
-        spread = values.spread
+    if values.spread_low is not None:
         rows.append(
             Check(
                 t(
-                    "Spreizung beim Heizen (heute)",
-                    "Supply minus return while heating (today)",
+                    "Spreizung bei wenig Leistung (heute)",
+                    "Supply minus return at low output (today)",
                 ),
-                f"{t.number(spread)} K",
+                f"{t.number(values.spread_low)} K",
                 t(
-                    f"{SPREAD_GOOD[0]} bis {SPREAD_GOOD[1]} K (Fußbodenheizung)",
-                    f"{SPREAD_GOOD[0]} to {SPREAD_GOOD[1]} K (underfloor heating)",
+                    f"{SPREAD_LOW_OUTPUT[0]} bis {SPREAD_LOW_OUTPUT[1]} K bei wenig "
+                    "Leistung",
+                    f"{SPREAD_LOW_OUTPUT[0]} to {SPREAD_LOW_OUTPUT[1]} K at low output",
                 ),
-                _rate(
-                    SPREAD_GOOD[0] <= spread <= SPREAD_GOOD[1],
-                    SPREAD_ACCEPTABLE[0] <= spread <= SPREAD_ACCEPTABLE[1],
-                ),
-                t(
-                    "Die Spreizung ist klein: Die Heizungspumpe läuft schneller "
-                    "als nötig.",
-                    "The difference between supply and return is small: the "
-                    "heating pump runs faster than necessary.",
-                )
-                if spread < SPREAD_GOOD[0]
-                else t(
-                    "Die Spreizung ist groß: Es fließt zu wenig Wasser. Ventile "
-                    "und Schmutzfilter prüfen.",
-                    "The difference between supply and return is large: too "
-                    "little water is flowing. Check valves and the dirt filter.",
-                ),
+                None,
+                "",
             )
         )
+    if values.spread_high is not None:
+        rows.append(_spread_high(values, values.spread_high, t))
     if values.flow is not None:
+        level = _rate_flow(values)
         rows.append(
             Check(
                 t("Durchfluss beim Heizen (heute)", "Water flow while heating (today)"),
                 f"{t.number(values.flow)} l/min",
-                t(
-                    f"mind. {t.number(FLOW_MIN)} l/min (400 l/h)",
-                    f"at least {t.number(FLOW_MIN)} l/min (400 l/h)",
+                _too_early(t)
+                if level is None
+                else t(
+                    f"mind. {t.number(values.flow_min)} l/min",
+                    f"at least {t.number(values.flow_min)} l/min",
                 ),
-                _rate(values.flow >= FLOW_MIN, values.flow >= FLOW_ACCEPTABLE),
-                t(
-                    "Der Durchfluss liegt unter dem Mindestwert der VVM 320. "
-                    "Schmutzfilter und Pumpendrehzahl prüfen.",
-                    "The water flow is below the minimum of the VVM 320. Check "
-                    "the dirt filter and the pump speed.",
-                ),
+                level,
+                "" if level is None else _too_little_water(t),
             )
         )
     return rows

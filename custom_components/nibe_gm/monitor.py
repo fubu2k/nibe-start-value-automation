@@ -13,6 +13,7 @@ import math
 from typing import Any, Self
 
 from .const import (
+    CONF_DEFROST,
     CONF_DEGREE_MINUTES,
     CONF_ENERGY,
     CONF_FLOW,
@@ -24,9 +25,10 @@ from .const import (
     CONF_RETURN,
     CONF_ROOM,
     CONF_SUPPLY,
+    DEFAULT_HIGH_OUTPUT_FROM,
     MONITOR_DAYS,
 )
-from .history import MAX_ENERGY_STEP
+from .history import DEFROST_ON, MAX_ENERGY_STEP
 
 TEMPERATURE_BAND = 3
 MAX_GAP = timedelta(minutes=5)
@@ -46,6 +48,9 @@ MAX_DEFROST_GAP = timedelta(hours=12)
 WARM_DEFROST = 7.0
 # The F2040 ends a defrost after 8 min 20 s. Longer means a gap in the readings.
 MAX_DEFROST_SECONDS = 15 * 60
+# Supply and return need this long to settle after a compressor start, a defrost
+# or hot water. Until then, the spread says nothing (our own value).
+SETTLING_TIME = timedelta(minutes=15)
 
 DAY_FIELDS = (
     "energy",
@@ -56,6 +61,11 @@ DAY_FIELDS = (
     "room_s",
     "spread",
     "spread_s",
+    # The same by output, since 1.13. Older days only have the sum of both.
+    "spread_low",
+    "spread_low_s",
+    "spread_high",
+    "spread_high_s",
     "flow",
     "flow_s",
     "hw_runtime",
@@ -134,6 +144,8 @@ class Monitor:
     last_mode: str | None = None
     last_energy: float | None = None
     energy_kind: str | None = None
+    # Since when the compressor heats without a break, None if it does not
+    heating_since: datetime | None = None
 
     # --- Updates -------------------------------------------------------------
 
@@ -143,12 +155,15 @@ class Monitor:
         local: datetime,
         readings: dict[str, float | None],
         legionella_temp: float,
+        high_output_from: float = DEFAULT_HIGH_OUTPUT_FROM,
     ) -> None:
         """Add the time since the last call."""
         previous, self.last_tick = self.last_tick, now
         energy = self._energy_step(readings)
         if previous is None or not timedelta(0) < now - previous <= MAX_GAP:
             self.last_mode = None
+            # What happened in between is unknown, so the settling starts again.
+            self.heating_since = None
             return
         seconds = (now - previous).total_seconds()
         day = self.days.setdefault(local.date().isoformat(), Day())
@@ -164,6 +179,12 @@ class Monitor:
         self._add_day(
             day, local, seconds, readings, energy=energy, mode=mode, running=running
         )
+        if frequency is not None and running and mode == HEATING:
+            self._add_spread(
+                day, previous, now, readings, high=frequency >= high_output_from
+            )
+        else:
+            self.heating_since = None
         charging = readings.get(CONF_HOT_WATER_CHARGING)
         if charging is not None and charging >= legionella_temp:
             self.legionella = now
@@ -201,13 +222,10 @@ class Monitor:
         if (room := readings.get(CONF_ROOM)) is not None:
             day.add("room", room * seconds)
             day.add("room_s", seconds)
-        supply, back = readings.get(CONF_SUPPLY), readings.get(CONF_RETURN)
-        if running and mode == HEATING and supply is not None and back is not None:
-            day.add("spread", (supply - back) * seconds)
-            day.add("spread_s", seconds)
-            if (flow := readings.get(CONF_FLOW)) is not None:
-                day.add("flow", flow * seconds)
-                day.add("flow_s", seconds)
+        flow = readings.get(CONF_FLOW)
+        if running and mode == HEATING and flow is not None:
+            day.add("flow", flow * seconds)
+            day.add("flow_s", seconds)
         if mode == HOT_WATER and running:
             day.add("hw_runtime", seconds)
             if energy is not None:
@@ -215,6 +233,33 @@ class Monitor:
         if mode == HOT_WATER and self.last_mode not in (HOT_WATER, None):
             day.add("hw_charges", 1)
         self.last_mode = mode
+
+    def _add_spread(
+        self,
+        day: Day,
+        previous: datetime,
+        now: datetime,
+        readings: dict[str, float | None],
+        *,
+        high: bool,
+    ) -> None:
+        """Add the spread of one tick of heating, once it has settled."""
+        if (readings.get(CONF_DEFROST) or 0.0) >= DEFROST_ON:
+            self.heating_since = None
+            return
+        if self.heating_since is None:
+            self.heating_since = now
+        supply, back = readings.get(CONF_SUPPLY), readings.get(CONF_RETURN)
+        if (
+            supply is None
+            or back is None
+            or previous - self.heating_since < SETTLING_TIME
+        ):
+            return
+        seconds = (now - previous).total_seconds()
+        for key in ("spread", "spread_high" if high else "spread_low"):
+            day.add(key, (supply - back) * seconds)
+            day.add(f"{key}_s", seconds)
 
     def _energy_step(self, readings: dict[str, float | None]) -> float | None:
         """Return the electricity of the last tick in kWh for a meter."""

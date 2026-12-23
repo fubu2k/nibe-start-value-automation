@@ -42,8 +42,10 @@ from .const import (
     CONF_CONFIRM_MINUTES,
     CONF_ENERGY,
     CONF_EVALUATE_ZONES,
+    CONF_FLOW_MIN,
     CONF_FORECAST_HOURS,
     CONF_HEAT_OUTPUT,
+    CONF_HIGH_OUTPUT_FROM,
     CONF_HOT_WATER_CHARGING,
     CONF_HOT_WATER_MIN,
     CONF_HOT_WATER_TOP,
@@ -78,6 +80,8 @@ from .const import (
     EXTRA_DOMAINS,
     EXTRA_ENTITIES,
     EXTRA_PARAMETER_IDS,
+    FLOW_MIN_RANGE,
+    HIGH_OUTPUT_RANGE,
     HYSTERESIS_RANGE,
     LANGUAGES,
     MYUPLINK_DOMAIN,
@@ -225,6 +229,8 @@ DASHBOARD_SCHEMA = vol.Schema(
         ),
         vol.Required(CONF_RUNTIME_MIN): _number(15, 480, 5, "min"),
         vol.Required(CONF_RUNTIME_GOOD): _number(15, 480, 5, "min"),
+        vol.Required(CONF_FLOW_MIN): _number(*FLOW_MIN_RANGE, "l/min"),
+        vol.Required(CONF_HIGH_OUTPUT_FROM): _number(*HIGH_OUTPUT_RANGE, "Hz"),
     }
 )
 
