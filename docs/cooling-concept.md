@@ -1,6 +1,7 @@
 # Concept: evaluation of cooling (version 1.17.0)
 
-Status: concept, agreed with the owner on 2026-12-23. No code yet. Based on `main` at version 1.16.0.
+Status: concept, agreed with the owner on 2026-12-23. Pull request 1 of section 7 (detection) is done, the others
+follow. Based on `main` at version 1.16.0.
 
 Some NIBE heat pumps can also cool through the underfloor heating. Until now the integration only looks at heating
 and hot water. This concept describes how cooling gets its own readings, charts and hints.
