@@ -100,6 +100,10 @@ CURVE_MENU = (
 COP_DROP_NOTICE, COP_DROP_PROBLEM = 0.05, 0.15
 # Distance of the lowest degree minutes to the start of the add heat
 MARGIN_GOOD, MARGIN_PROBLEM = 300, 100
+LONGER_RUNS = (
+    "Ein tieferer Startwert (z. B. 20 GM weniger) verlängert die Läufe.",
+    "A lower start value (e.g. by 20 DM) makes the runs longer.",
+)
 # At high output: 5 to 7 K (BWP, Leitfaden Hydraulik). The rest are our own values.
 SPREAD_GOOD = (5, 7)
 SPREAD_ACCEPTABLE = (3, 8)
@@ -261,6 +265,23 @@ class Values:
     pump_type: str = "air_water"
 
 
+def _lower_start_value(values: Values, t: Texts, advice: str) -> str:
+    """Return the advice to lower the start value, unless the add heat is close.
+
+    A lower start value brings the degree minutes closer to the point where the add
+    heat starts. The row for that margin says not to lower it, so this agrees.
+    """
+    margin = values.add_heat_margin_min
+    if margin is not None and margin < MARGIN_GOOD:
+        return t(
+            "Stell den Startwert gerade nicht tiefer, sonst kann der Heizstab "
+            "anspringen.",
+            "Do not lower the start value right now, otherwise the additional heat "
+            "may start.",
+        )
+    return advice
+
+
 def _runtime(values: Values, t: Texts) -> Check | None:
     """Rate the runtime per cold start, staggered by the weather.
 
@@ -276,12 +297,10 @@ def _runtime(values: Values, t: Texts) -> Check | None:
         level = Level.PROBLEM
         hint = t(
             f"Ein Lauf dauert im Schnitt nur {_hours(length, t)}. So kurze Läufe "
-            "brauchen mehr Strom und belasten den Verdichter. Ein tieferer Startwert "
-            "(z. B. 20 GM weniger) verlängert die Läufe.",
+            "brauchen mehr Strom und belasten den Verdichter. ",
             f"On average, a run lasts only {_hours(length, t)}. Runs this short need "
-            "more electricity and put strain on the compressor. A lower start value "
-            "(e.g. by 20 DM) makes the runs longer.",
-        )
+            "more electricity and put strain on the compressor. ",
+        ) + _lower_start_value(values, t, t(*LONGER_RUNS))
     elif length >= values.runtime_good:
         level, hint = Level.GOOD, ""
     elif mild or length >= values.runtime_min:
@@ -297,23 +316,26 @@ def _runtime(values: Values, t: Texts) -> Check | None:
             )
             if mild
             else t(
-                f"Ziel: {_hours(values.runtime_good, t)}. Ein etwas tieferer "
-                "Startwert verlängert die Läufe.",
-                f"Target: {_hours(values.runtime_good, t)}. A slightly lower start "
-                "value makes the runs longer.",
+                f"Ziel: {_hours(values.runtime_good, t)}. ",
+                f"Target: {_hours(values.runtime_good, t)}. ",
+            )
+            + _lower_start_value(
+                values,
+                t,
+                t(
+                    "Ein etwas tieferer Startwert verlängert die Läufe.",
+                    "A slightly lower start value makes the runs longer.",
+                ),
             )
         )
     else:
         level = Level.PROBLEM
         hint = t(
             f"Ein Lauf dauert im Schnitt nur {_hours(length, t)}. Ziel sind "
-            f"mindestens {_hours(values.runtime_min, t)}. Ein tieferer Startwert "
-            "(z. B. 20 GM weniger) verlängert die Läufe.",
+            f"mindestens {_hours(values.runtime_min, t)}. ",
             f"On average, a run lasts only {_hours(length, t)}. The target is at "
-            f"least {_hours(values.runtime_min, t)}. A lower start value (e.g. "
-            "by 20 DM) makes the runs"
-            " longer.",
-        )
+            f"least {_hours(values.runtime_min, t)}. ",
+        ) + _lower_start_value(values, t, t(*LONGER_RUNS))
     guide = (
         t(
             f"ab {RUNTIME_HARMFUL} min (mild), Ziel {_hours(values.runtime_good, t)}",
@@ -351,11 +373,18 @@ def _starts(values: Values, t: Texts) -> list[Check]:
             _rate(per_day <= STARTS_GOOD, per_day <= STARTS_ACCEPTABLE),
             t(
                 f"Die Wärmepumpe springt öfter an als unser Ziel von {STARTS_GOOD} "
-                "Mal am Tag. Jeder Start belastet den Verdichter. Ein tieferer "
-                "Startwert senkt die Zahl.",
+                "Mal am Tag. Jeder Start belastet den Verdichter. ",
                 "The heat pump starts more often than our own target of "
                 f"{STARTS_GOOD} times a day. Every start puts strain on the "
-                "compressor. A lower start value brings the number down.",
+                "compressor. ",
+            )
+            + _lower_start_value(
+                values,
+                t,
+                t(
+                    "Ein tieferer Startwert senkt die Zahl.",
+                    "A lower start value brings the number down.",
+                ),
             ),
         ),
         Check(
@@ -371,11 +400,17 @@ def _starts(values: Values, t: Texts) -> list[Check]:
             _rate(per_year <= STARTS_PER_YEAR, per_year <= STARTS_PER_YEAR_HIGH),
             t(
                 "Mehr Starts als bei 9 von 10 Anlagen im Feldtest (gemessen in "
-                "Bestandshäusern). Ein tieferer Startwert verlängert die Läufe "
-                "und senkt die Zahl.",
+                "Bestandshäusern). ",
                 "More starts than 9 out of 10 systems in the field test (measured "
-                "in existing houses). A lower start value makes the runs longer "
-                "and brings the number down.",
+                "in existing houses). ",
+            )
+            + _lower_start_value(
+                values,
+                t,
+                t(
+                    "Ein tieferer Startwert verlängert die Läufe und senkt die Zahl.",
+                    "A lower start value makes the runs longer and brings the number down.",
+                ),
             ),
         ),
     ]

@@ -39,7 +39,7 @@ It looks at the average outdoor temperature of the last 6 hours:
 More details:
 
 - The lock time is saved **before** writing. Even a crash does not cause a second write.
-- The supply temperature (the water that flows to the heating) may be at most 5 K (degrees) away from its target while the compressor runs. The 6-hour average may be at most 6 K away from the NIBE average. Otherwise nothing is written.
+- The supply temperature (the water that flows to the heating) may be at most 5 K (degrees) away from its target while the compressor runs. The 6-hour average has to be less than 6 K away from the NIBE average. Otherwise nothing is written.
 - The 6-hour average needs at least **3 hours of real readings**. After a longer outage, nothing is written.
 - It only writes values that the heat pump allows (minimum and maximum of the number entity).
 - *Check now* runs **all** checks. This is different from running the actions of an automation by hand.
@@ -246,7 +246,7 @@ The additional heat starts when the degree minutes fall a certain amount below t
 
 ### Hot water
 
-With the sensors BT6 (charging) and BT7 (top), the integration shows how often and how long hot water was made each day, how much electricity it used and its share of the total. It also shows when the tank was last hot enough for legionella protection. It reads that temperature from the heat pump if you added the source. Otherwise the value from the settings applies. If no such heat-up was found in more than 14 full days of readings, the overview shows ⚠️ *not detected yet*. The traffic light stays green. Then check whether the periodic increase is turned on (menu 2.9.1) and whether the right sensor is selected for *Hot water charging (BT6)* under *Configure → Sources, evaluation and weather forecast*. If you choose another sensor, the days are counted again. Days recorded before version 1.15.1 do not count, because the readings of BT6 were not counted per day yet.
+With the sensors BT6 (charging) and BT7 (top), the integration shows how often and how long hot water was made each day, how much electricity it used and its share of the total. It also shows when the tank was last hot enough for legionella protection. It reads that temperature from the heat pump if you added the source. Otherwise the value from the settings applies. If no such heat-up was found in more than 14 full days of readings, the overview shows ⚠️ *not detected yet*. This line does not change the traffic light. Then check whether the periodic increase is turned on (menu 2.9.1) and whether the right sensor is selected for *Hot water charging (BT6)* under *Configure → Sources, evaluation and weather forecast*. If you choose another sensor, the days are counted again. Days recorded before version 1.15.1 do not count, because the readings of BT6 were not counted per day yet.
 
 ### Efficiency over months
 

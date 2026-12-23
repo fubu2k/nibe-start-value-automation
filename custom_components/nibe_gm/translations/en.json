@@ -175,7 +175,7 @@
           "lock_hours": "Lock time after a write attempt",
           "max_errors": "Consecutive errors until shutdown",
           "confirm_minutes": "Waiting time for confirmation",
-          "max_deviation": "Largest allowed difference to the NIBE average (BT1)",
+          "max_deviation": "No writing from this difference to the NIBE average (BT1) on",
           "supply_tolerance": "Max. deviation of supply from setpoint"
         },
         "data_description": {

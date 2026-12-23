@@ -175,7 +175,7 @@
           "lock_hours": "Sperrzeit nach einem Schreibversuch",
           "max_errors": "Fehler in Folge bis zur Abschaltung",
           "confirm_minutes": "Wartezeit auf Bestätigung",
-          "max_deviation": "Größter erlaubter Unterschied zum NIBE-Mittel (BT1)",
+          "max_deviation": "Kein Schreiben ab diesem Unterschied zum NIBE-Mittel (BT1)",
           "supply_tolerance": "Max. Abweichung Vorlauf Ist zu Soll"
         },
         "data_description": {
