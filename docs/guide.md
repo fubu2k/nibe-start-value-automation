@@ -141,7 +141,7 @@ The *Details* view shows every reading, sorted by topic, with a short explanatio
 
 ## The History page
 
-Four questions, each with charts for the last 24 hours, 30 days and 12 months, and below them one or two sentences about what is normal.
+Four questions, each with charts for the last 24 hours, 30 days and 12 months, and below them a few simple sentences about what is normal.
 
 ![Charts that show how calmly the heat pump runs, with simulated values](history.png)
 
@@ -149,7 +149,7 @@ Four questions, each with charts for the last 24 hours, 30 days and 12 months, a
 - **Values "today" and "Ø today"** (runtime per cold start, performance factor, supply minus return) are averages since midnight. They start again every night, so there is a gap or a jump at midnight.
 - **Performance factor, supply minus return and flow over 30 days and 12 months** are averages of these daily values. They are good for trends, not for exact calculations.
 - **Charts for 30 days and 12 months need long-term statistics.** Home Assistant only keeps them for sensors with a *state class*. If your own room sensor has none, it only appears in the chart for 24 hours. myUplink gives none for the water flow and the heating pump. For the flow, the integration uses its own sensor *Flow while heating today* instead. For the heating pump, there is only the chart for 24 hours.
-- Charts without a source are left out.
+- Charts without a source are left out. Some need two: the performance factor needs heat output and electricity, supply minus return and the flow while heating need the compressor frequency too, and the runtime per cold start needs the frequency and the number of starts.
 
 ## Temperature zones with sliders
 
@@ -263,7 +263,7 @@ With the sensors BT6 (charging) and BT7 (top), the integration shows how often a
 
 ### Efficiency over months
 
-- **Heating electricity per degree day:** Degree days measure how cold a month was (20 °C inside, heating below 15 °C outside, VDI 3807). Dividing the heating electricity by them makes months with different weather comparable. Lower is better. Only complete days count. The electricity for hot water is left out, because it hardly depends on the weather. In a well-insulated house it would otherwise make up a large part of the value. Everything the heat pump uses while it makes hot water counts as hot water, also the immersion heater. Standby electricity counts as heating. Until version 1.15.1, hot water was included, so the values were higher.
+- **Heating electricity per degree day:** Degree days measure how cold a month was (20 °C inside, heating below 15 °C outside, VDI 3807). Dividing the heating electricity by them makes months with different weather comparable. Lower is better. Only complete days count. The electricity for hot water is left out, because it hardly depends on the weather. In a well-insulated house it would otherwise make up a large part of the value. Everything the heat pump uses while it makes hot water counts as hot water, also the immersion heater. Standby electricity counts as heating. Your electricity meter should report a new value at least every 15 minutes, better every 5. The integration counts each step for what the heat pump is doing at that moment, so with a meter that only reports once an hour, part of the hot water can end up under heating. A sensor for the power in kW does not have this problem if it reports often. Until version 1.15.1, hot water was included, so the values were higher. Days from that time are corrected if a sensor for the compressor frequency was selected. Without one, they still include hot water.
 - **Performance factor per month**, separate for heating and hot water, plus a table by outdoor temperature (in steps of 3 degrees). This is an **estimate to show trends**. Only the current month is rated, against earlier months in the same temperature range.
 - On its first start, the integration fills the tables with the last 10 days from the history. After that it keeps days for a little over a year and months for two years.
 

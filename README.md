@@ -87,7 +87,7 @@ The page answers four questions, each with charts for the last 24 hours, 30 days
 - **How much electricity does it need?** Total, the part for hot water and the performance factor.
 - **Does the heat flow well?** Supply and return, their difference, the water flow and the heating pump.
 
-One or two sentences below each question say what is normal.
+A few simple sentences below each question say what is normal.
 
 ![Electricity per month with the part for hot water](docs/history-electricity.png)
 

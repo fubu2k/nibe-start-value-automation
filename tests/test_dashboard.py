@@ -258,6 +258,43 @@ async def test_long_term_charts_need_a_state_class(
         assert row["entity"] == "sensor.bath"
 
 
+@pytest.mark.parametrize(
+    ("missing", "titles"),
+    [
+        ("energy", ("Arbeitszahl",)),
+        ("frequency", ("Spreizung", "Durchfluss beim Heizen", "Laufzeit")),
+        ("number_of_starts", ("Laufzeit", "Starts nach Art")),
+    ],
+)
+async def test_no_empty_charts_without_a_second_source(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    missing: str,
+    titles: tuple[str, ...],
+) -> None:
+    """Some sensors need two sources. Without one of them they never have a value."""
+    add_extras(hass, entry, "de")
+    hass.config_entries.async_update_entry(
+        entry,
+        data={key: item for key, item in entry.data.items() if key != missing},
+        options={key: item for key, item in entry.options.items() if key != missing},
+    )
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    config = async_build_dashboard(hass, entry)
+    assert_no_gaps(config["views"][2]["sections"])
+    shown = [
+        title
+        for spans in charts_by_question(config).values()
+        for charts in spans.values()
+        for title in charts
+    ]
+    assert [title for title in shown if title.startswith(titles)] == []
+    if missing == "energy":
+        assert "Wie viel Strom braucht sie?" not in charts_by_question(config)
+
+
 async def test_no_cards_for_a_removed_source(
     hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
 ) -> None:

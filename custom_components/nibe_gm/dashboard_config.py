@@ -770,6 +770,16 @@ class _HistorySources:
     # A source entity, but only if Home Assistant keeps long-term averages for it
     averaged: Callable[[str], str | None]
 
+    def sensor_if(self, key: str, *needed: str) -> str | None:
+        """Return an own sensor if all sources that its value needs are there.
+
+        Home Assistant creates the sensor for one source already. Without the
+        others it never has a value, and its chart would stay empty.
+        """
+        if any(self.source(item) is None for item in needed):
+            return None
+        return self.sensor(key)
+
 
 # One bar per hour over one day
 PER_HOUR = (1, "hour")
@@ -988,7 +998,9 @@ def _calm_question(own: _HistorySources, t: Texts) -> Card | None:
                         ),
                         24,
                         (
-                            own.sensor("runtime_per_start_today"),
+                            own.sensor_if(
+                                "runtime_per_start_today", CONF_NUMBER_OF_STARTS
+                            ),
                             t("Laufzeit", "Runtime"),
                             "green",
                         ),
@@ -1026,7 +1038,9 @@ def _calm_question(own: _HistorySources, t: Texts) -> Card | None:
                             days,
                             period,
                             (
-                                own.sensor("runtime_per_start"),
+                                own.sensor_if(
+                                    "runtime_per_start", CONF_NUMBER_OF_STARTS
+                                ),
                                 t("Laufzeit", "Runtime"),
                                 "green",
                             ),
@@ -1082,7 +1096,7 @@ def _electricity_question(own: _HistorySources, t: Texts) -> Card | None:
                         ),
                         24,
                         (
-                            own.sensor("cop_today"),
+                            own.sensor_if("cop_today", CONF_ENERGY),
                             t("Arbeitszahl", "Performance factor"),
                             "green",
                         ),
@@ -1102,7 +1116,7 @@ def _electricity_question(own: _HistorySources, t: Texts) -> Card | None:
                             days,
                             period,
                             (
-                                own.sensor("cop_today"),
+                                own.sensor_if("cop_today", CONF_ENERGY),
                                 t("Arbeitszahl", "Performance factor"),
                                 "green",
                             ),
@@ -1124,7 +1138,7 @@ def _electricity_question(own: _HistorySources, t: Texts) -> Card | None:
                     " The performance factor (how much heat you get from 1 kWh of "
                     "electricity) is then lower than on mild days.",
                 )
-                if own.sensor("cop_today")
+                if own.sensor_if("cop_today", CONF_ENERGY)
                 else ""
             )
         ),
@@ -1136,7 +1150,11 @@ def _heat_flow_question(own: _HistorySources, t: Texts) -> Card | None:
     supply_name = t("Vorlauf Ist", "Supply now")
     target_name = t("Vorlauf Soll", "Supply target")
     return_name = t("Rücklauf", "Return")
-    spread = (own.sensor("spread_today"), t("Spreizung", "Supply − return"), "purple")
+    spread = (
+        own.sensor_if("spread_today", CONF_FREQUENCY),
+        t("Spreizung", "Supply − return"),
+        "purple",
+    )
     flow_notes = [
         _note(
             t(
@@ -1231,7 +1249,11 @@ def _heat_flow_question(own: _HistorySources, t: Texts) -> Card | None:
                             ),
                             days,
                             period,
-                            (own.sensor("flow_today"), t("Durchfluss", "Flow"), "cyan"),
+                            (
+                                own.sensor_if("flow_today", CONF_FREQUENCY),
+                                t("Durchfluss", "Flow"),
+                                "cyan",
+                            ),
                         ),
                         _lines(
                             t("Heizungspumpe (Ø)", "Heating pump (Ø)"),
