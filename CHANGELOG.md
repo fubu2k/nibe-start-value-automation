@@ -8,7 +8,7 @@
   - The 50 Hz are our own value. You can change them under *Configure → Dashboard, language and guide values*.
 - The first 15 minutes after a compressor start, after a defrost and after hot water no longer count, because the temperatures have to settle first. This also applies to the sensor *Spread while heating today*. It keeps its name and its history, but it can show slightly different values than before.
 - **New setting: minimum water flow while heating**, in the same place. The default is 7.2 l/min, the value for the F2040-8 from the NIBE installer manual. The old limit of 400 l/h for the VVM 320 is gone, because we found no proof for it in the NIBE manual. **The new limit also applies to existing setups.** If you have another outdoor unit, please enter its value ([list](docs/guide.md#supply-minus-return-and-the-water-flow)).
-- Too little water flow is now always ⚠️ and no longer ❗. On automatic, the heating pump regulates the flow itself, so a look at the dirt filter and the valves is enough. It is only rated after 30 minutes of heating on that day.
+- Too little water flow is now always ⚠️ and no longer ❗. On automatic, the heating pump regulates the flow itself, so check the dirt filter and the valves first. It is only rated after 30 minutes of heating on that day.
 - The water flow is now also evaluated if no return sensor is selected.
 - Clearer hint if too little water flows. If the flow is not measured, the hint only says "maybe". The [guide](docs/guide.md#supply-minus-return-and-the-water-flow) lists what to do step by step and why full pump speed is no solution.
 - New: a simple explanation of supply minus return on the Details page.
