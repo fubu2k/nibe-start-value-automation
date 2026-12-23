@@ -996,13 +996,16 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 "Der Heizstab ist eine elektrische Zusatzheizung. Er springt an, "
                 f"wenn die Gradminuten {settings.add_heat_diff:.0f} GM unter dem "
                 "Startwert liegen (Menü 4.9.3). Unser Ziel sind mindestens 300 GM "
-                "Abstand. Unter 100 GM ist es knapp. Stell dann den Startwert für "
-                "kaltes Wetter nicht tiefer.",
+                "Abstand. Ist er kleiner, kam die Wärmepumpe mit dem Heizen kaum "
+                "nach. An sehr kalten Tagen kann das vorkommen. Passiert es öfter, "
+                "prüfe Schmutzfilter und Heizkurve oder frag deinen Heizungsbauer.",
                 "The additional heat is an electric immersion heater. It starts "
                 f"when the degree minutes are {settings.add_heat_diff:.0f} DM below "
                 "the start value (menu 4.9.3). Our own target is a margin of at "
-                "least 300 DM. Below 100 DM it gets tight. In that case, do not "
-                "lower the start value for cold weather any further.",
+                "least 300 DM. If it is smaller, the heat pump could hardly keep up "
+                "with the heating. This can happen on very cold days. If it happens "
+                "more often, check the dirt filter and the heating curve or ask your "
+                "heating installer.",
             )
         ),
     )

@@ -242,7 +242,7 @@ If you already have your own automation for cold hot water, turn one of the two 
 
 ### Margin to the additional heat
 
-The additional heat starts when the degree minutes fall a certain amount below the start value of the compressor. The NIBE default is 700 DM (menu 4.9.3). The integration shows this point, the margin right now and the smallest margin of the day. If the smallest margin is below 300 DM, do not lower the start value for cold weather any further. If you changed the 700 DM on your heat pump, enter your number in the settings as well.
+The additional heat starts when the degree minutes fall a certain amount below the start value of the compressor. The NIBE default is 700 DM (menu 4.9.3). The integration shows this point, the margin right now and the smallest margin of the day. If the smallest margin is below 300 DM, the heat pump could hardly keep up with the heating. This can happen on very cold days. If it happens more often, check the dirt filter and the heating curve or ask your heating installer. Another start value does not help here, because the point where the additional heat starts moves along with it. If you changed the 700 DM on your heat pump, enter your number in the settings as well.
 
 ### Hot water
 

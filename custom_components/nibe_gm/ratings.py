@@ -100,10 +100,6 @@ CURVE_MENU = (
 COP_DROP_NOTICE, COP_DROP_PROBLEM = 0.05, 0.15
 # Distance of the lowest degree minutes to the start of the add heat
 MARGIN_GOOD, MARGIN_PROBLEM = 300, 100
-LONGER_RUNS = (
-    "Ein tieferer Startwert (z. B. 20 GM weniger) verlängert die Läufe.",
-    "A lower start value (e.g. by 20 DM) makes the runs longer.",
-)
 # At high output: 5 to 7 K (BWP, Leitfaden Hydraulik). The rest are our own values.
 SPREAD_GOOD = (5, 7)
 SPREAD_ACCEPTABLE = (3, 8)
@@ -265,23 +261,6 @@ class Values:
     pump_type: str = "air_water"
 
 
-def _lower_start_value(values: Values, t: Texts, advice: str) -> str:
-    """Return the advice to lower the start value, unless the add heat is close.
-
-    A lower start value brings the degree minutes closer to the point where the add
-    heat starts. The row for that margin says not to lower it, so this agrees.
-    """
-    margin = values.add_heat_margin_min
-    if margin is not None and margin < MARGIN_GOOD:
-        return t(
-            "Stell den Startwert gerade nicht tiefer, sonst kann der Heizstab "
-            "anspringen.",
-            "Do not lower the start value right now, otherwise the additional heat "
-            "may start.",
-        )
-    return advice
-
-
 def _runtime(values: Values, t: Texts) -> Check | None:
     """Rate the runtime per cold start, staggered by the weather.
 
@@ -297,10 +276,12 @@ def _runtime(values: Values, t: Texts) -> Check | None:
         level = Level.PROBLEM
         hint = t(
             f"Ein Lauf dauert im Schnitt nur {_hours(length, t)}. So kurze Läufe "
-            "brauchen mehr Strom und belasten den Verdichter. ",
+            "brauchen mehr Strom und belasten den Verdichter. Ein tieferer Startwert "
+            "(z. B. 20 GM weniger) verlängert die Läufe.",
             f"On average, a run lasts only {_hours(length, t)}. Runs this short need "
-            "more electricity and put strain on the compressor. ",
-        ) + _lower_start_value(values, t, t(*LONGER_RUNS))
+            "more electricity and put strain on the compressor. A lower start value "
+            "(e.g. by 20 DM) makes the runs longer.",
+        )
     elif length >= values.runtime_good:
         level, hint = Level.GOOD, ""
     elif mild or length >= values.runtime_min:
@@ -310,32 +291,30 @@ def _runtime(values: Values, t: Texts) -> Check | None:
             f"On average, a run lasts {_hours(length, t)}. ",
         ) + (
             t(
-                "Bei mildem Wetter ist das kaum zu vermeiden. Du musst nichts tun.",
-                "In mild weather this is hard to avoid. You do not have to do "
-                "anything.",
+                "Bei mildem Wetter ist das kaum zu vermeiden. Gibt es auch zu viele "
+                "Starts, hilft ein tieferer Startwert.",
+                "In mild weather this is hard to avoid. If there are also too many "
+                "starts, a lower start value helps.",
             )
             if mild
             else t(
-                f"Ziel: {_hours(values.runtime_good, t)}. ",
-                f"Target: {_hours(values.runtime_good, t)}. ",
-            )
-            + _lower_start_value(
-                values,
-                t,
-                t(
-                    "Ein etwas tieferer Startwert verlängert die Läufe.",
-                    "A slightly lower start value makes the runs longer.",
-                ),
+                f"Ziel: {_hours(values.runtime_good, t)}. Ein etwas tieferer "
+                "Startwert verlängert die Läufe.",
+                f"Target: {_hours(values.runtime_good, t)}. A slightly lower start "
+                "value makes the runs longer.",
             )
         )
     else:
         level = Level.PROBLEM
         hint = t(
             f"Ein Lauf dauert im Schnitt nur {_hours(length, t)}. Ziel sind "
-            f"mindestens {_hours(values.runtime_min, t)}. ",
+            f"mindestens {_hours(values.runtime_min, t)}. Ein tieferer Startwert "
+            "(z. B. 20 GM weniger) verlängert die Läufe.",
             f"On average, a run lasts only {_hours(length, t)}. The target is at "
-            f"least {_hours(values.runtime_min, t)}. ",
-        ) + _lower_start_value(values, t, t(*LONGER_RUNS))
+            f"least {_hours(values.runtime_min, t)}. A lower start value (e.g. "
+            "by 20 DM) makes the runs"
+            " longer.",
+        )
     guide = (
         t(
             f"ab {RUNTIME_HARMFUL} min (mild), Ziel {_hours(values.runtime_good, t)}",
@@ -373,18 +352,11 @@ def _starts(values: Values, t: Texts) -> list[Check]:
             _rate(per_day <= STARTS_GOOD, per_day <= STARTS_ACCEPTABLE),
             t(
                 f"Die Wärmepumpe springt öfter an als unser Ziel von {STARTS_GOOD} "
-                "Mal am Tag. Jeder Start belastet den Verdichter. ",
+                "Mal am Tag. Jeder Start belastet den Verdichter. Ein tieferer "
+                "Startwert senkt die Zahl.",
                 "The heat pump starts more often than our own target of "
                 f"{STARTS_GOOD} times a day. Every start puts strain on the "
-                "compressor. ",
-            )
-            + _lower_start_value(
-                values,
-                t,
-                t(
-                    "Ein tieferer Startwert senkt die Zahl.",
-                    "A lower start value brings the number down.",
-                ),
+                "compressor. A lower start value brings the number down.",
             ),
         ),
         Check(
@@ -400,18 +372,11 @@ def _starts(values: Values, t: Texts) -> list[Check]:
             _rate(per_year <= STARTS_PER_YEAR, per_year <= STARTS_PER_YEAR_HIGH),
             t(
                 "Mehr Starts als bei 9 von 10 Anlagen im Feldtest (gemessen in "
-                "Bestandshäusern). ",
+                "Bestandshäusern). Ein tieferer Startwert verlängert die Läufe "
+                "und senkt die Zahl.",
                 "More starts than 9 out of 10 systems in the field test (measured "
-                "in existing houses). ",
-            )
-            + _lower_start_value(
-                values,
-                t,
-                t(
-                    "Ein tieferer Startwert verlängert die Läufe und senkt die Zahl.",
-                    "A lower start value makes the runs longer and brings the "
-                    "number down.",
-                ),
+                "in existing houses). A lower start value makes the runs longer "
+                "and brings the number down.",
             ),
         ),
     ]
@@ -788,10 +753,10 @@ def _add_heat(values: Values, t: Texts) -> list[Check]:
                 t(
                     "Der elektrische Heizstab hat heute mitgeheizt. Er braucht viel "
                     "Strom. Beim Legionellenschutz ist das normal. Sonst prüfe "
-                    "Startwert und Heizkurve.",
+                    "Schmutzfilter und Heizkurve.",
                     "The electric immersion heater has helped with the heating "
                     "today. It uses a lot of electricity. During the legionella "
-                    "protection this is normal. Otherwise check the start value and "
+                    "protection this is normal. Otherwise check the dirt filter and "
                     "the heating curve.",
                 ),
             )
@@ -809,11 +774,13 @@ def _add_heat(values: Values, t: Texts) -> list[Check]:
                 _rate(margin >= MARGIN_GOOD, margin >= MARGIN_PROBLEM),
                 t(
                     "Die Gradminuten (Minuspunkte) kamen dem Punkt nahe, an dem der "
-                    "elektrische Heizstab anspringt. Stell den Startwert für kaltes "
-                    "Wetter nicht noch tiefer.",
+                    "elektrische Heizstab anspringt. An sehr kalten Tagen kann das "
+                    "vorkommen. Passiert es öfter, prüfe Schmutzfilter und Heizkurve "
+                    "oder frag deinen Heizungsbauer.",
                     "The degree minutes (minus points) came close to the point where "
-                    "the electric immersion heater starts. Do not lower the start "
-                    "value for cold weather any further.",
+                    "the electric immersion heater starts. This can happen on very "
+                    "cold days. If it happens more often, check the dirt filter and "
+                    "the heating curve or ask your heating installer.",
                 ),
             )
         )

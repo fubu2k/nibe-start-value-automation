@@ -21,7 +21,6 @@ from custom_components.nibe_gm.ratings import (
     curve_advice,
     summary,
 )
-from custom_components.nibe_gm.texts import ENGLISH, GERMAN
 
 from .conftest import HeatPump
 from .test_control import setup, value
@@ -76,28 +75,25 @@ def test_runtime_by_weather(length: float, outdoor: float, icon: str) -> None:
     assert row["guide"] == "mind. 45 min, Ziel 1 h"
 
 
+@pytest.mark.parametrize("outdoor", [0.0, 8.0])
 @pytest.mark.parametrize("length", [8, 40, 50])
-@pytest.mark.parametrize(
-    ("margin", "lower"), [(None, True), (300, True), (299, False), (60, False)]
-)
-def test_no_lower_start_value_close_to_the_add_heat(
-    length: float, margin: float | None, lower: bool
-) -> None:
-    """The hints never say to lower and not to lower the start value at once."""
-    values = Values(
-        run_length=length,
-        outdoor_mean=0.0,
-        cold_per_day=25,
-        add_heat_margin_min=margin,
+def test_start_value_hints_do_not_contradict(length: float, outdoor: float) -> None:
+    """Many starts, short runs and a small margin give no opposite advice."""
+    rows = checks(
+        Values(
+            run_length=length,
+            outdoor_mean=outdoor,
+            cold_per_day=25,
+            add_heat_margin_min=60,
+        )
     )
-    for texts, advice, warning in (
-        (GERMAN, "tieferer Startwert", "Startwert gerade nicht tiefer"),
-        (ENGLISH, "lower start value", "Do not lower the start value right now"),
-    ):
-        # Runtime, starts per day and starts per year
-        for row in checks(values, texts)[:3]:
-            assert (advice in row.hint) is lower
-            assert (warning in row.hint) is not lower
+    hints = [row.hint for row in rows]
+    assert len(hints) == 4
+    assert all("tieferer Startwert" in hint for hint in hints[:3])
+    # The point where the add heat starts moves along with the start value.
+    assert "Startwert" not in hints[3]
+    assert "Schmutzfilter und Heizkurve" in hints[3]
+    assert not any("nichts tun" in hint for hint in hints)
 
 
 @pytest.mark.parametrize("pump_type", ["air_water", "brine_water", "water_water"])

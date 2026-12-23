@@ -1286,10 +1286,11 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
                     self.texts(
                         "Der elektrische Heizstab hilft außerhalb des "
                         "Legionellenschutzes "
-                        "aus. Das kostet viel Strom. Startwert und Heizkurve prüfen.",
+                        "aus. Das kostet viel Strom. Prüfe Schmutzfilter und "
+                        "Heizkurve.",
                         "The electric immersion heater is helping out, and not "
                         "for the legionella protection. That uses a lot of "
-                        "electricity. Check the start value and the heating "
+                        "electricity. Check the dirt filter and the heating "
                         "curve.",
                     )
                 ),
@@ -1308,13 +1309,16 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
                         "weniger als "
                         f"{MARGIN_PROBLEM} GM "
                         f"über dem Einsatzpunkt des Heizstabs "
-                        f"({self.texts.number(threshold)} GM). Stell den "
-                        "Startwert für kaltes Wetter nicht noch tiefer.",
+                        f"({self.texts.number(threshold)} GM). An sehr "
+                        "kalten Tagen kann das vorkommen. Passiert es öfter, prüfe "
+                        "Schmutzfilter und Heizkurve oder frag deinen Heizungsbauer.",
                         f"The degree minutes ({self.texts.number(gm)} DM) are less "
                         "than "
                         f"{MARGIN_PROBLEM} DM above the point where the "
                         f"additional heat starts ({self.texts.number(threshold)} DM). "
-                        "Do not lower the start value for cold weather any further.",
+                        "This can happen on very cold days. If it happens more often, "
+                        "check the dirt filter and the heating curve or ask your "
+                        "heating installer.",
                     )
                 ),
             ),
