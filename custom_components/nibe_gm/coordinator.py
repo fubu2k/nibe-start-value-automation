@@ -75,9 +75,11 @@ from .const import (
     CONF_COMPRESSOR_STATUS,
     CONF_CONNECTIVITY,
     CONF_COOLING,
+    CONF_COOLING_ENERGY,
     CONF_COOLING_START,
     CONF_DEFROST,
     CONF_DEGREE_MINUTES,
+    CONF_DEW_ROOM,
     CONF_ENERGY,
     CONF_EVALUATE_ZONES,
     CONF_FREQUENCY,
@@ -85,6 +87,7 @@ from .const import (
     CONF_HEATING_STOP,
     CONF_HOT_WATER_CHARGING,
     CONF_HOT_WATER_TOP,
+    CONF_HUMIDITY,
     CONF_INITIAL_WRITES,
     CONF_LEGIONELLA,
     CONF_NIBE_AVG,
@@ -102,10 +105,14 @@ from .const import (
     CONF_USE_FORECAST,
     CONF_WEATHER,
     COOLING_AUTO,
+    COOLING_DAYS,
     COOLING_ENTITIES,
     COOLING_MODES,
     COOLING_ON,
     COOLING_PARAMETER_IDS,
+    COOLING_PERMITTED_PARAMETER_ID,
+    DEW_ENTITIES,
+    DEW_POINT_MARGIN,
     DOMAIN,
     EXTRA_ENTITIES,
     FORECAST_MAX_AGE,
@@ -144,12 +151,19 @@ from .const import (
 )
 from .cooling import (
     CoolingDetector,
+    CoolingFigures,
+    CoolingRuns,
     CoolingSeason,
     Readings as CoolingReadings,
+    RunEvent,
+    compressor_state,
     cooling_view,
+    dew_point,
+    other_mode,
     valid_view,
 )
 from .history import (
+    COOLING_RECENT,
     DEFROST_ON,
     CompressorDay,
     CompressorTracker,
@@ -169,7 +183,7 @@ from .logic import (
     expected_temperature,
     stage_errors,
 )
-from .monitor import MildDefrosts, Monitor, band_of
+from .monitor import CoolingTick, MildDefrosts, Monitor, band_of
 from .ratings import (
     DAYS_PER_YEAR,
     MARGIN_PROBLEM,
@@ -195,6 +209,7 @@ ALERT_DELAYS: dict[str, timedelta] = {
     "add_heat": timedelta(minutes=15),
     "add_heat_margin": timedelta(minutes=10),
     "hot_water_cold": timedelta(hours=2),
+    "dew_point": timedelta(minutes=10),
 }
 _LOGGER = logging.getLogger(__name__)
 
@@ -250,6 +265,8 @@ class Monitoring:
     cold_per_year: int | None = None
     days: int = 0
     changes: list[dict[str, Any]] = field(default_factory=list)
+    # Empty unless cooling is evaluated
+    cooling: CoolingFigures = field(default_factory=CoolingFigures)
 
 
 @dataclass(frozen=True, slots=True)
@@ -357,6 +374,27 @@ def async_detect_cooling(
                     key, entity.entity_id
                 )
     return found, disabled
+
+
+@callback
+def async_cooling_permitted(hass: HomeAssistant, device_id: str | None) -> str | None:
+    """Return what myUplink reports as "cooling permitted", for the diagnostics.
+
+    It is unclear what this value shows, so nothing depends on it.
+    """
+    if device_id is None:
+        return None
+    for entity in er.async_entries_for_device(
+        er.async_get(hass), device_id, include_disabled_entities=True
+    ):
+        if entity.platform == MYUPLINK_DOMAIN and entity.unique_id.endswith(
+            f"-{COOLING_PERMITTED_PARAMETER_ID}"
+        ):
+            if entity.disabled:
+                return "disabled"
+            state = hass.states.get(entity.entity_id)
+            return state.state if state else None
+    return None
 
 
 @callback
@@ -505,8 +543,20 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         """Take over the sources and decide whether cooling is evaluated."""
         self.cooling_sources, self.cooling_watched = self._find_cooling(entry)
         self.evaluates_cooling = self._cooling_wanted()
+        # Humidity and temperature in a room. The dew point needs both.
+        dew = {key: entry.options.get(key) for key in DEW_ENTITIES}
+        self.dew_sources: dict[str, str] = (
+            {key: value for key, value in dew.items() if isinstance(value, str)}
+            if self.evaluates_cooling
+            and all(isinstance(value, str) and value for value in dew.values())
+            else {}
+        )
         self._detector = CoolingDetector()
         self._season = CoolingSeason()
+        self._runs = CoolingRuns()
+        self._cooling_tick: CoolingTick | None = None
+        # When cooling was last detected or a cooling run was going
+        self._cooling_seen: datetime | None = None
         self._was_cooling = False
         self.view: str = VIEW_AUTO
 
@@ -583,6 +633,8 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             start_cooling := self.cooling_sources.get(CONF_COOLING_START)
         ):
             keys.setdefault(start_cooling, []).append(CONF_COOLING_START)
+        for key, entity_id in self.dew_sources.items():
+            keys.setdefault(entity_id, []).append(key)
         return keys
 
     @callback
@@ -869,6 +921,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
                 value,
                 # After an outage the kind of the missed starts is unknown.
                 classify=parse_number(old) is not None,
+                cooling=self._cooling_hint(),
             )
             if changed and self.evaluates_zones:
                 for _ in range(self._tracker.new_cold_starts(timestamp)):
@@ -909,6 +962,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             {key: self.value(key) for key in self._monitor_keys()},
             self.legionella_temp,
             self.settings.high_output_from,
+            cooling=self._cooling_tick if self.evaluates_cooling else None,
         )
         if now - self._zones_saved >= ZONES_SAVE_INTERVAL:
             self._zones_saved = now
@@ -1060,6 +1114,8 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             today.date() - timedelta(days=today.weekday())
         )
         snapshot = self._snapshot(now)
+        # First of all, because it sorts the starts that wait for their kind.
+        cooling_active, cooling_season = self._cooling(now, snapshot)
         evaluation = evaluate(snapshot, self.settings)
         status = evaluation.result
         if self._busy:
@@ -1108,7 +1164,6 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         measured, long = self._monitor.long_defrosts(now)
         mild = self._mild_defrosts(now)
         per_day = tracker.starts_per_day(now)
-        cooling_active, cooling_season = self._cooling(now, snapshot)
         return NibeGmData(
             status=status,
             target=evaluation.target,
@@ -1146,7 +1201,9 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             defrosts_per_day=defrosts_per_day,
             runtime_per_start=run_length,
             runtime_per_start_today=self._run_length(
-                day.runtime, tracker.count_starts(today, StartKind.COLD)
+                # Cooling runs have their own figure, see "_cooling_figures".
+                max(day.runtime - self._cooling_seconds_today(), 0.0),
+                tracker.count_starts(today, StartKind.COLD),
             ),
             pause=self.pause,
             paused_until=self.paused_until,
@@ -1294,20 +1351,19 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         """Return whether cooling is running and whether it is cooling season."""
         if not self.evaluates_cooling:
             return None, None
-        active = self._detector.update(
-            now,
-            CoolingReadings(
-                priority=snapshot.priority,
-                frequency=self.number(CONF_FREQUENCY),
-                has_frequency=CONF_FREQUENCY in self.entities,
-                compressor_status=snapshot.compressor_status,
-                supply=snapshot.supply,
-                return_line=self.number(CONF_RETURN),
-                defrost=snapshot.defrost,
-                outdoor_avg=snapshot.nibe_avg,
-                heating_stop=snapshot.heating_stop,
-            ),
+        readings = CoolingReadings(
+            priority=snapshot.priority,
+            frequency=self.number(CONF_FREQUENCY),
+            has_frequency=CONF_FREQUENCY in self.entities,
+            compressor_status=snapshot.compressor_status,
+            supply=snapshot.supply,
+            return_line=self.number(CONF_RETURN),
+            defrost=snapshot.defrost,
+            outdoor_avg=snapshot.nibe_avg,
+            heating_stop=snapshot.heating_stop,
         )
+        active = self._detector.update(now, readings)
+        self._follow_runs(now, snapshot, active, compressor_state(readings))
         source = self.cooling_sources.get(CONF_COOLING_START)
         if source is None:
             return active, None
@@ -1323,6 +1379,177 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             self._store.async_delay_save(self._stored_data, STORAGE_SAVE_DELAY)
         self._was_cooling = cooling
         return active, season
+
+    def _follow_runs(
+        self,
+        now: datetime,
+        snapshot: Snapshot,
+        active: bool | None,
+        compressor: bool | None,
+    ) -> None:
+        """Follow the cooling runs and sort the starts that wait for their kind."""
+        switched = other_mode(snapshot.priority)
+        event = self._runs.update(
+            now,
+            cooling=active,
+            compressor=compressor,
+            switched=switched,
+            supply=snapshot.supply,
+            supply_min=self.settings.cooling_supply_min,
+        )
+        if event is not None:
+            self._monitor.cooling_run(
+                dt_util.as_local(now),
+                started=event is RunEvent.STARTED,
+                ended=event is not RunEvent.STARTED,
+                aborted=event is RunEvent.ABORTED,
+            )
+        if active is True or self._runs.running:
+            self._cooling_seen = now
+        seen = self._cooling_seen
+        sorted_now = self._tracker.resolve_pending(
+            now,
+            cooling=self._runs.running,
+            other_mode=switched,
+            detected=seen is not None and timedelta(0) <= now - seen <= COOLING_RECENT,
+        )
+        if event is not None or sorted_now:
+            self._store.async_delay_save(self._stored_data, STORAGE_SAVE_DELAY)
+        self._cooling_tick = CoolingTick(
+            active=active is True,
+            # Without a reading of the compressor, no runtime is added.
+            running=self._runs.running and compressor is True,
+            cold_meter=self._cold_meter(),
+        )
+
+    def _cooling_hint(self) -> bool | None:
+        """Tell the start counter whether a new start can belong to cooling.
+
+        True: a cooling run is going on. False: the heat pump may be about to
+        cool, because it is too warm for heating and it makes no hot water.
+        None: cooling is not evaluated or out of the question.
+        """
+        if not self.evaluates_cooling:
+            return None
+        if self._runs.running:
+            return True
+        average = self.number(CONF_NIBE_AVG)
+        stop = self.number(CONF_HEATING_STOP)
+        if average is None or stop is None or average <= stop:
+            return None
+        return None if other_mode(self.number(CONF_PRIORITY)) else False
+
+    def _cold_meter(self) -> float | None:
+        """Return the counter of the cooling energy in kWh."""
+        entity_id = self.cooling_sources.get(CONF_COOLING_ENERGY)
+        state = self.hass.states.get(entity_id) if entity_id else None
+        value = parse_number(state)
+        if state is None or value is None:
+            return None
+        unit = state.attributes.get(ATTR_UNIT_OF_MEASUREMENT)
+        if unit is None:
+            return value
+        if unit not in EnergyConverter.VALID_UNITS:
+            return None
+        return EnergyConverter.convert(value, unit, UnitOfEnergy.KILO_WATT_HOUR)
+
+    def _cooling_seconds_today(self) -> float:
+        """Return how long the compressor cooled today."""
+        day = self._monitor.days.get(dt_util.now().date().isoformat())
+        return 0.0 if day is None else day.get("cool_runtime")
+
+    def _dew_point(self, supply: float | None) -> tuple[float | None, float | None]:
+        """Return the dew point in the room and how far the supply is above it."""
+        if not self.dew_sources:
+            return None, None
+        humidity = parse_number(self.hass.states.get(self.dew_sources[CONF_HUMIDITY]))
+        room = self.hass.states.get(self.dew_sources[CONF_DEW_ROOM])
+        temperature = parse_number(room)
+        unit = room.attributes.get(ATTR_UNIT_OF_MEASUREMENT) if room else None
+        if temperature is not None and unit in TemperatureConverter.VALID_UNITS:
+            temperature = TemperatureConverter.convert(
+                temperature, unit, UnitOfTemperature.CELSIUS
+            )
+        dew = dew_point(temperature, humidity)
+        if dew is None:
+            return None, None
+        margin = None if supply is None else round(supply - dew, 1)
+        return round(dew, 1), margin
+
+    def _cooling_figures(self, snapshot: Snapshot) -> CoolingFigures:
+        """Work out the figures for cooling. Empty unless cooling is evaluated."""
+        if not self.evaluates_cooling:
+            return CoolingFigures()
+        monitor = self._monitor
+        today = dt_util.now().date()
+        starts = [0] * COOLING_DAYS
+        sums = dict.fromkeys(
+            ("cool_runtime", "cool_ends", "cool_aborts", "cool_cold", "cool_energy"),
+            0.0,
+        )
+        for offset in range(COOLING_DAYS):
+            date = today - timedelta(days=offset)
+            day = monitor.days.get(date.isoformat())
+            # The start counter of the heat pump also sees runs that are over
+            # before myUplink reports them. The runs seen here also count a
+            # start that the counter gave another kind. The higher one counts.
+            starts[offset] = max(
+                self._tracker.count_starts(
+                    dt_util.start_of_local_day(date),
+                    StartKind.COOLING,
+                    dt_util.start_of_local_day(date + timedelta(days=1)),
+                ),
+                round(day.get("cool_runs")) if day else 0,
+            )
+            for key in sums:
+                sums[key] += day.get(key) if day else 0.0
+        day = monitor.days.get(today.isoformat())
+        yesterday = monitor.days.get((today - timedelta(days=1)).isoformat())
+
+        def mean(key: str) -> float | None:
+            if day is None or day.get(f"{key}_s") <= 0:
+                return None
+            return round(day.get(key) / day.get(f"{key}_s"), 1)
+
+        def today_sum(key: str) -> float:
+            return 0.0 if day is None else day.get(key)
+
+        def per_start(seconds: float, count: int) -> float | None:
+            return round(seconds / count / 60) if count else None
+
+        metered = self.cooling_source_available(CONF_COOLING_ENERGY)
+        electricity = self.energy_kind is not None
+        degree_days = None if yesterday is None else yesterday.cooling_degree_days
+        dew, margin = self._dew_point(snapshot.supply)
+        return CoolingFigures(
+            starts_today=starts[0],
+            runtime_today=round(today_sum("cool_runtime") / 3600, 2),
+            runtime_per_start_today=per_start(today_sum("cool_runtime"), starts[0]),
+            runtime_per_start=per_start(sums["cool_runtime"], sum(starts)),
+            aborts_today=round(today_sum("cool_aborts")),
+            abort_share=(
+                round(sums["cool_aborts"] / sums["cool_ends"] * 100)
+                if sums["cool_ends"]
+                else None
+            ),
+            spread_today=mean("cool_spread"),
+            flow_today=mean("cool_flow"),
+            frequency_today=mean("cool_frequency"),
+            cold_today=round(today_sum("cool_cold"), 1) if metered else None,
+            electricity_today=(
+                round(today_sum("cool_energy"), 2) if electricity else None
+            ),
+            # The counter of the cooling energy counts in coarse steps. Over
+            # several days the steps matter less.
+            performance=(
+                round(sums["cool_cold"] / sums["cool_energy"], 1)
+                if metered and sums["cool_energy"] >= 1 and sums["cool_cold"] > 0
+                else None
+            ),
+            degree_days=None if degree_days is None else round(degree_days, 1),
+            dew_point=dew,
+            dew_point_margin=margin,
+        )
 
     async def async_set_view(self, view: str) -> None:
         """Choose which charts the dashboard shows. Nothing is written."""
@@ -1398,7 +1625,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         if monitor.legionella is not None:
             legionella_days = round((now - monitor.legionella) / timedelta(days=1), 1)
         defrost = monitor.defrost_stats(now)
-        months = monitor.months()
+        months = monitor.months(cooling=self.evaluates_cooling)
         this_month = local.strftime("%Y-%m")
         current = next((row for row in months if row["month"] == this_month), None)
         previous = next((row for row in months if row["month"] < this_month), None)
@@ -1457,6 +1684,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             ),
             changes=list(reversed(monitor.changes)),
             days=len(monitor.days),
+            cooling=self._cooling_figures(snapshot),
         )
 
     @property
@@ -1495,7 +1723,30 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         top = self.number(CONF_HOT_WATER_TOP)
         connected = self._is_on(CONF_CONNECTIVITY)
         count = self.number(CONF_ALARM_COUNT)
+        dew, margin = self._dew_point(self.number(CONF_SUPPLY))
         return {
+            "dew_point": (
+                # Only while the heat pump cools. A cold floor in winter is no
+                # risk, the air is dry then.
+                self._cooling_tick is not None
+                and self._cooling_tick.active
+                and margin is not None
+                and margin < DEW_POINT_MARGIN,
+                self.texts("💧 Nibe: Taupunkt zu nah", "💧 Nibe: dew point too close"),
+                self.texts(
+                    f"Das Wasser zum Fußboden ist nur {self.texts.number(margin)} K "
+                    f"wärmer als der Taupunkt im Raum ({self.texts.number(dew)} °C). "
+                    f"Unter {DEW_POINT_MARGIN:.0f} K kann der Boden feucht werden. "
+                    "Stell den Mindestvorlauf für die Kühlung höher (VVM 320: Menü "
+                    "1.9.3.2) oder lüfte bei schwülem Wetter weniger.",
+                    f"The water to the floor is only {self.texts.number(margin)} K "
+                    f"warmer than the dew point in the room "
+                    f"({self.texts.number(dew)} °C). Below {DEW_POINT_MARGIN:.0f} K "
+                    "the floor can get damp. Raise the minimum supply temperature "
+                    "for cooling (VVM 320: menu 1.9.3.2) or air the house less in "
+                    "humid weather.",
+                ),
+            ),
             "alarm": (
                 self.has_alarm(),
                 self.texts("❗ Nibe: Alarm der Wärmepumpe", "❗ Nibe: heat pump alarm"),
@@ -1694,6 +1945,13 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         if now - start < timedelta(days=1):
             return None
         runtime = hours_above_zero(self._frequency, start, now) * 3600
+        if self.evaluates_cooling:
+            # Cooling runs have their own figure and their own starts.
+            runtime = max(
+                runtime
+                - self._monitor.cooling_runtime(dt_util.as_local(start), dt_util.now()),
+                0.0,
+            )
         return self._run_length(
             runtime, self._tracker.count_starts(start, StartKind.COLD)
         )

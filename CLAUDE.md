@@ -32,7 +32,7 @@ Home Assistant Marketplace (HACS before 2026.11).
 | `coordinator.py` | Collects readings, checks on schedule, writes, sends messages. **The only place that writes.** |
 | `logic.py` | Decision and safety checks, no Home Assistant imports |
 | `history.py`, `zones.py`, `monitor.py` | Evaluation of readings, per start value and per month, no Home Assistant imports |
-| `cooling.py` | Detects cooling and the cooling season, no Home Assistant imports. Cooling is only read, never written. |
+| `cooling.py` | Detects cooling, the cooling season, cooling runs and the dew point, no Home Assistant imports. Cooling is only read, never written. |
 | `ratings.py` | Traffic light, sentences and guide values, no Home Assistant imports |
 | `texts.py` | German and English side by side |
 | `dashboard_config.py`, `dashboard.py` | Builds the dashboard and shows it in the sidebar |

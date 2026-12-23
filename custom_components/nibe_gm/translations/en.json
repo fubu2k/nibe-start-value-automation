@@ -264,7 +264,12 @@
           "cooling_curve": "Cooling curve",
           "cooling_offset": "Cooling offset",
           "cooling_switch_time": "Time between heating and cooling",
-          "cooling_supply_min": "Minimum supply temperature for cooling (VVM 320: menu 1.9.3.2)"
+          "cooling_supply_min": "Minimum supply temperature for cooling (VVM 320: menu 1.9.3.2)",
+          "cooling_flow_min": "Minimum water flow while cooling",
+          "cooling_runtime_good": "Target: minutes per cooling run (own target)",
+          "cooling_starts_max": "Target: cooling starts per day at most (own target)",
+          "humidity": "Humidity in the room (optional, for the dew point)",
+          "dew_room": "Temperature in the same room (optional, for the dew point)"
         },
         "data_description": {
           "cooling": "Automatic: cooling is evaluated as soon as the entity \"Start cooling\" is enabled in myUplink, or if you selected a source for it yourself below. On: always. Off: never. Without the evaluation there are no entities and no hints about cooling.",
@@ -276,7 +281,12 @@
           "cooling_curve": "The selected cooling curve (parameter 48731). Only for hints.",
           "cooling_offset": "Offset of the cooling curve (parameter 48739). Only for hints. The integration does not change the value.",
           "cooling_switch_time": "How long the heat pump waits between heating and cooling (parameter 47335). Only for hints.",
-          "cooling_supply_min": "The water to the floor must not get colder than this, otherwise the floor can get damp. myUplink does not report the value, so you enter it here. Factory setting of the VVM 320: 18 °C. The integration does not change the value on the heat pump."
+          "cooling_supply_min": "The water to the floor must not get colder than this, otherwise the floor can get damp. myUplink does not report the value, so you enter it here. Factory setting of the VVM 320: 18 °C. A cooling run that ends at most 0.3 K above it counts as a \"stop at the limit\". The integration does not change the value on the heat pump.",
+          "cooling_flow_min": "At least this much water has to flow while cooling. Default 9.0 l/min: this is the value for the F2040-8 from the NIBE installer manual F2040 (0.15 l/s), more than while heating. For other outdoor units, look it up in their own manual. The sensor \"Flow while cooling today\" shows it as an attribute.",
+          "cooling_runtime_good": "A cooling run should last at least this long on average. Default 30 minutes. This is our own target, not a value from NIBE. Short runs need more electricity and put strain on the compressor.",
+          "cooling_starts_max": "The compressor should start for cooling at most this often per day. Default 10 starts. This is our own target, not a value from NIBE.",
+          "humidity": "A sensor for the humidity in a room that is cooled. Together with the temperature below, the integration works out the dew point: if the water to the floor gets colder than that, the floor can get damp. Leave both fields empty if you have no such sensor.",
+          "dew_room": "The temperature in the same room as the humidity. Without both sensors, \"Dew point in the room\" and \"Supply margin to the dew point\" do not exist. If the margin is below 2 K while cooling, you get a push message if you selected it. The 2 K are our own value."
         }
       },
       "notify": {
@@ -315,7 +325,8 @@
       "stages_not_ascending": "The start values must ascend, for example −300, −220, −150.",
       "thresholds_too_close": "The thresholds are too close together. The gap must be more than twice the buffer.",
       "invalid_actions": "Home Assistant cannot read these actions. Check the spelling and the indentation.",
-      "runtime_order": "\"Good from\" must be at least as large as \"at least\"."
+      "runtime_order": "\"Good from\" must be at least as large as \"at least\".",
+      "dew_point_sources": "The dew point needs both sensors from the same room: humidity and temperature. Select both or clear both fields."
     }
   },
   "entity": {
@@ -692,6 +703,53 @@
       },
       "change_log": {
         "name": "Change log"
+      },
+      "cooling_starts_today": {
+        "name": "Cooling starts today",
+        "unit_of_measurement": "starts"
+      },
+      "cooling_runtime_today": {
+        "name": "Cooling runtime today"
+      },
+      "cooling_runtime_per_start_today": {
+        "name": "Runtime per cooling start today"
+      },
+      "cooling_runtime_per_start": {
+        "name": "Runtime per cooling start (7 days)"
+      },
+      "cooling_aborts_today": {
+        "name": "Stops at the limit today",
+        "unit_of_measurement": "stops"
+      },
+      "cooling_abort_share": {
+        "name": "Share of stops at the limit (7 days)"
+      },
+      "cooling_spread_today": {
+        "name": "Spread while cooling today"
+      },
+      "cooling_flow_today": {
+        "name": "Flow while cooling today"
+      },
+      "cooling_frequency_today": {
+        "name": "Mean frequency while cooling today"
+      },
+      "cooling_cold_today": {
+        "name": "Cooling energy today"
+      },
+      "cooling_electricity_today": {
+        "name": "Cooling electricity today"
+      },
+      "cooling_performance": {
+        "name": "Cooling performance factor (7 days, estimate)"
+      },
+      "cooling_degree_days": {
+        "name": "Cooling degree days yesterday"
+      },
+      "dew_point": {
+        "name": "Dew point in the room"
+      },
+      "dew_point_margin": {
+        "name": "Supply margin to the dew point"
       }
     }
   },
@@ -739,7 +797,8 @@
         "add_heat": "Additional heat outside legionella protection",
         "add_heat_margin": "Additional heat about to start",
         "hot_water_cold": "Hot water too cold (2 h)",
-        "defrost": "Unusual defrost"
+        "defrost": "Unusual defrost",
+        "dew_point": "Dew point too close (while cooling)"
       }
     },
     "pump_type": {

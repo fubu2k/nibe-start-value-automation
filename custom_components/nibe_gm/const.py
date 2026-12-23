@@ -118,7 +118,10 @@ ALERTS: Final = (
     "add_heat_margin",
     "hot_water_cold",
     "defrost",
+    "dew_point",
 )
+# Added in 1.17. Off for setups that have no saved choice of messages.
+ALERTS_OFF_BY_DEFAULT: Final = frozenset({"dew_point"})
 
 # (minimum, maximum, step), shared by the forms and the sliders
 STAGE_RANGE: Final = (-600, -30, 10)
@@ -222,10 +225,41 @@ COOLING_PARAMETER_IDS: Final[dict[str, str]] = {
     CONF_COOLING_OFFSET: "48739",
     CONF_COOLING_SWITCH_TIME: "47335",
 }
+# "Cooling permitted". It is unclear what it shows, so it is no source and no
+# condition. It only appears in the diagnostics.
+COOLING_PERMITTED_PARAMETER_ID: Final = "48241"
 # Factory value of the VVM 320 (menu 1.9.3.2). myUplink does not report it.
 DEFAULT_COOLING_SUPPLY_MIN: Final = 18.0
 # Limits of the form only, our own values
 COOLING_SUPPLY_MIN_RANGE: Final = (5.0, 30.0, 0.5)
+# Our own targets, not manufacturer information. Both can be changed.
+CONF_COOLING_RUNTIME_GOOD: Final = "cooling_runtime_good"
+CONF_COOLING_STARTS_MAX: Final = "cooling_starts_max"
+DEFAULT_COOLING_RUNTIME_GOOD: Final = 30
+DEFAULT_COOLING_STARTS_MAX: Final = 10
+COOLING_RUNTIME_GOOD_RANGE: Final = (5, 240, 5)
+COOLING_STARTS_MAX_RANGE: Final = (1, 50, 1)
+# Minimum flow while cooling of the F2040-8: 0.15 l/s (NIBE installer manual
+# F2040). More than while heating.
+CONF_COOLING_FLOW_MIN: Final = "cooling_flow_min"
+DEFAULT_COOLING_FLOW_MIN: Final = 9.0
+# Optional sensors in a room, for the dew point. They are a group of their own
+# for the same reason as COOLING_ENTITIES.
+CONF_HUMIDITY: Final = "humidity"
+CONF_DEW_ROOM: Final = "dew_room"
+DEW_ENTITIES: Final = (CONF_HUMIDITY, CONF_DEW_ROOM)
+# A cooling run that ends with the supply this close to the minimum supply
+# temperature counts as a stop at the limit (our own value).
+COOLING_ABORT_MARGIN: Final = 0.3
+# Below this margin between the supply and the dew point, the floor can get
+# damp. Our own value, trade sources name 1 to 2 K.
+DEW_POINT_MARGIN: Final = 2.0
+# Cooling degree days of Eurostat (data set nrg_chdd): the daily mean minus
+# 21 °C, counted only on days with a mean of 24 °C or more.
+COOLING_DEGREE_BASE: Final = 21.0
+COOLING_DEGREE_FROM: Final = 24.0
+# The figures over several days look at today and the six days before.
+COOLING_DAYS: Final = 7
 
 VIEW_AUTO: Final = "auto"
 VIEW_HEATING: Final = "heating"
@@ -289,6 +323,9 @@ DEFAULT_OPTIONS: Final[dict[str, object]] = {
     CONF_USE_FORECAST: False,
     CONF_COOLING: COOLING_AUTO,
     CONF_COOLING_SUPPLY_MIN: DEFAULT_COOLING_SUPPLY_MIN,
+    CONF_COOLING_RUNTIME_GOOD: DEFAULT_COOLING_RUNTIME_GOOD,
+    CONF_COOLING_STARTS_MAX: DEFAULT_COOLING_STARTS_MAX,
+    CONF_COOLING_FLOW_MIN: DEFAULT_COOLING_FLOW_MIN,
 }
 
 # --- Windows and limits -----------------------------------------------------

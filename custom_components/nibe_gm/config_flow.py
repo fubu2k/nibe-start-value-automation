@@ -41,7 +41,11 @@ from .const import (
     CONF_BLOCK,
     CONF_CONFIRM_MINUTES,
     CONF_COOLING,
+    CONF_COOLING_FLOW_MIN,
+    CONF_COOLING_RUNTIME_GOOD,
+    CONF_COOLING_STARTS_MAX,
     CONF_COOLING_SUPPLY_MIN,
+    CONF_DEW_ROOM,
     CONF_ENERGY,
     CONF_EVALUATE_ZONES,
     CONF_FLOW_MIN,
@@ -51,6 +55,7 @@ from .const import (
     CONF_HOT_WATER_CHARGING,
     CONF_HOT_WATER_MIN,
     CONF_HOT_WATER_TOP,
+    CONF_HUMIDITY,
     CONF_HYSTERESIS,
     CONF_INITIAL_WRITES,
     CONF_LANGUAGE,
@@ -80,8 +85,11 @@ from .const import (
     CONF_WEATHER,
     COOLING_ENTITIES,
     COOLING_MODES,
+    COOLING_RUNTIME_GOOD_RANGE,
+    COOLING_STARTS_MAX_RANGE,
     COOLING_SUPPLY_MIN_RANGE,
     DEFAULT_OPTIONS,
+    DEW_ENTITIES,
     DOMAIN,
     EXTRA_DOMAINS,
     EXTRA_ENTITIES,
@@ -261,6 +269,17 @@ COOLING_SCHEMA = vol.Schema(
             for key, domains in COOLING_ENTITIES.items()
         },
         vol.Required(CONF_COOLING_SUPPLY_MIN): _number(*COOLING_SUPPLY_MIN_RANGE, "°C"),
+        vol.Required(CONF_COOLING_FLOW_MIN): _number(*FLOW_MIN_RANGE, "l/min"),
+        vol.Required(CONF_COOLING_RUNTIME_GOOD): _number(
+            *COOLING_RUNTIME_GOOD_RANGE, "min"
+        ),
+        vol.Required(CONF_COOLING_STARTS_MAX): _number(*COOLING_STARTS_MAX_RANGE),
+        vol.Optional(CONF_HUMIDITY): EntitySelector(
+            EntitySelectorConfig(domain="sensor", device_class="humidity")
+        ),
+        vol.Optional(CONF_DEW_ROOM): EntitySelector(
+            EntitySelectorConfig(domain="sensor", device_class="temperature")
+        ),
     }
 )
 
@@ -590,14 +609,26 @@ class NibeGmOptionsFlow(OptionsFlowWithReload):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Change whether cooling is evaluated, and its sources."""
-        if user_input is not None:
+        errors: dict[str, str] = {}
+        if user_input is not None and (
+            bool(user_input.get(CONF_HUMIDITY)) != bool(user_input.get(CONF_DEW_ROOM))
+        ):
+            # The dew point needs the humidity and the temperature of one room.
+            errors["base"] = "dew_point_sources"
+        elif user_input is not None:
             # A cleared field is missing in the input and has to stay empty.
             # A field that was never filled is not stored: its entity may still
             # be turned off in myUplink and is taken over once it is turned on.
             cleared = dict.fromkeys(
-                key
-                for key in COOLING_ENTITIES
-                if key in self.config_entry.options or key in self._cooling_offered
+                [
+                    *(
+                        key
+                        for key in COOLING_ENTITIES
+                        if key in self.config_entry.options
+                        or key in self._cooling_offered
+                    ),
+                    *DEW_ENTITIES,
+                ]
             )
             return self._save({**cleared, **user_input})
         found, disabled = async_detect_cooling(
@@ -610,11 +641,18 @@ class NibeGmOptionsFlow(OptionsFlowWithReload):
             for key, entity_id in found.items()
             if key not in self.config_entry.options
         }
-        self._cooling_offered = frozenset(suggestions)
-        values = {**DEFAULT_OPTIONS, **suggestions, **self.config_entry.options}
+        # Keep what was offered when the form comes back with an error.
+        if user_input is None:
+            self._cooling_offered = frozenset(suggestions)
+        values = user_input or {
+            **DEFAULT_OPTIONS,
+            **suggestions,
+            **self.config_entry.options,
+        }
         return self.async_show_form(
             step_id="cooling",
             data_schema=self.add_suggested_values_to_schema(COOLING_SCHEMA, values),
+            errors=errors,
             description_placeholders={
                 "disabled": "\n".join(
                     f"- `{item}`" for item in sorted(set(disabled.values()))

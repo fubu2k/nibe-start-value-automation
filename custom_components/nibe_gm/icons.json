@@ -78,6 +78,33 @@
       "cold_week": {
         "default": "mdi:snowflake"
       },
+      "cooling_abort_share": {
+        "default": "mdi:snowflake-alert"
+      },
+      "cooling_aborts_today": {
+        "default": "mdi:snowflake-alert"
+      },
+      "cooling_degree_days": {
+        "default": "mdi:sun-thermometer"
+      },
+      "cooling_flow_today": {
+        "default": "mdi:waves-arrow-right"
+      },
+      "cooling_performance": {
+        "default": "mdi:gauge"
+      },
+      "cooling_runtime_per_start": {
+        "default": "mdi:timer-outline"
+      },
+      "cooling_runtime_per_start_today": {
+        "default": "mdi:timer-outline"
+      },
+      "cooling_runtime_today": {
+        "default": "mdi:timer-outline"
+      },
+      "cooling_starts_today": {
+        "default": "mdi:snowflake"
+      },
       "cop_heating_band": {
         "default": "mdi:gauge"
       },
@@ -104,6 +131,12 @@
       },
       "degree_minutes": {
         "default": "mdi:timer-sand"
+      },
+      "dew_point": {
+        "default": "mdi:water-thermometer"
+      },
+      "dew_point_margin": {
+        "default": "mdi:water-alert"
       },
       "errors": {
         "default": "mdi:alert-circle-outline"

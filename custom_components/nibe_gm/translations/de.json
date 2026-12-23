@@ -264,7 +264,12 @@
           "cooling_curve": "Kühlkurve",
           "cooling_offset": "Verschiebung Kühlung",
           "cooling_switch_time": "Zeit zwischen Heizen und Kühlen",
-          "cooling_supply_min": "Mindestvorlauf Kühlung (VVM 320: Menü 1.9.3.2)"
+          "cooling_supply_min": "Mindestvorlauf Kühlung (VVM 320: Menü 1.9.3.2)",
+          "cooling_flow_min": "Mindestdurchfluss beim Kühlen",
+          "cooling_runtime_good": "Ziel: Minuten pro Kühllauf (eigener Zielwert)",
+          "cooling_starts_max": "Ziel: höchstens Kühlstarts pro Tag (eigener Zielwert)",
+          "humidity": "Luftfeuchte im Raum (optional, für den Taupunkt)",
+          "dew_room": "Temperatur im selben Raum (optional, für den Taupunkt)"
         },
         "data_description": {
           "cooling": "Automatisch: Die Kühlung wird ausgewertet, sobald die Entität „Start Kühlung“ in myUplink aktiviert ist oder du unten selbst eine Quelle dafür gewählt hast. An: immer. Aus: nie. Ohne Auswertung gibt es keine Entitäten und keine Hinweise zur Kühlung.",
@@ -276,7 +281,12 @@
           "cooling_curve": "Die gewählte Kühlkurve (Parameter 48731). Nur für Hinweise.",
           "cooling_offset": "Verschiebung der Kühlkurve (Parameter 48739). Nur für Hinweise. Die Integration ändert den Wert nicht.",
           "cooling_switch_time": "So lange wartet die Wärmepumpe zwischen Heizen und Kühlen (Parameter 47335). Nur für Hinweise.",
-          "cooling_supply_min": "Kälter darf das Wasser zum Fußboden nicht werden, sonst kann der Boden feucht werden. myUplink liefert den Wert nicht, deshalb trägst du ihn hier ein. Werkseinstellung der VVM 320: 18 °C. Die Integration ändert den Wert an der Wärmepumpe nicht."
+          "cooling_supply_min": "Kälter darf das Wasser zum Fußboden nicht werden, sonst kann der Boden feucht werden. myUplink liefert den Wert nicht, deshalb trägst du ihn hier ein. Werkseinstellung der VVM 320: 18 °C. Endet ein Kühllauf höchstens 0,3 K darüber, zählt er als „Abbruch an der Grenze“. Die Integration ändert den Wert an der Wärmepumpe nicht.",
+          "cooling_flow_min": "So viel Wasser muss beim Kühlen mindestens fließen. Standard 9,0 l/min: Das ist der Wert für die F2040-8 aus dem NIBE-Installateurhandbuch F2040 (0,15 l/s), mehr als beim Heizen. Bei anderen Außengeräten steht der Wert im eigenen Handbuch. Der Sensor „Durchfluss beim Kühlen heute“ zeigt ihn als Attribut.",
+          "cooling_runtime_good": "So lange sollte ein Kühllauf im Schnitt mindestens dauern. Standard 30 Minuten. Das ist unser eigener Zielwert, keine Vorgabe von NIBE. Kurze Läufe brauchen mehr Strom und belasten den Verdichter.",
+          "cooling_starts_max": "So oft sollte der Verdichter am Tag höchstens zum Kühlen starten. Standard 10 Starts. Das ist unser eigener Zielwert, keine Vorgabe von NIBE.",
+          "humidity": "Ein Sensor für die Luftfeuchte in einem gekühlten Raum. Zusammen mit der Temperatur darunter rechnet die Integration den Taupunkt aus: Wird das Wasser zum Fußboden kälter, kann der Boden feucht werden. Lass beide Felder leer, wenn du keinen solchen Sensor hast.",
+          "dew_room": "Die Temperatur im selben Raum wie die Luftfeuchte. Ohne beide Sensoren gibt es „Taupunkt im Raum“ und „Abstand Vorlauf zum Taupunkt“ nicht. Liegt der Abstand beim Kühlen unter 2 K, kommt auf Wunsch eine Push-Meldung. Die 2 K sind unser eigener Wert."
         }
       },
       "notify": {
@@ -315,7 +325,8 @@
       "stages_not_ascending": "Die Startwerte müssen aufsteigen, zum Beispiel −300, −220, −150.",
       "thresholds_too_close": "Die Schwellen liegen zu nah beieinander. Ihr Abstand muss größer sein als der doppelte Puffer.",
       "invalid_actions": "Home Assistant kann diese Aktionen nicht lesen. Prüfe Schreibweise und Einrückung.",
-      "runtime_order": "„Gut ab“ muss mindestens so groß sein wie „mindestens“."
+      "runtime_order": "„Gut ab“ muss mindestens so groß sein wie „mindestens“.",
+      "dew_point_sources": "Für den Taupunkt braucht es beide Sensoren aus demselben Raum: Luftfeuchte und Temperatur. Wähle beide oder leere beide Felder."
     }
   },
   "entity": {
@@ -692,6 +703,53 @@
       },
       "change_log": {
         "name": "Änderungsprotokoll"
+      },
+      "cooling_starts_today": {
+        "name": "Kühlstarts heute",
+        "unit_of_measurement": "Starts"
+      },
+      "cooling_runtime_today": {
+        "name": "Kühl-Laufzeit heute"
+      },
+      "cooling_runtime_per_start_today": {
+        "name": "Laufzeit pro Kühlstart heute"
+      },
+      "cooling_runtime_per_start": {
+        "name": "Laufzeit pro Kühlstart (7 Tage)"
+      },
+      "cooling_aborts_today": {
+        "name": "Abbrüche an der Grenze heute",
+        "unit_of_measurement": "Abbrüche"
+      },
+      "cooling_abort_share": {
+        "name": "Anteil Abbrüche an der Grenze (7 Tage)"
+      },
+      "cooling_spread_today": {
+        "name": "Spreizung beim Kühlen heute"
+      },
+      "cooling_flow_today": {
+        "name": "Durchfluss beim Kühlen heute"
+      },
+      "cooling_frequency_today": {
+        "name": "Frequenz Mittel beim Kühlen heute"
+      },
+      "cooling_cold_today": {
+        "name": "Kälte heute"
+      },
+      "cooling_electricity_today": {
+        "name": "Kühlstrom heute"
+      },
+      "cooling_performance": {
+        "name": "Arbeitszahl Kühlen (7 Tage, Schätzung)"
+      },
+      "cooling_degree_days": {
+        "name": "Kühlgradtage gestern"
+      },
+      "dew_point": {
+        "name": "Taupunkt im Raum"
+      },
+      "dew_point_margin": {
+        "name": "Abstand Vorlauf zum Taupunkt"
       }
     }
   },
@@ -739,7 +797,8 @@
         "add_heat": "Heizstab außerhalb Legionellenschutz",
         "add_heat_margin": "Heizstab kurz vor dem Einsatz",
         "hot_water_cold": "Warmwasser zu kalt (2 h)",
-        "defrost": "Auffällige Abtauung"
+        "defrost": "Auffällige Abtauung",
+        "dew_point": "Taupunkt zu nah (beim Kühlen)"
       }
     },
     "pump_type": {

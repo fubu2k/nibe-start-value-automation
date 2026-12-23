@@ -1,4 +1,4 @@
-"""Detection of cooling and of the cooling season, without Home Assistant.
+"""Detection of cooling, its runs and the dew point, without Home Assistant.
 
 For cooling, the integration only reads. Nothing in this module writes to the
 heat pump or switches anything.
@@ -6,16 +6,19 @@ heat pump or switches anything.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from enum import StrEnum
+import math
 from typing import Any
 
-from .const import VIEW_AUTO, VIEW_COOLING, VIEWS
+from .const import COOLING_ABORT_MARGIN, VIEW_AUTO, VIEW_COOLING, VIEWS
 
 # Priority that myUplink reports for cooling on a VVM 320. It could not be
 # checked on a running system yet, so there is a second rule below.
 PRIORITY_COOLING = 60
 PRIORITY_HOT_WATER = 20
+PRIORITY_HEATING = 30
 # Compressor status of myUplink: 20 off, 40 starting, 60 running
 STATUS_RUNNING = 60
 DEFROST_ON = 0.5
@@ -27,6 +30,20 @@ SUPPLY_BELOW_FOR = timedelta(minutes=3)
 # ends after this long without one. Both are our own values.
 SEASON_KEEP = timedelta(hours=24)
 SEASON_END_AFTER = timedelta(hours=72)
+# After the compressor stops, the supply warms up at once. So the coldest reading
+# of the last minutes of a run decides whether it ended at the limit (our own
+# value).
+ABORT_LOOKBACK = timedelta(minutes=5)
+# After this long without a reading of the compressor, nobody knows what became
+# of a run. It is dropped without counting an end (our own value).
+RUN_GAP = timedelta(minutes=30)
+# Constants of the Magnus formula for the dew point over water (Sonntag 1990, as
+# used by the World Meteorological Organization)
+MAGNUS_A = 17.62
+MAGNUS_B = 243.12
+# The formula holds between these temperatures in °C.
+MAGNUS_RANGE = (-45.0, 60.0)
+HUMIDITY_MAX = 100.0
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -55,6 +72,14 @@ def compressor_runs(readings: Readings) -> bool:
         return readings.frequency is not None and readings.frequency > 0
     status = readings.compressor_status
     return status is not None and round(status) == STATUS_RUNNING
+
+
+def compressor_state(readings: Readings) -> bool | None:
+    """Return whether the compressor runs, or None without a reading for it."""
+    if readings.has_frequency:
+        return None if readings.frequency is None else readings.frequency > 0
+    status = readings.compressor_status
+    return None if status is None else round(status) == STATUS_RUNNING
 
 
 def supply_below_return(readings: Readings) -> bool:
@@ -106,6 +131,130 @@ class CoolingDetector:
         if self.below_since is not None and now - self.below_since >= SUPPLY_BELOW_FOR:
             return True
         return None if readings.priority is None else False
+
+
+def other_mode(priority: float | None) -> bool:
+    """Return whether the heat pump heats or makes hot water."""
+    return priority is not None and round(priority) in (
+        PRIORITY_HOT_WATER,
+        PRIORITY_HEATING,
+    )
+
+
+class RunEvent(StrEnum):
+    """What happened to a cooling run."""
+
+    STARTED = "started"
+    ENDED = "ended"
+    # Ended with the supply at the minimum supply temperature
+    ABORTED = "aborted"
+
+
+@dataclass(slots=True)
+class CoolingRuns:
+    """Follows the cooling runs of the compressor.
+
+    A run begins when cooling is detected while the compressor runs. It lasts
+    until the compressor stops or the heat pump switches to heating or hot
+    water. A detection that drops out for a moment does not end it, and neither
+    does a missing reading of the compressor.
+    """
+
+    running: bool = False
+    # False until the first look. A run that is already going then has no
+    # known start and is not counted as one.
+    known: bool = False
+    supplies: list[tuple[datetime, float]] = field(default_factory=list)
+    # The last look with a reading of the compressor
+    last: datetime | None = None
+
+    def update(
+        self,
+        now: datetime,
+        *,
+        cooling: bool | None,
+        compressor: bool | None,
+        switched: bool,
+        supply: float | None,
+        supply_min: float,
+    ) -> RunEvent | None:
+        """Take over the readings and return what happened, if anything.
+
+        "compressor" is None while its reading is missing. Then nothing changes:
+        an outage of myUplink is no stop of the compressor.
+        """
+        if compressor is None:
+            return None
+        if self.last is not None and not timedelta(0) <= now - self.last <= RUN_GAP:
+            self.running = self.known = False
+            self.supplies = []
+        self.last = now
+        event: RunEvent | None = None
+        if self.running and (not compressor or switched):
+            self.running = False
+            coldest = min((value for _time, value in self.supplies), default=None)
+            at_limit = (
+                not compressor
+                and coldest is not None
+                and coldest <= supply_min + COOLING_ABORT_MARGIN
+            )
+            event = RunEvent.ABORTED if at_limit else RunEvent.ENDED
+            self.supplies = []
+        elif not self.running and cooling is True and compressor and not switched:
+            self.running = True
+            self.supplies = []
+            if self.known:
+                event = RunEvent.STARTED
+        if self.running and supply is not None:
+            self.supplies = [
+                (time, value)
+                for time, value in self.supplies
+                if timedelta(0) <= now - time <= ABORT_LOOKBACK
+            ]
+            self.supplies.append((now, supply))
+        self.known = True
+        return event
+
+
+def dew_point(temperature: float | None, humidity: float | None) -> float | None:
+    """Return the dew point in °C for a room temperature and a humidity in %.
+
+    Below this temperature, water from the air settles on a surface. Readings
+    outside the range of the formula give None.
+    """
+    if (
+        temperature is None
+        or humidity is None
+        or not 0 < humidity <= HUMIDITY_MAX
+        or not MAGNUS_RANGE[0] <= temperature <= MAGNUS_RANGE[1]
+    ):
+        return None
+    gamma = math.log(humidity / 100) + MAGNUS_A * temperature / (MAGNUS_B + temperature)
+    return MAGNUS_B * gamma / (MAGNUS_A - gamma)
+
+
+@dataclass(frozen=True, slots=True)
+class CoolingFigures:
+    """Figures for cooling. None means unknown or no cooling so far."""
+
+    starts_today: int | None = None
+    # Hours
+    runtime_today: float | None = None
+    # Minutes
+    runtime_per_start_today: float | None = None
+    runtime_per_start: float | None = None
+    aborts_today: int | None = None
+    # Percent of the runs that ended within the last days
+    abort_share: float | None = None
+    spread_today: float | None = None
+    flow_today: float | None = None
+    frequency_today: float | None = None
+    cold_today: float | None = None
+    electricity_today: float | None = None
+    performance: float | None = None
+    degree_days: float | None = None
+    dew_point: float | None = None
+    dew_point_margin: float | None = None
 
 
 @dataclass(slots=True)

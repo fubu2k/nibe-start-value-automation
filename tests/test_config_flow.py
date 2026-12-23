@@ -26,6 +26,7 @@ from custom_components.nibe_gm.logic import CheckResult
 from custom_components.nibe_gm.number import NUMBERS
 from custom_components.nibe_gm.sensor import (
     CHANGES_SENSOR,
+    COOLING_SENSORS as COOLING_FIGURES,
     FORECAST_SENSORS,
     LOG_SENSOR,
     MONITORING_SENSORS,
@@ -249,6 +250,7 @@ def test_translations_are_complete() -> None:
             *SENSORS,
             *FORECAST_SENSORS,
             *MONITORING_SENSORS,
+            *COOLING_FIGURES,
             ZONE_SENSOR,
             SUMMARY_SENSOR,
             LOG_SENSOR,
