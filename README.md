@@ -21,9 +21,9 @@ In a German Home Assistant, the integration is called "NIBE Startwert-Automatik"
 
 ## What does it do?
 
-A heat pump does not start for every small bit of heat your house needs. It first collects the demand, a bit like a piggy bank. Once enough has been collected, it starts.
+A heat pump does not start for every small bit of heat your house needs. It works out how warm the heating water should be. If the water is colder, it collects minus points every minute, a bit like coins in a piggy bank. Once there are enough, it starts.
 
-This integration sets **how much it collects**: more in mild weather, less when it is cold.
+This integration sets **how many points it takes**: more in mild weather, fewer when it is cold.
 
 **Why?** Every start puts strain on the heat pump. Fewer but longer runs are easier on it and often save electricity.
 
@@ -64,7 +64,7 @@ Moving a slider does not change anything on the heat pump right away. The new va
 
 ![Check times and lock](docs/check-times.png)
 
-The automation checks twice a day. It rarely changes something, and that is on purpose: the heat pump keeps the value in a memory that wears out a little with every write. The **lock** makes sure that enough time passes between two writes.
+The automation checks twice a day. It rarely changes something, and that is on purpose: the heat pump keeps the value in a memory that wears out a little with every write. NIBE does not publish a limit. The **lock** makes sure that enough time passes between two writes.
 
 ### 5. Wanted temperatures: is it warm enough?
 
@@ -222,13 +222,13 @@ The sliders and times are on the dashboard under *Settings*. Everything else is 
 
 | Word | Meaning |
 |---|---|
-| Degree minutes (DM) | How much heat the house is missing right now. The further below zero, the more is missing. |
+| Degree minutes (DM) | The heat pump works out how warm the heating water should be. If the water is colder, it counts minus points every minute, the degree minutes. If it is warmer, the count goes back toward zero. At the start value, the compressor starts. |
 | Start value | When the degree minutes fall to this number, the compressor starts. A lower number means fewer starts and longer runs. |
 | Compressor | The motor in the heat pump that produces the heat. |
 | Additional heat | The electric immersion heater. It helps out when the heat pump is not enough and uses a lot of electricity. |
 | Defrost | The outdoor unit melts its own ice. This is normal in damp weather, even at 6 to 10 °C ([more](docs/guide.md#defrosts-in-mild-weather)). |
 | Supply and return | The water that flows to the heating, and the cooler water that comes back. |
-| Performance factor | How many kWh of heat you get from 1 kWh of electricity. Higher is better. |
+| Performance factor | How much heat you get from 1 kWh of electricity. 4 means: 4 kWh of heat from 1 kWh of electricity. Higher is better. |
 
 ## Undo and remove
 

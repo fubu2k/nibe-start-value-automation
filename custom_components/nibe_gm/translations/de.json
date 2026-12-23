@@ -42,8 +42,8 @@
           "return_line": "Rücklauf (BT3)"
         },
         "data_description": {
-          "degree_minutes": "Der aktuelle Stand der Gradminuten. Damit wird der Abstand zur Zusatzheizung berechnet. Geschrieben werden sie nie.",
-          "frequency": "Für Laufzeiten, die Statistik des Verdichters und die Auswertung je Startwert.",
+          "degree_minutes": "Der aktuelle Stand der Gradminuten. Das sind Minuspunkte, die die Wärmepumpe zählt, wenn das Heizwasser zu kalt ist. Damit wird der Abstand zur Zusatzheizung berechnet. Geschrieben werden sie nie.",
+          "frequency": "Zeigt, wie schnell der Verdichter läuft. Für Laufzeiten, die Statistik des Verdichters und die Auswertung je Startwert.",
           "frequency_requested": "Wird nur im Dashboard gezeigt, neben der aktuellen Frequenz.",
           "number_of_starts": "Der Zähler der Verdichterstarts. Für Starts pro Tag und die Auswertung je Startwert.",
           "flow": "Durchfluss im Heizkreis in l/min. Für den Richtwert zum Durchfluss.",
@@ -60,7 +60,7 @@
           "stage_cold": "Startwert unter der unteren Schwelle (kalt)",
           "t_high": "Obere Schwelle",
           "t_low": "Untere Schwelle",
-          "hysteresis": "Hysterese (± an jeder Schwelle)",
+          "hysteresis": "Puffer (Hysterese, ± an jeder Schwelle)",
           "initial_writes": "Bisherige Schreibzugriffe"
         },
         "data_description": {
@@ -114,8 +114,8 @@
           "return_line": "Rücklauf (BT3)"
         },
         "data_description": {
-          "degree_minutes": "Der aktuelle Stand der Gradminuten. Damit wird der Abstand zur Zusatzheizung berechnet. Geschrieben werden sie nie.",
-          "frequency": "Für Laufzeiten, die Statistik des Verdichters und die Auswertung je Startwert.",
+          "degree_minutes": "Der aktuelle Stand der Gradminuten. Das sind Minuspunkte, die die Wärmepumpe zählt, wenn das Heizwasser zu kalt ist. Damit wird der Abstand zur Zusatzheizung berechnet. Geschrieben werden sie nie.",
+          "frequency": "Zeigt, wie schnell der Verdichter läuft. Für Laufzeiten, die Statistik des Verdichters und die Auswertung je Startwert.",
           "frequency_requested": "Wird nur im Dashboard gezeigt, neben der aktuellen Frequenz.",
           "number_of_starts": "Der Zähler der Verdichterstarts. Für Starts pro Tag und die Auswertung je Startwert.",
           "flow": "Durchfluss im Heizkreis in l/min. Für den Richtwert zum Durchfluss.",
@@ -127,7 +127,7 @@
     "error": {
       "entity_missing": "Diese Entität gibt es nicht oder sie ist deaktiviert.",
       "stages_not_ascending": "Die Startwerte müssen aufsteigen, zum Beispiel −300, −220, −150.",
-      "thresholds_too_close": "Der Abstand der Schwellen muss größer sein als die doppelte Hysterese."
+      "thresholds_too_close": "Die Schwellen liegen zu nah beieinander. Ihr Abstand muss größer sein als der doppelte Puffer."
     },
     "abort": {
       "reconfigure_successful": "Die Entitäten wurden geändert."
@@ -154,7 +154,7 @@
           "stage_cold": "Startwert unter der unteren Schwelle (kalt)",
           "t_high": "Obere Schwelle",
           "t_low": "Untere Schwelle",
-          "hysteresis": "Hysterese (± an jeder Schwelle)"
+          "hysteresis": "Puffer (Hysterese, ± an jeder Schwelle)"
         },
         "data_description": {
           "stage_warm": "Gilt bei mildem Wetter. Der Wert, der am weitesten von 0 entfernt ist: Der Verdichter wartet länger, bis er startet.",
@@ -175,7 +175,7 @@
           "lock_hours": "Sperrzeit nach einem Schreibversuch",
           "max_errors": "Fehler in Folge bis zur Abschaltung",
           "confirm_minutes": "Wartezeit auf Bestätigung",
-          "max_deviation": "Max. Abweichung eigenes Mittel zu BT1-Mittel",
+          "max_deviation": "Größter erlaubter Unterschied zum NIBE-Mittel (BT1)",
           "supply_tolerance": "Max. Abweichung Vorlauf Ist zu Soll"
         },
         "data_description": {
@@ -187,12 +187,12 @@
           "max_errors": "Nach so vielen Schreibversuchen in Folge, die die Wärmepumpe nicht bestätigt hat, schaltet sich die Automatik selbst ab.",
           "confirm_minutes": "So lange wartet die Integration darauf, dass die Wärmepumpe den neuen Wert meldet.",
           "max_deviation": "Liegen die beiden Mittelwerte so weit oder weiter auseinander, gelten die Messwerte als unglaubwürdig und es wird nichts geschrieben.",
-          "supply_tolerance": "Gilt nur bei laufendem Verdichter."
+          "supply_tolerance": "So weit darf der Vorlauf (Wasser zur Heizung) vom Soll abweichen. Sonst wird nichts geschrieben. Gilt nur bei laufendem Verdichter."
         }
       },
       "extras": {
         "title": "Quellen, Auswertung und Wetterprognose",
-        "description": "Alle Quellen sind freiwillig. Vorschläge kommen von deiner Wärmepumpe. Neue Quellen rechnen die letzten 10 Tage aus dem Recorder neu ein, außer dem Referenzraum.\n\nNach der Auswahl einer Wetter-Entität erscheint der Schalter „Wetterprognose“. Er ist zuerst **aus**. Die Prognose kann eine kältere Zone nur vorziehen, nie hinauszögern.",
+        "description": "Alle Quellen sind freiwillig. Vorschläge kommen von deiner Wärmepumpe. Neue Quellen rechnen die letzten 10 Tage aus dem Verlauf von Home Assistant neu ein, außer dem Referenzraum.\n\nNach der Auswahl einer Wetter-Entität erscheint der Schalter „Wetterprognose“. Er ist zuerst **aus**. Die Prognose kann eine kältere Zone nur vorziehen, nie hinauszögern.",
         "data": {
           "pump_type": "Art der Wärmepumpe",
           "evaluate_zones": "Auswertung je Startwert",
@@ -223,7 +223,7 @@
           "legionella": "Z. B. „Stopptemperatur periodische Erhöhung“. Sonst gilt der Wert unter „Überwachung“.",
           "alarm": "Solange ein Alarm aktiv ist, schreibt die Automatik nichts.",
           "alarm_count": "Geht statt oder zusätzlich zum Alarm oben. Mehr als 0 zählt als Alarm.",
-          "block": "Freiwillig. myUplink meldet die EVU-Sperre nicht dokumentiert. Nimm z. B. einen Kontakt am Rundsteuerempfänger. Ist er an, schreibt die Automatik nichts.",
+          "block": "Freiwillig. Manche Netzbetreiber schalten Wärmepumpen zeitweise ab. Die Integration erkennt das nicht von selbst. Hast du ein Signal dafür, wähle es hier, zum Beispiel einen Kontakt am Rundsteuerempfänger (er empfängt die Schaltbefehle). Ist es an, schreibt die Automatik nichts.",
           "weather": "Nur Entitäten mit stündlicher Prognose. Leer lassen, wenn du keine Prognose willst.",
           "forecast_hours": "So viele Stunden der Prognose werden berücksichtigt."
         }
@@ -241,12 +241,12 @@
           "alerts": "Push-Meldungen"
         },
         "data_description": {
-          "add_heat_diff": "NIBE-Standard 700 GM unter dem Startwert des Verdichters.",
+          "add_heat_diff": "So weit unter dem Startwert springt der Heizstab an. NIBE-Standard: 700 GM. Hast du den Wert an der Wärmepumpe geändert, trag ihn hier ein.",
           "room_target": "Für die Bewertung der Raumtemperatur und den Heizkurven-Hinweis.",
           "reference_room_target": "Gilt nur, wenn du unter „Quellen, Auswertung und Wetterprognose“ einen Referenzraum gewählt hast.",
-          "hot_water_min": "Ist es oben im Speicher länger als 2 Stunden kälter, kommt eine Push-Meldung.",
+          "hot_water_min": "Ist es oben im Speicher länger als 2 Stunden kälter, kommt eine Push-Meldung. Standard 38 °C, das ist unser eigener Zielwert.",
           "legionella_temp": "Gilt nur, wenn unter „Quellen, Auswertung und Wetterprognose“ keine Entität dafür gewählt ist.",
-          "legionella_days": "Liegt der letzte Legionellenschutz länger zurück, weist die Übersicht darauf hin.",
+          "legionella_days": "Liegt der letzte Legionellenschutz länger zurück, weist die Übersicht darauf hin. Standard 14 Tage, das ist unser eigener Zielwert.",
           "alerts": "Wähle die Meldungen, die du bekommen willst."
         }
       },
@@ -284,8 +284,8 @@
     },
     "error": {
       "stages_not_ascending": "Die Startwerte müssen aufsteigen, zum Beispiel −300, −220, −150.",
-      "thresholds_too_close": "Der Abstand der Schwellen muss größer sein als die doppelte Hysterese.",
-      "invalid_actions": "Die Aktionen sind ungültig.",
+      "thresholds_too_close": "Die Schwellen liegen zu nah beieinander. Ihr Abstand muss größer sein als der doppelte Puffer.",
+      "invalid_actions": "Home Assistant kann diese Aktionen nicht lesen. Prüfe Schreibweise und Einrückung.",
       "runtime_order": "„Gut ab“ muss mindestens so groß sein wie „mindestens“."
     }
   },
@@ -654,13 +654,13 @@
       "message": "Die Startwerte müssen aufsteigen, zum Beispiel −300, −220, −150."
     },
     "thresholds_too_close": {
-      "message": "Der Abstand der Schwellen muss größer sein als die doppelte Hysterese."
+      "message": "Die Schwellen liegen zu nah beieinander. Ihr Abstand muss größer sein als der doppelte Puffer."
     },
     "check_running": {
       "message": "Es läuft schon eine Prüfung."
     },
     "not_loaded": {
-      "message": "Die NIBE Startwert-Automatik ist nicht geladen."
+      "message": "Die NIBE Startwert-Automatik ist nicht geladen. Prüfe sie unter „Geräte & Dienste“."
     }
   },
   "issues": {

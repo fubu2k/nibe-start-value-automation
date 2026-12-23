@@ -59,7 +59,7 @@ def test_guide_values() -> None:
         (60, 0.0, "✅"),
         (50, 0.0, "⚠️"),
         (40, 0.0, "❗"),
-        # Mild weather: short runs are hard to avoid, only harmful ones are red.
+        # Mild weather: short runs are hard to avoid, only below 10 minutes is red.
         (40, 8.0, "⚠️"),
         (75, 8.0, "✅"),
         (8, 8.0, "❗"),
@@ -110,6 +110,45 @@ def test_monitoring_values() -> None:
     assert "anheben" in checks(Values(room_7d=20.2))[0].hint
     assert rate(alarm=True) == {"Alarm der Wärmepumpe": "❗"}
     assert rate(kwh_per_kd=0.62) == {"Strom pro Heizgradtag (Monat)": "ℹ️"}
+
+
+@pytest.mark.parametrize(
+    ("recorded", "every", "shown"),
+    [
+        (0, 14, False),
+        (13, 14, False),
+        (14, 14, False),
+        (15, 14, True),
+        # A shorter interval does not warn earlier, a longer one warns later.
+        (13, 7, False),
+        (14, 30, False),
+        (30, 30, False),
+        (31, 30, True),
+    ],
+)
+def test_legionella_protection_not_detected(
+    recorded: int, every: int, shown: bool
+) -> None:
+    """Without a heat-up in more than 14 days of readings, the row warns."""
+    rows = checks(Values(legionella_recorded_days=recorded, legionella_every=every))
+    assert bool(rows) is shown
+    for row in rows:
+        assert row.as_dict()["icon"] == "⚠️"
+        assert row.value == "noch nicht erkannt"
+        assert "Menü 2.9.1" in row.hint
+        assert "BT6" in row.hint
+        assert "Konfigurieren → Quellen" in row.hint
+        # It is only shown, the traffic light stays green.
+        assert describe(rows=rows)[0] is Level.GOOD
+
+
+def test_legionella_protection_detected() -> None:
+    """Once a heat-up was found, its age counts."""
+    (row,) = checks(Values(legionella_days=3.0, legionella_recorded_days=60))
+    assert (row.value, row.level) == ("vor 3,0 Tagen", Level.GOOD)
+    (row,) = checks(Values(legionella_days=20.0))
+    assert row.level is Level.NOTICE
+    assert describe(rows=[row])[0] is Level.GOOD
 
 
 @pytest.mark.parametrize("spread", [0.5, 2.0, 4.0, 12.0])
@@ -253,7 +292,7 @@ def test_sentences() -> None:
     rows = checks(Values(cold_per_day=25))
     level, text = describe(rows=rows)
     assert level is Level.PROBLEM
-    assert "springt öfter aus dem Stillstand an als nötig" in text
+    assert "springt öfter an als unser Ziel von 12 Mal am Tag" in text
     warm = checks(Values(room=22.5))
     assert describe(rows=warm)[0] is Level.GOOD
     cold = checks(Values(room=16.0))
@@ -381,7 +420,7 @@ async def test_overview(
     assert "Sparschwein" in rendered[2]
     assert "Erdwärme (Sole/Wasser)" in rendered[3]
     # Every value that is off is explained below the light and comes first.
-    assert "**Raumtemperatur: 22,4 °C** · Wunsch 21,0 °C. Jedes" in rendered[0]
+    assert "**Raumtemperatur: 22,4 °C** · Wunsch 21,0 °C. Ein Grad" in rendered[0]
     assert "**Nebenbei:**" in rendered[0]
     first = next(line for line in rendered[1].splitlines() if "°C" in line)
     assert first.startswith("| Raumtemperatur")

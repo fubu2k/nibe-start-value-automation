@@ -4,16 +4,20 @@ Free of Home Assistant imports. The texts are meant for people without technical
 background. They appear on the dashboard in German or English.
 
 Sources of the guide values:
-- Room temperature: compared with the temperature the user wants. Every degree
-  more costs about 6 % heating energy (Umweltbundesamt).
+- Room temperature: compared with the temperature the user wants. As a rule of
+  thumb, one degree more costs about 6 % more heating energy (Umweltbundesamt).
+  The share can be higher in very well insulated houses.
 - Performance factor: Fraunhofer ISE field test 2025 in existing buildings,
   annual mean 3.4 for air-to-water and 4.3 for brine-to-water (ground source).
-  For water-to-water (ground water) there is no comparable field test, the trade
-  press names 4.5 to 5.0.
-- Starts: manufacturer information, 10 to 15 starts a day count as healthy.
-- Runtime per cold start: below 10 minutes is proven harmful. The goal is set
-  by the user, 45 minutes at least and 60 minutes by default.
-- Cold starts per year: Fraunhofer ISE, 90 % of the plants below 5,500.
+  For water-to-water (ground water) there is no reliable reference value.
+- Cold starts per day: up to 12 is our own target.
+- Runtime per cold start: runs below 10 minutes need more electricity and put
+  strain on the compressor. The 10 minutes are our own target. The goal is set by
+  the user, 45 minutes at least and 60 minutes by default (our own targets too).
+- Cold starts per year: Fraunhofer ISE, 90 % of the plants below 5,500, measured
+  in existing buildings.
+- Hot water of at least 38 °C and legionella protection every 14 days: our own
+  targets, adjustable.
 - Spread 5 to 7 K at the heat output under design conditions, so on the coldest
   day (BWP, Leitfaden Hydraulik). A smaller spread is normal at low output. The
   limit between low and high output, 3 to 5 K and 3 to 8 K are our own values.
@@ -38,6 +42,7 @@ from .const import (
     DEFAULT_HIGH_OUTPUT_FROM,
     DEFAULT_MILD_DEFROST_LIMIT,
     DEFROST_LONG_MINUTES,
+    LEGIONELLA_MIN_DAYS,
 )
 from .logic import CheckResult
 from .texts import GERMAN, Texts
@@ -66,15 +71,18 @@ class CurveAdvice(StrEnum):
     SPREAD_HEAT = "spread_heat"
 
 
-# Guide values: (good up to / from, still acceptable up to / from)
+# Guide values: (good up to / from, still acceptable up to / from). The starts per
+# day are our own targets.
 STARTS_GOOD, STARTS_ACCEPTABLE = 12, 20
 # Kelvin around the temperature the user wants
 ROOM_GOOD = 1.0
 ROOM_ACCEPTABLE = 2.0
-# Fraunhofer ISE field test: 90 % of the plants stay below 5,500 starts a year.
+# Fraunhofer ISE field test in existing buildings: 90 % of the plants stay below
+# 5,500 starts a year.
 STARTS_PER_YEAR, STARTS_PER_YEAR_HIGH = 5500, 8000
 DAYS_PER_YEAR = 365
-# Runs below 10 minutes harm the compressor (EA Technology, BWP).
+# Runs below 10 minutes need more electricity and put strain on the compressor. The
+# 10 minutes are our own target.
 RUNTIME_HARMFUL = 10
 # Our own values for defrosts in mild weather: still fine on one day, and unusual
 # within 14 days if it is even warmer than the limit from the settings.
@@ -112,29 +120,39 @@ class PumpType:
     source: tuple[str, str]
 
 
+# The soft hyphen (\u00ad) keeps the table on the overview narrow enough.
 # Daily values in winter are lower than the annual mean, especially with outdoor
 # air as source. The limits are therefore below the annual mean.
 PUMP_TYPES = {
     "air_water": PumpType(
         ("Luft/Wasser", "Air to water"),
-        ("3,4 im Jahresmittel", "3.4 as a yearly average"),
+        (
+            "3,4 im Jahresmittel in Bestands\u00adhäusern",
+            "3.4 as a yearly average in existing houses",
+        ),
         3.0,
         2.0,
         ("Fraunhofer ISE, Feldtest 2025", "Fraunhofer ISE, field test 2025"),
     ),
     "brine_water": PumpType(
         ("Erdwärme (Sole/Wasser)", "Ground source (brine to water)"),
-        ("4,3 im Jahresmittel", "4.3 as a yearly average"),
+        (
+            "4,3 im Jahresmittel in Bestands\u00adhäusern",
+            "4.3 as a yearly average in existing houses",
+        ),
         3.8,
         3.0,
         ("Fraunhofer ISE, Feldtest 2025", "Fraunhofer ISE, field test 2025"),
     ),
     "water_water": PumpType(
         ("Grundwasser (Wasser/Wasser)", "Ground water (water to water)"),
-        ("4,5 bis 5,0 im Jahresmittel", "4.5 to 5.0 as a yearly average"),
+        ("kein gesicherter Vergleichswert", "no reliable reference value"),
         4.0,
         3.2,
-        ("Fachpresse, kein großer Feldtest", "Trade press, no large field test"),
+        (
+            "kein gesicherter Vergleichswert für Grundwasser",
+            "no reliable reference value for ground water",
+        ),
     ),
 }
 COLD_ZONE = 2
@@ -158,7 +176,8 @@ class Check:
     # None: shown for information, without a guide value
     level: Level | None
     hint: str
-    # Comfort is a matter of taste: only a clear deviation colors the light.
+    # Comfort is a matter of taste: only a clear deviation colors the light. The
+    # legionella protection uses this too, so it never turns the light yellow.
     comfort: bool = False
 
     def as_dict(self) -> dict[str, Any]:
@@ -233,6 +252,8 @@ class Values:
     hot_water_min: float = 38.0
     legionella_days: float | None = None
     legionella_every: int = 14
+    # Full days with readings of BT6, the sensor that shows the heat-up
+    legionella_recorded_days: int = 0
     hot_water_share: float | None = None
     kwh_per_kd: float | None = None
     kwh_per_kd_previous: float | None = None
@@ -243,9 +264,9 @@ class Values:
 def _runtime(values: Values, t: Texts) -> Check | None:
     """Rate the runtime per cold start, staggered by the weather.
 
-    Below 10 minutes harms the compressor, that is proven. Everything above is a
-    question of efficiency. In mild weather the house needs little heat and
-    short runs are hard to avoid, so they are only a notice there.
+    Runs below 10 minutes need more electricity and put strain on the compressor.
+    That limit is our own target. In mild weather the house needs little heat and
+    short runs are hard to avoid, so longer ones are only a notice there.
     """
     length = values.run_length
     if length is None:
@@ -255,9 +276,11 @@ def _runtime(values: Values, t: Texts) -> Check | None:
         level = Level.PROBLEM
         hint = t(
             f"Ein Lauf dauert im Schnitt nur {_hours(length, t)}. So kurze Läufe "
-            "schaden dem Verdichter.",
-            f"On average, a run lasts only {_hours(length, t)}. Runs this short harm "
-            "the compressor.",
+            "brauchen mehr Strom und belasten den Verdichter. Ein tieferer Startwert "
+            "(z. B. 20 GM weniger) verlängert die Läufe.",
+            f"On average, a run lasts only {_hours(length, t)}. Runs this short need "
+            "more electricity and put strain on the compressor. A lower start value "
+            "(e.g. by 20 DM) makes the runs longer.",
         )
     elif length >= values.runtime_good:
         level, hint = Level.GOOD, ""
@@ -268,13 +291,16 @@ def _runtime(values: Values, t: Texts) -> Check | None:
             f"On average, a run lasts {_hours(length, t)}. ",
         ) + (
             t(
-                "Bei mildem Wetter ist das kaum zu vermeiden.",
-                "In mild weather this is hard to avoid.",
+                "Bei mildem Wetter ist das kaum zu vermeiden. Du musst nichts tun.",
+                "In mild weather this is hard to avoid. You do not have to do "
+                "anything.",
             )
             if mild
             else t(
-                f"Ziel sind {_hours(values.runtime_good, t)}.",
-                f"The target is {_hours(values.runtime_good, t)}.",
+                f"Ziel: {_hours(values.runtime_good, t)}. Ein etwas tieferer "
+                "Startwert verlängert die Läufe.",
+                f"Target: {_hours(values.runtime_good, t)}. A slightly lower start "
+                "value makes the runs longer.",
             )
         )
     else:
@@ -324,10 +350,12 @@ def _starts(values: Values, t: Texts) -> list[Check]:
             t(f"bis {STARTS_GOOD}", f"up to {STARTS_GOOD}"),
             _rate(per_day <= STARTS_GOOD, per_day <= STARTS_ACCEPTABLE),
             t(
-                "Die Wärmepumpe springt öfter aus dem Stillstand an als nötig. "
-                "Das kostet Lebensdauer.",
-                "The heat pump starts from standstill more often than "
-                "necessary. That shortens its life.",
+                f"Die Wärmepumpe springt öfter an als unser Ziel von {STARTS_GOOD} "
+                "Mal am Tag. Jeder Start belastet den Verdichter. Ein tieferer "
+                "Startwert senkt die Zahl.",
+                "The heat pump starts more often than our own target of "
+                f"{STARTS_GOOD} times a day. Every start puts strain on the "
+                "compressor. A lower start value brings the number down.",
             ),
         ),
         Check(
@@ -342,10 +370,12 @@ def _starts(values: Values, t: Texts) -> list[Check]:
             ),
             _rate(per_year <= STARTS_PER_YEAR, per_year <= STARTS_PER_YEAR_HIGH),
             t(
-                "Mehr Starts als bei 9 von 10 Anlagen im Feldtest. Längere Läufe "
-                "senken die Zahl.",
-                "More starts than 9 out of 10 systems in the field test. Longer "
-                "runs bring the number down.",
+                "Mehr Starts als bei 9 von 10 Anlagen im Feldtest (gemessen in "
+                "Bestandshäusern). Ein tieferer Startwert verlängert die Läufe "
+                "und senkt die Zahl.",
+                "More starts than 9 out of 10 systems in the field test (measured "
+                "in existing houses). A lower start value makes the runs longer "
+                "and brings the number down.",
             ),
         ),
     ]
@@ -522,11 +552,24 @@ def _comfort(values: Values, t: Texts) -> list[Check]:
                     abs(diff) <= ROOM_ACCEPTABLE,
                 ),
                 t(
-                    "Jedes Grad mehr kostet rund 6 % mehr Heizenergie.",
-                    "Each extra degree costs about 6 % more heating energy.",
+                    "Ein Grad mehr kostet als Faustregel rund 6 % mehr Heizenergie "
+                    "(Umweltbundesamt). In sehr gut gedämmten Häusern kann der "
+                    "Anteil höher sein, die Strommenge ist aber klein. Ist es dir "
+                    "zu warm, beachte die Zeile „Heizkurve“.",
+                    "As a rule of thumb, one degree more costs about 6 % more "
+                    "heating energy (German Environment Agency). In very well "
+                    "insulated houses the share can be higher, but the amount of "
+                    "electricity is small. If it is too warm for you, see the row "
+                    "“Heating curve”.",
                 )
                 if diff > 0
-                else t("Es ist kühler als gewünscht.", "It is cooler than you want."),
+                else t(
+                    "Es ist kühler als gewünscht. Prüfe, ob Thermostate zu oder "
+                    "Fenster offen sind. Bleibt es so, beachte die Zeile „Heizkurve“.",
+                    "It is cooler than you want. Check whether thermostats are closed "
+                    "or windows are open. If it stays like this, see the row "
+                    "“Heating curve”.",
+                ),
                 comfort=True,
             )
         )
@@ -652,12 +695,13 @@ def _efficiency(values: Values, t: Texts) -> list[Check]:
             )
             hint = t(
                 f"Bei gleicher Außentemperatur ({band}) arbeitet die Anlage "
-                f"{abs(change):.0%} schlechter als früher. Filter, Lamellen und "
-                "Heizkurve prüfen.",
+                f"{abs(change):.0%} schlechter als früher. Prüfe den "
+                "Schmutzfilter, die Lamellen (Blechrippen) am Außengerät und die "
+                "Heizkurve. Bleibt es so, frag deinen Heizungsbauer.",
                 f"At the same outdoor temperature ({band}), the system works "
-                f"{abs(change):.0%} worse than before. Check filter, fins and "
-                "heating "
-                "curve.",
+                f"{abs(change):.0%} worse than before. Check the dirt filter, "
+                "the fins (thin metal plates) of the outdoor unit and the heating "
+                "curve. If it stays like this, ask your heating installer.",
             )
         rows.append(
             Check(
@@ -706,9 +750,13 @@ def _add_heat(values: Values, t: Texts) -> list[Check]:
                 "0 h",
                 Level.GOOD if values.add_heat_hours == 0 else Level.NOTICE,
                 t(
-                    "Der elektrische Heizstab hilft aus. Er braucht viel Strom.",
-                    "The electric immersion heater is helping out. It uses a "
-                    "lot of electricity.",
+                    "Der elektrische Heizstab hat heute mitgeheizt. Er braucht viel "
+                    "Strom. Beim Legionellenschutz ist das normal. Sonst prüfe "
+                    "Startwert und Heizkurve.",
+                    "The electric immersion heater has helped with the heating "
+                    "today. It uses a lot of electricity. During the legionella "
+                    "protection this is normal. Otherwise check the start value and "
+                    "the heating curve.",
                 ),
             )
         )
@@ -724,11 +772,12 @@ def _add_heat(values: Values, t: Texts) -> list[Check]:
                 t(f"mind. {MARGIN_GOOD} GM", f"at least {MARGIN_GOOD} DM"),
                 _rate(margin >= MARGIN_GOOD, margin >= MARGIN_PROBLEM),
                 t(
-                    "Die Gradminuten kamen dem Einsatzpunkt des Heizstabs nahe. "
-                    "Den kalten Startwert nicht weiter absenken.",
-                    "The degree minutes came close to the point where the "
-                    "additional heat starts. Do not lower the start value for "
-                    "cold weather any further.",
+                    "Die Gradminuten (Minuspunkte) kamen dem Punkt nahe, an dem der "
+                    "elektrische Heizstab anspringt. Stell den Startwert für kaltes "
+                    "Wetter nicht noch tiefer.",
+                    "The degree minutes (minus points) came close to the point where "
+                    "the electric immersion heater starts. Do not lower the start "
+                    "value for cold weather any further.",
                 ),
             )
         )
@@ -789,8 +838,8 @@ def _spread_high(values: Values, spread: float, t: Texts) -> Check:
     elif spread < SPREAD_ACCEPTABLE[0]:
         level = Level.NOTICE
         hint = t(
-            "Die Spreizung ist klein, obwohl die Wärmepumpe viel leistet. Prüfe, ob "
-            "die Heizungspumpe auf Automatik steht.",
+            "Die Spreizung (Vorlauf minus Rücklauf) ist klein, obwohl die Wärmepumpe "
+            "viel leistet. Prüfe, ob die Heizungspumpe auf Automatik steht.",
             "The difference between supply and return is small although the heat "
             "pump delivers a lot. Check that the heating pump is on automatic.",
         )
@@ -800,14 +849,15 @@ def _spread_high(values: Values, spread: float, t: Texts) -> Check:
         flow = _rate_flow(values)
         hint = (
             t(
-                "Die Spreizung ist groß, aber es fließt genug Wasser. Beobachte, ob "
-                "das so bleibt.",
+                "Die Spreizung (Vorlauf minus Rücklauf) ist groß, aber es fließt "
+                "genug Wasser. Bleibt es mehrere Tage so, frag deinen Heizungsbauer.",
                 "The difference between supply and return is large, but enough water "
-                "is flowing. Watch whether it stays that way.",
+                "is flowing. If it stays like this for several days, ask your heating "
+                "installer.",
             )
             if flow is Level.GOOD
             else t(
-                "Die Spreizung ist groß. ",
+                "Die Spreizung (Vorlauf minus Rücklauf) ist groß. ",
                 "The difference between supply and return is large. ",
             )
             + _too_little_water(t, measured=flow is not None)
@@ -885,9 +935,11 @@ def _hot_water(values: Values, t: Texts) -> list[Check]:
                 Level.GOOD if top >= values.hot_water_min else Level.NOTICE,
                 t(
                     "Das Warmwasser ist gerade knapp. Meist lädt die Anlage "
-                    "gleich nach.",
+                    "gleich nach. Bleibt es länger als 2 Stunden so, prüfe die "
+                    "Warmwasser-Einstellungen in der myUplink-App.",
                     "There is little hot water left right now. Usually the heat "
-                    "pump makes more soon.",
+                    "pump makes more soon. If it stays like this for more than 2 "
+                    "hours, check the hot water settings in the myUplink app.",
                 ),
                 comfort=True,
             )
@@ -904,11 +956,43 @@ def _hot_water(values: Values, t: Texts) -> list[Check]:
                 ),
                 Level.GOOD if days <= values.legionella_every else Level.NOTICE,
                 t(
-                    "Der Speicher war länger nicht heiß genug. Periodische Erhöhung "
-                    "(Menü 2.9.1) prüfen.",
-                    "The tank has not been hot enough for a while. Check the "
-                    "periodic increase (menu 2.9.1).",
+                    "Der Speicher war länger nicht heiß genug, um Legionellen "
+                    "(Bakterien) abzutöten. Prüfe, ob die periodische Erhöhung "
+                    "eingeschaltet ist (Menü 2.9.1).",
+                    "The tank has not been hot enough for a while to kill legionella "
+                    "(bacteria). Check whether the periodic increase is turned on "
+                    "(menu 2.9.1).",
                 ),
+                comfort=True,
+            )
+        )
+    elif values.legionella_recorded_days > max(
+        LEGIONELLA_MIN_DAYS, values.legionella_every
+    ):
+        rows.append(
+            Check(
+                t("Legionellenschutz zuletzt", "Last legionella protection"),
+                t("noch nicht erkannt", "not detected yet"),
+                t(
+                    f"alle {values.legionella_every} Tage",
+                    f"every {values.legionella_every} days",
+                ),
+                Level.NOTICE,
+                t(
+                    "In den Aufzeichnungen war der Speicher noch nie heiß genug, um "
+                    "Legionellen (Bakterien) abzutöten. Prüfe, ob die periodische "
+                    "Erhöhung eingeschaltet ist (Menü 2.9.1). Prüfe auch, ob "
+                    "der richtige Fühler gewählt ist (Warmwasser laden, BT6). Du "
+                    "findest ihn in der Integration unter Konfigurieren → Quellen, "
+                    "Auswertung und Wetterprognose.",
+                    "In the recorded readings, the tank has never been hot enough to "
+                    "kill legionella (bacteria). Check whether the periodic increase "
+                    "is turned on (menu 2.9.1). Also check whether the right sensor "
+                    "is selected (hot water charging, BT6). You find it in the "
+                    "integration under Configure → Sources, evaluation and weather "
+                    "forecast.",
+                ),
+                comfort=True,
             )
         )
     if values.hot_water_share is not None:
@@ -1040,10 +1124,15 @@ _STATUS_TEXTS: dict[CheckResult, tuple[Level, tuple[str, str]]] = {
     CheckResult.MISSING_DATA: (
         Level.NOTICE,
         (
-            "Es fehlen gerade Messwerte. Deshalb ändert die Automatik nichts.",
+            (
+                "Es fehlen gerade Messwerte. Deshalb ändert die Automatik nichts. "
+                "Dauert das länger als eine Stunde, prüfe myUplink und die gewählten "
+                "Sensoren."
+            ),
             (
                 "Some readings are missing right now. That is why the automation "
-                "changes nothing."
+                "changes nothing. If this lasts longer than an hour, check myUplink "
+                "and the selected sensors."
             ),
         ),
     ),
@@ -1053,11 +1142,13 @@ _STATUS_TEXTS: dict[CheckResult, tuple[Level, tuple[str, str]]] = {
             (
                 (
                     "Einige Messwerte passen nicht zusammen. Deshalb ändert die "
-                    "Automatik nichts. Meist regelt sich das von selbst."
+                    "Automatik nichts. Meist regelt sich das von selbst. "
+                    "Dauert es länger als einen Tag, prüfe die gewählten Sensoren."
                 ),
                 (
                     "Some readings do not fit together. That is why the automation "
-                    "changes nothing. This usually sorts itself out."
+                    "changes nothing. This usually sorts itself out. If "
+                    "it lasts longer than a day, check the selected sensors."
                 ),
             )
         ),

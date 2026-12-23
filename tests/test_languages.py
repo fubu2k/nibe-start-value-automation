@@ -171,6 +171,7 @@ def every_values() -> Iterator[Values]:
             )
     yield Values(cop_month=3.0, cop_band=0, room_7d=21.0)
     yield Values(defrost_longest=5.0, defrosts_measured=1)
+    yield Values(legionella_recorded_days=15)
     # A warm house with a reference room that is too cool
     yield Values(room_7d=23.0, reference_room=18.0)
     yield Values(spread_high=4.0, spread_high_minutes=10)
