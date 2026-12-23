@@ -72,7 +72,9 @@ The automation checks twice a day. It rarely changes something, and that is on p
 
 Say how warm you want it. The overview then tells you whether it is too warm or too cool. This is only a comparison, the heat pump does not change because of it.
 
-A new setup uses the room sensor of your heat pump (BT50) by itself if it is turned on in myUplink. You can also choose another sensor. If you like, add a second room with its own temperature, for example the bathroom. This is the **reference room**.
+A new setup uses the room sensor of your heat pump (BT50) by itself if it is turned on in myUplink. You can also choose another sensor.
+
+**Reference room (optional):** Choose the room that should be the warmest and that gets too cool first when all valves are fully open. Often this is the bathroom. If it is warm enough there, it is usually warm enough in the other rooms too. The room is only shown and does not change anything on the heat pump. It is not the room that happens to be the warmest right now. Sun, a stove or many devices distort the reading. You set its wanted temperature with its own slider. If the room is too cool, the overview tells you [what to do step by step](docs/guide.md#reference-room).
 
 ### 6. History: what did the heat pump do?
 

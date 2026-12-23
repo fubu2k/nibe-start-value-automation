@@ -13,7 +13,14 @@ from homeassistant.helpers.template import Template
 
 from custom_components.nibe_gm.dashboard_config import async_build_dashboard
 from custom_components.nibe_gm.logic import CheckResult
-from custom_components.nibe_gm.ratings import Level, Values, checks, summary
+from custom_components.nibe_gm.ratings import (
+    CurveAdvice,
+    Level,
+    Values,
+    checks,
+    curve_advice,
+    summary,
+)
 
 from .conftest import HeatPump
 from .test_control import setup, value
@@ -265,11 +272,83 @@ def test_reference_room() -> None:
     assert rate(reference_room=24.5, reference_room_target=23.0) == {name: "⚠️"}
     cold = checks(Values(reference_room=12.0, reference_room_target=23.0))
     assert cold[0].as_dict()["icon"] == "⚠️"
-    assert "höher" in cold[0].hint
-    assert "Heizkreisverteiler" in cold[0].hint
+    assert cold[0].hint == (
+        "Dieser Raum ist kühler als gewünscht. 1. Sind die Ventile in diesem Raum "
+        "ganz offen? 2. Sind andere Räume zu warm, dreh sie am Heizkreisverteiler "
+        "etwas zu. Dann fließt hier mehr Wasser. Dabei muss insgesamt genug Wasser "
+        "fließen. 3. Reicht das nicht, heb die Heizkurve um 1 an. Warte nach jedem "
+        "Schritt ein bis zwei Tage."
+    )
     warm = checks(Values(reference_room=26.0, reference_room_target=23.0))
     assert "Heizkreisverteiler" not in warm[0].hint
     assert describe(rows=cold)[0] is Level.GOOD
+
+
+@pytest.mark.parametrize(
+    ("house", "reference", "advice", "words"),
+    [
+        # No reference room: only the house counts.
+        (22.0, None, CurveAdvice.LOWER, "um 1 senken prüfen"),
+        # The reference room fits, also exactly at the limit.
+        (22.0, 23.0, CurveAdvice.LOWER, "um 1 senken prüfen"),
+        (22.0, 22.0, CurveAdvice.LOWER, "um 1 senken prüfen"),
+        # Too cool in a warm house: lowering would make it worse.
+        (22.0, 21.9, CurveAdvice.SPREAD_HEAT, "Verteile zuerst die Wärme besser"),
+        (21.5, 20.0, CurveAdvice.SPREAD_HEAT, "Verteile zuerst die Wärme besser"),
+        # Too cool in a cool house or in a house that fits
+        (20.0, 20.0, CurveAdvice.RAISE, "um 1 anheben prüfen"),
+        (21.0, 20.0, CurveAdvice.OK, ""),
+        # Too warm: does not change the advice for the house.
+        (22.0, 25.0, CurveAdvice.LOWER, "um 1 senken prüfen"),
+        (20.0, 25.0, CurveAdvice.RAISE, "um 1 anheben prüfen"),
+    ],
+)
+def test_heating_curve_with_reference_room(
+    house: float, reference: float | None, advice: CurveAdvice, words: str
+) -> None:
+    """A reference room that is too cool prevents only the advice to lower."""
+    assert curve_advice(house, 21.0, reference, 23.0) is advice
+    rows = checks(
+        Values(
+            room_7d=house,
+            room_target=21.0,
+            reference_room=reference,
+            reference_room_target=23.0,
+        )
+    )
+    hint = next(row.hint for row in rows if row.name.startswith("Heizkurve"))
+    assert words in hint
+    assert bool(hint) == bool(words)
+    if advice is not CurveAdvice.LOWER:
+        assert "um 1 senken" not in hint
+    # Never "raise the curve" for the reference room in a house that is too warm
+    if reference is not None and reference < 22.0:
+        room_hint = rows[-1].hint
+        assert "2. Sind andere Räume zu warm" in room_hint
+        warm_house = advice is CurveAdvice.SPREAD_HEAT
+        assert ("heb die Heizkurve um 1 an" in room_hint) is not warm_house
+        assert room_hint.endswith("Warte nach jedem Schritt ein bis zwei Tage.")
+    # Comfort never colors the light here.
+    assert describe(rows=rows)[0] is Level.GOOD
+
+
+def test_no_curve_advice_without_room() -> None:
+    """The reference room alone says nothing about the heating curve."""
+    assert curve_advice(None, 21.0, 15.0, 23.0) is None
+
+
+def test_heating_curve_menu() -> None:
+    """The menu number is named for both NIBE series."""
+    for room in (20.0, 22.0):
+        (row,) = checks(Values(room_7d=room))
+        assert "Heizkurve (VVM 320: Menü 1.9.1.1, S-Serie: Menü 1.30.1)" in row.hint
+
+
+@pytest.mark.parametrize("reference", [22.0, 22.5, 23.0, 24.0])
+def test_no_hint_for_a_reference_room_that_fits(reference: float) -> None:
+    """A row that is fine carries no advice, also not in the attributes."""
+    (row,) = checks(Values(reference_room=reference, reference_room_target=23.0))
+    assert (row.level, row.hint) == (Level.GOOD, "")
 
 
 async def test_overview(

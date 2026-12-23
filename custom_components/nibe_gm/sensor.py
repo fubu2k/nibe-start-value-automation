@@ -40,7 +40,7 @@ from .const import (
 from .coordinator import DecisionBasis, Monitoring, NibeGmConfigEntry, NibeGmData
 from .entity import NibeGmEntity
 from .logic import CheckResult
-from .ratings import PUMP_TYPES
+from .ratings import PUMP_TYPES, CurveAdvice
 
 PARALLEL_UPDATES = 0
 
@@ -393,8 +393,14 @@ def _minutes(
     )
 
 
-# Step of the heating curve: -1 lower, +1 raise
-CURVE_HINTS = {-1: "lower", 0: "ok", 1: "raise"}
+# States of the heating curve sensor. The curve itself is fine while the heat only
+# has to be spread better.
+CURVE_STATES = {
+    CurveAdvice.LOWER: "lower",
+    CurveAdvice.OK: "ok",
+    CurveAdvice.SPREAD_HEAT: "ok",
+    CurveAdvice.RAISE: "raise",
+}
 MONITORING_SENSORS: tuple[NibeGmSensorDescription, ...] = (
     _gm("add_heat_threshold", lambda data: data.add_heat_threshold, None),
     _gm("add_heat_margin", lambda data: data.add_heat_margin, CONF_DEGREE_MINUTES),
@@ -485,10 +491,10 @@ MONITORING_SENSORS: tuple[NibeGmSensorDescription, ...] = (
     ),
     _monitored(
         "heating_curve",
-        lambda data: CURVE_HINTS[data.curve_step] if data.room_7d is not None else None,
+        lambda data: CURVE_STATES[data.curve_advice] if data.curve_advice else None,
         CONF_ROOM,
         device_class=SensorDeviceClass.ENUM,
-        options=list(CURVE_HINTS.values()),
+        options=list(dict.fromkeys(CURVE_STATES.values())),
     ),
     _monitored(
         "data_age",

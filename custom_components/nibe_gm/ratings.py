@@ -30,7 +30,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from enum import IntEnum
+from enum import IntEnum, StrEnum
 from typing import Any
 
 from .const import (
@@ -56,6 +56,16 @@ class Level(IntEnum):
         return ("good", "notice", "problem")[self]
 
 
+class CurveAdvice(StrEnum):
+    """What to do about the heating curve."""
+
+    LOWER = "lower"
+    OK = "ok"
+    RAISE = "raise"
+    # The house is too warm, but the reference room is too cool.
+    SPREAD_HEAT = "spread_heat"
+
+
 # Guide values: (good up to / from, still acceptable up to / from)
 STARTS_GOOD, STARTS_ACCEPTABLE = 12, 20
 # Kelvin around the temperature the user wants
@@ -73,6 +83,11 @@ MILD_DEFROSTS_ABOVE_LIMIT = 2
 # Defrosts needed before their length is rated (our own value)
 DEFROSTS_MIN_COUNT = 4
 CURVE_STEP = 0.5
+# Where to find the heating curve. The menu differs between the NIBE series.
+CURVE_MENU = (
+    "VVM 320: Menü 1.9.1.1, S-Serie: Menü 1.30.1",
+    "VVM 320: menu 1.9.1.1, S series: menu 1.30.1",
+)
 # Same outdoor band, compared with earlier months
 COP_DROP_NOTICE, COP_DROP_PROBLEM = 0.05, 0.15
 # Distance of the lowest degree minutes to the start of the add heat
@@ -433,6 +448,61 @@ def _defrost_length(values: Values, longest: float, t: Texts) -> Check:
     )
 
 
+def curve_advice(
+    room_7d: float | None,
+    room_target: float,
+    reference_room: float | None,
+    reference_room_target: float,
+) -> CurveAdvice | None:
+    """Decide what to do about the heating curve. None without a room mean.
+
+    The only place for this decision: the sensor and the ratings both use it. The
+    house decides. The reference room only prevents the advice to lower the curve
+    while that room is already too cool.
+    """
+    if room_7d is None:
+        return None
+    diff = room_7d - room_target
+    if diff <= -CURVE_STEP:
+        return CurveAdvice.RAISE
+    if diff < CURVE_STEP:
+        return CurveAdvice.OK
+    if (
+        reference_room is not None
+        and reference_room - reference_room_target < -ROOM_GOOD
+    ):
+        return CurveAdvice.SPREAD_HEAT
+    return CurveAdvice.LOWER
+
+
+def _curve_hint(advice: CurveAdvice, t: Texts) -> str:
+    """Explain the advice for the heating curve."""
+    menu = t(*CURVE_MENU)
+    if advice is CurveAdvice.LOWER:
+        return t(
+            f"Es ist im Schnitt wärmer als gewünscht. Heizkurve ({menu}) "
+            "um 1 senken prüfen. Das spart Strom.",
+            "On average it is warmer than you want. Check lowering the "
+            f"heating curve ({menu}) by 1. That saves electricity.",
+        )
+    if advice is CurveAdvice.RAISE:
+        return t(
+            f"Es ist im Schnitt kühler als gewünscht. Heizkurve ({menu}) "
+            "um 1 anheben prüfen, nicht den Startwert ändern.",
+            "On average it is cooler than you want. Check raising the "
+            f"heating curve ({menu}) by 1. Do not change the start "
+            "value for this.",
+        )
+    if advice is CurveAdvice.SPREAD_HEAT:
+        return t(
+            "Das Haus ist warm genug, der Referenzraum aber zu kühl. Verteile "
+            "zuerst die Wärme besser, bevor du die Heizkurve senkst.",
+            "The house is warm enough, but the reference room is too cool. "
+            "Distribute the heat better first, before you lower the heating curve.",
+        )
+    return ""
+
+
 def _comfort(values: Values, t: Texts) -> list[Check]:
     """Rate the room temperature and give the heating curve hint."""
     rows = []
@@ -460,27 +530,13 @@ def _comfort(values: Values, t: Texts) -> list[Check]:
                 comfort=True,
             )
         )
-    if values.room_7d is not None:
-        diff = values.room_7d - values.room_target
-        if diff >= CURVE_STEP:
-            level = Level.NOTICE
-            hint = t(
-                "Es ist im Schnitt wärmer als gewünscht. Heizkurve (Menü 1.30.1) "
-                "um 1 senken prüfen. Das spart Strom.",
-                "On average it is warmer than you want. Check lowering the "
-                "heating curve (menu 1.30.1) by 1. That saves electricity.",
-            )
-        elif diff <= -CURVE_STEP:
-            level = Level.NOTICE
-            hint = t(
-                "Es ist im Schnitt kühler als gewünscht. Heizkurve (Menü 1.30.1) "
-                "um 1 anheben prüfen, nicht den Startwert ändern.",
-                "On average it is cooler than you want. Check raising the "
-                "heating curve (menu 1.30.1) by 1. Do not change the start "
-                "value for this.",
-            )
-        else:
-            level, hint = Level.GOOD, ""
+    advice = curve_advice(
+        values.room_7d,
+        values.room_target,
+        values.reference_room,
+        values.reference_room_target,
+    )
+    if values.room_7d is not None and advice is not None:
         rows.append(
             Check(
                 t("Heizkurve (Raum Ø 7 Tage)", "Heating curve (room Ø 7 days)"),
@@ -491,45 +547,69 @@ def _comfort(values: Values, t: Texts) -> list[Check]:
                     f"target {t.number(values.room_target)} °C ± "
                     f"{t.number(CURVE_STEP)}",
                 ),
-                level,
-                hint,
+                Level.GOOD if advice is CurveAdvice.OK else Level.NOTICE,
+                _curve_hint(advice, t),
                 comfort=True,
             )
         )
     if values.reference_room is not None:
-        rows.append(_reference_room(values.reference_room, values, t))
+        rows.append(_reference_room(values.reference_room, values, advice, t))
     return rows
 
 
-def _reference_room(room: float, values: Values, t: Texts) -> Check:
+def _too_cool_hint(advice: CurveAdvice | None, t: Texts) -> str:
+    """Say step by step what helps a reference room that is too cool.
+
+    In a house that is already too warm, raising the heating curve is no option.
+    """
+    steps = t(
+        "Dieser Raum ist kühler als gewünscht. 1. Sind die Ventile in diesem "
+        "Raum ganz offen? 2. Sind andere Räume zu warm, dreh sie am "
+        "Heizkreisverteiler etwas zu. Dann fließt hier mehr Wasser. Dabei muss "
+        "insgesamt genug Wasser fließen. ",
+        "This room is cooler than you want. 1. Are the valves in this room "
+        "fully open? 2. If other rooms are too warm, close them a little at the "
+        "heating manifold. Then more water flows here. Enough water has to flow "
+        "overall. ",
+    )
+    if advice is not CurveAdvice.SPREAD_HEAT:
+        steps += t(
+            "3. Reicht das nicht, heb die Heizkurve um 1 an. ",
+            "3. If that is not enough, raise the heating curve by 1. ",
+        )
+    return steps + t(
+        "Warte nach jedem Schritt ein bis zwei Tage.",
+        "Wait one to two days after each step.",
+    )
+
+
+def _reference_room(
+    room: float, values: Values, advice: CurveAdvice | None, t: Texts
+) -> Check:
     """Compare the reference room with its own target.
 
     It never gets worse than a notice, so it does not change the traffic light.
     """
     target = values.reference_room_target
     diff = room - target
-    return Check(
-        t("Referenzraum (Ø 24 h)", "Reference room (Ø 24 h)"),
-        f"{t.number(room)} °C",
-        t(f"Wunsch {t.number(target)} °C", f"target {t.number(target)} °C"),
-        Level.GOOD if abs(diff) <= ROOM_GOOD else Level.NOTICE,
-        t(
+    if abs(diff) <= ROOM_GOOD:
+        level, hint = Level.GOOD, ""
+    elif diff > 0:
+        level = Level.NOTICE
+        hint = t(
             "Dieser Raum ist wärmer als gewünscht. Stell zuerst den Thermostat in "
             "diesem Raum niedriger. Die Heizkurve wirkt auf das ganze Haus.",
             "This room is warmer than you want. Turn down the thermostat in this "
             "room first. The heating curve affects the whole house.",
         )
-        if diff > 0
-        else t(
-            "Dieser Raum ist kühler als gewünscht. Stell zuerst den Thermostat in "
-            "diesem Raum höher. Ist er schon ganz offen, prüfe den Durchfluss "
-            "für diesen Raum am Heizkreisverteiler. Die Heizkurve wirkt auf das "
-            "ganze Haus.",
-            "This room is cooler than you want. Turn up the thermostat in this "
-            "room first. If it is already fully open, check the water flow for "
-            "this room at the heating manifold. The heating curve affects the "
-            "whole house.",
-        ),
+    else:
+        level, hint = Level.NOTICE, _too_cool_hint(advice, t)
+    return Check(
+        t("Referenzraum (Ø 24 h)", "Reference room (Ø 24 h)"),
+        f"{t.number(room)} °C",
+        t(f"Wunsch {t.number(target)} °C", f"target {t.number(target)} °C"),
+        level,
+        hint,
         comfort=True,
     )
 

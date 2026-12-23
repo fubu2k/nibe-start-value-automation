@@ -65,7 +65,7 @@ The **Status** sensor shows what is stopping a write right now, for example "Hea
 | Defrosts in mild weather (above +7 °C) | for information only. ⚠️ with more than 3 on the same day, or from 2 above +10 °C in 14 days on ([why](#defrosts-in-mild-weather)) | our own values. The +10 °C are adjustable |
 | Room temperature | within 1 °C of the temperature you want ✅, more than 2 °C off ❗. You can adjust the wanted temperature, the 1 and 2 °C are fixed. Each extra degree costs about 6 % more heating energy | our own target. Heating energy: German Environment Agency (UBA) |
 | Reference room (average of 24 hours) | within 1 °C of the temperature you want for this room ✅, otherwise ⚠️. Does not change the traffic light | our own target |
-| Heating curve | 7-day room average within ± 0.5 °C of the temperature you want | |
+| Heating curve | 7-day room average within ± 0.5 °C of the temperature you want ([when the reference room is too cool](#reference-room)) | |
 | Performance factor | only compared with earlier months **at the same outdoor temperature**: down to −5 % ✅, down to −15 % ⚠️, worse ❗ | our own target |
 | Margin to the additional heat | smallest value of the day at least 300 DM, below 100 DM ❗ | NIBE: additional heat starts 700 DM below the start value |
 | Supply minus return at low output (below 50 Hz) | 3 to 5 K, for information only. Never a warning | our own value |
@@ -190,7 +190,7 @@ Under *Configure → Sources, evaluation and weather forecast* you can add more 
 | Heat output | performance factor = heat divided by electricity | "Heat capacity (EB101)" |
 | Additional heat | minutes and kWh of the immersion heater per day | "Power internal add. heat" |
 | Room temperature | comfort check and heating curve hint. A new setup uses the room sensor of the heat pump (BT50) by itself if one is connected | "Room temperature (BT50)" or your own sensor |
-| Reference room | a second room to keep an eye on, for example the bathroom. Only shown, with its own wanted temperature | your own sensor |
+| Reference room | the room that should be the warmest ([which room to choose](#reference-room)). Only shown, with its own wanted temperature | your own sensor |
 | Hot water charging and top | hot water evaluation and warning | "Hot water charging (BT6)", "Hot water top (BT7)" |
 | Legionella protection temperature | temperature of the regular heat-up | "Stop temp. per. increase" |
 | Heat pump alarm, number of active alarms | write protection, display and push message | "Alarm", "Alarms" |
@@ -256,11 +256,23 @@ With the sensors BT6 (charging) and BT7 (top), the integration shows how often a
 
 ### Heating curve
 
-If you added a room temperature, the integration compares the 7-day average with the temperature you want. If it is half a degree or more too warm, it suggests to check lowering the heating curve by 1. If it is too cold, it suggests raising it by 1 (menu 1.30.1). The integration never changes the heating curve itself.
+If you added a room temperature, the integration compares the 7-day average with the temperature you want. If it is half a degree or more too warm, it suggests to check lowering the heating curve by 1. If it is too cold, it suggests raising it by 1. You find the heating curve on the heat pump (VVM 320: menu 1.9.1.1, S series: menu 1.30.1). The integration never changes the heating curve itself.
 
 ### Reference room
 
-You can add the sensor of a second room, for example the bathroom. Without it, only the room temperature counts, usually the room sensor of the heat pump (BT50). The reference room has its own wanted temperature, because a bathroom is usually warmer than the rest of the house. The overview compares the average of the last 24 hours with it. If only this room is too warm or too cold, adjust its thermostat first. If the room is too cold although the thermostat is fully open, check the water flow for this room at the heating manifold. The value appears once there are 12 hours of readings, with the history of Home Assistant usually at once. The heating curve affects the whole house, so its hint only uses the room temperature above.
+The reference room is optional. Choose the room that should be the warmest and that gets too cool first when all valves are fully open. Often this is the bathroom. If it is warm enough there, it is usually warm enough in the other rooms too. The room is only shown and does not change anything on the heat pump. It is not the room that happens to be the warmest right now. Sun, a stove or many devices distort the reading.
+
+Without a reference room, only the room temperature counts, usually the room sensor of the heat pump (BT50). The reference room has its own wanted temperature. The overview compares the average of the last 24 hours with it. The value appears once there are 12 hours of readings, with the history of Home Assistant usually at once.
+
+**If the reference room is too cool** (more than 1 °C, our own value), go through these steps in this order. Wait one to two days after each step.
+
+1. Are the valves in this room fully open?
+2. If other rooms are too warm, close them a little at the heating manifold. Then more water flows here. Enough water has to flow overall ([minimum water flow](#supply-minus-return-and-the-water-flow)).
+3. If that is not enough, raise the heating curve by 1. The overview leaves this step out if the house is already too warm on average.
+
+**If the reference room is too warm,** turn down its thermostat first. The heating curve affects the whole house.
+
+**If the house is too warm on average, but the reference room is too cool,** the integration does not suggest lowering the heating curve, because that would make the reference room even cooler. It suggests distributing the heat better first. The sensor *Heating curve* then shows "fine". Apart from this case, the hint for the heating curve only uses the room temperature. The reference room never changes the start value or the traffic light.
 
 ### Change log
 

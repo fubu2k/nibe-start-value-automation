@@ -217,7 +217,7 @@
           "heat_output": "Heizleistung des Verdichters in kW, z. B. „Heat capacity (EB101)“. Damit gibt es die Arbeitszahl.",
           "add_heat": "Leistung des Heizstabs in kW.",
           "room": "Am einfachsten der Raumsensor der Wärmepumpe (BT50). Ein anderer Raum, der typisch für das Haus ist, geht auch.",
-          "reference_room": "Freiwillig: ein zweiter Raum, den du im Blick behalten willst, z. B. das Bad. Er wird nur angezeigt. Seine Wunschtemperatur stellst du im Dashboard unter „Einstellungen“ ein. Ohne ihn zählt nur die Raumtemperatur.",
+          "reference_room": "Freiwillig: Wähle den Raum, der am wärmsten sein soll und bei ganz offenen Ventilen als Erster zu kühl wird. Oft ist das das Bad. Reicht die Wärme dort, reicht sie meist auch in den anderen Räumen. Der Raum wird nur angezeigt und ändert nichts an der Wärmepumpe.",
           "hot_water_charging": "Fühler BT6 im Warmwasserspeicher. Daran erkennt die Integration den Legionellenschutz.",
           "hot_water_top": "Fühler BT7 oben im Speicher. Für die Anzeige und die Push-Meldung „Warmwasser zu kalt“.",
           "legionella": "Z. B. „Stopptemperatur periodische Erhöhung“. Sonst gilt der Wert unter „Überwachung“.",
