@@ -117,6 +117,28 @@ def test_run_already_going_has_no_start() -> None:
     assert run(runs, 2) is RunEvent.STARTED
 
 
+def test_missing_reading_is_no_stop() -> None:
+    """While the reading of the compressor is missing, a run neither ends nor starts."""
+    runs = CoolingRuns()
+    # Unknown at the first look: the run that shows up later was not seen to start.
+    assert run(runs, 0, compressor=None) is None
+    assert not runs.known
+    assert run(runs, 1, supply=18.2) is None
+    assert runs.running
+    assert run(runs, 2, compressor=None, supply=18.2) is None
+    assert run(runs, 3, supply=18.2) is None
+    assert runs.running
+    assert run(runs, 4, compressor=False) is RunEvent.ABORTED
+
+    # After 30 minutes without a reading, nobody knows what became of the run.
+    assert run(runs, 5) is RunEvent.STARTED
+    assert run(runs, 6, compressor=None) is None
+    assert run(runs, 40) is None
+    assert runs.running
+    assert run(runs, 41, compressor=False) is RunEvent.ENDED
+    assert run(runs, 42) is RunEvent.STARTED
+
+
 def test_dew_point() -> None:
     """The dew point follows the Magnus formula. Odd readings give nothing."""
     assert dew_point(25.0, 60.0) == pytest.approx(16.7, abs=0.05)
@@ -198,6 +220,38 @@ def test_start_waits_for_its_kind() -> None:
     assert count(tracker) == 6
     # Up to "end": only the starts of one day.
     assert tracker.count_starts(T0, StartKind.COLD, T0 + 3 * MINUTE) == 2
+
+
+def test_unseen_run_in_cooling_mode() -> None:
+    """A run that was over before myUplink reported it still is a cooling start."""
+    tracker = CompressorTracker()
+    tracker.update_count(T0, 100, classify=True)
+    tracker.update_count(T0 + MINUTE, 101, classify=True, cooling=False)
+
+    def resolve(minute: float, *, other_mode: bool = False) -> bool:
+        return tracker.resolve_pending(
+            T0 + minute * MINUTE, cooling=False, other_mode=other_mode, detected=True
+        )
+
+    # The readings need 90 seconds to settle.
+    assert not resolve(2)
+    assert resolve(2.5)
+    assert count(tracker, StartKind.COOLING) == 1
+
+    # Hot water wins: such a start stays a cold start.
+    tracker.update_count(T0 + 5 * MINUTE, 102, classify=True, cooling=False)
+    assert resolve(7, other_mode=True)
+    assert count(tracker, StartKind.COLD) == 1
+    assert count(tracker, StartKind.COOLING) == 1
+
+
+def test_new_messages_stay_off_without_a_saved_choice() -> None:
+    """A setup from before 1.6 has no saved choice of push messages."""
+    old = {key: item for key, item in DEFAULT_OPTIONS.items() if key != "alerts"}
+    assert "dew_point" not in Settings.from_options(old).alerts
+    assert "defrost" in Settings.from_options(old).alerts
+    assert "dew_point" in Settings.from_options(DEFAULT_OPTIONS).alerts
+    assert Settings.from_options({**old, "alerts": []}).alerts == frozenset()
 
 
 SUMMER = {
@@ -801,3 +855,47 @@ async def test_cooling_permitted_only_in_the_diagnostics(
     assert diagnostics["cooling_permitted"] == "0"
     assert permitted.entity_id not in entry.runtime_data.cooling_sources.values()
     assert permitted.entity_id not in entry.runtime_data.cooling_watched
+
+
+async def test_unseen_run_and_missing_readings(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """A run nobody saw is a cooling start, and an outage is no stop."""
+    register(hass)
+    pump.set("nibe_avg", "25.0")
+    pump.set("priority", "60.0")
+    await setup(hass, entry)
+    await minutes(hass, freezer, 1)
+
+    # Cooling mode, the compressor is off at every reading, the counter moves.
+    pump.set("number_of_starts", "21946.0")
+    await minutes(hass, freezer, 3)
+    assert figures(hass, entry)["cooling_starts_today"] == "1"
+    assert value(hass, entry, "cold_today") == "0"
+    await minutes(hass, freezer, 12)
+    assert value(hass, entry, "cold_today") == "0"
+
+    # A run at the limit. myUplink loses the frequency for a moment.
+    pump.set("number_of_starts", "21947.0")
+    for key, item in {**COOLING_DAY, "supply_actual": "18.2"}.items():
+        pump.set(key, item)
+    await minutes(hass, freezer, 5)
+    pump.set("frequency", "unavailable")
+    await minutes(hass, freezer, 2)
+    pump.set("frequency", "40")
+    await minutes(hass, freezer, 3)
+    assert figures(hass, entry)["cooling_starts_today"] == "2"
+    assert figures(hass, entry)["cooling_aborts_today"] == "0"
+    assert figures(hass, entry)["cooling_abort_share"] == "unknown"
+    # 10 minutes of the run, the 2 minutes without a reading are not counted.
+    assert float(figures(hass, entry)["cooling_runtime_today"]) == pytest.approx(
+        8 / 60, abs=0.02
+    )
+
+    pump.set("frequency", "0")
+    await minutes(hass, freezer, 1)
+    assert figures(hass, entry)["cooling_aborts_today"] == "1"
+    assert figures(hass, entry)["cooling_abort_share"] == "100"

@@ -156,13 +156,14 @@ from .cooling import (
     CoolingSeason,
     Readings as CoolingReadings,
     RunEvent,
-    compressor_runs,
+    compressor_state,
     cooling_view,
     dew_point,
     other_mode,
     valid_view,
 )
 from .history import (
+    COOLING_RECENT,
     DEFROST_ON,
     CompressorDay,
     CompressorTracker,
@@ -554,6 +555,8 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         self._season = CoolingSeason()
         self._runs = CoolingRuns()
         self._cooling_tick: CoolingTick | None = None
+        # When cooling was last detected or a cooling run was going
+        self._cooling_seen: datetime | None = None
         self._was_cooling = False
         self.view: str = VIEW_AUTO
 
@@ -1360,7 +1363,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             heating_stop=snapshot.heating_stop,
         )
         active = self._detector.update(now, readings)
-        self._follow_runs(now, snapshot, active, compressor_runs(readings))
+        self._follow_runs(now, snapshot, active, compressor_state(readings))
         source = self.cooling_sources.get(CONF_COOLING_START)
         if source is None:
             return active, None
@@ -1378,7 +1381,11 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         return active, season
 
     def _follow_runs(
-        self, now: datetime, snapshot: Snapshot, active: bool | None, compressor: bool
+        self,
+        now: datetime,
+        snapshot: Snapshot,
+        active: bool | None,
+        compressor: bool | None,
     ) -> None:
         """Follow the cooling runs and sort the starts that wait for their kind."""
         switched = other_mode(snapshot.priority)
@@ -1397,14 +1404,21 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
                 ended=event is not RunEvent.STARTED,
                 aborted=event is RunEvent.ABORTED,
             )
+        if active is True or self._runs.running:
+            self._cooling_seen = now
+        seen = self._cooling_seen
         sorted_now = self._tracker.resolve_pending(
-            now, cooling=self._runs.running, other_mode=switched
+            now,
+            cooling=self._runs.running,
+            other_mode=switched,
+            detected=seen is not None and timedelta(0) <= now - seen <= COOLING_RECENT,
         )
         if event is not None or sorted_now:
             self._store.async_delay_save(self._stored_data, STORAGE_SAVE_DELAY)
         self._cooling_tick = CoolingTick(
             active=active is True,
-            running=self._runs.running,
+            # Without a reading of the compressor, no runtime is added.
+            running=self._runs.running and compressor is True,
             cold_meter=self._cold_meter(),
         )
 

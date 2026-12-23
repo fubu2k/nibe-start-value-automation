@@ -27,6 +27,9 @@ RUNNING_BEFORE_SWITCH = timedelta(minutes=7)
 # to cooling waits this long at most for the heat pump to show what it does.
 COOLING_PENDING = timedelta(minutes=10)
 COOLING_SETTLE = timedelta(seconds=90)
+# A start that is counted this long after cooling was last seen still belongs to
+# it: the counter is sometimes reported later than the run (our own value).
+COOLING_RECENT = timedelta(minutes=5)
 
 
 class StepHistory:
@@ -288,21 +291,25 @@ class CompressorTracker:
         return StartKind.COLD
 
     def resolve_pending(
-        self, now: datetime, *, cooling: bool, other_mode: bool
+        self, now: datetime, *, cooling: bool, other_mode: bool, detected: bool = False
     ) -> bool:
         """Sort the waiting starts. Return True if one got its kind.
 
-        A start belongs to cooling as soon as a cooling run is seen. It is a
-        cold start if the heat pump heats or makes hot water instead, or if
-        nothing showed up in time.
+        A start belongs to cooling as soon as a cooling run is seen ("cooling").
+        The run can also be over before myUplink reports it. Then the start
+        belongs to cooling if the heat pump is in cooling mode or cooled a moment
+        ago ("detected"), once the readings had time to settle. It is a cold
+        start if the heat pump heats or makes hot water instead, or if nothing
+        showed up in time.
         """
         kinds: dict[datetime, StartKind] = {}
         waiting: list[datetime] = []
         for timestamp in self.pending:
             age = now - timestamp
-            if cooling:
+            settled = age >= COOLING_SETTLE
+            if cooling or (detected and settled and not other_mode):
                 kinds[timestamp] = StartKind.COOLING
-            elif age >= COOLING_PENDING or (other_mode and age >= COOLING_SETTLE):
+            elif age >= COOLING_PENDING or (other_mode and settled):
                 kinds[timestamp] = StartKind.COLD
             else:
                 waiting.append(timestamp)

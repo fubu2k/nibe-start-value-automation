@@ -12,6 +12,8 @@ from enum import StrEnum
 from typing import Any, Self
 
 from .const import (
+    ALERTS,
+    ALERTS_OFF_BY_DEFAULT,
     CONF_ADD_HEAT_DIFF,
     CONF_ALERTS,
     CONF_CONFIRM_MINUTES,
@@ -109,6 +111,12 @@ class Settings:
     def from_options(cls, options: Mapping[str, Any]) -> Self:
         """Build settings from config entry options, filling in defaults."""
         values: dict[str, Any] = {**DEFAULT_OPTIONS, **options}
+        if CONF_ALERTS not in options:
+            # Setups from before version 1.6 never saved their choice. Messages
+            # that were added later stay off for them until they are selected.
+            values[CONF_ALERTS] = [
+                alert for alert in ALERTS if alert not in ALERTS_OFF_BY_DEFAULT
+            ]
         return cls(
             stages=(
                 int(values[CONF_STAGE_WARM]),

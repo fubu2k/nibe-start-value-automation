@@ -120,6 +120,8 @@ ALERTS: Final = (
     "defrost",
     "dew_point",
 )
+# Added in 1.17. Off for setups that have no saved choice of messages.
+ALERTS_OFF_BY_DEFAULT: Final = frozenset({"dew_point"})
 
 # (minimum, maximum, step), shared by the forms and the sliders
 STAGE_RANGE: Final = (-600, -30, 10)

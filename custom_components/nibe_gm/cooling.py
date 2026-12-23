@@ -34,6 +34,9 @@ SEASON_END_AFTER = timedelta(hours=72)
 # of the last minutes of a run decides whether it ended at the limit (our own
 # value).
 ABORT_LOOKBACK = timedelta(minutes=5)
+# After this long without a reading of the compressor, nobody knows what became
+# of a run. It is dropped without counting an end (our own value).
+RUN_GAP = timedelta(minutes=30)
 # Constants of the Magnus formula for the dew point over water (Sonntag 1990, as
 # used by the World Meteorological Organization)
 MAGNUS_A = 17.62
@@ -69,6 +72,14 @@ def compressor_runs(readings: Readings) -> bool:
         return readings.frequency is not None and readings.frequency > 0
     status = readings.compressor_status
     return status is not None and round(status) == STATUS_RUNNING
+
+
+def compressor_state(readings: Readings) -> bool | None:
+    """Return whether the compressor runs, or None without a reading for it."""
+    if readings.has_frequency:
+        return None if readings.frequency is None else readings.frequency > 0
+    status = readings.compressor_status
+    return None if status is None else round(status) == STATUS_RUNNING
 
 
 def supply_below_return(readings: Readings) -> bool:
@@ -145,7 +156,8 @@ class CoolingRuns:
 
     A run begins when cooling is detected while the compressor runs. It lasts
     until the compressor stops or the heat pump switches to heating or hot
-    water. A detection that drops out for a moment does not end it.
+    water. A detection that drops out for a moment does not end it, and neither
+    does a missing reading of the compressor.
     """
 
     running: bool = False
@@ -153,18 +165,30 @@ class CoolingRuns:
     # known start and is not counted as one.
     known: bool = False
     supplies: list[tuple[datetime, float]] = field(default_factory=list)
+    # The last look with a reading of the compressor
+    last: datetime | None = None
 
     def update(
         self,
         now: datetime,
         *,
         cooling: bool | None,
-        compressor: bool,
+        compressor: bool | None,
         switched: bool,
         supply: float | None,
         supply_min: float,
     ) -> RunEvent | None:
-        """Take over the readings and return what happened, if anything."""
+        """Take over the readings and return what happened, if anything.
+
+        "compressor" is None while its reading is missing. Then nothing changes:
+        an outage of myUplink is no stop of the compressor.
+        """
+        if compressor is None:
+            return None
+        if self.last is not None and not timedelta(0) <= now - self.last <= RUN_GAP:
+            self.running = self.known = False
+            self.supplies = []
+        self.last = now
         event: RunEvent | None = None
         if self.running and (not compressor or switched):
             self.running = False
