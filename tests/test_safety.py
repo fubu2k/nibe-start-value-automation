@@ -277,7 +277,9 @@ def test_monitor_days_and_months() -> None:
     assert month["days"] == 2
     assert month["degree_days"] == 39
     # 23 hours heating at 1.2 kW and one hour hot water at 2.4 kW a day
-    assert month["kwh_per_kd"] == pytest.approx(30.0 / 19.5, abs=0.01)
+    assert month["kwh"] == pytest.approx(60.0, abs=0.1)
+    assert month["heating_kwh"] == pytest.approx(55.2, abs=0.1)
+    assert month["kwh_per_kd"] == pytest.approx(27.6 / 19.5, abs=0.01)
     assert month["cop_heating"] == 3.5
     assert month["cop_hot_water"] == 2.5
     assert monitor.cop_bands()[0]["from"] == 0
@@ -287,6 +289,35 @@ def test_monitor_days_and_months() -> None:
 
     restored = Monitor.from_dict(monitor.as_dict())
     assert restored.months() == monitor.months()
+
+
+@pytest.mark.parametrize("frequency", [40.0, 0.0, None])
+def test_degree_days_without_hot_water(frequency: float | None) -> None:
+    """Hot water does not count as heating.
+
+    This also applies while only the immersion heater makes hot water (0 Hz) and
+    without a sensor for the frequency.
+    """
+
+    def heating_per_degree_day(hot_water_kw: float) -> float:
+        monitor = Monitor(energy_kind="power")
+        start = datetime(2026, 12, 1, tzinfo=UTC)
+        for minute in range(24 * 60 + 1):
+            now = start + timedelta(minutes=minute)
+            hot_water = now.hour in (6, 18)
+            readings = {
+                "outdoor_raw": 10.0,
+                "priority": 20 if hot_water else 30,
+                "frequency": frequency,
+                "energy": hot_water_kw if hot_water else 0.2,
+            }
+            monitor.tick(now, now, readings, 55.0)
+        (month,) = monitor.months()
+        return month["kwh_per_kd"]
+
+    # 22 hours heating at 0.2 kW and 10 degree days
+    assert heating_per_degree_day(3.0) == pytest.approx(0.44)
+    assert heating_per_degree_day(3.0) == heating_per_degree_day(1.0)
 
 
 @pytest.mark.parametrize(("charging", "days"), [(48.0, 2), (None, 0)])

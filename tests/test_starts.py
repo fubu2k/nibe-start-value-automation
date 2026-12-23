@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
 import pytest
@@ -112,11 +113,16 @@ async def test_history_view(
     await setup(hass, entry)
     view = async_build_dashboard(hass, entry)["views"][2]
     assert view["title"] == "Verlauf"
-    # The blocks for the day, 30 days and 12 months have the same charts.
-    day, month, year = (
-        {card["title"]: card for card in section["cards"] if "title" in card}
-        for section in view["sections"]
-    )
+    day: dict[str, Any] = {}
+    month: dict[str, Any] = {}
+    year: dict[str, Any] = {}
+    for section in view["sections"]:
+        for card in section["cards"]:
+            if card["type"] == "history-graph" or card.get("period") == "hour":
+                day[card["title"]] = card
+            elif card["type"] == "statistics-graph":
+                (month if card["period"] == "day" else year)[card["title"]] = card
+    assert month.keys() == year.keys()
     assert [row["entity"] for row in day["Vorlauf und Rücklauf"]["entities"]] == [
         ENTITIES["supply_actual"],
         ENTITIES["supply_calc"],

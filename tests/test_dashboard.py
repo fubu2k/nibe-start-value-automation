@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from itertools import pairwise
 from typing import Any
 from unittest.mock import patch
 
@@ -16,9 +17,14 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
 from custom_components.nibe_gm.const import DASHBOARD_URL_PATH, DOMAIN
+from custom_components.nibe_gm.dashboard_config import (
+    _charts,
+    async_build_dashboard,
+)
 from custom_components.nibe_gm.diagnostics import async_get_config_entry_diagnostics
 
 from .conftest import ENTITIES, HeatPump
+from .test_languages import add_extras
 
 
 def entities_in(node: Any) -> Iterator[str]:
@@ -35,6 +41,23 @@ def entities_in(node: Any) -> Iterator[str]:
                 yield item
             else:
                 yield from entities_in(item)
+
+
+def assert_no_gaps(sections: list[dict[str, Any]]) -> None:
+    """Check that all cards fill their rows with three, two and one column."""
+    for section in sections:
+        for columns in (36, 24, 12):
+            used = 0
+            for card in section["cards"]:
+                width = card.get("grid_options", {}).get("columns", "full")
+                width = columns if width == "full" else min(width, columns)
+                assert used + width <= columns, card
+                used = (used + width) % columns
+            assert used == 0
+        # No heading of a time span without a chart below it
+        kinds = [card["type"] for card in section["cards"][1:]]
+        assert ("heading", "heading") not in pairwise(kinds)
+        assert ("heading", "markdown") not in pairwise(kinds)
 
 
 async def test_dashboard_over_websocket(
@@ -107,6 +130,164 @@ async def test_minimal_dashboard(
     assert "Wetterprognose" not in headings
     assert "Automatik" in headings
     assert all(hass.states.get(item) for item in entities_in(config))
+
+    history = config["views"][2]["sections"]
+    assert [section["cards"][0]["heading"] for section in history] == [
+        "Ist es warm genug?",
+        "Läuft sie ruhig?",
+        "Fließt die Wärme gut?",
+    ]
+    assert "Raumsensor" in history[0]["cards"][-1]["content"]
+    titles = [card.get("title") for card in history[1]["cards"]]
+    assert "Startwert" in titles
+    assert "Gradminuten und Startwert" not in titles
+    assert_no_gaps(history)
+
+
+def charts_by_question(
+    config: dict[str, Any],
+) -> dict[str, dict[str, dict[str, dict[str, Any]]]]:
+    """Return the charts of the history page by question, time span and title."""
+    result: dict[str, dict[str, dict[str, dict[str, Any]]]] = {}
+    for section in config["views"][2]["sections"]:
+        question, *cards = section["cards"]
+        assert question["heading_style"] == "title"
+        spans = result.setdefault(question["heading"], {})
+        for card in cards:
+            if card["type"] == "heading":
+                charts = spans.setdefault(card["heading"], {})
+            elif card["type"] != "markdown":
+                charts[card["title"]] = card
+        # Every question ends with a sentence about what is normal.
+        assert cards[-1]["type"] == "markdown"
+    return result
+
+
+DAY, MONTH, YEAR = (
+    "Letzte 24 Stunden",
+    "Letzte 30 Tage (pro Tag)",
+    "Letzte 12 Monate (pro Monat)",
+)
+
+
+async def test_history_by_question(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """Four questions, each with the same three time spans."""
+    add_extras(hass, entry, "de")
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    config = async_build_dashboard(hass, entry)
+    assert_no_gaps(config["views"][2]["sections"])
+    charts = charts_by_question(config)
+    assert list(charts) == [
+        "Ist es warm genug?",
+        "Läuft sie ruhig?",
+        "Wie viel Strom braucht sie?",
+        "Fließt die Wärme gut?",
+    ]
+    warm, calm, electricity, flow = charts.values()
+    for spans in charts.values():
+        assert list(spans) == [DAY, MONTH, YEAR]
+
+    def names(card: dict[str, Any]) -> list[str]:
+        return [row["name"] for row in card["entities"]]
+
+    # Counters that start at 0 every day are bars per hour, not a rising line.
+    for title in ("Starts nach Art (pro Stunde)", "Abtauungen (pro Stunde)"):
+        card = calm[DAY][title]
+        assert card["type"] == "statistics-graph"
+        assert (card["chart_type"], card["period"]) == ("bar", "hour")
+        assert card["stat_types"] == ["change"]
+        assert card["days_to_show"] == 1
+
+    for span, days, period in ((MONTH, 30, "day"), (YEAR, 365, "month")):
+        added = (
+            warm[span]["Raumtemperatur (Ø)"],
+            flow[span]["Spreizung (Ø)"],
+            flow[span]["Durchfluss beim Heizen (Ø)"],
+            electricity[span]["Strom"],
+        )
+        for card in added:
+            assert (card["days_to_show"], card["period"]) == (days, period)
+        assert names(added[0]) == ["Raum", "Referenzraum"]
+        assert names(added[3]) == ["Gesamt", "Davon Warmwasser"]
+        # The sensors keep the statistics that the charts ask for.
+        for card in added:
+            for row in card["entities"]:
+                state = hass.states.get(row["entity"])
+                assert state is not None
+                assert state.attributes["state_class"] == (
+                    "total_increasing"
+                    if card["stat_types"] == ["change"]
+                    else "measurement"
+                )
+        # myUplink reports the pump speed without a state class.
+        assert "Heizungspumpe (Ø)" not in flow[span]
+    assert "Heizungspumpe" in flow[DAY]
+
+
+async def test_long_term_charts_need_a_state_class(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """A sensor without long-term statistics gives no empty chart."""
+    registry = er.async_get(hass)
+    # Not loaded yet, but known from before the restart
+    registry.async_get_or_create(
+        "sensor",
+        "test",
+        "bath",
+        suggested_object_id="bath",
+        capabilities={"state_class": "measurement"},
+    )
+    hass.states.async_set("sensor.living", "21", {"unit_of_measurement": "°C"})
+    hass.config_entries.async_update_entry(
+        entry,
+        options={
+            **entry.options,
+            "room": "sensor.living",
+            "reference_room": "sensor.bath",
+        },
+    )
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    warm = charts_by_question(async_build_dashboard(hass, entry))["Ist es warm genug?"]
+    assert len(warm[DAY]["Temperaturen"]["entities"]) == 3
+    for span in (MONTH, YEAR):
+        (row,) = warm[span]["Raumtemperatur (Ø)"]["entities"]
+        assert row["entity"] == "sensor.bath"
+
+
+async def test_no_cards_for_a_removed_source(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """After a source was removed, its sensors stay registered without a value."""
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    calm = charts_by_question(async_build_dashboard(hass, entry))["Läuft sie ruhig?"]
+    assert "Starts nach Art" in calm[MONTH]
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    data = {key: item for key, item in entry.data.items() if key != "number_of_starts"}
+    hass.config_entries.async_update_entry(entry, data=data)
+    registry = er.async_get(hass)
+    for item in er.async_entries_for_config_entry(registry, entry.entry_id):
+        # This is how Home Assistant shows registered entities after a restart.
+        hass.states.async_remove(item.entity_id)
+        item.write_unavailable_state(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    calm = charts_by_question(async_build_dashboard(hass, entry))["Läuft sie ruhig?"]
+    assert "Starts nach Art" not in calm[MONTH]
+    assert "Abtauungen" in calm[MONTH]
+
+
+@pytest.mark.parametrize("count", range(1, 13))
+def test_charts_leave_no_gaps(count: int) -> None:
+    """Any number of charts fills the page, because every source is optional."""
+    charts = _charts([{"type": "history-graph"}] * count)
+    assert len(charts) == count
+    assert_no_gaps([{"cards": [{"type": "heading"}, *charts]}])
 
 
 @pytest.mark.parametrize("error", [ValueError("in use"), AttributeError("changed")])

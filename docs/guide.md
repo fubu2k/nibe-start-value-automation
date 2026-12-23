@@ -6,6 +6,7 @@ This page is for everyone who wants to know exactly how it works. For a simple s
 
 - [How the integration works](#how-the-integration-works)
 - [Guide values in the overview](#guide-values-in-the-overview)
+- [The History page](#the-history-page)
 - [Temperature zones with sliders](#temperature-zones-with-sliders)
 - [Check times and lock time](#check-times-and-lock-time)
 - [Pause](#pause) and [weather forecast](#weather-forecast-optional)
@@ -138,6 +139,18 @@ The *Details* view shows every reading, sorted by topic, with a short explanatio
 
 ![Details view with simulated values](details.png)
 
+## The History page
+
+Four questions, each with charts for the last 24 hours, 30 days and 12 months, and below them one or two sentences about what is normal.
+
+![Charts that show how calmly the heat pump runs, with simulated values](history.png)
+
+- **Bars per hour:** starts, defrosts and electricity of the last 24 hours show how much was added in each hour. The current hour appears once it is over, because Home Assistant works out these values at the end of the hour.
+- **Values "today" and "Ø today"** (runtime per cold start, performance factor, supply minus return) are averages since midnight. They start again every night, so there is a gap or a jump at midnight.
+- **Performance factor, supply minus return and flow over 30 days and 12 months** are averages of these daily values. They are good for trends, not for exact calculations.
+- **Charts for 30 days and 12 months need long-term statistics.** Home Assistant only keeps them for sensors with a *state class*. If your own room sensor has none, it only appears in the chart for 24 hours. myUplink gives none for the water flow and the heating pump. For the flow, the integration uses its own sensor *Flow while heating today* instead. For the heating pump, there is only the chart for 24 hours.
+- Charts without a source are left out.
+
 ## Temperature zones with sliders
 
 On the dashboard you set the three start values, the two thresholds and the buffer with sliders. The buffer (hysteresis) stops the value from jumping back and forth. The tile *Target value* shows the result right away.
@@ -250,7 +263,7 @@ With the sensors BT6 (charging) and BT7 (top), the integration shows how often a
 
 ### Efficiency over months
 
-- **Electricity per degree day:** Degree days measure how cold a month was (20 °C inside, heating below 15 °C outside, VDI 3807). Dividing the electricity by them makes months with different weather comparable. Lower is better. Only complete days count.
+- **Heating electricity per degree day:** Degree days measure how cold a month was (20 °C inside, heating below 15 °C outside, VDI 3807). Dividing the heating electricity by them makes months with different weather comparable. Lower is better. Only complete days count. The electricity for hot water is left out, because it hardly depends on the weather. In a well-insulated house it would otherwise make up a large part of the value. Everything the heat pump uses while it makes hot water counts as hot water, also the immersion heater. Standby electricity counts as heating. Until version 1.15.1, hot water was included, so the values were higher.
 - **Performance factor per month**, separate for heating and hot water, plus a table by outdoor temperature (in steps of 3 degrees). This is an **estimate to show trends**. Only the current month is rated, against earlier months in the same temperature range.
 - On its first start, the integration fills the tables with the last 10 days from the history. After that it keeps days for a little over a year and months for two years.
 

@@ -78,9 +78,18 @@ A new setup uses the room sensor of your heat pump (BT50) by itself if it is tur
 
 ### 6. History: what did the heat pump do?
 
-![Charts of the last 24 hours](docs/history.png)
+![Charts that show how calmly the heat pump runs](docs/history.png)
 
-Charts for the last 24 hours, 30 days and 12 months. The chart *Compressor frequency* shows every run in the last 24 hours. A few wide blocks are good, many narrow ones are not.
+The page answers four questions, each with charts for the last 24 hours, 30 days and 12 months:
+
+- **Is it warm enough?** Rooms, outdoor temperature and hot water.
+- **Does it run calmly?** Every run, the starts, the runtime and the defrosts. A few wide blocks in the chart *Compressor frequency* are good, many narrow ones are not.
+- **How much electricity does it need?** Total, the part for hot water and the performance factor.
+- **Does the heat flow well?** Supply and return, their difference, the water flow and the heating pump.
+
+One or two sentences below each question say what is normal.
+
+![Electricity per month with the part for hot water](docs/history-electricity.png)
 
 ### 7. Comparison: which start value is best for my house?
 

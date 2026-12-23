@@ -93,6 +93,10 @@ Dashboard:
 - Four pages: **Overview** for everyone, **Details** only readings, **History** only charts, **Settings** everything
   that can be changed. Keep it that way.
 - Only cards that Home Assistant brings along, no extra downloads.
+- The History page answers questions, not a list of readings. Build each one with `_question`: the charts for 24 hours,
+  30 days and 12 months, then one or two simple sentences about what is normal.
+- Charts for 30 days and 12 months need a sensor with a `state_class`. myUplink gives none for the water flow and the
+  pump speed. Use an own sensor, or look the source up with `averaged`, which leaves out sensors without one.
 - No empty spaces: build topics with `_topic`, tiles with `_row` and charts with `_charts`. They fill every row
   on a computer and a phone. The small tiles of the overview use `_pairs`.
 - Cards without a source are left out. The dashboard must also work with the required entities alone.
