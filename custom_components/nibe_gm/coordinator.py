@@ -459,15 +459,19 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             CONF_REFERENCE_ROOM: (self._reference_room, REFERENCE_ROOM_WINDOW),
         }
 
-    def _setup_cooling(self, entry: NibeGmConfigEntry) -> None:
-        """Find the sources for cooling and decide whether cooling is evaluated."""
-        # Sources for cooling are a group of their own. They are only read.
-        # A source that was never set is taken from the heat pump device, a
-        # field that was cleared stays empty.
+    def _find_cooling(
+        self, entry: NibeGmConfigEntry
+    ) -> tuple[dict[str, str], set[str]]:
+        """Return the sources for cooling and the entities to watch.
+
+        Sources for cooling are a group of their own. They are only read. A
+        source that was never set is taken from the heat pump device, a field
+        that was cleared stays empty.
+        """
         detected, detected_off = async_detect_cooling(
             self.hass, async_heat_pump_device(self.hass, entry.data[CONF_START_VALUE])
         )
-        self.cooling_sources: dict[str, str] = {
+        sources: dict[str, str] = {
             key: entity_id
             for key in COOLING_ENTITIES
             if isinstance(
@@ -480,14 +484,26 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         }
         # Turning one of these on or off reloads the integration. That includes
         # entities that are still turned off and were never set or cleared.
-        self.cooling_watched: set[str] = {
-            *self.cooling_sources.values(),
+        watched: set[str] = {
+            *sources.values(),
             *(
                 entity_id
                 for key, entity_id in detected_off.items()
                 if key not in entry.options
             ),
         }
+        return sources, watched
+
+    def cooling_changed(self) -> bool:
+        """Return whether other sources would be found now than at the start."""
+        return self._find_cooling(self.config_entry) != (
+            self.cooling_sources,
+            self.cooling_watched,
+        )
+
+    def _setup_cooling(self, entry: NibeGmConfigEntry) -> None:
+        """Take over the sources and decide whether cooling is evaluated."""
+        self.cooling_sources, self.cooling_watched = self._find_cooling(entry)
         self.evaluates_cooling = self._cooling_wanted()
         self._detector = CoolingDetector()
         self._season = CoolingSeason()

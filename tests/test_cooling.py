@@ -6,6 +6,7 @@ import ast
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 from freezegun.api import FrozenDateTimeFactory
 import pytest
@@ -33,6 +34,7 @@ from custom_components.nibe_gm.cooling import (
     cooling_view,
     valid_view,
 )
+from custom_components.nibe_gm.coordinator import NibeGmCoordinator
 from custom_components.nibe_gm.dashboard_config import async_build_dashboard
 from custom_components.nibe_gm.diagnostics import async_get_config_entry_diagnostics
 
@@ -862,3 +864,27 @@ async def test_every_source_is_taken_over_once_it_is_turned_on(
     if not saved:
         expected["cooling_supply_calc"] = COOLING_SUPPLY
     assert entry.runtime_data.cooling_sources == expected
+
+
+async def test_source_turned_on_during_the_setup(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """An entity turned on while the setup still runs is not missed."""
+    register(hass, disabled=True)
+    original = NibeGmCoordinator._async_setup
+    setups: list[bool] = []
+
+    async def slow_setup(self: NibeGmCoordinator) -> None:
+        """Turn the entity on after the sources were looked up."""
+        await original(self)
+        setups.append(self.evaluates_cooling)
+        if len(setups) == 1:
+            er.async_get(hass).async_update_entity(START_COOLING, disabled_by=None)
+            hass.states.async_set(START_COOLING, "23.0")
+
+    with patch.object(NibeGmCoordinator, "_async_setup", slow_setup):
+        await setup(hass, entry)
+        await hass.async_block_till_done()
+    # Exactly one more setup, no loop
+    assert setups == [False, True]
+    assert set(own(hass, entry)) == set(OWN)

@@ -228,6 +228,10 @@ def _async_follow_renames(hass: HomeAssistant, entry: NibeGmConfigEntry) -> None
     entry.async_on_unload(
         async_track_entity_registry_updated_event(hass, tracked, registry_updated)
     )
+    # Something may have been turned on or off while the setup was still running,
+    # before anyone listened.
+    if entry.runtime_data.cooling_changed():
+        hass.config_entries.async_schedule_reload(entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: NibeGmConfigEntry) -> bool:
