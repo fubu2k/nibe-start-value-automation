@@ -409,7 +409,8 @@ def _starts(values: Values, t: Texts) -> list[Check]:
                 t,
                 t(
                     "Ein tieferer Startwert verlängert die Läufe und senkt die Zahl.",
-                    "A lower start value makes the runs longer and brings the number down.",
+                    "A lower start value makes the runs longer and brings the "
+                    "number down.",
                 ),
             ),
         ),
