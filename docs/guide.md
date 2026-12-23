@@ -219,6 +219,8 @@ If you have added the degree minutes, the table also shows the lowest value for 
 
 ## Cooling (optional)
 
+*New in version 1.17.0, which is not released yet.*
+
 Some NIBE heat pumps can also cool through the underfloor heating. The integration notices this and remembers the cooling season. **It only reads for this.** It writes nothing to the heat pump and switches nothing.
 
 **When is cooling evaluated?** You choose it under *Configure → Cooling → Evaluate cooling*:
@@ -227,6 +229,8 @@ Some NIBE heat pumps can also cool through the underfloor heating. The integrati
 - *On*: always. *Off*: never.
 
 Without the evaluation there are no entities and no hints about cooling.
+
+![The sensors for cooling with simulated values](cooling-sensors.png)
 
 **Cooling running** is on if one of these is true:
 

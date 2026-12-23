@@ -117,7 +117,9 @@ Sorted by topic, with a short explanation below each one: additional heat, runti
 
 ### 11. Cooling: is the heat pump cooling? (optional)
 
-![The form for cooling in the settings](docs/cooling.png)
+*New in version 1.17.0, which is not released yet.*
+
+![The sensors for cooling](docs/cooling-sensors.png)
 
 Some NIBE heat pumps can also cool through the underfloor heating. If yours does, the integration notices it. It only reads for this. It changes nothing on the heat pump.
 
@@ -125,9 +127,13 @@ Some NIBE heat pumps can also cool through the underfloor heating. If yours does
 - **Cooling season** is on while it is warm enough for cooling, or while the heat pump cooled in the last 24 hours.
 - **View** lets you choose *Auto*, *Heating* or *Cooling*. **Cooling view active** shows which one applies right now. The dashboard will use it to choose its charts.
 
+You find *View* on the dashboard under *Settings*. The charts for cooling are not there yet.
+
 ![The selection of the view on the Settings page](docs/cooling-view.png)
 
-This starts by itself as soon as the entity for *Start cooling* (number 47374) is turned on in myUplink. Without it, nothing new appears. You can change this under *Cooling* in the settings ([how it works](docs/guide.md#cooling-optional)). You find *View* on the dashboard under *Settings*. The charts for cooling are not there yet.
+This starts by itself as soon as the entity for *Start cooling* (number 47374) is turned on in myUplink. Without it, nothing new appears. You can change this under *Cooling* in the settings ([how it works](docs/guide.md#cooling-optional)):
+
+![The form for cooling in the settings](docs/cooling.png)
 
 ## Is it safe for my heat pump?
 
@@ -188,6 +194,7 @@ myUplink creates a lot of entities, and most of them are off. You need these:
 | *Optional:* compressor frequency, current and requested | `…current_compressor_frequency_eb101`, `…requested_compressor_freq_eb101` |
 | *Optional:* number of starts | `…number_of_starts` |
 | *Optional:* room temperature (BT50) | `…room_temperature_bt50` |
+| *Optional, if your heat pump can cool:* start cooling (number) | `…start_cooling` |
 
 How to do it: go to *Settings → Devices & services → myUplink → Entities* and set the filter to show disabled entities. Open the entity, tap the gear icon and turn on **Enabled**. It appears after about a minute. The names can be slightly different on your system.
 
@@ -253,7 +260,7 @@ The sliders and times are on the dashboard under *Settings*. Everything else is 
 | Compressor | The motor in the heat pump that produces the heat. |
 | Additional heat | The electric immersion heater. It helps out when the heat pump is not enough and uses a lot of electricity. |
 | Defrost | The outdoor unit melts its own ice. This is normal in damp weather, even at 6 to 10 °C ([more](docs/guide.md#defrosts-in-mild-weather)). |
-| Supply and return | The water that flows to the heating, and the cooler water that comes back. |
+| Supply and return | The water that flows to the heating, and the cooler water that comes back. While cooling it is the other way round: the water that comes back is warmer. |
 | Performance factor | How much heat you get from 1 kWh of electricity. 4 means: 4 kWh of heat from 1 kWh of electricity. Higher is better. |
 
 ## Undo and remove
