@@ -336,7 +336,7 @@
         "name": "Cold threshold"
       },
       "hysteresis": {
-        "name": "Threshold hysteresis"
+        "name": "Buffer at the thresholds"
       },
       "lock_hours": {
         "name": "Lock after writing"

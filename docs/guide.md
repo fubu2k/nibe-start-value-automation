@@ -140,7 +140,7 @@ The *Details* view shows every reading, sorted by topic, with a short explanatio
 
 ## Temperature zones with sliders
 
-On the dashboard you set the three start values, the two thresholds and the hysteresis with sliders. The hysteresis is a small buffer that stops the value from jumping back and forth. The tile *Target value* shows the result right away.
+On the dashboard you set the three start values, the two thresholds and the buffer with sliders. The buffer (hysteresis) stops the value from jumping back and forth. The tile *Target value* shows the result right away.
 
 - A slider **never writes directly** to the heat pump. The change takes effect at the next check or when you press *Check now*, and only once the lock time is over.
 - If you change the start value of the zone that applies right now, this costs one write. So feel free to try things on the slider, but do not change the heat pump every day.
