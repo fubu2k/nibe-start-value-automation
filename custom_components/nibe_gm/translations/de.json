@@ -142,6 +142,7 @@
           "timing": "Zeiten und Sicherheit",
           "extras": "Quellen, Auswertung und Wetterprognose",
           "monitoring": "Überwachung und Push-Meldungen",
+          "cooling": "Kühlung",
           "notify": "Benachrichtigung",
           "dashboard": "Dashboard, Sprache und Richtwerte"
         }
@@ -250,6 +251,34 @@
           "alerts": "Wähle die Meldungen, die du bekommen willst."
         }
       },
+      "cooling": {
+        "title": "Kühlung",
+        "description": "Manche NIBE-Wärmepumpen können über die Fußbodenheizung auch kühlen. Hier legst du fest, ob die Integration das auswertet. Sie liest dafür nur: Sie schreibt nichts in die Wärmepumpe und schaltet nichts.\n\nAlle Quellen sind freiwillig. Aus myUplink erkannte Entitäten sind schon eingetragen. Diese passenden Entitäten sind noch deaktiviert. Aktiviere sie zuerst in myUplink, falls du sie nutzen willst:\n\n{disabled}",
+        "data": {
+          "cooling": "Kühlung auswerten",
+          "cooling_start": "Start Kühlung (VVM 320: Menü 4.9.2)",
+          "cooling_supply_calc": "Berechneter Vorlauf Kühlung",
+          "cooling_active_start": "Start aktive Kühlung (VVM 320: Menü 1.9.5)",
+          "cooling_energy": "Kälte-Zähler",
+          "cooling_hours": "Betriebsstunden Kühlung",
+          "cooling_curve": "Kühlkurve",
+          "cooling_offset": "Verschiebung Kühlung",
+          "cooling_switch_time": "Zeit zwischen Heizen und Kühlen",
+          "cooling_supply_min": "Mindestvorlauf Kühlung (VVM 320: Menü 1.9.3.2)"
+        },
+        "data_description": {
+          "cooling": "Automatisch: Die Kühlung wird ausgewertet, sobald die Entität „Start Kühlung“ in myUplink aktiviert ist. An: immer. Aus: nie. Ohne Auswertung gibt es keine Entitäten und keine Hinweise zur Kühlung.",
+          "cooling_start": "Außentemperatur-Mittel, ab dem die Wärmepumpe kühlen darf (myUplink-Parameter 47374). Daran erkennt die Integration die Kühlsaison. Ohne diese Quelle gibt es den Sensor „Kühlsaison“ nicht.",
+          "cooling_supply_calc": "So kalt soll das Wasser zum Fußboden laut Wärmepumpe sein (Parameter 44270). Für die Grafiken zur Kühlung.",
+          "cooling_active_start": "Ab so vielen Gradminuten startet der Verdichter zum Kühlen (Parameter 47343). Für die Grafiken zur Kühlung.",
+          "cooling_energy": "Zähler der erzeugten Kälte in kWh, z. B. „Kühlung, nur Verdichter“ (Parameter 44302). Für die Kennzahlen zur Kühlung.",
+          "cooling_hours": "Betriebsstunden des Verdichters im Kühlbetrieb (Parameter 40737). Für die Kennzahlen zur Kühlung.",
+          "cooling_curve": "Die gewählte Kühlkurve (Parameter 48731). Nur für Hinweise.",
+          "cooling_offset": "Verschiebung der Kühlkurve (Parameter 48739). Nur für Hinweise. Die Integration ändert den Wert nicht.",
+          "cooling_switch_time": "So lange wartet die Wärmepumpe zwischen Heizen und Kühlen (Parameter 47335). Nur für Hinweise.",
+          "cooling_supply_min": "Kälter darf das Wasser zum Fußboden nicht werden, sonst kann der Boden feucht werden. myUplink liefert den Wert nicht, deshalb trägst du ihn hier ein. Werkseinstellung der VVM 320: 18 °C. Die Integration ändert den Wert an der Wärmepumpe nicht."
+        }
+      },
       "notify": {
         "title": "Benachrichtigung",
         "description": "Diese Aktionen laufen nach jeder Änderung, bei Fehlern und für die Push-Meldungen unter „Überwachung“. In Textfeldern stehen dir die Variablen `title` (Titel) und `message` (Text) zur Verfügung. Die alten Namen `nachricht_titel` und `nachricht_text` gelten weiter.",
@@ -308,6 +337,14 @@
           "7_days": "7 Tage",
           "14_days": "14 Tage",
           "30_days": "30 Tage"
+        }
+      },
+      "view": {
+        "name": "Ansicht",
+        "state": {
+          "auto": "Auto",
+          "heating": "Heizen",
+          "cooling": "Kühlen"
         }
       }
     },
@@ -368,6 +405,15 @@
       },
       "very_high_hot_water": {
         "name": "Über 75 Hz Warmwasser"
+      },
+      "cooling_active": {
+        "name": "Kühlung läuft"
+      },
+      "cooling_season": {
+        "name": "Kühlsaison"
+      },
+      "cooling_view": {
+        "name": "Kühl-Ansicht aktiv"
       }
     },
     "sensor": {
@@ -671,6 +717,10 @@
     "conflicting_automation": {
       "title": "Eine weitere Automation nutzt den Startwert",
       "description": "Diese aktiven Automationen verwenden ebenfalls „Start Verdichter“:\n\n{automations}\n\nSchreibt eine davon den Wert, arbeiten beide gegeneinander und belasten den Speicher der Wärmepumpe. Schalte dann eine von beiden ab. Liest sie den Wert nur, kannst du die Meldung ignorieren."
+    },
+    "cooling_source_missing": {
+      "title": "Eine Quelle für die Kühlung fehlt",
+      "description": "Diese Entitäten sind als Quelle für die Kühlung gewählt, aber deaktiviert oder nicht mehr vorhanden:\n\n{entities}\n\nSolange sie fehlen, sind die Sensoren dazu nicht verfügbar. Aktiviere die Entitäten in myUplink: Einstellungen → Geräte & Dienste → myUplink → Entitäten, dort die deaktivierten einblenden. Brauchst du eine Quelle nicht, leere ihr Feld in den Einstellungen dieser Integration unter „Kühlung“. Die Meldung verschwindet dann."
     }
   },
   "title": "NIBE Startwert-Automatik",
@@ -697,6 +747,13 @@
         "air_water": "Luft/Wasser (Außeneinheit, z. B. F2040)",
         "brine_water": "Erdwärme (Sole/Wasser)",
         "water_water": "Grundwasser (Wasser/Wasser)"
+      }
+    },
+    "cooling": {
+      "options": {
+        "auto": "Automatisch",
+        "on": "An",
+        "off": "Aus"
       }
     }
   },

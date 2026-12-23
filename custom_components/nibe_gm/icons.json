@@ -1,5 +1,16 @@
 {
   "entity": {
+    "binary_sensor": {
+      "cooling_active": {
+        "default": "mdi:snowflake"
+      },
+      "cooling_season": {
+        "default": "mdi:white-balance-sunny"
+      },
+      "cooling_view": {
+        "default": "mdi:chart-line"
+      }
+    },
     "button": {
       "check_now": {
         "default": "mdi:clipboard-check-outline"
@@ -28,6 +39,9 @@
     "select": {
       "pause": {
         "default": "mdi:pause-circle-outline"
+      },
+      "view": {
+        "default": "mdi:swap-horizontal"
       }
     },
     "sensor": {

@@ -23,6 +23,7 @@ async def async_get_config_entry_diagnostics(
     coordinator = entry.runtime_data
     return {
         "entities": dict(coordinator.entities),
+        "cooling_sources": dict(coordinator.cooling_sources),
         "options": async_redact_data(dict(entry.options), TO_REDACT),
         "data": asdict(coordinator.data),
         "sources": {

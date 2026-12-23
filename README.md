@@ -115,6 +115,16 @@ You choose what you want to hear about, for example an alarm, hot water that is 
 
 Sorted by topic, with a short explanation below each one: additional heat, runtime and starts, defrosts, compressor, heating circuit, temperatures, hot water, comparison and safety.
 
+### 11. Cooling: is the heat pump cooling? (optional)
+
+Some NIBE heat pumps can also cool through the underfloor heating. If yours does, the integration notices it. It only reads for this. It changes nothing on the heat pump.
+
+- **Cooling running** is on while the heat pump cools.
+- **Cooling season** is on while it is warm enough for cooling, or while the heat pump cooled in the last 24 hours.
+- **View** lets you choose *Auto*, *Heating* or *Cooling*. **Cooling view active** tells the dashboard which charts to show.
+
+This starts by itself as soon as the entity for *Start cooling* (number 47374) is turned on in myUplink. Without it, nothing new appears. You can change this under *Cooling* in the settings ([how it works](docs/guide.md#cooling-optional)). The charts for cooling are not there yet, so this function has no picture yet.
+
 ## Is it safe for my heat pump?
 
 - It changes **one single value** and never touches anything else.
@@ -122,6 +132,7 @@ Sorted by topic, with a short explanation below each one: additional heat, runti
 - It writes **nothing** while hot water is being made, during a defrost or when readings are missing.
 - It also writes nothing during an **alarm** if you chose the alarm sensor of your heat pump under *Sources, evaluation and weather forecast*. We recommend that.
 - After two errors in a row it turns itself off and tells you.
+- For **cooling** it only reads. It writes nothing and switches nothing.
 
 You find all safety checks in the [in-depth guide](docs/guide.md#how-the-integration-works).
 
@@ -195,6 +206,7 @@ The sliders and times are on the dashboard under *Settings*. Everything else is 
 | choose a room sensor, the electricity meter or the weather | Sources, evaluation and weather forecast |
 | turn push messages on or off | Monitoring and push messages |
 | say where push messages go | Notification |
+| turn the evaluation of cooling on or off, choose its sources | Cooling |
 | change the language of the dashboard | Dashboard, language and guide values |
 | enter the minimum water flow of your outdoor unit ([values](docs/guide.md#supply-minus-return-and-the-water-flow)) | Dashboard, language and guide values |
 | change from which temperature on defrosts count as rare ([why](docs/guide.md#defrosts-in-mild-weather)) | Dashboard, language and guide values |
@@ -221,6 +233,7 @@ The sliders and times are on the dashboard under *Settings*. Everything else is 
 | Status stays at "Heat pump offline" or "Readings outdated, no change" | Check in the myUplink app whether the heat pump is online. Then reload the myUplink integration under *Devices & services*. |
 | The automation turned itself off | The heat pump did not confirm a new value several times in a row. Home Assistant shows this under *Settings → Repairs*. Check the start value in myUplink or on the display, then turn the switch *Automation* on again. |
 | *Repairs* warns about a second automation | Another automation also uses the start value. Turn it off. Only one may write. |
+| *Repairs* says a source for cooling is missing | The named entity is turned off in myUplink or no longer exists. Turn it on under *Devices & services → myUplink → Entities*. If you do not need it, clear its field under *Configure → Cooling*. |
 | No push messages arrive | Run your actions under *Configure → Notification* once by hand in the developer tools. Check which messages are selected under *Configure → Monitoring and push messages*. |
 | The dashboard is missing in the sidebar | Turn on *Show dashboard in the sidebar* under *Configure → Dashboard, language and guide values*. |
 | A chart or a card is missing | Its source entity is not selected. Add it under *Configure* or through *Reconfigure*. Some charts need a second source or a sensor with long-term statistics ([which ones](docs/guide.md#the-history-page)). |

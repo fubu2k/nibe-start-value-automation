@@ -142,6 +142,7 @@
           "timing": "Times and safety",
           "extras": "Sources, evaluation and weather forecast",
           "monitoring": "Monitoring and push messages",
+          "cooling": "Cooling",
           "notify": "Notification",
           "dashboard": "Dashboard, language and guide values"
         }
@@ -250,6 +251,34 @@
           "alerts": "Choose the messages you want to get."
         }
       },
+      "cooling": {
+        "title": "Cooling",
+        "description": "Some NIBE heat pumps can also cool through the underfloor heating. Here you decide whether the integration evaluates this. It only reads for it: it writes nothing to the heat pump and switches nothing.\n\nAll sources are optional. Entities detected from myUplink are already filled in. These matching entities are still disabled. Enable them in myUplink first if you want to use them:\n\n{disabled}",
+        "data": {
+          "cooling": "Evaluate cooling",
+          "cooling_start": "Start cooling (VVM 320: menu 4.9.2)",
+          "cooling_supply_calc": "Calculated supply temperature for cooling",
+          "cooling_active_start": "Start active cooling (VVM 320: menu 1.9.5)",
+          "cooling_energy": "Cooling energy meter",
+          "cooling_hours": "Operating hours of cooling",
+          "cooling_curve": "Cooling curve",
+          "cooling_offset": "Cooling offset",
+          "cooling_switch_time": "Time between heating and cooling",
+          "cooling_supply_min": "Minimum supply temperature for cooling (VVM 320: menu 1.9.3.2)"
+        },
+        "data_description": {
+          "cooling": "Automatic: cooling is evaluated as soon as the entity \"Start cooling\" is enabled in myUplink. On: always. Off: never. Without the evaluation there are no entities and no hints about cooling.",
+          "cooling_start": "Average outdoor temperature from which the heat pump may cool (myUplink parameter 47374). The integration uses it to detect the cooling season. Without this source, the sensor \"Cooling season\" does not exist.",
+          "cooling_supply_calc": "How cold the heat pump wants the water to the floor to be (parameter 44270). For the charts about cooling.",
+          "cooling_active_start": "From this many degree minutes on, the compressor starts to cool (parameter 47343). For the charts about cooling.",
+          "cooling_energy": "Meter of the cooling energy in kWh, for example \"Cooling, compressor only\" (parameter 44302). For the figures about cooling.",
+          "cooling_hours": "Operating hours of the compressor while cooling (parameter 40737). For the figures about cooling.",
+          "cooling_curve": "The selected cooling curve (parameter 48731). Only for hints.",
+          "cooling_offset": "Offset of the cooling curve (parameter 48739). Only for hints. The integration does not change the value.",
+          "cooling_switch_time": "How long the heat pump waits between heating and cooling (parameter 47335). Only for hints.",
+          "cooling_supply_min": "The water to the floor must not get colder than this, otherwise the floor can get damp. myUplink does not report the value, so you enter it here. Factory setting of the VVM 320: 18 °C. The integration does not change the value on the heat pump."
+        }
+      },
       "notify": {
         "title": "Notification",
         "description": "These actions run after every change, on errors and for the push messages under \"Monitoring\". The variables `title` and `message` are available in templates. The old names `nachricht_titel` and `nachricht_text` still work.",
@@ -308,6 +337,14 @@
           "7_days": "7 days",
           "14_days": "14 days",
           "30_days": "30 days"
+        }
+      },
+      "view": {
+        "name": "View",
+        "state": {
+          "auto": "Auto",
+          "heating": "Heating",
+          "cooling": "Cooling"
         }
       }
     },
@@ -368,6 +405,15 @@
       },
       "very_high_hot_water": {
         "name": "Above 75 Hz hot water"
+      },
+      "cooling_active": {
+        "name": "Cooling running"
+      },
+      "cooling_season": {
+        "name": "Cooling season"
+      },
+      "cooling_view": {
+        "name": "Cooling view active"
       }
     },
     "sensor": {
@@ -671,6 +717,10 @@
     "conflicting_automation": {
       "title": "Another automation uses the start value",
       "description": "These active automations also use the compressor start value:\n\n{automations}\n\nIf one of them writes the value, both work against each other and wear the heat pump's memory. In that case turn one of them off. If it only reads the value, you can ignore this message."
+    },
+    "cooling_source_missing": {
+      "title": "A source for cooling is missing",
+      "description": "These entities are selected as a source for cooling, but they are disabled or no longer exist:\n\n{entities}\n\nAs long as they are missing, the sensors that need them are unavailable. Enable the entities in myUplink: Settings → Devices & services → myUplink → Entities, and show the disabled ones there. If you do not need a source, clear its field in the settings of this integration under \"Cooling\". This message then disappears."
     }
   },
   "title": "NIBE Start Value Automation",
@@ -697,6 +747,13 @@
         "air_water": "Air to water (outdoor unit, e.g. F2040)",
         "brine_water": "Ground source (brine to water)",
         "water_water": "Ground water (water to water)"
+      }
+    },
+    "cooling": {
+      "options": {
+        "auto": "Automatic",
+        "on": "On",
+        "off": "Off"
       }
     }
   },

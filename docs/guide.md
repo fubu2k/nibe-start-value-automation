@@ -217,6 +217,40 @@ If you have added the degree minutes, the table also shows the lowest value for 
 - The performance factor is rough. The electricity includes fans and controls, and the heat output is an estimate by the heat pump. It is still good enough to compare start values with each other.
 - The electricity also includes hot water. In the fair comparison this evens out over several days.
 
+## Cooling (optional)
+
+Some NIBE heat pumps can also cool through the underfloor heating. The integration notices this and remembers the cooling season. **It only reads for this.** It writes nothing to the heat pump and switches nothing.
+
+**When is cooling evaluated?** You choose it under *Configure → Cooling → Evaluate cooling*:
+
+- *Automatic* (default): as soon as the entity for *Start cooling* (myUplink parameter 47374, menu 4.9.2 on the VVM 320) is turned on in myUplink. If you turn it on or off there, the integration follows at once.
+- *On*: always. *Off*: never.
+
+Without the evaluation there are no entities and no hints about cooling.
+
+**Cooling running** is on if one of these is true:
+
+1. The priority of the heat pump (parameter 49994) shows 60. This number comes from the list of values that myUplink reports for a VVM 320. It could not be checked on a running system yet.
+2. The compressor runs and the supply is at least 0.5 K colder than the return, for 3 minutes. This only counts while no hot water is made, no defrost is active and the average outdoor temperature (parameter 40067) is above the heating stop (parameter 47375). During a defrost the supply is colder than the return as well, so these guards are needed. "The compressor runs" means a frequency above 0. Only if you did not select a frequency sensor, the compressor status counts. This rule needs the sensor for the return.
+
+**Cooling season:**
+
+- On, if the average outdoor temperature is at or above *Start cooling*, or if the heat pump cooled within the last 24 hours.
+- Off, if the average is below *Start cooling* and there was no cooling for 72 hours.
+- In between, the state stays as it is. It survives a restart of Home Assistant.
+- The heating stop is not used to switch back. On some systems it is set so low that the season would last until autumn.
+
+The 0.5 K, 3 minutes, 24 hours and 72 hours are our own values.
+
+**View:** the selection *View* has *Auto*, *Heating* and *Cooling*. *Cooling view active* is on if the view is *Cooling*, or if it is *Auto* and the cooling season is on. The dashboard will use this one entity to switch its charts.
+
+**Sources:** the form finds them by the end of their myUplink ID, so names and language do not matter: 47374 (start cooling), 44270 (calculated supply temperature for cooling), 47343 (start active cooling), 44302 (cooling energy), 40737 (operating hours of cooling), 48731 (cooling curve), 48739 (cooling offset) and 47335 (time between heating and cooling). Only 47374 is used so far, the others are for the figures and charts that follow. A source you never set is taken from your heat pump if its entity is turned on. A field you cleared stays empty.
+
+- **Source not selected:** its sensor does not exist. Without *Start cooling*, there is no sensor *Cooling season*.
+- **Source selected, but turned off or gone:** its sensor is unavailable, and *Settings → Repairs* names the entity to turn on.
+
+**Minimum supply temperature for cooling:** myUplink does not report this value (menu 1.9.3.2 on the VVM 320), so you enter it in the form. The default of 18 °C is the factory setting of the VVM 320. It is kept for the figures that follow. The integration does not change it on the heat pump.
+
 ## Monitoring
 
 ### Write protection

@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.17.0
+
+Not released yet. This section grows with the next pull requests.
+
+- **New: the integration notices when your heat pump cools.** Some NIBE heat pumps can cool through the underfloor heating. Four new entities show it:
+  - *Cooling running*: on while the heat pump cools. myUplink reports this with the priority 60. As a second way, it also counts if the compressor runs and the water to the floor is at least 0.5 K colder than the water coming back, for 3 minutes. Hot water and defrosts do not count, and this second way only applies while the average outdoor temperature is above the heating stop.
+  - *Cooling season*: on if the average outdoor temperature is at or above *Start cooling* (menu 4.9.2 on the VVM 320), or if the heat pump cooled in the last 24 hours. Off if it is below and there was no cooling for 72 hours. It keeps its state when Home Assistant restarts.
+  - *View*: choose *Auto*, *Heating* or *Cooling*. The dashboard will use it to show the charts for heating or for cooling. The charts for cooling follow in this version.
+  - *Cooling view active*: on if the view is *Cooling*, or if it is *Auto* and the cooling season is on.
+- **New menu item *Cooling* in the settings:** *Evaluate cooling* (Automatic, On or Off), the sources and the *Minimum supply temperature for cooling* (18 °C, the factory setting of the VVM 320, because myUplink does not report it). The sources are found by their myUplink parameter number and filled in for you.
+- ***Automatic* is the default, also for existing setups:** cooling is evaluated as soon as the entity for *Start cooling* is turned on in myUplink. If it is turned off or your heat pump has none, **nothing changes for you**: no new entities, no new hints.
+- If a source for cooling is selected but turned off or gone, its sensor is unavailable and Home Assistant names the entity to turn on under *Settings → Repairs*. A source that is not selected simply leaves its sensor out.
+- The 0.5 K, 3 minutes, 24 hours and 72 hours are our own values. Priority 60 for cooling comes from the list of values that myUplink reports for a VVM 320. It could not be checked on a running system in winter.
+- **For cooling, the integration only reads.** It writes nothing to the heat pump and switches nothing. The only value it ever writes stays the compressor start value.
+- Unchanged: all limits, your settings, the evaluation per start value with its counted days, and everything that is written to the heat pump.
+
 ## 1.16.0
 
 - **Fixed: the electricity per degree day included hot water.** Hot water hardly depends on the weather. In well-insulated houses it distorted the value a lot. Now only the electricity for heating counts, and the value is called *Heating electricity per degree day*. **The value is lower than before.** Your heat pump does not suddenly need less electricity. With a sensor for the compressor frequency, the value drops on the day of the update, and the table by month is corrected for the past months too. Without one, the value goes down little by little over the first weeks. The entity ID stays the same.
