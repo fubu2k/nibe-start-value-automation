@@ -32,14 +32,14 @@ It looks at the average outdoor temperature of the last 6 hours:
 - It writes **only when something really has to change**. With the default settings, there are at least 11 hours between two writes. Every write is counted.
 - It **never** writes during hot water, during a defrost or while the compressor is starting. It also does not write if the heat pump is offline or the readings do not make sense.
 - After writing, it waits until the heat pump confirms the new value.
-- It **never** touches the running degree minutes.
+- It **never** touches the running degree minutes. These are the minus points the heat pump counts while the heating water is too cold.
 
 > **Note for the first start:** If your current start value does not match any of the three stages, the automation writes the matching stage at the first check.
 
 More details:
 
 - The lock time is saved **before** writing. Even a crash does not cause a second write.
-- The supply temperature may be at most 5 K away from its target while the compressor runs. The 6-hour average may be at most 6 K away from the NIBE average. Otherwise nothing is written.
+- The supply temperature (the water that flows to the heating) may be at most 5 K (degrees) away from its target while the compressor runs. The 6-hour average has to be less than 6 K away from the NIBE average. Otherwise nothing is written.
 - The 6-hour average needs at least **3 hours of real readings**. After a longer outage, nothing is written.
 - It only writes values that the heat pump allows (minimum and maximum of the number entity).
 - *Check now* runs **all** checks. This is different from running the actions of an automation by hand.
@@ -57,25 +57,25 @@ The **Status** sensor shows what is stopping a write right now, for example "Hea
 
 | Value | Guide value | Source |
 |---|---|---|
-| Cold starts per day | up to 12 | Manufacturer information |
-| Cold starts per year (projected) | below 5,500 | Fraunhofer ISE: 9 out of 10 systems stay below this |
-| Runtime per cold start | Below 10 minutes always ❗ (proven to be harmful). From 1 hour ✅. In cold weather below 45 minutes ❗. In mild weather only ⚠️ below 1 hour, because short runs are hard to avoid then | 10 minutes: EA Technology, BWP. 45 minutes and 1 hour: our own target, adjustable |
+| Cold starts per day | up to 12 ✅, up to 20 ⚠️, above that ❗ | our own target, fixed |
+| Cold starts per year (projected) | below 5,500 | Fraunhofer ISE: 9 out of 10 systems stay below this, measured in existing houses |
+| Runtime per cold start | Below 10 minutes always ❗ (such short runs need more electricity and put strain on the compressor). From 1 hour ✅. In cold weather below 45 minutes ❗. In mild weather only ⚠️ below 1 hour, because short runs are hard to avoid then | our own targets. 45 minutes and 1 hour are adjustable, the 10 minutes are fixed |
 | Defrosts per day | for information only, depends on the weather | |
 | Longest defrost | about, for information only. ⚠️ only if there were at least 4 defrosts in 14 days and more than half of them were measured with 8 minutes or longer | the F2040 stops after 8:20 at the latest: NIBE technical manual F2040. 4 defrosts, half of them and 8 minutes: our own values |
 | Defrosts in mild weather (above +7 °C) | for information only. ⚠️ with more than 3 on the same day, or from 2 above +10 °C in 14 days on ([why](#defrosts-in-mild-weather)) | our own values. The +10 °C are adjustable |
-| Room temperature | within 1 °C of the temperature you want ✅, more than 2 °C off ❗. You can adjust the wanted temperature, the 1 and 2 °C are fixed. Each extra degree costs about 6 % more heating energy | our own target. Heating energy: German Environment Agency (UBA) |
+| Room temperature | within 1 °C of the temperature you want ✅, more than 2 °C off ❗. You can adjust the wanted temperature, the 1 and 2 °C are fixed. As a rule of thumb, one degree more costs about 6 % more heating energy. In very well insulated houses the share can be higher, but the amount of electricity is small | our own target. Heating energy: German Environment Agency (UBA) |
 | Reference room (average of 24 hours) | within 1 °C of the temperature you want for this room ✅, otherwise ⚠️. Does not change the traffic light | our own target |
-| Heating curve | 7-day room average within ± 0.5 °C of the temperature you want ([when the reference room is too cool](#reference-room)) | |
+| Heating curve | 7-day room average within ± 0.5 °C of the temperature you want ([when the reference room is too cool](#reference-room)) | our own target, fixed |
 | Performance factor | only compared with earlier months **at the same outdoor temperature**: down to −5 % ✅, down to −15 % ⚠️, worse ❗ | our own target |
-| Margin to the additional heat | smallest value of the day at least 300 DM, below 100 DM ❗ | NIBE: additional heat starts 700 DM below the start value |
+| Margin to the additional heat | smallest value of the day at least 300 DM, below 100 DM ❗ | NIBE: additional heat starts 700 DM below the start value. 300 and 100 DM: our own targets, fixed |
 | Supply minus return at low output (below 50 Hz) | 3 to 5 K, for information only. Never a warning | our own value |
-| Supply minus return at high output (from 50 Hz) | 5 to 7 K ✅, 3 to 8 K ℹ️ without a warning, outside ⚠️. Only rated after 30 minutes of readings on that day | 5 to 7 K: BWP, *Leitfaden Hydraulik*. 3 and 8 K, 30 minutes and 50 Hz: our own values. The 50 Hz are adjustable |
+| Supply minus return at high output (from 50 Hz) | 5 to 7 K ✅, 3 to 8 K ℹ️ without a warning, outside ⚠️. Only rated after 30 minutes of readings on that day | 5 to 7 K: German Heat Pump Association (BWP), *Leitfaden Hydraulik*. 3 and 8 K, 30 minutes and 50 Hz: our own values. The 50 Hz are adjustable |
 | Water flow while heating | at least 7.2 l/min ✅ (adjustable), below that ⚠️. Only rated after 30 minutes of heating on that day | NIBE, F2040 installer manual (IHB 231846-8), value of the F2040-8. 30 minutes: our own value |
-| Hot water at the top of the tank (BT7) | at least 38 °C (adjustable) | |
-| Legionella protection | at least every 14 days (adjustable) | |
-| Additional heat | 0 hours | |
+| Hot water at the top of the tank (BT7) | at least 38 °C (adjustable) | our own target |
+| Legionella protection | at least every 14 days (adjustable). ⚠️ *not detected yet* if no heat-up was found although there are readings of BT6 for more than 14 full days, or more than your interval if it is longer. Then check menu 2.9.1 and the selected sensor. Does not change the traffic light | our own targets |
+| Additional heat | 0 hours | our own target, fixed |
 
-For orientation only, not as a rating: the average performance factor over a year is 3.4 for air source and 4.3 for ground source heat pumps (both Fraunhofer ISE, field test 2025). For ground water, the trade press gives 4.5 to 5.0. A single winter day is always lower. That is why the integration does not compare one day with the yearly average.
+For orientation only, not as a rating: the performance factor says how much heat you get from 1 kWh of electricity. 4 means: 4 kWh of heat from 1 kWh of electricity. In existing houses, the average over a year is 3.4 for air source and 4.3 for ground source heat pumps (both Fraunhofer ISE, field test 2025). For ground water, there is no reliable reference value. A single winter day is usually lower. That is why the integration does not compare one day with the yearly average.
 
 **Cold start and warm start:** A cold start means the compressor was standing still and starts again. A warm start comes right after a defrost, or when the heat pump switches between hot water and heating. The heat pump counts both, but only a cold start begins a new run. That is why the runtime per start only uses cold starts, and why the statistics show cold starts, warm starts and defrosts separately. For starts that Home Assistant has already recorded, the integration works out the type afterwards.
 
@@ -140,7 +140,7 @@ The *Details* view shows every reading, sorted by topic, with a short explanatio
 
 ## Temperature zones with sliders
 
-On the dashboard you set the three start values, the two thresholds and the hysteresis with sliders. The hysteresis is a small buffer that stops the value from jumping back and forth. The tile *Target value* shows the result right away.
+On the dashboard you set the three start values, the two thresholds and the buffer with sliders. The buffer (hysteresis) stops the value from jumping back and forth. The tile *Target value* shows the result right away.
 
 - A slider **never writes directly** to the heat pump. The change takes effect at the next check or when you press *Check now*, and only once the lock time is over.
 - If you change the start value of the zone that applies right now, this costs one write. So feel free to try things on the slider, but do not change the heat pump every day.
@@ -151,7 +151,7 @@ On the dashboard you set the three start values, the two thresholds and the hyst
 
 You set the four check times (2 checks, each with one retry) and the lock time in the Settings view under *Check times and lock*. Tap a time to change it. The new time applies at once, without a restart.
 
-**Why does it change the value so rarely?** The heat pump stores the start value permanently in a memory chip (EEPROM). Such chips wear out a little with every write. NIBE does not publish a limit. Common chips last for roughly 100,000 writes. If the chip is worn out, the control board usually has to be replaced. With the default settings, there are at most two changes a day, about 700 a year.
+**Why does it change the value so rarely?** The heat pump stores the start value permanently in a memory chip (EEPROM). Such chips wear out a little with every write. NIBE does not publish a limit. As a precaution, the automation changes the value only rarely. If the chip is worn out, the control board usually has to be replaced. With the default settings, there are at most two changes a day, about 700 a year.
 
 **Tried and tested:** checks at 00:00 and 12:00, each repeated one hour later, and a lock of 11 hours. The lock should be a little shorter than the time between the two checks. Otherwise every second change is skipped.
 
@@ -242,11 +242,11 @@ If you already have your own automation for cold hot water, turn one of the two 
 
 ### Margin to the additional heat
 
-The additional heat starts when the degree minutes fall a certain amount below the start value of the compressor. The NIBE default is 700 DM (menu 4.9.3). The integration shows this point, the margin right now and the smallest margin of the day. If the smallest margin is below 300 DM, do not lower the start value for cold weather any further. If you changed the 700 DM on your heat pump, enter your number in the settings as well.
+The additional heat starts when the degree minutes fall a certain amount below the start value of the compressor. The NIBE default is 700 DM (menu 4.9.3). The integration shows this point, the margin right now and the smallest margin of the day. If the smallest margin is below 300 DM, the heat pump could hardly keep up with the heating. This can happen on very cold days. If it happens more often, check the dirt filter and the heating curve or ask your heating installer. Another start value does not help here, because the point where the additional heat starts moves along with it. If you changed the 700 DM on your heat pump, enter your number in the settings as well.
 
 ### Hot water
 
-With the sensors BT6 (charging) and BT7 (top), the integration shows how often and how long hot water was made each day, how much electricity it used and its share of the total. It also shows when the tank was last hot enough for legionella protection. It reads that temperature from the heat pump if you added the source. Otherwise the value from the settings applies.
+With the sensors BT6 (charging) and BT7 (top), the integration shows how often and how long hot water was made each day, how much electricity it used and its share of the total. It also shows when the tank was last hot enough for legionella protection. It reads that temperature from the heat pump if you added the source. Otherwise the value from the settings applies. If no such heat-up was found in more than 14 full days of readings, the overview shows ⚠️ *not detected yet*. This line does not change the traffic light. Then check whether the periodic increase is turned on (menu 2.9.1) and whether the right sensor is selected for *Hot water charging (BT6)* under *Configure → Sources, evaluation and weather forecast*. If you choose another sensor, the days are counted again. Days recorded before version 1.15.1 do not count, because the readings of BT6 were not counted per day yet.
 
 ### Efficiency over months
 

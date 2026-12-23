@@ -15,7 +15,7 @@ from pytest_homeassistant.common import (
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.util import dt as dt_util
 
-from custom_components.nibe_gm.monitor import HEATING, HOT_WATER, Monitor
+from custom_components.nibe_gm.monitor import HEATING, HOT_WATER, Day, Monitor
 from custom_components.nibe_gm.ratings import Values, checks
 
 from .conftest import HeatPump
@@ -287,6 +287,63 @@ def test_monitor_days_and_months() -> None:
 
     restored = Monitor.from_dict(monitor.as_dict())
     assert restored.months() == monitor.months()
+
+
+@pytest.mark.parametrize(("charging", "days"), [(48.0, 2), (None, 0)])
+def test_days_with_charging_sensor(charging: float | None, days: int) -> None:
+    """Only full days with readings of BT6 count, also after a restart."""
+    monitor = Monitor()
+    start = datetime(2026, 12, 1, tzinfo=UTC)
+    # Two full days and most of today, which does not count yet
+    for minute in range(int(2.95 * 24 * 60)):
+        now = start + timedelta(minutes=minute)
+        monitor.tick(now, now, {"hot_water_charging": charging}, 55.0)
+    today = now.date()
+    assert monitor.charging_days(today) == days
+    assert Monitor.from_dict(monitor.as_dict()).charging_days(today) == days
+    assert monitor.legionella is None
+
+
+async def test_legionella_protection_not_detected(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """The overview shows the row, and another sensor starts the count again."""
+
+    def row() -> dict[str, str] | None:
+        entry.runtime_data.async_refresh_data()
+        rows = entry.runtime_data.data.checks
+        return next((row for row in rows if row["name"].startswith("Legion")), None)
+
+    hass.states.async_set("sensor.bt6", "48", {"unit_of_measurement": "°C"})
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "hot_water_charging": "sensor.bt6"}
+    )
+    await setup(hass, entry)
+    days = entry.runtime_data._monitor.days
+    for number in range(1, 15):
+        days[f"2026-11-{number:02}"] = Day(values={"charging_s": 86400.0})
+    assert row() is None
+    days["2026-11-15"] = Day(values={"charging_s": 86400.0})
+    found = row()
+    assert found is not None
+    assert (found["icon"], found["value"]) == ("⚠️", "noch nicht erkannt")
+    assert entry.runtime_data.data.summary == "good"
+
+    async def reload(sensor: str) -> None:
+        """Save, select a sensor and set the integration up again."""
+        await entry.runtime_data._store.async_save(entry.runtime_data._stored_data())
+        hass.states.async_set(sensor, "48", {"unit_of_measurement": "°C"})
+        hass.config_entries.async_update_entry(
+            entry, options={**entry.options, "hot_water_charging": sensor}
+        )
+        await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+
+    await reload("sensor.bt6")
+    assert row() is not None
+    # The hint says to check the sensor. With another one, the warning is gone.
+    await reload("sensor.bt6_new")
+    assert row() is None
 
 
 def test_defrosts() -> None:

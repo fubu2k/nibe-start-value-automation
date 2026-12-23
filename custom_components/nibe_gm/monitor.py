@@ -73,6 +73,8 @@ DAY_FIELDS = (
     "hw_runtime",
     "hw_energy",
     "hw_charges",
+    # Time with a reading of BT6, since 1.15.1
+    "charging_s",
 )
 
 
@@ -153,6 +155,8 @@ class Monitor:
     cop: dict[tuple[str, int, str], list[float]] = field(default_factory=dict)
     defrosts: list[Defrost] = field(default_factory=list)
     legionella: datetime | None = None
+    # Entity of BT6 that the counted days belong to
+    charging_source: str | None = None
     changes: list[dict[str, Any]] = field(default_factory=list)
     last_tick: datetime | None = None
     last_mode: str | None = None
@@ -200,8 +204,10 @@ class Monitor:
         else:
             self.heating_since = None
         charging = readings.get(CONF_HOT_WATER_CHARGING)
-        if charging is not None and charging >= legionella_temp:
-            self.legionella = now
+        if charging is not None:
+            day.add("charging_s", seconds)
+            if charging >= legionella_temp:
+                self.legionella = now
         if (gm := readings.get(CONF_DEGREE_MINUTES)) is not None:
             day.gm_min = gm if day.gm_min is None else min(day.gm_min, gm)
         self._prune(local.date())
@@ -438,6 +444,25 @@ class Monitor:
         long = sum(seconds >= DEFROST_LONG_MINUTES * 60 for seconds in lengths)
         return len(lengths), long
 
+    def charging_days(self, today: date) -> int:
+        """Return the days before today with readings of BT6 for most of the day."""
+        return sum(
+            day.get("charging_s") >= FULL_DAY
+            for key, day in self.days.items()
+            if key < today.isoformat()
+        )
+
+    def set_charging_source(self, source: str | None) -> None:
+        """Count the days with readings of BT6 again after a change of the sensor.
+
+        Without this, a wrong sensor would keep its warning after it was replaced.
+        """
+        if source is None or source == self.charging_source:
+            return
+        for day in self.days.values():
+            day.values.pop("charging_s", None)
+        self.charging_source = source
+
     def mild_defrosts(
         self, now: datetime, time_zone: tzinfo, limit: float
     ) -> MildDefrosts:
@@ -506,6 +531,7 @@ class Monitor:
                 for item in self.defrosts
             ],
             "legionella": self.legionella.isoformat() if self.legionella else None,
+            "charging_source": self.charging_source,
             "changes": self.changes,
         }
 
@@ -531,5 +557,7 @@ class Monitor:
                 for start, seconds, outdoor in data["defrosts"]
             ],
             legionella=datetime.fromisoformat(legionella) if legionella else None,
+            # Missing in data stored before version 1.15.1
+            charging_source=data.get("charging_source"),
             changes=list(data.get("changes", [])),
         )

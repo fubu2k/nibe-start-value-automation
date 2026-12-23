@@ -427,6 +427,8 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         if seed_zones or seed_monitor:
             await self._async_seed_history(zones=seed_zones, monitor=seed_monitor)
 
+        self._monitor.set_charging_source(self.entities.get(CONF_HOT_WATER_CHARGING))
+
         now = dt_util.utcnow()
         for key in self.entities:
             self._process(key, None, self._state(key), now)
@@ -627,7 +629,10 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             for state in await self._async_recorded(key, ZONES_BACKFILL)
         ]
         now = dt_util.utcnow()
-        seeded = Monitor(energy_kind=self.energy_kind)
+        seeded = Monitor(
+            energy_kind=self.energy_kind,
+            charging_source=self.entities.get(CONF_HOT_WATER_CHARGING),
+        )
         evaluation = ZoneEvaluation(energy_kind=self.energy_kind)
         if events:
             evaluation = await self.hass.async_add_executor_job(
@@ -1059,6 +1064,11 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
                     hot_water_min=self.settings.hot_water_min,
                     legionella_days=monitoring.legionella_days,
                     legionella_every=self.settings.legionella_days,
+                    legionella_recorded_days=(
+                        self._monitor.charging_days(dt_util.now().date())
+                        if CONF_HOT_WATER_CHARGING in self.entities
+                        else 0
+                    ),
                     hot_water_share=monitoring.hw_share_today,
                     kwh_per_kd=monitoring.kwh_per_kd,
                     kwh_per_kd_previous=monitoring.kwh_per_kd_previous,
@@ -1259,9 +1269,11 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
                 (
                     self.texts(
                         "Seit über einer Stunde kommen keine neuen Werte von myUplink. "
-                        "Die GM-Automatik schreibt solange nichts.",
+                        "Die GM-Automatik schreibt solange nichts. Prüfe myUplink und "
+                        "das Internet.",
                         "No new values from myUplink for more than an hour. "
-                        "Until they come back, the automation writes nothing.",
+                        "Until they come back, the automation writes nothing. "
+                        "Check myUplink and your internet.",
                     )
                 ),
             ),
@@ -1274,10 +1286,11 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
                     self.texts(
                         "Der elektrische Heizstab hilft außerhalb des "
                         "Legionellenschutzes "
-                        "aus. Das kostet viel Strom. Startwert und Heizkurve prüfen.",
+                        "aus. Das kostet viel Strom. Prüfe Schmutzfilter und "
+                        "Heizkurve.",
                         "The electric immersion heater is helping out, and not "
                         "for the legionella protection. That uses a lot of "
-                        "electricity. Check the start value and the heating "
+                        "electricity. Check the dirt filter and the heating "
                         "curve.",
                     )
                 ),
@@ -1296,11 +1309,16 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
                         "weniger als "
                         f"{MARGIN_PROBLEM} GM "
                         f"über dem Einsatzpunkt des Heizstabs "
-                        f"({self.texts.number(threshold)} GM).",
+                        f"({self.texts.number(threshold)} GM). An sehr "
+                        "kalten Tagen kann das vorkommen. Passiert es öfter, prüfe "
+                        "Schmutzfilter und Heizkurve oder frag deinen Heizungsbauer.",
                         f"The degree minutes ({self.texts.number(gm)} DM) are less "
                         "than "
                         f"{MARGIN_PROBLEM} DM above the point where the "
-                        f"additional heat starts ({self.texts.number(threshold)} DM).",
+                        f"additional heat starts ({self.texts.number(threshold)} DM). "
+                        "This can happen on very cold days. If it happens more often, "
+                        "check the dirt filter and the heating curve or ask your "
+                        "heating installer.",
                     )
                 ),
             ),
@@ -1314,11 +1332,13 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
                         f"Oben im Speicher (BT7) sind nur {self.texts.number(top)} "
                         "°C, seit über 2 "
                         "Stunden "
-                        f"unter {self.settings.hot_water_min:.0f} °C.",
+                        f"unter {self.settings.hot_water_min:.0f} °C. Prüfe die "
+                        "Warmwasser-Einstellungen in der myUplink-App.",
                         f"The top of the tank (BT7) is only "
                         f"{self.texts.number(top)} °C, below "
                         f"{self.settings.hot_water_min:.0f} °C "
-                        "for more than 2 hours.",
+                        "for more than 2 hours. Check the hot water settings in "
+                        "the myUplink app.",
                     )
                 ),
             ),

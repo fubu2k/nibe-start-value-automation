@@ -42,8 +42,8 @@
           "return_line": "Return line (BT3)"
         },
         "data_description": {
-          "degree_minutes": "The current degree minutes. They give the margin to the additional heat. They are never written.",
-          "frequency": "For runtimes, the compressor statistics and the evaluation per start value.",
+          "degree_minutes": "The current degree minutes. These are minus points the heat pump counts while the heating water is too cold. They give the margin to the additional heat. They are never written.",
+          "frequency": "Shows how fast the compressor runs. For runtimes, the compressor statistics and the evaluation per start value.",
           "frequency_requested": "Only shown on the dashboard, next to the current frequency.",
           "number_of_starts": "The counter of compressor starts. For starts per day and the evaluation per start value.",
           "flow": "Water flow in the heating circuit in l/min. For the guide value of the flow.",
@@ -60,7 +60,7 @@
           "stage_cold": "Start value below the lower threshold (cold)",
           "t_high": "Upper threshold",
           "t_low": "Lower threshold",
-          "hysteresis": "Hysteresis (± at each threshold)",
+          "hysteresis": "Buffer (hysteresis, ± at each threshold)",
           "initial_writes": "Previous write commands"
         },
         "data_description": {
@@ -114,8 +114,8 @@
           "return_line": "Return line (BT3)"
         },
         "data_description": {
-          "degree_minutes": "The current degree minutes. They give the margin to the additional heat. They are never written.",
-          "frequency": "For runtimes, the compressor statistics and the evaluation per start value.",
+          "degree_minutes": "The current degree minutes. These are minus points the heat pump counts while the heating water is too cold. They give the margin to the additional heat. They are never written.",
+          "frequency": "Shows how fast the compressor runs. For runtimes, the compressor statistics and the evaluation per start value.",
           "frequency_requested": "Only shown on the dashboard, next to the current frequency.",
           "number_of_starts": "The counter of compressor starts. For starts per day and the evaluation per start value.",
           "flow": "Water flow in the heating circuit in l/min. For the guide value of the flow.",
@@ -127,7 +127,7 @@
     "error": {
       "entity_missing": "This entity does not exist or is disabled.",
       "stages_not_ascending": "The start values must ascend, for example −300, −220, −150.",
-      "thresholds_too_close": "The gap between the thresholds must exceed twice the hysteresis."
+      "thresholds_too_close": "The thresholds are too close together. The gap must be more than twice the buffer."
     },
     "abort": {
       "reconfigure_successful": "The entities were changed."
@@ -154,7 +154,7 @@
           "stage_cold": "Start value below the lower threshold (cold)",
           "t_high": "Upper threshold",
           "t_low": "Lower threshold",
-          "hysteresis": "Hysteresis (± at each threshold)"
+          "hysteresis": "Buffer (hysteresis, ± at each threshold)"
         },
         "data_description": {
           "stage_warm": "Applies in mild weather. The value farthest from 0: the compressor waits longer before it starts.",
@@ -175,7 +175,7 @@
           "lock_hours": "Lock time after a write attempt",
           "max_errors": "Consecutive errors until shutdown",
           "confirm_minutes": "Waiting time for confirmation",
-          "max_deviation": "Max. deviation of own mean from BT1 mean",
+          "max_deviation": "No writing from this difference to the NIBE average (BT1) on",
           "supply_tolerance": "Max. deviation of supply from setpoint"
         },
         "data_description": {
@@ -187,12 +187,12 @@
           "max_errors": "After this many writes in a row that the heat pump did not confirm, the automation turns itself off.",
           "confirm_minutes": "How long the integration waits for the heat pump to report the new value.",
           "max_deviation": "If the two averages are this far apart or more, the readings count as implausible and nothing is written.",
-          "supply_tolerance": "Only applies while the compressor is running."
+          "supply_tolerance": "The supply (water that flows to the heating) may be this far off its target. Otherwise nothing is written. Only applies while the compressor is running."
         }
       },
       "extras": {
         "title": "Sources, evaluation and weather forecast",
-        "description": "All sources are optional. Suggestions come from your heat pump. New sources re-evaluate the last 10 days from the recorder, except for the reference room.\n\nAfter you select a weather entity, the switch \"Weather forecast\" appears. It is **off** at first. The forecast can only bring a colder zone forward, never delay it.",
+        "description": "All sources are optional. Suggestions come from your heat pump. New sources re-evaluate the last 10 days from the history of Home Assistant, except for the reference room.\n\nAfter you select a weather entity, the switch \"Weather forecast\" appears. It is **off** at first. The forecast can only bring a colder zone forward, never delay it.",
         "data": {
           "pump_type": "Heat pump type",
           "evaluate_zones": "Evaluation per start value",
@@ -223,7 +223,7 @@
           "legionella": "E.g. \"Stop temp. per. increase\". Otherwise the value under \"Monitoring\" applies.",
           "alarm": "While an alarm is active, the automation writes nothing.",
           "alarm_count": "Works instead of or together with the alarm above. More than 0 counts as an alarm.",
-          "block": "Optional. myUplink does not report the utility lock in a documented way. Use e.g. a contact on the ripple control receiver. While on, the automation writes nothing.",
+          "block": "Optional. Some grid operators switch heat pumps off for a while. The integration does not detect this by itself. If you have a signal for it, select it here, for example a contact on the ripple control receiver (it receives the switching commands). While it is on, the automation writes nothing.",
           "weather": "Only entities with an hourly forecast. Leave empty for no forecast.",
           "forecast_hours": "This many hours of the forecast are taken into account."
         }
@@ -241,12 +241,12 @@
           "alerts": "Push messages"
         },
         "data_description": {
-          "add_heat_diff": "NIBE default 700 DM below the compressor start value.",
+          "add_heat_diff": "The additional heat starts this far below the start value. NIBE default: 700 DM. If you changed the value on the heat pump, enter it here.",
           "room_target": "For the rating of the room temperature and the heating curve hint.",
           "reference_room_target": "Only applies if you selected a reference room under \"Sources, evaluation and weather forecast\".",
-          "hot_water_min": "If the top of the tank is colder for more than 2 hours, you get a push message.",
+          "hot_water_min": "If the top of the tank is colder for more than 2 hours, you get a push message. Default 38 °C, which is our own target.",
           "legionella_temp": "Only applies if no entity for it is selected under \"Sources, evaluation and weather forecast\".",
-          "legionella_days": "If the last legionella protection is longer ago, the overview points it out.",
+          "legionella_days": "If the last legionella protection is longer ago, the overview points it out. Default 14 days, which is our own target.",
           "alerts": "Choose the messages you want to get."
         }
       },
@@ -284,8 +284,8 @@
     },
     "error": {
       "stages_not_ascending": "The start values must ascend, for example −300, −220, −150.",
-      "thresholds_too_close": "The gap between the thresholds must exceed twice the hysteresis.",
-      "invalid_actions": "The actions are invalid.",
+      "thresholds_too_close": "The thresholds are too close together. The gap must be more than twice the buffer.",
+      "invalid_actions": "Home Assistant cannot read these actions. Check the spelling and the indentation.",
       "runtime_order": "\"Good from\" must be at least as large as \"at least\"."
     }
   },
@@ -336,7 +336,7 @@
         "name": "Cold threshold"
       },
       "hysteresis": {
-        "name": "Threshold hysteresis"
+        "name": "Buffer at the thresholds"
       },
       "lock_hours": {
         "name": "Lock after writing"
@@ -654,13 +654,13 @@
       "message": "The start values must ascend, for example −300, −220, −150."
     },
     "thresholds_too_close": {
-      "message": "The gap between the thresholds must exceed twice the hysteresis."
+      "message": "The thresholds are too close together. The gap must be more than twice the buffer."
     },
     "check_running": {
       "message": "A check is already running."
     },
     "not_loaded": {
-      "message": "The NIBE start value automation is not loaded."
+      "message": "The NIBE start value automation is not loaded. Check it under \"Devices & services\"."
     }
   },
   "issues": {

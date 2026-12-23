@@ -293,25 +293,37 @@ SOURCES = """\
 [[Wärmepumpe: {{ state_attr(entity, 'pump_type') }}. \
 Richtwerte: Umweltbundesamt (Heizenergie je Grad), \
 {{ state_attr(entity, 'cop_source') }} (Arbeitszahl), \
-Fraunhofer ISE (Starts pro Jahr), BWP-Leitfaden Hydraulik (Spreizung 5 bis 7 K \
+Fraunhofer ISE (Starts pro Jahr, gemessen in Bestandshäusern), \
+Leitfaden Hydraulik des Bundesverbands Wärmepumpe BWP (Spreizung 5 bis 7 K \
 bei viel Leistung), NIBE (Mindestdurchfluss aus dem F2040-Installateurhandbuch \
 IHB 231846-8, Abtauung, Heizstab). Sie gelten für typische Häuser, dein Haus \
 kann abweichen. \
-Eigene Werte: Laufzeit je Kaltstart, Zahl der Abtauungen bei mildem Wetter \
+Eigene Zielwerte, fest: höchstens 12 Kaltstarts pro Tag und die Grenze von \
+10 Minuten je Lauf. \
+Eigene Zielwerte, die du ändern kannst: Laufzeit je Kaltstart, Warmwasser \
+(Standard 38 °C) und Legionellenschutz (Standard alle 14 Tage). \
+Weitere eigene Werte: Zahl der Abtauungen bei mildem Wetter \
 (über +7 °C), Anteil langer Abtauungen, Raumtemperaturen, Spreizung bei wenig \
-Leistung, Warngrenzen 3 und 8 K und die Grenze zwischen wenig und viel Leistung. \
+Leistung, Warngrenzen 3 und 8 K, Abstand zum Heizstab (300 und 100 GM) und die \
+Grenze zwischen wenig und viel Leistung. \
 Die Arbeitszahl ist eine Schätzung aus den Werten der Wärmepumpe. Sie wird nur \
 mit früheren Monaten bei gleicher Außentemperatur verglichen.||\
 Heat pump: {{ state_attr(entity, 'pump_type') }}. \
 Guide values: German Environment Agency UBA (heating energy per degree), \
 {{ state_attr(entity, 'cop_source') }} (performance factor), \
-Fraunhofer ISE (starts per year), BWP hydraulics guide (supply minus return 5 to \
+Fraunhofer ISE (starts per year, measured in existing houses), \
+hydraulics guide of the German Heat Pump Association BWP (supply minus return 5 to \
 7 K at high output), NIBE (minimum flow from the F2040 installer manual \
 IHB 231846-8, defrost, additional heat). They are for typical houses, yours can \
 differ. \
-Our own values: runtime per cold start, number of defrosts in mild weather \
+Our own targets, fixed: at most 12 cold starts per day and the limit of 10 minutes \
+per run. \
+Our own targets that you can change: runtime per cold start, hot water (default \
+38 °C) and legionella protection (default every 14 days). \
+More values of our own: number of defrosts in mild weather \
 (above +7 °C), share of long defrosts, room temperatures, supply minus return at \
-low output, the warning limits 3 and 8 K and the limit between low and high \
+low output, the warning limits 3 and 8 K, the margin to the additional heat (300 \
+and 100 DM) and the limit between low and high \
 output. \
 The performance factor is an estimate from the readings of the heat pump. It is \
 only compared with earlier months at the same outdoor temperature.]]
@@ -319,9 +331,10 @@ only compared with earlier months at the same outdoor temperature.]]
 
 EXPLAINED = """\
 [[**Was macht die Automatik?** Die Wärmepumpe springt nicht bei jedem kleinen \
-Wärmebedarf an. Sie sammelt den Bedarf erst, ähnlich wie in einem Sparschwein. \
-Ist genug zusammengekommen, startet sie. Die Automatik stellt ein, wie viel sie \
-sammelt: bei mildem Wetter mehr, bei Kälte weniger.
+Wärmebedarf an. Sie rechnet aus, wie warm das Heizwasser sein soll. Ist es \
+kälter, sammelt sie jede Minute Minuspunkte, ähnlich wie Münzen in einem \
+Sparschwein. Sind genug zusammen, startet sie. Die Automatik stellt ein, wie \
+viele es sein müssen: bei mildem Wetter mehr, bei Kälte weniger.
 
 **Warum das Ganze?** Jeder Start belastet die Wärmepumpe. Weniger und dafür \
 längere Läufe schonen sie und sparen oft Strom.
@@ -336,9 +349,10 @@ Die Wärmepumpe heizt in jedem Fall weiter, auch wenn die Automatik aus ist.
 **Mehr Zahlen?** Oben auf „Details“ tippen. Dort sind alle Messwerte \
 für Fachleute. Unter „Einstellungen“ änderst du Grenzen und Zeiten.||\
 **What does the automation do?** A heat pump does not start for every small bit \
-of heat the house needs. It first collects the demand, a bit like a piggy bank. \
-Once enough has been collected, it starts. The automation sets how much it \
-collects: more in mild weather, less when it is cold.
+of heat the house needs. It works out how warm the heating water should be. If the \
+water is colder, it collects minus points every minute, a bit like coins in a \
+piggy bank. Once there are enough, it starts. The automation sets how many it \
+takes: more in mild weather, fewer when it is cold.
 
 **Why?** Every start puts strain on the heat pump. Fewer but longer runs are \
 easier on it and often save electricity.
@@ -480,8 +494,10 @@ Wetterprognose an und kälter, zählt sie. Bei dir gilt:
 - **Übergang** (dazwischen, weder mild noch kalt): Startwert {{ n(mild) }}
 - **Kalt** (unter {{ n(low) }} °C): Startwert {{ n(cold) }}
 
-**Was ist der Startwert?** Er sagt, wie viel Wärme im Haus fehlen darf, bevor \
-die Wärmepumpe anspringt. Je weiter er von 0 weg ist, desto länger wartet sie. \
+**Was ist der Startwert?** Die Wärmepumpe rechnet aus, wie warm das Heizwasser \
+sein soll. Ist es kälter, zählt sie jede Minute Minuspunkte, die Gradminuten. Ist \
+es wärmer, geht es wieder Richtung null. Beim Startwert springt der Verdichter \
+an. Je weiter der Startwert von 0 weg ist, desto länger wartet die Wärmepumpe. \
 Dafür springt sie seltener an und läuft länger am Stück. Das schont sie. Bei \
 Kälte wartet sie kürzer, damit es im Haus nicht zu kühl wird.
 
@@ -503,8 +519,11 @@ forecast is on and colder, the forecast counts. Your settings:
 - **Transition** (in between, neither mild nor cold): start value {{ n(mild) }}
 - **Cold** (below {{ n(low) }} °C): start value {{ n(cold) }}
 
-**What is the start value?** It says how much heat the house may lack before the \
-heat pump starts. The further it is from 0, the longer the heat pump waits. In \
+**What is the start value?** The heat pump works out how warm the heating water \
+should be. If the water is colder, it counts minus points every minute, the \
+degree minutes. If it is warmer, the count goes back toward zero. At the start \
+value, the compressor starts. The further the start value is from 0, the longer \
+the heat pump waits. In \
 return it starts less often and runs longer each time, which is easier on it. In \
 cold weather it waits less, so that the house does not get too cool.
 
@@ -544,13 +563,14 @@ gemacht wurde, versucht sie es zur Wiederholung noch einmal.
 
 **Warum so selten?** Den Startwert speichert die Wärmepumpe dauerhaft in einem \
 Speicherbaustein (EEPROM). Der hält nur eine begrenzte Zahl von Schreibvorgängen \
-aus, ähnlich wie ein Radiergummi, der sich mit jedem Mal abnutzt. Wie viele \
-genau, sagt NIBE nicht. Bei üblichen Bausteinen sind es grob 100.000. Ist der \
-Baustein verbraucht, muss meist die Steuerplatine getauscht werden.
+aus, ähnlich wie ein Radiergummi, der sich mit jedem Mal abnutzt. NIBE nennt \
+öffentlich keine Grenze. Vorsichtshalber ändert die Automatik den Wert nur \
+selten. Ist der Baustein verbraucht, muss meist die Steuerplatine getauscht \
+werden.
 
 **Was macht die Sperrzeit?** Nach jedem Schreiben wartet die Automatik \
 mindestens so lange, bevor sie wieder schreiben darf. So sind es höchstens zwei \
-Änderungen am Tag, gut 700 im Jahr, weit unter der Grenze. Bewährt: Prüfung um \
+Änderungen am Tag, gut 700 im Jahr. Bewährt: Prüfung um \
 00:00 und 12:00, je eine Stunde später wiederholen, 11 Stunden Sperre. Die \
 Sperrzeit sollte etwas kürzer sein als der Abstand der beiden Prüfungen, sonst \
 fällt jede zweite Änderung weg.
@@ -562,13 +582,13 @@ water is being made, it tries once more at the retry time.
 
 **Why so rarely?** The heat pump stores the start value permanently in a memory \
 chip (EEPROM). The chip only lasts for a limited number of writes, a bit like an \
-eraser that gets smaller every time you use it. NIBE does not say how many. \
-Common chips last for roughly 100,000. If the chip is worn out, the control \
-board usually has to be replaced.
+eraser that gets smaller every time you use it. NIBE does not publish a limit. As \
+a precaution, the automation changes the value only rarely. If the chip is worn \
+out, the control board usually has to be replaced.
 
 **What does the lock do?** After every write, the automation waits at least this \
 long before it may write again. With the usual settings that is at most two \
-changes a day, about 700 a year, far below the limit. Tried and tested: checks \
+changes a day, about 700 a year. Tried and tested: checks \
 at 00:00 and 12:00, each repeated one hour later, and a lock of 11 hours. The \
 lock should be a little shorter than the time between the two checks. Otherwise \
 every second change is skipped.
@@ -958,30 +978,34 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
         ),
         _note(
             t(
-                "Die Gradminuten zeigen, wie viel Wärme dem Haus gerade fehlt. "
-                "Sinken sie bis auf den Startwert, springt der Verdichter an. "
-                "Je tiefer der Startwert, desto seltener und länger läuft er.",
-                "Degree minutes show how much heat the house is missing "
-                "right now. When they fall to the start value, the "
-                "compressor starts. The lower the start value, the less "
-                "often it starts and the longer it runs.",
+                "Die Wärmepumpe rechnet aus, wie warm das Heizwasser sein soll. "
+                "Ist es kälter, zählt sie jede Minute Minuspunkte, die "
+                "Gradminuten. Ist es wärmer, geht es wieder Richtung null. Beim "
+                "Startwert springt der Verdichter an. Je tiefer der Startwert, "
+                "desto seltener und länger läuft er.",
+                "The heat pump works out how warm the heating water should be. "
+                "If the water is colder, it counts minus points every minute, "
+                "the degree minutes. If it is warmer, the count goes back "
+                "toward zero. At the start value, the compressor starts. The "
+                "lower the start value, the less often it starts and the "
+                "longer it runs.",
             )
         ),
         _note(
             t(
-                "Der Heizstab springt ein, wenn die Gradminuten um die "
-                f"Startdifferenz ({settings.add_heat_diff:.0f} GM, NIBE-Menü "
-                "4.9.3) "
-                "unter den Startwert fallen. Ziel: mindestens 300 GM Abstand, "
-                "unter 100 GM ist es knapp. Dann den kalten Startwert nicht "
-                "weiter absenken.",
-                "The additional heat (electric immersion heater) starts "
-                f"when the degree minutes fall {settings.add_heat_diff:.0f} "
-                "DM below the start "
-                "value (start difference, NIBE menu 4.9.3). Target: a "
-                "margin of at least 300 DM. Below 100 DM it gets tight. In "
-                "that case, do not lower the start value for cold weather "
-                "any further.",
+                "Der Heizstab ist eine elektrische Zusatzheizung. Er springt an, "
+                f"wenn die Gradminuten {settings.add_heat_diff:.0f} GM unter dem "
+                "Startwert liegen (Menü 4.9.3). Unser Ziel sind mindestens 300 GM "
+                "Abstand. Ist er kleiner, kam die Wärmepumpe mit dem Heizen kaum "
+                "nach. An sehr kalten Tagen kann das vorkommen. Passiert es öfter, "
+                "prüfe Schmutzfilter und Heizkurve oder frag deinen Heizungsbauer.",
+                "The additional heat is an electric immersion heater. It starts "
+                f"when the degree minutes are {settings.add_heat_diff:.0f} DM below "
+                "the start value (menu 4.9.3). Our own target is a margin of at "
+                "least 300 DM. If it is smaller, the heat pump could hardly keep up "
+                "with the heating. This can happen on very cold days. If it happens "
+                "more often, check the dirt filter and the heating curve or ask your "
+                "heating installer.",
             )
         ),
     )
@@ -1045,20 +1069,24 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
         ),
         _note(
             t(
-                "Kaltstart: Der Verdichter stand still und springt neu an. Nur "
-                "diese Starts belasten ihn wirklich.",
+                "Kaltstart: Der Verdichter stand still und springt neu an. Die "
+                "Übersicht bewertet nur diese Starts.",
                 "Cold start: the compressor was standing still and starts "
-                "again. Only these starts really put strain on it.",
+                "again. The overview only rates these starts.",
             )
         ),
         _note(
             t(
                 "Im Feldtest des Fraunhofer ISE kamen 9 von 10 Anlagen auf weniger "
-                "als 5.500 Starts im Jahr. Hochgerechnet aus den Kaltstarts der "
-                "letzten 14 Tage, im Winter also eher zu hoch.",
+                "als 5.500 Starts im Jahr, gemessen in Bestandshäusern. "
+                "Das Institut zählt alle Starts von Luft/Wasser-Wärmepumpen, wir "
+                "nur die Kaltstarts. Dein Wert ist aus den letzten 14 Tagen "
+                "hochgerechnet. Im Winter ist er deshalb eher zu hoch.",
                 "In the Fraunhofer ISE field test, 9 out of 10 systems had "
-                "fewer than 5,500 starts a year. Projected from the cold "
-                "starts of the last 14 days, so rather too high in winter.",
+                "fewer than 5,500 starts a year, measured in existing houses. "
+                "The institute counts all starts of air to water heat pumps, we "
+                "only count the cold starts. Your value is projected from the "
+                "last 14 days. In winter it is therefore rather too high.",
             )
         ),
     )
@@ -1176,10 +1204,12 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
         ),
         _note(
             t(
+                "Die Frequenz in Hertz (Hz) zeigt, wie schnell der Verdichter läuft. "
                 "Ein hoher Anteil bis 30 Hz heißt: Der Verdichter läuft ruhig und "
                 "sparsam. Bei Frost hebt die F2040 ihre Mindestfrequenz um 10 bis "
                 "30 Hz an. Dann sinkt dieser Anteil von selbst, das ist "
                 "kein Fehler.",
+                "The frequency in hertz (Hz) shows how fast the compressor runs. "
                 "A high share up to 30 Hz means the compressor runs calmly "
                 "and economically. In frost, the F2040 raises its minimum "
                 "frequency by 10 to 30 Hz. This share then drops by itself, "
@@ -1309,11 +1339,15 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
         ),
         _note(
             t(
+                "Die Heizkurve legt fest, wie warm das Heizwasser bei welcher "
+                "Außentemperatur wird. "
                 f"Gewünscht sind {t.number(settings.room_target)} °C. Ist es über "
                 "eine Woche im Schnitt ein halbes Grad wärmer oder kühler, "
                 "lohnt es "
                 f"sich, die Heizkurve ({t(*CURVE_MENU)}) um 1 zu ändern. Der Startwert "
                 "ist dafür das falsche Mittel.",
+                "The heating curve sets how warm the heating water gets at which "
+                "outdoor temperature. "
                 f"You want {t.number(settings.room_target)} °C. If it is "
                 "half a degree warmer or cooler on average over one week, it "
                 "is worth changing the "
@@ -1377,14 +1411,16 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
         _note(
             t(
                 "Warmwasser braucht mehr Strom pro kWh Wärme als Heizen, weil es "
-                "heißer werden muss. Der Legionellenschutz heizt den Speicher "
-                "regelmäßig auf, dabei hilft der Heizstab. Unter "
+                "heißer werden muss. Legionellen sind Bakterien, die sich in warmem "
+                "Wasser vermehren. Zum Schutz wird der Speicher regelmäßig stark "
+                "aufgeheizt. Dabei hilft der Heizstab. Unter "
                 f"{settings.hot_water_min:.0f} °C oben im Speicher kommt eine "
                 "Warnung.",
                 "Hot water needs more electricity per kWh of heat than "
-                "heating, because it has to get hotter. The legionella "
-                "protection heats up the tank regularly, and the immersion "
-                "heater helps with that. You get a warning when"
+                "heating, because it has to get hotter. Legionella are bacteria "
+                "that multiply in warm water. As a protection, the tank is heated "
+                "up strongly at regular intervals. The immersion heater helps with "
+                "that. You get a warning when"
                 f" the top of the tank is below {settings.hot_water_min:.0f} °C.",
             )
         ),
@@ -1410,12 +1446,14 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
         _note(
             t(
                 "Vergleiche nur die Zeilen unter „Fairer Vergleich“: Dort liefen "
-                "die Startwerte bei gleichem Wetter. AZ heißt Arbeitszahl: so "
-                "viele kWh Wärme entstehen aus 1 kWh Strom. Höher ist besser.",
+                "die Startwerte bei gleichem Wetter. AZ heißt Arbeitszahl. Die "
+                "Arbeitszahl sagt, wie viel Wärme aus 1 kWh Strom wird. 4 heißt: "
+                "4 kWh Wärme aus 1 kWh Strom. Höher ist besser.",
                 "Only compare the rows under “Fair comparison”: there, the "
-                "start values ran in the same weather. PF is the "
-                "performance factor: how many kWh of heat you get from 1 "
-                "kWh of electricity. Higher is better.",
+                "start values ran in the same weather. PF means performance "
+                "factor. It says how much heat you get from 1 kWh of "
+                "electricity. 4 means: 4 kWh of heat from 1 kWh of "
+                "electricity. Higher is better.",
             )
         )
         if zone_tables

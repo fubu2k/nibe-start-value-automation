@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.15.1
+
+- **Fixed: missing legionella protection was not shown.** If the tank never got hot enough, the overview simply left the line out. Now it shows ⚠️ *not detected yet* after more than 14 full days of readings (or more than your own interval, if it is longer) and says what to check: menu 2.9.1 and the selected sensor (BT6). **For existing setups, the 14 days start with this update.**
+- **The line about the legionella protection no longer turns the traffic light yellow.** It is a hint now. The overview still shows ⚠️ and what to do. If the electric immersion heater helps with the heat-up, its own line still turns the light yellow on that day, as before.
+- **Clearer texts everywhere:** almost every warning and push message now says what to do. Technical terms are explained where they appear first. The *hysteresis* is now called *buffer* in the settings and in the name of the slider too, as on the dashboard. The entity ID stays the same.
+- **Fixed: wrong advice about the additional heat.** If the degree minutes came close to the point where the additional heat starts, the texts said not to lower the start value any further. But this point moves along with the start value, so that does not help. Now the texts say what to check: dirt filter and heating curve.
+- **Degree minutes are explained correctly.** They do not show how much heat the house is missing. The heat pump counts them from the difference between the calculated and the real temperature of the heating water.
+- **Guide values: honest about the sources.**
+  - Runs below 10 minutes: they need more electricity and put strain on the compressor. The limit is our own target.
+  - Up to 12 cold starts per day is our own target, not manufacturer information.
+  - The numbers from Fraunhofer ISE (starts per year, performance factor) were measured in existing houses. The texts now say so.
+  - Ground water heat pumps: the number 4.5 to 5.0 is gone, because there is no reliable reference value.
+  - 6 % more heating energy per degree is a rule of thumb. In very well insulated houses the share can be higher.
+  - At least 38 °C hot water and legionella protection every 14 days are our own targets.
+- The number of writes a memory chip can take is gone from the texts, because NIBE does not publish a limit.
+- The comparison with Fraunhofer ISE now says that the institute counts all starts and this integration only the cold starts.
+- Unchanged: all other limits, your settings and everything that is written to the heat pump.
+
 ## 1.15.0
 
 - **Fixed: contradicting hints about the heating curve.** If the house was too warm on average but the reference room more than 1 °C too cool, the overview and the sensor *Heating curve* suggested lowering the heating curve. That would have made the reference room even cooler. Now the overview says: distribute the heat better first. The sensor then shows "fine". If you use this sensor in your own automations, it no longer shows `lower` in this case.

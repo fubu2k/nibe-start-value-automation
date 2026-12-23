@@ -272,11 +272,15 @@ ZONE_KEYS: Final = (
     CONF_NUMBER_OF_STARTS,
 )
 
+# Full days with readings of BT6 before the overview says that no heat-up against
+# legionella was found (our own value)
+LEGIONELLA_MIN_DAYS: Final = 14
 # Readings older than this are treated as missing: nothing is written.
 STALE_AFTER: Final = timedelta(minutes=30)
 # Readings myUplink reports on every poll, used to judge the data age
 FRESH_KEYS: Final = ("outdoor_raw", "supply_actual", "degree_minutes")
-# Belegte Untergrenze: Laufzeiten darunter schaden (EA Technology, BWP).
+# Runs below this need more electricity and put strain on the compressor. The 10
+# minutes are our own target.
 RUNTIME_HARMFUL: Final = 10
 MONITOR_DAYS: Final = 400
 CHANGE_LOG_SIZE: Final = 100
