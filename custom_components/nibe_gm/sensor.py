@@ -388,7 +388,8 @@ def _minutes(
         device_class=SensorDeviceClass.DURATION,
         native_unit_of_measurement=UnitOfTime.MINUTES,
         state_class=SensorStateClass.MEASUREMENT,
-        suggested_display_precision=1,
+        # Readings often come every 5 minutes only, so decimals would mislead.
+        suggested_display_precision=0,
     )
 
 

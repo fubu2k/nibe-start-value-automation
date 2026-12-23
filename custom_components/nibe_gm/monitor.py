@@ -6,8 +6,9 @@ mode, degree days, spread and flow, hot water and the length of defrosts.
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, tzinfo
 from itertools import pairwise
 import math
 from typing import Any, Self
@@ -26,6 +27,8 @@ from .const import (
     CONF_ROOM,
     CONF_SUPPLY,
     DEFAULT_HIGH_OUTPUT_FROM,
+    DEFROST_LONG_MINUTES,
+    MILD_DEFROST_FROM,
     MONITOR_DAYS,
 )
 from .history import DEFROST_ON, MAX_ENERGY_STEP
@@ -44,9 +47,8 @@ MONTHS_KEPT = 24
 MIN_REFERENCE_KWH = 2.0
 MIN_BAND_DAYS = 0.25
 MAX_DEFROST_GAP = timedelta(hours=12)
-# Above this an air source heat pump hardly needs to defrost.
-WARM_DEFROST = 7.0
-# The F2040 ends a defrost after 8 min 20 s. Longer means a gap in the readings.
+# The F2040 ends a defrost after 8 min 20 s. With a reading every 5 minutes, it can
+# look up to 5 minutes longer. Even longer means a gap in the readings.
 MAX_DEFROST_SECONDS = 15 * 60
 # Supply and return need this long to settle after a compressor start, a defrost
 # or hot water. Until then, the spread says nothing (our own value).
@@ -128,6 +130,18 @@ class Defrost:
     start: datetime
     seconds: float | None = None
     outdoor: float | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class MildDefrosts:
+    """Defrosts in mild weather within the last 14 days."""
+
+    total: int
+    today: int
+    # The day with the most of them
+    most_per_day: int
+    # Above the limit from the settings
+    above_limit: int
 
 
 @dataclass(slots=True)
@@ -414,14 +428,33 @@ class Monitor:
             "interval_min": round(sum(gaps) / len(gaps) / 60) if gaps else None,
         }
 
-    def warm_defrosts(self, now: datetime) -> int:
-        """Return the defrosts above +7 °C of the last 14 days."""
-        return sum(
-            1
+    def long_defrosts(self, now: datetime) -> tuple[int, int]:
+        """Return how many defrosts were measured in 14 days and how many were long."""
+        lengths = [
+            item.seconds
+            for item in self.defrosts
+            if item.seconds is not None and item.start >= now - DEFROST_WINDOW
+        ]
+        long = sum(seconds >= DEFROST_LONG_MINUTES * 60 for seconds in lengths)
+        return len(lengths), long
+
+    def mild_defrosts(
+        self, now: datetime, time_zone: tzinfo, limit: float
+    ) -> MildDefrosts:
+        """Count the defrosts above +7 °C of the last 14 days."""
+        mild = [
+            (item.start.astimezone(time_zone).date(), item.outdoor)
             for item in self.defrosts
             if item.outdoor is not None
-            and item.outdoor > WARM_DEFROST
+            and item.outdoor > MILD_DEFROST_FROM
             and item.start >= now - DEFROST_WINDOW
+        ]
+        per_day = Counter(day for day, _outdoor in mild)
+        return MildDefrosts(
+            total=len(mild),
+            today=per_day[now.astimezone(time_zone).date()],
+            most_per_day=max(per_day.values(), default=0),
+            above_limit=sum(outdoor > limit for _day, outdoor in mild),
         )
 
     def defrost_bands(self, now: datetime, today: date) -> list[dict[str, Any]]:

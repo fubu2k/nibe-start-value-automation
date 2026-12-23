@@ -144,7 +144,10 @@ def every_values() -> Iterator[Values]:
                 cold_per_day=number,
                 defrosts_per_day=number,
                 defrost_longest=number,
-                defrosts_warm=1,
+                defrosts_measured=4,
+                defrosts_long=4 if number > low else 0,
+                defrosts_mild=5,
+                defrosts_mild_per_day=4 if number > low else 1,
                 room=number,
                 room_7d=number,
                 reference_room=number,
@@ -167,6 +170,7 @@ def every_values() -> Iterator[Values]:
                 alarm=True,
             )
     yield Values(cop_month=3.0, cop_band=0, room_7d=21.0)
+    yield Values(defrost_longest=5.0, defrosts_measured=1)
     yield Values(spread_high=4.0, spread_high_minutes=10)
     yield Values(spread_high=9.0, spread_high_minutes=60, flow=9.0, flow_minutes=60)
     yield Values(flow=5.0, flow_minutes=10)

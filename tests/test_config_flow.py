@@ -178,7 +178,7 @@ async def test_options(
     assert result["errors"] == {"base": "invalid_actions"}
     actions = [{"action": "notify.test", "data": {"message": "{{ nachricht_text }}"}}]
     await change("notify", {"notify_actions": actions})
-    limits = {"flow_min": 9.0, "high_output_from": 60}
+    limits = {"flow_min": 9.0, "high_output_from": 60, "mild_defrost_limit": 11.5}
     guide = {"runtime_min": 90, "runtime_good": 60, **limits}
     base = {"show_dashboard": False, "language": "en"}
     result = await change("dashboard", {**base, **guide})
@@ -210,6 +210,7 @@ async def test_options(
     assert entry.runtime_data.settings.thresholds == (5.0, 2.0)
     assert entry.runtime_data.settings.flow_min == 9.0
     assert entry.runtime_data.settings.high_output_from == 60.0
+    assert entry.runtime_data.settings.mild_defrost_limit == 11.5
     assert entry.runtime_data.settings.alerts == {"alarm", "stale"}
     # Switching every push message off leaves an empty list.
     await change("monitoring", {key: monitoring[key] for key in list(monitoring)[:6]})
