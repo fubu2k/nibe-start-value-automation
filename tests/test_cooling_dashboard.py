@@ -302,6 +302,7 @@ async def test_every_reading_on_the_details_page(
         entity_id(hass, entry, "binary_sensor", "cooling_season"),
         *(entity_id(hass, entry, "sensor", item.key) for item in COOLING_SENSORS),
     }
+    assert "Am Taupunkt setzt sich Wasser" in topic["cards"][-1]["content"]
     # A tap on a number of the heat pump would allow to change it.
     assert not any(item.startswith("number.") for item in entities_in(topic))
 
@@ -408,3 +409,27 @@ async def test_source_turned_off_or_view_sensor_turned_off(
     config = async_build_dashboard(hass, entry)
     assert "visibility" not in json.dumps(config)
     assert len(config["views"][2]["sections"]) == 4
+    # The readings do not depend on the view. The selection would change nothing.
+    details = [item["cards"][0]["heading"] for item in config["views"][1]["sections"]]
+    assert "Kühlung" in details
+    assert "Ansicht" not in {
+        item["cards"][0]["heading"] for item in config["views"][3]["sections"]
+    }
+
+
+async def test_unit_changed_by_the_user(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """A value in another unit keeps that unit and does not pass as minutes."""
+    config = await cooling_setup(hass, pump, entry)
+    table = page(config, 0, "on")[0]["cards"][-1]["content"]
+    runtime = entity_id(hass, entry, "sensor", "cooling_runtime_per_start")
+
+    def row(value: str, unit: str) -> str:
+        hass.states.async_set(runtime, value, {"unit_of_measurement": unit})
+        text = Template(table, hass).async_render(parse_result=False)
+        (line,) = [item for item in text.splitlines() if "Laufzeit pro Start" in item]
+        return line.split("|")[2].strip()
+
+    assert row("45", "min") == "45 min"
+    assert row("0.75", "h") == "0,75 h"

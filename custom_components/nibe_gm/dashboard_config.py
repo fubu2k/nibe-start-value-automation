@@ -703,11 +703,14 @@ _MACRO = """\
 """
 
 
-# Writes the state of a sensor with its unit, or a dash while it has none
+# Writes the state of a sensor with its unit, or a dash while it has none. If the
+# user chose another unit for the sensor, the value keeps that one.
 _VALUE_MACRO = """\
 {%- macro value(id, digits, unit) -%}
-{%- if states(id) | is_number -%}{{ show(states(id) | float, digits) }}{{ unit }}
-{%- else -%}–
+{%- if not states(id) | is_number -%}–
+{%- elif unit and state_attr(id, 'unit_of_measurement') != unit -%}
+{{ show(states(id) | float, 2) }} {{ state_attr(id, 'unit_of_measurement') or '' }}
+{%- else -%}{{ show(states(id) | float, digits) }}{{ ' ' ~ unit if unit }}
 {%- endif -%}
 {%- endmacro -%}
 """
@@ -1706,7 +1709,7 @@ def _cooling_overview(
             "cooling_runtime_per_start",
             "[[Laufzeit pro Start (7 Tage)||Runtime per start (7 days)]]",
             0,
-            " min",
+            "min",
             at_least + " {{ show(state_attr('%s', 'own_target_min'), 0) }} min",
         ),
         (
@@ -1720,14 +1723,14 @@ def _cooling_overview(
             "cooling_flow_today",
             "[[Durchfluss heute||Water flow today]]",
             1,
-            " l/min",
+            "l/min",
             at_least + " {{ show(state_attr('%s', 'minimum')) }} l/min",
         ),
         (
             "dew_point_margin",
             "[[Abstand zum Taupunkt||Margin to the dew point]]",
             1,
-            " K",
+            "K",
             f"{at_least} {DEW_POINT_MARGIN:.0f} K",
         ),
     )
@@ -1785,8 +1788,6 @@ def _cooling_details(
         """Build a tile for an own sensor."""
         return _tile(own(Platform.SENSOR, key), name, color=color)
 
-    if own(Platform.BINARY_SENSOR, "cooling_view") is None:
-        return None
     return _topic(
         _heading(t("Kühlung", "Cooling"), "mdi:snowflake-thermometer", "title"),
         _row(
@@ -1816,7 +1817,9 @@ def _cooling_details(
                 t("Pro Start (7 Tage)", "Per start (7 days)"),
                 "green",
             ),
-            reading("cooling_aborts_today", t("Abbrüche heute", "Limit stops"), "red"),
+            reading(
+                "cooling_aborts_today", t("Abbrüche heute", "Limit stops today"), "red"
+            ),
             reading(
                 "cooling_abort_share",
                 t("Abbrüche (7 Tage)", "Limit stops (7 d)"),
@@ -1842,7 +1845,7 @@ def _cooling_details(
             ),
             reading(
                 "cooling_degree_days",
-                t("Gradtage gestern", "Degree days"),
+                t("Gradtage gestern", "Degree days yest."),
                 "amber",
             ),
             _tile(
@@ -1883,6 +1886,18 @@ def _cooling_details(
                 "It changes nothing on the heat pump.",
             )
         ),
+        _note(
+            t(
+                "Am Taupunkt setzt sich Wasser aus der Luft auf kalten Flächen ab. Je "
+                "größer der Abstand zwischen Vorlauf und Taupunkt, desto sicherer "
+                "bleibt der Boden trocken.",
+                "At the dew point, water from the air settles on cold surfaces. The "
+                "bigger the margin between supply and dew point, the safer it is that "
+                "the floor stays dry.",
+            )
+        )
+        if own(Platform.SENSOR, "dew_point")
+        else None,
     )
 
 
@@ -2840,7 +2855,9 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 circuit,
                 temperatures,
                 hot_water,
-                _cooling_details(own, entry.runtime_data.cooling_source, t),
+                _cooling_details(own, entry.runtime_data.cooling_source, t)
+                if entry.runtime_data.evaluates_cooling
+                else None,
                 efficiency,
                 safety,
             ),
@@ -2849,7 +2866,11 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 t("Einstellungen", "Settings"),
                 "einstellungen",
                 automation,
-                _view_selection(own(Platform.SELECT, "view"), t),
+                _view_selection(
+                    # Without the sensor, the selection would change nothing.
+                    own(Platform.SELECT, "view") if cooling_view else None,
+                    t,
+                ),
                 zones,
                 schedule,
                 rooms,

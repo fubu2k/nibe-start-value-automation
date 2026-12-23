@@ -312,7 +312,7 @@ While *Cooling view active* is on:
 - **Overview:** the block *Cooling* appears with the main figures and their targets.
 - **History:** the four questions show their charts for cooling. Otherwise they show the charts for heating.
 
-It switches at once, without reloading the page. If the sensor has no state, the charts for heating show. The page *Details* has the topic *Cooling* with every reading all year round. If cooling is not evaluated, the dashboard looks exactly as in 1.16.0.
+It switches at once, without reloading the page. If the sensor has no state, the charts for heating show. The page *Details* has the topic *Cooling* with every reading all year round. If you turn the sensor *Cooling view active* off, the charts for heating stay and the selection *View* disappears. If cooling is not evaluated, the dashboard looks exactly as in 1.16.0.
 
 ![Charts for cooling with simulated values](cooling-history.png)
 
