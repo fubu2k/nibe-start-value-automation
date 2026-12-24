@@ -164,6 +164,14 @@ def test_never_against_the_card_with_the_schedule(changes: dict[str, Any]) -> No
         assert "Kühlkurve höher" not in step
 
 
+def test_the_curve_is_only_explained_once() -> None:
+    """The second hint points to the first one."""
+    first, second = hints(abort_share=70, supply_target=19.0)
+    assert first["title"] == CURVE
+    assert "Menü 1.9.1.2" in first["steps"][0]
+    assert second["steps"][0] == "Stell zuerst die Kühlkurve ein, wie oben beschrieben."
+
+
 def test_curve_above_the_limit() -> None:
     """If the target is fine but runs still end at the limit, warmer is the way."""
     (hint,) = hints(abort_share=70, supply_target=20.5)

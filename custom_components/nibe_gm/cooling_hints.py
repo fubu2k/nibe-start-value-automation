@@ -286,6 +286,15 @@ def _many_aborts(values: HintValues, t: Texts) -> Hint | None:
     if values.abort_share is None or values.abort_share < MANY_ABORTS:
         return None
     share = f"{values.abort_share:.0f}"
+    curve = (
+        # The hint right above it says how.
+        t(
+            "Stell zuerst die Kühlkurve ein, wie oben beschrieben.",
+            "Set the cooling curve first, as described above.",
+        )
+        if _target_is_low(values)
+        else _curve(values, t)
+    )
     text = t(
         f"{share} % der Kühlläufe in 7 Tagen endeten, weil das Wasser zum Fußboden zu "
         "kalt wurde.",
@@ -302,7 +311,7 @@ def _many_aborts(values: HintValues, t: Texts) -> Hint | None:
     return {
         "title": t("Viele Läufe enden an der Grenze", "Many runs end at the limit"),
         "text": text,
-        "steps": [_curve(values, t), _pauses(values, t), _pump_speed(t)],
+        "steps": [curve, _pauses(values, t), _pump_speed(t)],
     }
 
 
