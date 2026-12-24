@@ -27,6 +27,8 @@ This integration sets **how many points it takes**: more in mild weather, fewer 
 
 **Why?** Every start puts strain on the heat pump. Fewer but longer runs are easier on it and often save electricity.
 
+**Can your heat pump also cool?** Then the integration shows how well that works and gives you hints ([more](#11-cooling-is-the-heat-pump-cooling-optional)). For cooling it only reads.
+
 **What do I have to do?** Usually nothing. The heat pump keeps heating in any case, even when the automation is off.
 
 ## The functions in pictures
@@ -117,7 +119,7 @@ Sorted by topic, with a short explanation below each one: additional heat, runti
 
 ### 11. Cooling: is the heat pump cooling? (optional)
 
-*New in version 1.17.0, which is not released yet.*
+*New in version 1.17.0.*
 
 ![The sensors for cooling](docs/cooling-sensors.png)
 

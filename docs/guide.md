@@ -11,6 +11,7 @@ This page is for everyone who wants to know exactly how it works. For a simple s
 - [Check times and lock time](#check-times-and-lock-time)
 - [Pause](#pause) and [weather forecast](#weather-forecast-optional)
 - [Evaluation per start value](#evaluation-per-start-value)
+- [Cooling](#cooling-optional): [figures](#figures-for-cooling), [hints](#hints-for-cooling), [recommended schedule](#recommended-cooling-schedule) and [dashboard](#cooling-on-the-dashboard)
 - [Monitoring and push messages](#monitoring)
 - [Switch from the old automation or blueprint](#switch-from-the-old-automation-or-blueprint)
 - [Language](#language) and [your own version of the dashboard](#your-own-version-of-the-dashboard)
@@ -219,7 +220,7 @@ If you have added the degree minutes, the table also shows the lowest value for 
 
 ## Cooling (optional)
 
-*New in version 1.17.0, which is not released yet.*
+*New in version 1.17.0.*
 
 Some NIBE heat pumps can also cool through the underfloor heating. The integration notices this and remembers the cooling season. **It only reads for this.** It writes nothing to the heat pump and switches nothing.
 
