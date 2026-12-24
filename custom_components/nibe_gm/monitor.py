@@ -98,8 +98,10 @@ DAY_FIELDS = (
     "cool_runs",
     "cool_ends",
     "cool_aborts",
-    # For the hints: target for the supply while the compressor cools, time with
-    # the supply too close to the dew point, and time that was warm enough
+    # For the hints: time in which cooling was detected, target for the supply
+    # while the compressor cools, time with the supply too close to the dew
+    # point, and time that was warm enough
+    "cool_active_s",
     "cool_target",
     "cool_target_s",
     "cool_dew_s",
@@ -378,8 +380,10 @@ class Monitor:
         seconds = (now - previous).total_seconds()
         if cooling.warm:
             day.add("cool_warm_s", seconds)
-        if cooling.active and cooling.dew_close:
-            day.add("cool_dew_s", seconds)
+        if cooling.active:
+            day.add("cool_active_s", seconds)
+            if cooling.dew_close:
+                day.add("cool_dew_s", seconds)
         if not cooling.running:
             self.cooling_since = None
             return

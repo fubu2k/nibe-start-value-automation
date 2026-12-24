@@ -23,8 +23,8 @@ nothing. The only value it ever writes stays the compressor start value (menu 4.
 | `async_detect_entities` (`config_flow.py`) | Finds myUplink entities by the end of their `unique_id` | A second table with the parameters for cooling |
 | Store, repairs, `t()` | State survives a restart, German and English | Cooling season, last cooling run, chosen view |
 
-New: one module `cooling.py` without Home Assistant imports. It holds the detection, the season, the cooling runs,
-the stops at the limit, the dew point and the recommended schedule.
+New: three modules without Home Assistant imports. `cooling.py` holds the detection, the season, the cooling runs, the
+stops at the limit and the dew point, `cooling_schedule.py` the recommended schedule and `cooling_hints.py` the hints.
 
 Three things in today's code change **only if cooling is evaluated**:
 

@@ -285,6 +285,12 @@ def _many_aborts(values: HintValues, t: Texts) -> Hint | None:
     """Say what helps if many runs end because the water got too cold."""
     if values.abort_share is None or values.abort_share < MANY_ABORTS:
         return None
+    if (
+        values.runtime_per_start is not None
+        and values.runtime_per_start >= values.runtime_good
+    ):
+        # Long runs that a pause ends while the water is cold are no problem.
+        return None
     share = f"{values.abort_share:.0f}"
     curve = (
         # The hint right above it says how.
