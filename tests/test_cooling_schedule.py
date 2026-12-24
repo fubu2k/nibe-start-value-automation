@@ -320,6 +320,65 @@ def test_sun_that_is_hidden_by_long_runs(
             seen.append(schedule.windows)
 
 
+def season(
+    schedule: CoolingSchedule, length: int, *, limit: bool, sunny_days: float = 0
+) -> list[Schedule]:
+    """Let a summer pass in which the user follows every suggestion.
+
+    Runs follow each other with a break of 30 minutes, and the schedule cuts off
+    the last one. On sunny days there is surplus from 10 to 17, which can only be
+    seen while the compressor is off. On cloudy days the runs are half as long.
+    """
+    rng = random.Random(3)  # noqa: S311
+    seen = [schedule.windows]
+    for offset in range(100):
+        day = DAY1 + timedelta(days=offset)
+        sun = rng.random() < sunny_days
+        busy: set[int] = set()
+        for first, last in schedule.shown():
+            start = first * 60
+            while start < last * 60:
+                end = start + rng.gauss(length if sun or not sunny_days else 100, 8)
+                cut_off = end >= last * 60
+                end = int(last * 60 + 3 if cut_off else end)
+                busy.update(range(int(start), end))
+                schedule.add_run(
+                    local(day, end // 60, end % 60),
+                    timedelta(minutes=end - start),
+                    aborted=limit and not cut_off,
+                )
+                start = end + 30
+        for hour in range(24):
+            idle = sum(60 * hour + minute not in busy for minute in range(60))
+            surplus = 2.0 if sun and 10 <= hour < 17 else 0.0
+            schedule.add_sun(local(day, hour), idle * 60, surplus)
+        schedule.update(day + timedelta(days=1), 60, use_sun=sunny_days > 0)
+        if schedule.windows != seen[-1]:
+            seen.append(schedule.windows)
+    return seen
+
+
+@pytest.mark.parametrize("length", [60, 75, 90, 110, 140, 180])
+def test_every_run_at_the_limit_keeps_the_times(length: int) -> None:
+    """Long runs do not end in every hour. The advice has to come all the same."""
+    schedule = CoolingSchedule()
+    assert season(schedule, length, limit=True) == [START]
+    assert schedule.reason is Reason.EVERYWHERE
+
+
+@pytest.mark.parametrize("sunny_days", [0.5, 0.6, 0.7, 0.9])
+def test_changing_weather_moves_the_times_only_once(sunny_days: float) -> None:
+    """The surplus of the suggested hours is mostly seen on cloudy days."""
+    schedule = CoolingSchedule()
+    schedule.configure(longest=4, night=False, sun_source=PV)
+    seen = season(schedule, 240, limit=False, sunny_days=sunny_days)
+    assert len(seen) == 2
+    assert schedule.sun_used
+    # Another sensor may move them once more.
+    schedule.configure(longest=4, night=False, sun_source="sensor.new")
+    assert not schedule.sun_used
+
+
 def test_the_sentence_about_bad_hours_everywhere() -> None:
     """It names the menu of the cooling curve and goes away again."""
     schedule = CoolingSchedule()
@@ -371,7 +430,7 @@ def test_which_hour_a_run_belongs_to() -> None:
     schedule.add_run(local(DAY1, 10, 3), None, aborted=True)
     # The suggested period ends at 12, so the schedule ended this run.
     schedule.add_run(local(DAY1, 12, 2), HOUR, aborted=True)
-    schedule.add_run(local(DAY1, 12, 10), HOUR, aborted=False)
+    schedule.add_run(local(DAY1, 12, 20), HOUR, aborted=False)
     day = schedule.days[DAY1.isoformat()]
     assert day.runs == 3
     assert day.hours == {9: [1, 1, 0, 0, 0, 0], 12: [1, 0, 3600, 1, 0, 0]}
@@ -411,7 +470,7 @@ def test_storage() -> None:
     schedule = CoolingSchedule()
     after(schedule, DAY1, 9, limit=(11, 21), sun={12: 1.0}, use_sun=True)
     schedule.sun_source = PV
-    schedule.sunny = {12: True, 18: False}
+    schedule.sun_used = True
     data = json.loads(json.dumps(schedule.as_dict()))
     assert CoolingSchedule.from_dict(data) == schedule
     empty = CoolingSchedule()
@@ -426,7 +485,7 @@ def test_storage() -> None:
         {"days": {"2027-07-01": {"runs": 1, "hours": {"5": [-1] * 6}}}},
         {"days": []},
         {"limited": None},
-        {"sunny": {"x": True}},
+        {"sun_used": None, "limited": {"x": 1}},
     ]
     for change in changes:
         assert CoolingSchedule.from_dict({**data, **change}) == empty, change

@@ -27,7 +27,7 @@ Not released yet. This section grows with the next pull requests.
   - **You enter the times on the display yourself** (VVM 320: menu 1.3.2, S series: menu 6.2). The integration writes and switches nothing.
   - The card names both, the times for cooling and the pauses. The manual of the VVM 320 is not clear about whether a period allows or blocks cooling. On our reference system, a VVM 320 E, it blocks cooling, so the card says to enter the pauses.
   - The first suggestion is our own: cool from 8:00 to 12:00 and from 18:00 to 22:00.
-  - With readings, the stops at the limit, the runtime per cooling start and, if you like, your solar surplus decide. It only changes after at least 7 days with cooling that clearly speak for other times. One sentence says why. It survives a restart. [How it works](docs/guide.md#recommended-cooling-schedule).
+  - With readings, the stops at the limit, the runtime per cooling start and, if you like, your solar surplus decide. It only changes after at least 7 days with cooling that clearly speak for other times. One sentence says why. The solar surplus moves it only once. It survives a restart. [How it works](docs/guide.md#recommended-cooling-schedule).
   - New settings under *Configure → Cooling*: *Hours of cooling in one go at most* (4, our own value), *Cool at night* (off) and *Sensor for solar surplus* (empty).
 - **New topic *Cooling* on the page *Details*** with every reading and a short explanation. It is there all year round.
 - New sensor *Minimum supply temperature for cooling*. It only repeats the value from your settings, because a chart needs an entity to draw a line.

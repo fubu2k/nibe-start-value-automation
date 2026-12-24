@@ -42,8 +42,9 @@ DAYS_NEEDED = 7
 # A new suggestion has to be better by this many points.
 CLEARLY_BETTER = 2
 # An hour is only rated with this many runs that ended in it.
-RUNS_NEEDED = 3
-LIMIT_SHARE = 0.5
+RUNS_NEEDED = 5
+# Enough of them have to end at the limit that it is no coincidence.
+LIMIT_SHARE = 2 / 3
 # Solar surplus: average in kW that counts, on this share of the days
 SUN_FROM = 0.5
 SUN_SHARE = 0.5
@@ -53,7 +54,7 @@ SUN_DAYS_NEEDED = 4
 SUN_SECONDS_NEEDED = 600
 # A run that ends this shortly after a suggested period was cut off by the
 # schedule. It says nothing about the hour.
-CUT_OFF_MINUTES = 10
+CUT_OFF_MINUTES = 20
 
 POINTS_INSIDE, POINTS_OUTSIDE = 1, -1
 POINTS_LONG, POINTS_SHORT, POINTS_LIMIT = 1, -2, -5
@@ -155,10 +156,9 @@ def suggest(
 ) -> tuple[Schedule, Reason]:
     """Return the best schedule. The present one stays unless one is clearly better."""
     inside = hours_of(current)
-    bad = [
-        hour for hour in inside if verdicts.get(hour) in (Verdict.LIMIT, Verdict.SHORT)
-    ]
-    if 2 * len(bad) > len(inside):
+    # Long runs do not end in every hour. So only the hours with a verdict count.
+    rated = [verdicts[hour] for hour in inside if hour in verdicts]
+    if 2 * sum(verdict is not Verdict.LONG for verdict in rated) > len(rated):
         return current, Reason.EVERYWHERE
     per_hour = points(current, verdicts, sun)
 
@@ -316,10 +316,10 @@ class CoolingSchedule:
     # Hours with many stops at the limit, and the year they were seen in. They
     # stay out, because without runs nothing would speak against them any more.
     limited: dict[int, int] = field(default_factory=dict)
-    # Last known solar surplus of each hour. While the heat pump cools without a
-    # break, it hides the surplus. Without this memory, the hours outside would
-    # always look sunnier, and the suggestion would swing back and forth.
-    sunny: dict[int, bool] = field(default_factory=dict)
+    # The solar surplus moves the suggestion only once. While the heat pump cools,
+    # it hides the surplus of these hours. So the hours outside look sunnier, and
+    # the suggestion would swing back and forth.
+    sun_used: bool = False
     # Entity of the solar surplus that the sums belong to
     sun_source: str | None = None
     evaluated: date | None = None
@@ -335,11 +335,12 @@ class CoolingSchedule:
             self.reason, self.changed, self.dropped = Reason.START, None, ()
             # The next change needs new days, like after any other change.
             self.days.clear()
+            self.sun_used = False
         if sun_source is not None and sun_source != self.sun_source:
             for day in self.days.values():
                 for sums in day.hours.values():
                     sums[SUN] = sums[SUN_TIME] = 0.0
-            self.sunny.clear()
+            self.sun_used = False
             self.sun_source = sun_source
 
     # --- Readings ------------------------------------------------------------
@@ -398,11 +399,11 @@ class CoolingSchedule:
         if len(days) < DAYS_NEEDED:
             return True
         verdicts = self._verdicts(days, runtime_good, today.year)
-        self.sunny |= self._sunny(days)
+        sun = self._sunny(days) if use_sun and not self.sun_used else {}
         best, reason = suggest(
             self.windows,
             verdicts,
-            self.sunny if use_sun else {},
+            sun,
             self.longest,
             night=self.night,
         )
@@ -416,6 +417,7 @@ class CoolingSchedule:
                 hour for hour in gone if wanted and verdicts.get(hour) is wanted
             )
             self.windows, self.reason, self.changed = best, reason, today
+            self.sun_used = self.sun_used or bool(sun)
             # The next change needs new days again.
             self.days.clear()
         elif reason is Reason.EVERYWHERE or self.reason not in CHANGES:
@@ -514,7 +516,7 @@ class CoolingSchedule:
                 for key, day in self.days.items()
             },
             "limited": {str(hour): year for hour, year in self.limited.items()},
-            "sunny": {str(hour): sunny for hour, sunny in self.sunny.items()},
+            "sun_used": self.sun_used,
             "sun_source": self.sun_source,
             "evaluated": self.evaluated.isoformat() if self.evaluated else None,
             "longest": self.longest,
@@ -551,7 +553,7 @@ class CoolingSchedule:
                 for key, day in sorted(data["days"].items())[-DAYS_KEPT - 1 :]
             },
             limited={_hour(hour): int(year) for hour, year in data["limited"].items()},
-            sunny={_hour(hour): sun is True for hour, sun in data["sunny"].items()},
+            sun_used=data["sun_used"] is True,
             sun_source=source if isinstance(source, str) else None,
             evaluated=_date(data["evaluated"]),
             longest=longest,

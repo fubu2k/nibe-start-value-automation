@@ -1740,8 +1740,10 @@ def _cooling_schedule(
         else None,
         _note(
             t(
-                "Dein PV-Überschuss zählt mit, sobald genug Messwerte da sind.",
-                "Your solar surplus counts as soon as there are enough readings.",
+                "Dein PV-Überschuss zählt mit, sobald genug Messwerte da sind. Er "
+                "verschiebt die Zeiten nur einmal, damit der Vorschlag ruhig bleibt.",
+                "Your solar surplus counts as soon as there are enough readings. It "
+                "moves the times only once, so that the suggestion stays calm.",
             )
             if surplus
             else t(
