@@ -695,6 +695,13 @@ def cooling_sensors(coordinator: NibeGmCoordinator) -> list[NibeGmSensorDescript
     ]
 
 
+# Only created while cooling is evaluated
+SCHEDULE_SENSOR = NibeGmSensorDescription(
+    key="cooling_schedule",
+    translation_key="cooling_schedule",
+    # The text needs the language, so "NibeGmScheduleSensor" writes it.
+    value_fn=lambda _data: None,
+)
 LOG_SENSOR = NibeGmSensorDescription(
     key="long_term",
     translation_key="long_term",
@@ -750,6 +757,8 @@ async def async_setup_entry(
         NibeGmCoolingSensor(coordinator, description)
         for description in cooling_sensors(coordinator)
     )
+    if coordinator.evaluates_cooling:
+        async_add_entities([NibeGmScheduleSensor(coordinator, SCHEDULE_SENSOR)])
     if coordinator.evaluates_zones:
         async_add_entities([NibeGmZoneSensor(coordinator, ZONE_SENSOR)])
 
@@ -788,6 +797,32 @@ class NibeGmCoolingSensor(NibeGmSensor):
             return None
         name, value_fn = guide
         return {name: value_fn(self.coordinator.settings)}
+
+
+class NibeGmScheduleSensor(NibeGmSensor):
+    """Suggested times for the cooling schedule. The user enters them by hand."""
+
+    @property
+    @override
+    def native_value(self) -> str | None:
+        """Return the suggestion in one line."""
+        view = self.coordinator.data.cooling_schedule
+        return None if view is None else view.text(self.coordinator.texts)
+
+    @property
+    @override
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Return the times one by one, and why they are suggested."""
+        if (view := self.coordinator.data.cooling_schedule) is None:
+            return None
+        t = self.coordinator.texts
+        return {
+            "cooling": view.periods(t),
+            "pause": view.breaks(t),
+            "reason": view.sentence(t),
+            "cooling_days": view.days,
+            "solar_surplus": view.sun,
+        }
 
 
 class NibeGmZoneSensor(NibeGmSensor):

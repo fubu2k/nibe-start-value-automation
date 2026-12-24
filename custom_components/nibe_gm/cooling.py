@@ -167,6 +167,10 @@ class CoolingRuns:
     supplies: list[tuple[datetime, float]] = field(default_factory=list)
     # The last look with a reading of the compressor
     last: datetime | None = None
+    # Start of the run, None if nobody saw it
+    since: datetime | None = None
+    # Length of the run that ended last, None if its start is unknown
+    length: timedelta | None = None
 
     def update(
         self,
@@ -192,6 +196,7 @@ class CoolingRuns:
         event: RunEvent | None = None
         if self.running and (not compressor or switched):
             self.running = False
+            self.length = None if self.since is None else now - self.since
             coldest = min((value for _time, value in self.supplies), default=None)
             at_limit = (
                 not compressor
@@ -203,6 +208,7 @@ class CoolingRuns:
         elif not self.running and cooling is True and compressor and not switched:
             self.running = True
             self.supplies = []
+            self.since = now if self.known else None
             if self.known:
                 event = RunEvent.STARTED
         if self.running and supply is not None:

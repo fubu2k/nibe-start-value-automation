@@ -268,6 +268,9 @@
           "cooling_flow_min": "Mindestdurchfluss beim Kühlen",
           "cooling_runtime_good": "Ziel: Minuten pro Kühllauf (eigener Zielwert)",
           "cooling_starts_max": "Ziel: höchstens Kühlstarts pro Tag (eigener Zielwert)",
+          "cooling_hours_max": "Höchstens Stunden am Stück kühlen (eigener Wert)",
+          "cooling_at_night": "Nachts kühlen",
+          "pv_surplus": "Sensor für PV-Überschuss (optional, für das Zeitprogramm)",
           "humidity": "Luftfeuchte im Raum (optional, für den Taupunkt)",
           "dew_room": "Temperatur im selben Raum (optional, für den Taupunkt)"
         },
@@ -283,8 +286,11 @@
           "cooling_switch_time": "So lange wartet die Wärmepumpe zwischen Heizen und Kühlen (Parameter 47335). Nur für Hinweise.",
           "cooling_supply_min": "Kälter darf das Wasser zum Fußboden nicht werden, sonst kann der Boden feucht werden. myUplink liefert den Wert nicht, deshalb trägst du ihn hier ein. Werkseinstellung der VVM 320: 18 °C. Endet ein Kühllauf höchstens 0,3 K darüber, zählt er als „Abbruch an der Grenze“. Die Integration ändert den Wert an der Wärmepumpe nicht.",
           "cooling_flow_min": "So viel Wasser muss beim Kühlen mindestens fließen. Standard 9,0 l/min: Das ist der Wert für die F2040-8 aus dem NIBE-Installateurhandbuch F2040 (0,15 l/s), mehr als beim Heizen. Bei anderen Außengeräten steht der Wert im eigenen Handbuch. Der Sensor „Durchfluss beim Kühlen heute“ zeigt ihn als Attribut.",
-          "cooling_runtime_good": "So lange sollte ein Kühllauf im Schnitt mindestens dauern. Standard 30 Minuten. Das ist unser eigener Zielwert, keine Vorgabe von NIBE. Kurze Läufe brauchen mehr Strom und belasten den Verdichter.",
+          "cooling_runtime_good": "So lange sollte ein Kühllauf im Schnitt mindestens dauern. Standard 60 Minuten. Das ist unser eigener Zielwert, keine Vorgabe von NIBE. Kurze Läufe brauchen mehr Strom und belasten den Verdichter.",
           "cooling_starts_max": "So oft sollte der Verdichter am Tag höchstens zum Kühlen starten. Standard 10 Starts. Das ist unser eigener Zielwert, keine Vorgabe von NIBE.",
+          "cooling_hours_max": "So lang darf ein Zeitraum im empfohlenen Zeitprogramm höchstens sein. Standard 4 Stunden. Das ist unser eigener Wert, keine Vorgabe von NIBE. Kühlt die Wärmepumpe zu lange am Stück, wird der Estrich zu kalt und die Läufe werden kurz.",
+          "cooling_at_night": "Aus: Das empfohlene Zeitprogramm bleibt zwischen 7 und 23 Uhr. An: Der zweite Zeitraum liegt fest von 22 bis 24 Uhr. Vorkühlen am Nachmittag bringt fürs Einschlafen mehr, und Strom aus dem Netz kostet nachts mehr als eigener PV-Strom. Die Einstellung ändert nur den Vorschlag, nichts an der Wärmepumpe.",
+          "pv_surplus": "Leistung, die gerade von deiner PV-Anlage übrig ist, in W oder kW. Der Wert muss bei Überschuss positiv sein. Bei Bezug aus dem Netz darf er 0 oder negativ sein. Die Integration bevorzugt dann Kühlzeiten mit Überschuss. Als Überschuss zählen im Schnitt mindestens 500 W, das ist unser eigener Wert. Ohne Sensor rechnet sie nur mit den Läufen.",
           "humidity": "Ein Sensor für die Luftfeuchte in einem gekühlten Raum. Zusammen mit der Temperatur darunter rechnet die Integration den Taupunkt aus: Wird das Wasser zum Fußboden kälter, kann der Boden feucht werden. Lass beide Felder leer, wenn du keinen solchen Sensor hast.",
           "dew_room": "Die Temperatur im selben Raum wie die Luftfeuchte. Ohne beide Sensoren gibt es „Taupunkt im Raum“ und „Abstand Vorlauf zum Taupunkt“ nicht. Liegt der Abstand beim Kühlen unter 2 K, kommt auf Wunsch eine Push-Meldung. Die 2 K sind unser eigener Wert."
         }
@@ -747,6 +753,9 @@
       },
       "cooling_supply_min": {
         "name": "Mindestvorlauf Kühlung"
+      },
+      "cooling_schedule": {
+        "name": "Empfohlenes Zeitprogramm Kühlung"
       },
       "dew_point": {
         "name": "Taupunkt im Raum"

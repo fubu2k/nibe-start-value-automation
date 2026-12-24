@@ -118,6 +118,9 @@ def charts(sections: list[dict[str, Any]]) -> dict[str, dict[str, dict[str, Any]
     result: dict[str, dict[str, dict[str, Any]]] = {}
     for section in sections:
         question, *cards = section["cards"]
+        if question["icon"] == "mdi:calendar-clock":
+            # The recommended schedule has no charts, see test_cooling_schedule.py.
+            continue
         spans = result.setdefault(question["heading"], {})
         for card in cards:
             if card["type"] == "heading":
@@ -169,11 +172,12 @@ async def test_history_in_the_cooling_view(
     assert (
         conditions
         == [[{"condition": "state", "entity": view, "state_not": "on"}]] * 4
-        + [[{"condition": "state", "entity": view, "state": "on"}]] * 4
+        + [[{"condition": "state", "entity": view, "state": "on"}]] * 5
     )
 
-    sections = page(config, 2, "on")
-    assert_no_gaps(sections)
+    *sections, schedule = page(config, 2, "on")
+    assert_no_gaps([*sections, schedule])
+    assert schedule["cards"][0]["heading"] == "Empfohlenes Zeitprogramm Kühlung"
     questions = charts(sections)
     assert list(questions) == [
         "Ist es kühl genug?",
@@ -266,7 +270,7 @@ async def test_block_on_the_overview(
 
     text = render()
     assert "| Starts heute | 0 | höchstens 10 |" in text
-    assert "| Laufzeit pro Start (7 Tage) | – | mind. 30 min |" in text
+    assert "| Laufzeit pro Start (7 Tage) | – | mind. 60 min |" in text
     assert "| Abbrüche an der Grenze heute | 0 | – |" in text
     assert "| Durchfluss heute | – | mind. 9,0 l/min |" in text
     assert "| Abstand zum Taupunkt | 3,2 K | mind. 2 K |" in text

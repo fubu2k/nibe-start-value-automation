@@ -437,7 +437,7 @@ def test_every_figure_has_long_term_statistics() -> None:
     for description in COOLING_SENSORS:
         assert description.state_class is not None, description.key
     settings = Settings.from_options(DEFAULT_OPTIONS)
-    assert settings.cooling_runtime_good == 30
+    assert settings.cooling_runtime_good == 60
     assert settings.cooling_starts_max == 10
     assert settings.cooling_flow_min == 9.0
     assert settings.cooling_supply_min == 18.0
@@ -551,7 +551,7 @@ async def test_figures_of_a_cooling_run(
         return dict(state.attributes)
 
     assert attributes("cooling_starts_today")["own_target_max"] == 10
-    assert attributes("cooling_runtime_per_start")["own_target_min"] == 30
+    assert attributes("cooling_runtime_per_start")["own_target_min"] == 60
     assert attributes("cooling_flow_today")["minimum"] == 9.0
     assert "minimum" not in attributes("cooling_spread_today")
     for key in KEYS & set(figures(hass, entry)):

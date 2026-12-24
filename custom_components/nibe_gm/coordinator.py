@@ -96,6 +96,7 @@ from .const import (
     CONF_OUTDOOR,
     CONF_PRIORITY,
     CONF_PUMP_TYPE,
+    CONF_PV_SURPLUS,
     CONF_REFERENCE_ROOM,
     CONF_RETURN,
     CONF_ROOM,
@@ -162,6 +163,7 @@ from .cooling import (
     other_mode,
     valid_view,
 )
+from .cooling_schedule import CoolingSchedule, ScheduleView
 from .history import (
     COOLING_RECENT,
     DEFROST_ON,
@@ -183,7 +185,7 @@ from .logic import (
     expected_temperature,
     stage_errors,
 )
-from .monitor import CoolingTick, MildDefrosts, Monitor, band_of
+from .monitor import MAX_GAP, CoolingTick, MildDefrosts, Monitor, band_of
 from .ratings import (
     DAYS_PER_YEAR,
     MARGIN_PROBLEM,
@@ -328,6 +330,7 @@ class NibeGmData:
     cooling_active: bool | None = None
     cooling_season: bool | None = None
     cooling_view: bool | None = None
+    cooling_schedule: ScheduleView | None = None
     view: str = VIEW_AUTO
 
 
@@ -554,6 +557,14 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         self._detector = CoolingDetector()
         self._season = CoolingSeason()
         self._runs = CoolingRuns()
+        # Optional sensor for the suggested schedule. It is only read.
+        surplus = entry.options.get(CONF_PV_SURPLUS)
+        self.pv_surplus: str | None = (
+            surplus if self.evaluates_cooling and isinstance(surplus, str) else None
+        )
+        self._schedule = CoolingSchedule()
+        self._compressor: bool | None = None
+        self._schedule_tick: datetime | None = None
         self._cooling_tick: CoolingTick | None = None
         # When cooling was last detected or a cooling run was going
         self._cooling_seen: datetime | None = None
@@ -570,6 +581,13 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             self.writes = int(self.config_entry.data.get(CONF_INITIAL_WRITES, 0))
         else:
             self._restore(stored)
+
+        if self.evaluates_cooling:
+            self._schedule.configure(
+                longest=self.settings.cooling_hours_max,
+                night=self.settings.cooling_at_night,
+                sun_source=self.pv_surplus,
+            )
 
         await self._async_setup_notifications()
         self._setup_units()
@@ -707,6 +725,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         if isinstance(cooling, dict):
             self._season = CoolingSeason.from_dict(cooling.get("season"))
             self.view = valid_view(cooling.get("view"))
+            self._schedule = CoolingSchedule.from_dict(cooling.get("schedule"))
 
     @callback
     def _stored_data(self) -> dict[str, Any]:
@@ -735,8 +754,13 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             self.evaluates_cooling
             or self.view != VIEW_AUTO
             or self._season != CoolingSeason()
+            or self._schedule != CoolingSchedule()
         ):
-            data["cooling"] = {"season": self._season.as_dict(), "view": self.view}
+            data["cooling"] = {
+                "season": self._season.as_dict(),
+                "view": self.view,
+                "schedule": self._schedule.as_dict(),
+            }
         return data
 
     async def _async_recorded(self, key: str, span: timedelta) -> list[State]:
@@ -964,6 +988,8 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             self.settings.high_output_from,
             cooling=self._cooling_tick if self.evaluates_cooling else None,
         )
+        if self.evaluates_cooling:
+            self._update_schedule(now)
         if now - self._zones_saved >= ZONES_SAVE_INTERVAL:
             self._zones_saved = now
             self._store.async_delay_save(self._stored_data, STORAGE_SAVE_DELAY)
@@ -1228,6 +1254,11 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
                 if self.evaluates_cooling
                 else None
             ),
+            cooling_schedule=(
+                self._schedule.view(today.date(), sun=self.pv_surplus_usable)
+                if self.evaluates_cooling
+                else None
+            ),
             view=self.view,
             **self._summary(
                 snapshot,
@@ -1379,7 +1410,8 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             heating_stop=snapshot.heating_stop,
         )
         active = self._detector.update(now, readings)
-        self._follow_runs(now, snapshot, active, compressor_state(readings))
+        self._compressor = compressor_state(readings)
+        self._follow_runs(now, snapshot, active, self._compressor)
         source = self.cooling_sources.get(CONF_COOLING_START)
         if source is None:
             return active, None
@@ -1420,6 +1452,13 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
                 ended=event is not RunEvent.STARTED,
                 aborted=event is RunEvent.ABORTED,
             )
+        # A run that hands over to hot water says nothing about the hour.
+        if event in (RunEvent.ENDED, RunEvent.ABORTED) and not switched:
+            self._schedule.add_run(
+                dt_util.as_local(now),
+                self._runs.length,
+                aborted=event is RunEvent.ABORTED,
+            )
         if active is True or self._runs.running:
             self._cooling_seen = now
         seen = self._cooling_seen
@@ -1437,6 +1476,40 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             running=self._runs.running and compressor is True,
             cold_meter=self._cold_meter(),
         )
+
+    @property
+    def pv_surplus_usable(self) -> bool:
+        """Return whether the sensor for solar surplus is selected and there."""
+        return self.pv_surplus is not None and not self._source_gone(self.pv_surplus)
+
+    def _surplus(self) -> float | None:
+        """Return the solar surplus in kW."""
+        state = self.hass.states.get(self.pv_surplus) if self.pv_surplus else None
+        value = parse_number(state)
+        unit = state.attributes.get(ATTR_UNIT_OF_MEASUREMENT) if state else None
+        if value is None or unit not in PowerConverter.VALID_UNITS:
+            return None
+        return PowerConverter.convert(value, unit, UnitOfPower.KILO_WATT)
+
+    def _update_schedule(self, now: datetime) -> None:
+        """Collect the readings for the suggested schedule. Nothing is written."""
+        local = dt_util.as_local(now)
+        previous, self._schedule_tick = self._schedule_tick, now
+        surplus = self._surplus()
+        if (
+            surplus is not None
+            and previous is not None
+            and self._compressor is False
+            and timedelta(0) < now - previous <= MAX_GAP
+        ):
+            seconds = (now - previous).total_seconds()
+            self._schedule.add_sun(local, seconds, surplus)
+        if self._schedule.update(
+            local.date(),
+            self.settings.cooling_runtime_good,
+            use_sun=self.pv_surplus_usable,
+        ):
+            self._store.async_delay_save(self._stored_data, STORAGE_SAVE_DELAY)
 
     def _cooling_hint(self) -> bool | None:
         """Tell the start counter whether a new start can belong to cooling.

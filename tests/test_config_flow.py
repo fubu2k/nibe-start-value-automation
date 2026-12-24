@@ -30,6 +30,7 @@ from custom_components.nibe_gm.sensor import (
     FORECAST_SENSORS,
     LOG_SENSOR,
     MONITORING_SENSORS,
+    SCHEDULE_SENSOR,
     SENSORS,
     SUMMARY_SENSOR,
     ZONE_SENSOR,
@@ -248,6 +249,7 @@ def test_translations_are_complete() -> None:
         item.key
         for item in (
             *SENSORS,
+            SCHEDULE_SENSOR,
             *FORECAST_SENSORS,
             *MONITORING_SENSORS,
             *COOLING_FIGURES,
