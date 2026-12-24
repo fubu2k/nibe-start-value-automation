@@ -324,7 +324,7 @@ The sensor *Recommended cooling schedule* and the card on the page *History* sug
 |---|---|
 | It is part of the present suggestion / it is not | +1 / −1 |
 | At least two thirds of the runs that ended in it were stops at the limit | −5 |
-| Otherwise: the runs lasted at least as long as your target on average / they were shorter | +1 / −2 |
+| Otherwise: the runs lasted at least as long as your target on average / they were shorter than three quarters of it / in between | +1 / −2 / 0 |
 | Solar surplus on at least half of the days / less often | +3 / −1 |
 
 The two periods with the most points win. Each one lasts at least 2 hours and at most as long as the setting *Hours of cooling in one go at most* (4 by default). There are at least 4 hours between them.
@@ -336,14 +336,14 @@ The two periods with the most points win. Each one lasts at least 2 hours and at
 
 - It only changes after at least 7 days with cooling since the last change, and only if other times are better by at least 2 points. A sentence says why.
 - An hour that was given up because of many stops at the limit stays rated like that until the end of the year, unless new runs show something else. Without this, it would come back as soon as you pause there.
-- If the runs are short or end at the limit in more than half of the suggested hours that are rated, other times hardly help. The suggestion then stays, and the card says to check the cooling curve first (VVM 320: menu 1.9.1.2, S series: menu 1.30.2).
+- If more than half of the rated hours in the suggestion are bad (short runs or stops at the limit), the integration looks at when it goes wrong. If a period only goes wrong after 2 hours or more, it is made shorter. If it goes wrong right at the beginning, other times hardly help. The suggestion then stays, and the card says to check the cooling curve first (VVM 320: menu 1.9.1.2, S series: menu 1.30.2).
 - It survives a restart. If you change a setting so that the suggestion no longer fits, it starts with the first suggestion again and needs 7 new days.
 
 **What counts:**
 
-- A run belongs to the hour in which it ended. Because myUplink reports late, 5 minutes are taken off. An hour is rated from 5 runs on. Long runs do not end in every hour, so some hours have no rating.
+- A run belongs to the hour in which it ended. Because myUplink reports late, 5 minutes are taken off. An hour is rated from 5 runs on. Long runs do not end in every hour, so some hours have no rating. A run that ends in the first hour of a period cannot last an hour, so with a target of 60 minutes this hour never counts as short.
 - Runs that hand over to hot water or heating do not count, and neither do runs that end within 20 minutes after a suggested period. The schedule ended those.
-- *Sensor for solar surplus* (optional): a sensor for power in W or kW that is positive while your solar panels have power left over. An average of at least 500 W counts. It is only measured while the compressor is off, because the heat pump would use the surplus itself. An hour counts from 4 days on with at least 10 minutes of readings each. **The surplus moves the suggestion only once.** After that, only the runs can change it, until you choose another sensor or a setting resets the suggestion. The reason: while the heat pump cools, it hides the surplus of these hours. The hours outside would always look sunnier, and the suggestion would swing back and forth. If the sensor is gone or turned off, the suggestion goes on without it.
+- *Sensor for solar surplus* (optional): a sensor for power in W or kW that is positive while your solar panels have power left over. An average of at least 500 W counts. It is only measured while the compressor is off, because the heat pump would use the surplus itself. An hour counts from 4 days on with at least 10 minutes of readings each. **The surplus moves the suggestion only once.** A change that the runs alone would have made as well does not count. After that, only the runs can change it, until you choose another sensor or a setting resets the suggestion. The reason: while the heat pump cools, it hides the surplus of these hours. The hours outside would always look sunnier, and the suggestion would swing back and forth. If the sensor is gone or turned off, the suggestion goes on without it.
 - *Cool at night* (off by default): the second period is then always 22:00 to 24:00, and the first one ends at 18:00 at the latest. The floor needs two to three hours to react. To fall asleep in a cool room, cooling in the afternoon helps more. Electricity from the grid at night also costs more than your own solar power.
 
 The sums per hour are stored for at most 14 days with cooling, and only while cooling is evaluated. All numbers in this section are our own values. You can change the longest period and the target for the runtime, the others are fixed. They only affect the suggestion.

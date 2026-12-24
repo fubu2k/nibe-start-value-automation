@@ -45,6 +45,8 @@ CLEARLY_BETTER = 2
 RUNS_NEEDED = 5
 # Enough of them have to end at the limit that it is no coincidence.
 LIMIT_SHARE = 2 / 3
+# Runs only count as short below this share of the target.
+SHORT_SHARE = 0.75
 # Solar surplus: average in kW that counts, on this share of the days
 SUN_FROM = 0.5
 SUN_SHARE = 0.5
@@ -65,12 +67,15 @@ class Verdict(StrEnum):
     """What the runs say about an hour."""
 
     LONG = "long"
+    # A little below the target. This is no reason to change anything.
+    NEARLY = "nearly"
     SHORT = "short"
     LIMIT = "limit"
 
 
 POINTS = {
     Verdict.LONG: POINTS_LONG,
+    Verdict.NEARLY: 0,
     Verdict.SHORT: POINTS_SHORT,
     Verdict.LIMIT: POINTS_LIMIT,
 }
@@ -146,6 +151,26 @@ def points(
     return result
 
 
+def _bad_everywhere(current: Schedule, verdicts: Mapping[int, Verdict]) -> bool:
+    """Return whether the runs are bad and other times would not help.
+
+    Long runs do not end in every hour. So only the hours with a verdict count.
+    If a period only goes wrong after a while, a shorter one helps. If it goes
+    wrong right at the beginning, no other time does.
+    """
+    rated = [hour for hour in sorted(hours_of(current)) if hour in verdicts]
+    bad = [hour for hour in rated if verdicts[hour] in (Verdict.LIMIT, Verdict.SHORT)]
+    if 2 * len(bad) <= len(rated):
+        return False
+    first_bad = (
+        (start, next((hour for hour in bad if start <= hour < end), None))
+        for start, end in current
+    )
+    return any(
+        hour is not None and hour - start < SHORTEST for start, hour in first_bad
+    )
+
+
 def suggest(
     current: Schedule,
     verdicts: Mapping[int, Verdict],
@@ -156,9 +181,7 @@ def suggest(
 ) -> tuple[Schedule, Reason]:
     """Return the best schedule. The present one stays unless one is clearly better."""
     inside = hours_of(current)
-    # Long runs do not end in every hour. So only the hours with a verdict count.
-    rated = [verdicts[hour] for hour in inside if hour in verdicts]
-    if 2 * sum(verdict is not Verdict.LONG for verdict in rated) > len(rated):
+    if _bad_everywhere(current, verdicts):
         return current, Reason.EVERYWHERE
     per_hour = points(current, verdicts, sun)
 
@@ -251,11 +274,11 @@ class ScheduleView:
             )
         if self.reason is Reason.EVERYWHERE:
             return t(
-                "In den meisten Kühlstunden sind die Läufe kurz oder enden an der "
+                "Die meisten Läufe, die von selbst enden, sind kurz oder enden an der "
                 "Grenze. Andere Zeiten helfen da wenig, der Vorschlag bleibt. Prüfe "
                 "zuerst die Kühlkurve (VVM 320: Menü 1.9.1.2, S-Serie: Menü 1.30.2). "
                 "Liegt sie etwas höher, wird das Wasser nicht so schnell zu kalt.",
-                "In most of the cooling hours, the runs are short or end at the limit. "
+                "Most runs that end by themselves are short or stop at the limit. "
                 "Other times hardly help, so the suggestion stays. Check the cooling "
                 "curve first (VVM 320: menu 1.9.1.2, S series: menu 1.30.2). If it is "
                 "a little higher, the water does not get too cold as quickly.",
@@ -416,8 +439,13 @@ class CoolingSchedule:
             self.dropped = blocks(
                 hour for hour in gone if wanted and verdicts.get(hour) is wanted
             )
+            before = self.windows
             self.windows, self.reason, self.changed = best, reason, today
-            self.sun_used = self.sun_used or bool(sun)
+            # Only a change that the runs alone would not have made uses it up.
+            alone, _reason = suggest(
+                before, verdicts, {}, self.longest, night=self.night
+            )
+            self.sun_used = self.sun_used or best != alone
             # The next change needs new days again.
             self.days.clear()
         elif reason is Reason.EVERYWHERE or self.reason not in CHANGES:
@@ -439,6 +467,13 @@ class CoolingSchedule:
     ) -> dict[int, Verdict]:
         """Rate the hours by the runs that ended in them."""
         inside = hours_of(self.windows)
+        # A run that ends this early in a period cannot have reached the target.
+        early = {
+            hour
+            for start, end in self.windows
+            for hour in range(start, end)
+            if (hour + 1 - start) * 60 <= runtime_good
+        }
         result: dict[int, Verdict] = {}
         for hour in range(FIRST_HOUR, LAST_HOUR):
             sums = [0.0] * SUMS
@@ -460,7 +495,13 @@ class CoolingSchedule:
                 result[hour] = Verdict.LIMIT
             elif sums[TIMED] >= RUNS_NEEDED:
                 mean = sums[LENGTH] / sums[TIMED] / 60
-                result[hour] = Verdict.LONG if mean >= runtime_good else Verdict.SHORT
+                result[hour] = (
+                    Verdict.LONG
+                    if mean >= runtime_good
+                    else Verdict.NEARLY
+                    if mean >= SHORT_SHARE * runtime_good or hour in early
+                    else Verdict.SHORT
+                )
         return result
 
     @staticmethod

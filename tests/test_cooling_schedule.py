@@ -321,7 +321,12 @@ def test_sun_that_is_hidden_by_long_runs(
 
 
 def season(
-    schedule: CoolingSchedule, length: int, *, limit: bool, sunny_days: float = 0
+    schedule: CoolingSchedule,
+    length: int,
+    *,
+    limit: bool,
+    sunny_days: float = 0,
+    spread: int = 8,
 ) -> list[Schedule]:
     """Let a summer pass in which the user follows every suggestion.
 
@@ -338,7 +343,9 @@ def season(
         for first, last in schedule.shown():
             start = first * 60
             while start < last * 60:
-                end = start + rng.gauss(length if sun or not sunny_days else 100, 8)
+                end = start + rng.gauss(
+                    length if sun or not sunny_days else 100, spread
+                )
                 cut_off = end >= last * 60
                 end = int(last * 60 + 3 if cut_off else end)
                 busy.update(range(int(start), end))
@@ -358,12 +365,82 @@ def season(
     return seen
 
 
-@pytest.mark.parametrize("length", [60, 75, 90, 110, 140, 180])
+@pytest.mark.parametrize("length", [60, 75, 90, 110])
 def test_every_run_at_the_limit_keeps_the_times(length: int) -> None:
     """Long runs do not end in every hour. The advice has to come all the same."""
     schedule = CoolingSchedule()
     assert season(schedule, length, limit=True) == [START]
     assert schedule.reason is Reason.EVERYWHERE
+
+
+@pytest.mark.parametrize("length", [140, 180, 210])
+def test_late_stops_at_the_limit_make_the_periods_shorter(length: int) -> None:
+    """The floor only gets too cold after a while. Then a shorter period helps."""
+    schedule = CoolingSchedule()
+    seen = season(schedule, length, limit=True)
+    assert 2 <= len(seen) <= 3
+    assert len(hours_of(schedule.windows)) < len(hours_of(START))
+    assert [start for start, _end in schedule.windows] == [8, 18]
+
+
+@pytest.mark.parametrize("length", [60, 65, 70, 75, 90])
+def test_runs_near_the_target_change_nothing(length: int) -> None:
+    """A run that ends in the first hour of a period cannot last an hour.
+
+    So this hour must not count as short, or good runs would shrink the periods.
+    """
+    schedule = CoolingSchedule()
+    assert season(schedule, length, limit=False, spread=15) == [START]
+    assert schedule.reason is Reason.CONFIRMED
+
+
+@pytest.mark.parametrize(
+    ("length", "verdict"),
+    [
+        (60, Verdict.LONG),
+        (59, Verdict.NEARLY),
+        (45, Verdict.NEARLY),
+        (44, Verdict.SHORT),
+    ],
+)
+def test_when_a_run_is_short(length: int, verdict: Verdict) -> None:
+    """Below three quarters of the target, but never in the first hour."""
+    schedule = CoolingSchedule()
+    for offset in range(7):
+        day = DAY1 + timedelta(days=offset)
+        cool(schedule, day, hours=(8, 10), length=timedelta(minutes=length))
+    rated = schedule._verdicts(list(schedule.days.values()), 60, 2027)
+    assert rated[10] is verdict
+    assert rated[8] is (verdict if length >= 60 else Verdict.NEARLY)
+
+
+def test_one_bad_hour_is_not_everywhere() -> None:
+    """A perfect evening has no rating, because the schedule ends its runs.
+
+    The one bad hour in the morning must not count as "most of the hours".
+    """
+    schedule = CoolingSchedule()
+    for offset in range(7):
+        day = DAY1 + timedelta(days=offset)
+        schedule.add_run(local(day, 11, 30), 3.4 * HOUR, aborted=True)
+        schedule.add_run(local(day, 22, 3), 4 * HOUR, aborted=False)
+        schedule.update(day + timedelta(days=1), 60, use_sun=False)
+    assert schedule.windows == ((8, 11), (18, 22))
+    assert schedule.reason is Reason.CHANGED_LIMIT
+
+
+def test_a_change_by_the_runs_leaves_the_sun_its_turn() -> None:
+    """Only a change that needed the surplus uses it up."""
+    schedule = CoolingSchedule()
+    schedule.configure(longest=4, night=False, sun_source=PV)
+    dark = dict.fromkeys(ALL_HOURS, 0.0)
+    day = after(schedule, DAY1, 7, limit=(11,), sun=dark, use_sun=True)
+    assert schedule.windows == ((8, 11), (18, 22))
+    assert not schedule.sun_used
+    sun = {hour: 2.0 if 12 <= hour < 17 else 0.0 for hour in ALL_HOURS}
+    after(schedule, day, 7, hours=(9, 10, 19, 20, 21), sun=sun, use_sun=True)
+    assert schedule.reason is Reason.CHANGED_SUN
+    assert schedule.sun_used
 
 
 @pytest.mark.parametrize("sunny_days", [0.5, 0.6, 0.7, 0.9])
