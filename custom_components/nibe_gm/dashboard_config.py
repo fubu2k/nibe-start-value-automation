@@ -1716,12 +1716,12 @@ def _cooling_schedule(
             t(
                 "**Was bringt eine Pause?** In der Pause nimmt der Fußboden wieder "
                 "Wärme auf. Danach kann die Wärmepumpe länger am Stück kühlen. "
-                "**Passt es?** Schau nach einer Woche oben nach: Es sollte weniger Abbrüche "
-                "an der Grenze und längere Läufe geben.",
+                "**Passt es?** Schau nach einer Woche oben nach: Es sollte "
+                "weniger Abbrüche an der Grenze und längere Läufe geben.",
                 "**What is a pause good for?** During a pause, the floor takes up "
                 "heat again. After that, the heat pump can cool longer in one go. "
-                "**Does it fit?** Look at the charts above after a week: there should be fewer stops "
-                "at the limit and longer runs.",
+                "**Does it fit?** Look at the charts above after a week: there "
+                "should be fewer stops at the limit and longer runs.",
             )
         ),
         _note(
