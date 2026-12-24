@@ -43,7 +43,7 @@ Not released yet. This section grows with the next pull requests.
 - The concept behind this version is in [docs/cooling-concept.md](docs/cooling-concept.md).
 - The 0.5 K, 3 minutes, 24 hours and 72 hours are our own values. Priority 60 for cooling comes from the list of values that myUplink reports for a VVM 320. It could not be checked on a running system in winter.
 - **For cooling, the integration only reads.** It writes nothing to the heat pump and switches nothing. The only value it ever writes stays the compressor start value.
-- **Fixed: wrong value of *Spread while heating today* in °C.** If you had changed the unit of this sensor to °C, it showed about −270 °C instead of 3 °C. It was treated as a temperature, not as a difference between two temperatures. The long-term statistics continue without a break.
+- **Fixed: wrong value of *Spread while heating today* in °C.** If you had changed the unit of this sensor to °C, it showed about −270 °C instead of 3 °C. It was treated as a temperature, not as a difference between two temperatures. The long-term statistics continue. If you had never changed the unit, nothing changes for you. If you had, one value from the time of the update can be wrong, and values that were recorded in °C stay as they were. You can correct them under *Developer tools → Statistics*.
 - Unchanged: all limits, your settings, the evaluation per start value with its counted days, and everything that is written to the heat pump.
 
 ## 1.16.0

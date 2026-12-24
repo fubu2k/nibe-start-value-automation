@@ -223,7 +223,11 @@ async def test_spread_in_degrees_celsius(
         assert float(state.state) == pytest.approx(reading)
 
 
-@pytest.mark.parametrize("before", ["K", "°C"])
+@pytest.mark.parametrize(
+    ("recorded", "chosen"),
+    [("K", "K"), ("K", "°C"), ("°C", "°C")],
+    ids=["never_changed", "changed_later", "changed_from_the_start"],
+)
 async def test_long_term_statistics_go_on(
     recorder_mock: Recorder,
     hass: HomeAssistant,
@@ -231,11 +235,12 @@ async def test_long_term_statistics_go_on(
     entry: MockConfigEntry,
     hass_storage: dict[str, Any],
     freezer: FrozenDateTimeFactory,
-    before: str,
+    recorded: str,
+    chosen: str,
 ) -> None:
     """Statistics from before the fix stay and continue in the same row.
 
-    Also if the user had chosen °C. The recorder kept those in °C.
+    Also if the user had chosen °C. The statistics keep the unit they began with.
     """
     assert await async_setup_component(hass, "sensor", {})
     start = dt_util.utcnow().replace(minute=0, second=0, microsecond=0)
@@ -248,11 +253,11 @@ async def test_long_term_statistics_go_on(
     # As version 1.16.0 reported it
     hass.states.async_set(
         sensor,
-        "4.0" if before == "K" else "-269.15",
+        "4.0" if recorded == "K" else "-269.15",
         {
             "device_class": "temperature",
             "state_class": "measurement",
-            "unit_of_measurement": before,
+            "unit_of_measurement": recorded,
         },
     )
     await async_wait_recording_done(hass)
@@ -271,9 +276,9 @@ async def test_long_term_statistics_go_on(
     hass.states.async_remove(sensor)
     await async_wait_recording_done(hass)
     freezer.move_to(start + timedelta(minutes=6))
-    if before != "K":
+    if chosen != "K":
         er.async_get(hass).async_update_entity_options(
-            sensor, "sensor", {"unit_of_measurement": before}
+            sensor, "sensor", {"unit_of_measurement": chosen}
         )
     await setup(hass, entry)
     assert hass.states.get(sensor).state == "3.0"
@@ -297,7 +302,7 @@ async def test_long_term_statistics_go_on(
         )
     )
     first, second = rows[sensor]
-    assert first["max"] == pytest.approx(4.0 if before == "K" else -269.15)
+    assert first["max"] == pytest.approx(4.0 if recorded == "K" else -269.15)
     assert second["min"] == pytest.approx(3.0)
     assert not [
         issue for domain, issue in ir.async_get(hass).issues if domain == "sensor"
