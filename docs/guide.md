@@ -313,7 +313,7 @@ The sensor *Recommended cooling schedule* and the card on the page *History* sug
 
 **Where to enter them:**
 
-- **VVM 320: menu 1.3.2.** It takes up to two periods per day. The user manual (UHB EN 2028-7) is not clear about what a period means. On page 31, it is a time in which cooling is allowed. On page 32, it is a time in which cooling is blocked. That is why the card names both. Enter the times for cooling first and look at the chart *Compressor frequency* the next day. If the heat pump cooled during the pauses instead, enter the pauses.
+- **VVM 320: menu 1.3.2.** It takes up to two periods per day. The user manual (UHB EN 2028-7) is not clear about what a period means. On page 31, it is a time in which cooling is allowed. On page 32, it is a time in which cooling is blocked. On our reference system, a VVM 320 E, a period **blocks** cooling. So enter the **pauses**. Other software versions could differ, so look at the chart *Compressor frequency* the next day. If the heat pump cooled during the pauses instead, enter the times for cooling. The card names both.
 - **S series: menu 6.2** (installer manual VVM S320, IHB DE 2327-1, page 51). There you create a mode and give it its times. The manual names cooling and blocking as settings of a mode, but does not explain them for cooling.
 
 **First suggestion:** cool from 8:00 to 12:00 and from 18:00 to 22:00, pause in between and at night. This is our own suggestion, not one from NIBE. It comes from one house with underfloor heating, in which more than 5 hours of cooling in one go made the floor too cold and the runs too short.

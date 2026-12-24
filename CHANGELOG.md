@@ -25,7 +25,7 @@ Not released yet. This section grows with the next pull requests.
   - After the cooling season, the charts for heating come back by themselves.
 - **New: a recommended cooling schedule.** A card on the page *History* suggests when the heat pump should cool and when it should pause: two short periods per day. The new sensor *Recommended cooling schedule* has the same text.
   - **You enter the times on the display yourself** (VVM 320: menu 1.3.2, S series: menu 6.2). The integration writes and switches nothing.
-  - The card names both, the times for cooling and the pauses. The manual of the VVM 320 is not clear about whether a period allows or blocks cooling.
+  - The card names both, the times for cooling and the pauses. The manual of the VVM 320 is not clear about whether a period allows or blocks cooling. On our reference system, a VVM 320 E, it blocks cooling, so the card says to enter the pauses.
   - The first suggestion is our own: cool from 8:00 to 12:00 and from 18:00 to 22:00.
   - With readings, the stops at the limit, the runtime per cooling start and, if you like, your solar surplus decide. It only changes after at least 7 days with cooling that clearly speak for other times. One sentence says why. It survives a restart. [How it works](docs/guide.md#recommended-cooling-schedule).
   - New settings under *Configure → Cooling*: *Hours of cooling in one go at most* (4, our own value), *Cool at night* (off) and *Sensor for solar surplus* (empty).

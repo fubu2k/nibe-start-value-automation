@@ -158,7 +158,7 @@ Our own targets are 60 minutes per cooling run and at most 10 cooling starts per
 
 ![The recommended cooling schedule with its times and pauses](docs/cooling-schedule.png)
 
-You enter the times on the display yourself. The integration writes and switches nothing. The first suggestion is our own. After at least 7 days with cooling, your readings can change it, and one sentence says why ([how it works](docs/guide.md#recommended-cooling-schedule)).
+You enter the pauses on the display yourself (VVM 320: menu 1.3.2). The integration writes and switches nothing. The first suggestion is our own. After at least 7 days with cooling, your readings can change it, and one sentence says why ([how it works](docs/guide.md#recommended-cooling-schedule)).
 
 This starts by itself as soon as the entity for *Start cooling* (number 47374) is turned on in myUplink. Without it, nothing new appears. You can change this under *Cooling* in the settings ([how it works](docs/guide.md#cooling-optional)):
 

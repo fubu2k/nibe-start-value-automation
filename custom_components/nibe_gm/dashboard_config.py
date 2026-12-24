@@ -1669,13 +1669,16 @@ def _cold_flow_question(own: _HistorySources, t: Texts) -> Card | None:
 _COOLING_SCHEDULE = """\
 | | [[Kühlen||Cool]] | [[Pause danach||Pause after it]] |
 |:--|:--|:--|
+{% set pauses = state_attr(entity, 'pause') -%}
 {% for time in state_attr(entity, 'cooling') or [] -%}
-| {{ loop.index }} | **{{ time }}** | {{ state_attr(entity, 'pause')[loop.index0] }} |
+| {{ loop.index }} | **{{ time }}** | **{{ pauses[loop.index0] }}** |
 {% endfor %}
-[[**Diese Zeiten stellst du selbst am Display ein**, für jeden Tag gleich: VVM 320 im \
-Menü 1.3.2, S-Serie im Menü 6.2. Die Integration schreibt und schaltet nichts.||\
-**You enter these times on the display yourself**, the same for every day: VVM 320 in \
-menu 1.3.2, S series in menu 6.2. The integration writes and switches nothing.]]
+[[**Das stellst du selbst am Display ein**, für jeden Tag gleich. VVM 320: Trag im \
+Menü 1.3.2 die **Pausen** ein. S-Serie: Menü 6.2. Die Integration schreibt und \
+schaltet nichts.||\
+**You enter this on the display yourself**, the same for every day. VVM 320: enter the \
+**pauses** in menu 1.3.2. S series: menu 6.2. The integration writes and switches \
+nothing.]]
 
 {{ state_attr(entity, 'reason') or '' }}"""
 
@@ -1696,27 +1699,29 @@ def _cooling_schedule(
         _template(entity, _COOLING_SCHEDULE, t),
         _note(
             t(
-                "**Warum steht beides da?** Das Handbuch der VVM 320 ist nicht "
-                "eindeutig. Einmal heißt es, in den Zeiten von Menü 1.3.2 ist Kühlen "
-                "erlaubt, einmal, es ist gesperrt. Trag zuerst die Kühlzeiten ein. "
-                "Kühlt die Wärmepumpe dann genau in den Pausen, trag stattdessen die "
-                "Pausen ein.",
-                "**Why does it show both?** The manual of the VVM 320 is not clear. In "
-                "one place, the times in menu 1.3.2 allow cooling, in another they "
-                "block it. Enter the times for cooling first. If the heat pump then "
-                "cools during the pauses instead, enter the pauses.",
+                "**Warum die Pausen?** Das Handbuch der VVM 320 ist nicht eindeutig: "
+                "Einmal ist Kühlen in den Zeiten von Menü 1.3.2 erlaubt, einmal "
+                "gesperrt. An einer VVM 320 E im Betrieb sperren sie das Kühlen. "
+                "Deshalb trägst du die Pausen ein. Schau am nächsten Tag nach: Kühlt "
+                "deine Wärmepumpe genau in den Pausen, trag stattdessen die Kühlzeiten "
+                "ein.",
+                "**Why the pauses?** The manual of the VVM 320 is not clear: in one "
+                "place, the times in menu 1.3.2 allow cooling, in another they block "
+                "it. On a VVM 320 E in use, they block it. That is why you enter the "
+                "pauses. Check the next day: if your heat pump cools during the pauses "
+                "instead, enter the times for cooling.",
             )
         ),
         _note(
             t(
-                "**Warum Pausen?** In der Pause nimmt der Fußboden wieder Wärme auf. "
-                "Danach kann die Wärmepumpe länger am Stück kühlen. **Passt es?** "
-                "Schau nach einer Woche oben nach: Es sollte weniger Abbrüche an der "
-                "Grenze und längere Läufe geben.",
-                "**Why pauses?** During a pause, the floor takes up heat again. After "
-                "that, the heat pump can cool longer in one go. **Does it fit?** Look "
-                "at the charts above after a week: there should be fewer stops at the "
-                "limit and longer runs.",
+                "**Was bringt eine Pause?** In der Pause nimmt der Fußboden wieder "
+                "Wärme auf. Danach kann die Wärmepumpe länger am Stück kühlen. "
+                "**Passt es?** Schau nach einer Woche oben nach: Es sollte weniger Abbrüche "
+                "an der Grenze und längere Läufe geben.",
+                "**What is a pause good for?** During a pause, the floor takes up "
+                "heat again. After that, the heat pump can cool longer in one go. "
+                "**Does it fit?** Look at the charts above after a week: there should be fewer stops "
+                "at the limit and longer runs.",
             )
         ),
         _note(

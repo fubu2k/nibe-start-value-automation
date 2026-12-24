@@ -557,8 +557,16 @@ async def test_card_in_both_languages(
     text = Template(german["cards"][1]["content"], hass).async_render(
         parse_result=False
     )
-    assert "| 1 | **8–12 Uhr** | 12–18 Uhr |\n| 2 | **18–22 Uhr** | 22–8 Uhr |" in text
-    for part in ("Menü 1.3.2", "Menü 6.2", "schreibt und schaltet nichts", "NIBE"):
+    assert (
+        "| 1 | **8–12 Uhr** | **12–18 Uhr** |\n| 2 | **18–22 Uhr** | **22–8 Uhr** |"
+        in text
+    )
+    for part in (
+        "Menü 1.3.2 die **Pausen** ein",
+        "Menü 6.2",
+        "schreibt und schaltet nichts",
+        "NIBE",
+    ):
         assert part in text
     notes = " ".join(item["content"] for item in german["cards"][2:])
     for part in ("nicht eindeutig", "wieder Wärme auf", "weniger Abbrüche"):
@@ -571,7 +579,7 @@ async def test_card_in_both_languages(
     rendered = Template(english["cards"][1]["content"], hass).async_render(
         parse_result=False
     )
-    assert "| 2 | **22:00–24:00** | 0:00–8:00 |" in rendered
+    assert "| 2 | **22:00–24:00** | **0:00–8:00** |" in rendered
     for item in (rendered, *(item["content"] for item in english["cards"][2:])):
         assert_english(item)
     assert "cooling in the afternoon helps more" in json.dumps(english)

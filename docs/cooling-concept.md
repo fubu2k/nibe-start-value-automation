@@ -265,7 +265,8 @@ Hints planned for pull request 5, each with the menu number for the VVM 320 and 
 ## 8. Open questions for the first warm week
 
 - Does the priority really show 60 while cooling, and do the degree minutes count upwards?
-- Does a period in menu 1.3.2 allow or block cooling?
+- ~~Does a period in menu 1.3.2 allow or block cooling?~~ Answered by the owner on 2026-12-24: on the reference system
+  (VVM 320 E) it blocks cooling. The card says to enter the pauses.
 - What does 48241 "cooling permitted" show?
 - In which steps does the counter for the cooling energy (44302) count?
 - myUplink reports every few minutes. How many short runs are missed, and does the start counter close the gap?
