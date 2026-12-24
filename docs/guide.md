@@ -341,12 +341,21 @@ The two periods with the most points win. Each one lasts at least 2 hours and at
 
 **What counts:**
 
-- A run belongs to the hour in which it ended. Because myUplink reports late, 5 minutes are taken off. An hour is rated from 5 runs on. Long runs do not end in every hour, so some hours have no rating. A run that ends in the first hour of a period cannot last an hour, so with a target of 60 minutes this hour never counts as short.
+- A run belongs to the hour in which it ended. Because myUplink reports late, 5 minutes are taken off. An hour is rated from 5 runs on. Long runs do not end in every hour, so some hours have no rating. A run that ends in the first hour of a period cannot last an hour, so with a target of 60 minutes this hour never counts as short. With a longer target, this can be true for more hours.
 - Runs that hand over to hot water or heating do not count, and neither do runs that end within 20 minutes after a suggested period. The schedule ended those.
 - *Sensor for solar surplus* (optional): a sensor for power in W or kW that is positive while your solar panels have power left over. An average of at least 500 W counts. It is only measured while the compressor is off, because the heat pump would use the surplus itself. An hour counts from 4 days on with at least 10 minutes of readings each. **The surplus moves the suggestion only once.** A change that the runs alone would have made as well does not count. After that, only the runs can change it, until you choose another sensor or a setting resets the suggestion. The reason: while the heat pump cools, it hides the surplus of these hours. The hours outside would always look sunnier, and the suggestion would swing back and forth. If the sensor is gone or turned off, the suggestion goes on without it.
 - *Cool at night* (off by default): the second period is then always 22:00 to 24:00, and the first one ends at 18:00 at the latest. The floor needs two to three hours to react. To fall asleep in a cool room, cooling in the afternoon helps more. Electricity from the grid at night also costs more than your own solar power.
 
 The sums per hour are stored for at most 14 days with cooling, and only while cooling is evaluated. All numbers in this section are our own values. You can change the longest period and the target for the runtime, the others are fixed. They only affect the suggestion.
+
+**Known limits.** The rule was tested with simulated readings only. Real readings follow in summer. In these cases, the suggestion is less reliable:
+
+- **Runs of about 45 to 50 minutes** (with a target of 60): they are close to the line between short and in between. Chance can decide whether the periods get shorter.
+- **Stops at the limit without a pattern:** if they happen at random hours, the suggestion can change several times per summer. If the heat pump cools around the clock instead of following the schedule, it can change more often and also go back to earlier times.
+- **Very short runs in periods of only 2 hours:** the advice to check the cooling curve does not appear, because only one of the two hours can count as short.
+- **A target of 120 minutes:** the periods can get shorter than they need to be.
+
+All of this only affects the suggestion, never the heat pump.
 
 **Does it fit?** Look at the chart *Cooling starts and stops at the limit* after a week. There should be fewer stops at the limit, and the runtime per cooling start should be longer.
 

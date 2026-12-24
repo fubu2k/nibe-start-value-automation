@@ -207,6 +207,7 @@ The card shows:
 
 The rule with its points and two examples is in the [guide](guide.md#recommended-cooling-schedule). It lives in
 `cooling_schedule.py`, without Home Assistant imports. The sums per hour are kept for at most 14 days with cooling.
+The known limits of the rule are listed there too. Check them again with real readings in summer 2027.
 
 Background on day and night. The card only names the second and third point, and only with *Cool at night*:
 
