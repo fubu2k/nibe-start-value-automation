@@ -791,9 +791,10 @@ async def test_nothing_new_without_cooling(
     assert registry.async_get_entity_id("sensor", DOMAIN, unique_id) is None
 
 
-def test_the_module_cannot_write() -> None:
+@pytest.mark.parametrize("module", ["cooling_schedule.py", "cooling_hints.py"])
+def test_the_module_cannot_write(module: str) -> None:
     """It knows nothing of Home Assistant, so it cannot call an action."""
-    tree = ast.parse((COMPONENT / "cooling_schedule.py").read_text(encoding="utf-8"))
+    tree = ast.parse((COMPONENT / module).read_text(encoding="utf-8"))
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             assert not any("homeassistant" in name.name for name in node.names)

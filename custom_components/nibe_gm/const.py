@@ -410,5 +410,6 @@ DASHBOARD_ICON: Final = "mdi:heat-pump"
 ISSUE_SELF_DISABLED: Final = "self_disabled"
 ISSUE_CONFLICT: Final = "conflicting_automation"
 ISSUE_COOLING_SOURCE: Final = "cooling_source_missing"
+ISSUE_DEW_SOURCE: Final = "dew_source_missing"
 
 SERVICE_GET_DASHBOARD: Final = "get_dashboard"

@@ -248,7 +248,7 @@ The 0.5 K, 3 minutes, 24 hours and 72 hours are our own values.
 
 **View:** the selection *View* has *Auto*, *Heating* and *Cooling*. *Cooling view active* is on if the view is *Cooling*, or if it is *Auto* and the cooling season is on. The dashboard uses this one entity to switch ([more](#cooling-on-the-dashboard)). You change the view on the dashboard under *Settings*, as soon as cooling is evaluated.
 
-**Sources:** the form finds them by the end of their myUplink ID, so names and language do not matter: 47374 (start cooling), 44270 (calculated supply temperature for cooling), 47343 (start active cooling), 44302 (cooling energy), 40737 (operating hours of cooling), 48731 (cooling curve), 48739 (cooling offset) and 47335 (time between heating and cooling). 47374, 44302, 44270, 47343 and 40737 are used so far, the others are for the hints that follow. A source you never set is taken from your heat pump as soon as its entity is turned on, also if you saved the form while it was still turned off. A field that was filled in and that you cleared stays empty.
+**Sources:** the form finds them by the end of their myUplink ID, so names and language do not matter: 47374 (start cooling), 44270 (calculated supply temperature for cooling), 47343 (start active cooling), 44302 (cooling energy), 40737 (operating hours of cooling), 48731 (cooling curve), 48739 (cooling offset) and 47335 (time between heating and cooling). 47374, 44302, 44270, 47343 and 40737 are used. The others are only read and not used yet. A source you never set is taken from your heat pump as soon as its entity is turned on, also if you saved the form while it was still turned off. A field that was filled in and that you cleared stays empty.
 
 - **Source not selected:** its sensor does not exist. Without *Start cooling*, there is no sensor *Cooling season*.
 - **Source selected, but turned off or gone:** its sensor is unavailable, and *Settings → Repairs* names the entity to turn on. This also applies to *Automatic*. Its cards and charts are left out until the source is back. The recorded values stay.
@@ -290,20 +290,65 @@ Without the evaluation of cooling, everything is counted as before.
 
 **A stop at the limit** is a cooling run that ends with the compressor stopping while the supply was at most 0.3 K above the *Minimum supply temperature for cooling*. After the stop the supply warms up at once, so the coldest reading of the last 5 minutes of the run counts. A run that hands over to hot water is no stop at the limit. Many stops at the limit mean that the floor cannot take up the cold fast enough: the water gets too cold and the heat pump switches off.
 
-**Dew point.** Air always holds some water. On a surface that is colder than the dew point, this water settles. The integration works out the dew point from the humidity and the temperature of one room (Magnus formula). *Supply margin to the dew point* is the supply temperature minus the dew point. The push message *Dew point too close* comes if the margin stays below 2 K for 10 minutes while the heat pump cools. It then helps to raise the minimum supply temperature for cooling (VVM 320: menu 1.9.3.2). Choose a room that is cooled and where the air is rather damp.
+**Dew point.** Air always holds some water. On a surface that is colder than the dew point, this water settles. The integration works out the dew point from the humidity and the temperature of one room (Magnus formula). *Supply margin to the dew point* is the supply temperature minus the dew point. The push message *Dew point too close* comes if the margin stays below 2 K for 10 minutes while the heat pump cools. It then helps to raise the minimum supply temperature for cooling (VVM 320: menu 1.9.3.2, S series: menu 1.30.5). Choose a room that is cooled and where the air is rather damp. If one of the two sensors is turned off or gone, there is no dew point and no warning. *Settings → Repairs* then names it.
 
 | Value | Guide value | Source |
 |---|---|---|
 | Runtime per cooling start | at least 60 minutes (adjustable) | our own target |
 | Cooling starts per day | at most 10 (adjustable) | our own target |
-| Water flow while cooling | at least 9.0 l/min (adjustable) | NIBE installer manual F2040, value of the F2040-8 (0.15 l/s) |
+| Water flow while cooling | at least 9.0 l/min (adjustable) | NIBE installer manual F2040 (IHB EN 1848-8, page 65), value of the F2040-8: 0.15 l/s. For the other sizes it says 0.11 (F2040-6), 0.20 (F2040-12) and 0.32 l/s (F2040-16). Times 60 gives l/min |
 | Minimum supply temperature for cooling | 18 °C (adjustable) | factory setting of the VVM 320 |
 | Stop at the limit | at most 0.3 K above the minimum supply, coldest reading of the last 5 minutes | our own values, fixed |
 | Spread while cooling | only counted once a run has lasted 5 minutes, because supply and return have to settle first | our own value, fixed |
 | Margin to the dew point | at least 2 K | our own value, fixed. Trade sources name 1 to 2 K |
 | Cooling degree days | average outdoor temperature of the day minus 21 °C, only on days with an average of 24 °C or more | Eurostat, data set *nrg_chdd* |
 
-The three adjustable values are under *Configure → Cooling*. The sensors show them as attributes, and the overview shows them next to your values. They are not rated yet, the hints follow.
+The three adjustable values are under *Configure → Cooling*. The sensors show them as attributes, and the overview shows them next to your values. The [hints](#hints-for-cooling) are measured against them.
+
+### Hints for cooling
+
+In the cooling view, the block *Cooling* on the overview shows a hint if something is off. Each one says what is wrong, what you can change and in which menu. **You change it on the display yourself.** The integration writes and switches nothing. While nothing is wrong, there is no card. The attribute `hints` of the sensor *Cooling view active* holds the same texts.
+
+![Hints for cooling with simulated values](cooling-hints.png)
+
+| Hint | Appears if |
+|---|---|
+| The cooling curve is too close to the limit | the target for the supply (parameter 44270) is less than 2 K above the minimum supply, on average over the cooling time of 7 days |
+| Many runs end at the limit | at least half of the runs of the last 7 days were stops at the limit, and the runtime per cooling start (7 days) is below your target |
+| The cooling runs are short | the runtime per cooling start (7 days) is below three quarters of your target, so below 45 minutes with a target of 60. The recommended schedule uses the same line |
+| Many starts while cooling | more starts per day than your target, on average over the days with cooling. Today does not count, because it is not over yet |
+| Too little water flows while cooling | the water flow while cooling today is below the minimum from your settings, with at least 30 minutes of readings |
+| The floor can get damp | the supply was less than 2 K above the dew point for at least 10 minutes in total today, while the heat pump cooled |
+| Warm enough, but no cooling | on at least 3 of the last 7 full days, the average outdoor temperature (parameter 40067) was at or above *Start cooling* for 6 hours or more, and there was no cooling in these days or today |
+
+- **Warm, but no cooling:** any sign of cooling removes this hint, also if only the priority (parameter 49994) shows it.
+- **Only with enough readings:** the first five need at least 10 cooling runs that ended within 7 days. The last two do not depend on runs.
+- **Sources:** the minimum water flow comes from NIBE (see the table above). The targets for runs and starts are our own and adjustable. All other numbers in this section are our own values and fixed. They only decide when a hint shows.
+- **One hint, not two:** while the hint about the limit shows, the hints about short runs and many starts are left out. The limit is the cause then. If the runs are short, it names the runtime.
+- **Long runs are fine:** if the runs reach your target, there is no hint about the limit. A pause can end a long run while the water is cold. That is no problem.
+- **No contradiction with the schedule:** the hints never name times. They point to the card *Recommended cooling schedule*. If the card says to check the cooling curve first, the hints say so too and advise to leave the pauses as they are.
+- **After a change,** most hints need a few days to go away, because they look at the last 7 days. Only change one value at a time.
+- The traffic light only looks at heating. The hints do not change it.
+
+**The menus:**
+
+| Setting | VVM 320 | S series |
+|---|---|---|
+| Cooling curve | 1.9.1.2 | 1.30.2 |
+| Own cooling curve (only with curve 0) | 1.9.7.2 | 1.30.7 |
+| Minimum supply temperature for cooling | 1.9.3.2 | 1.30.5 |
+| Start active cooling | 1.9.5 | 7.1.10.3 |
+| Speed of the heating pump while cooling | 5.11.1.2 | 7.1.2.2 |
+| Start cooling | 4.9.2 | 7.1.10.2 |
+| Operating mode | 4.2 | 4.1 |
+| Cooling schedule | 1.3.2 | 6.2 |
+| Release of cooling (F2040) | 5.11.1.1 | 7.3.2.1 |
+
+Sources: user manual VVM 320 (UHB EN 2028-7), installer manual VVM 320 (IHB EN 2028-11), installer manual VVM S320 (IHB EN 2327-1) and installer manual F2040 (IHB EN 1848-8, page 46). On the F2120 (IHB EN 2214-1) and the S2125 (IHB EN 2525-1), cooling is released with position 4 of the DIP switch S1 in the outdoor unit. This is a job for the installer: the unit must have no power.
+
+**The limit of 18 °C.** The minimum supply temperature for cooling keeps the floor from getting damp. 18 °C is the factory setting of the VVM 320. NIBE says that it must be limited with underfloor cooling to prevent condensation (UHB EN 2028-7, page 36). If the supply falls to this limit, the heat pump switches off. So do not lower it to get longer runs. Set the cooling curve instead so that the water stays warmer. A target of 19 °C is only 1 K above the limit, and a run soon ends there. With 20 °C or more, the compressor can slow down before it reaches the limit.
+
+**Why pauses help.** A floor can only take up a certain amount of cold per hour. The heat pump often gives more than that, even at its lowest speed. The floor gets colder and colder, so the water comes back colder. The supply is a few degrees below the return and reaches the limit. During a pause, the floor takes up heat from the room again. After that, a run can last longer.
 
 ### Recommended cooling schedule
 

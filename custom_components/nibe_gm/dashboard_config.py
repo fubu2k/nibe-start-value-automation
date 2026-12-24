@@ -1794,6 +1794,26 @@ def _history_view(
     ]
 
 
+# Shows nothing at all while there are no hints.
+_COOLING_HINTS = """\
+{% set hints = state_attr(entity, 'hints') or [] -%}
+{% for hint in hints %}
+**💡 {{ hint.title }}**
+
+{{ hint.text }}
+
+{% for step in hint.steps -%}
+- {{ step }}
+{% endfor %}
+{% endfor %}
+{%- if hints %}
+[[Die meisten Hinweise schauen auf die letzten 7 Tage. Nach einer Änderung dauert es \
+deshalb ein paar Tage, bis sie verschwinden. Ändere immer nur einen Wert auf einmal.||\
+Most hints look at the last 7 days. So after a change, it takes a few days until they \
+go away. Only change one value at a time.]]
+{%- endif %}"""
+
+
 def _cooling_overview(
     sensor: Callable[[str], str | None], cooling_view: str | None, t: Texts
 ) -> list[Card]:
@@ -1848,8 +1868,11 @@ def _cooling_overview(
         for key, name, digits, unit, target in figures
         if (entity := sensor(key)) is not None
     ]
+    heading = _heading(t("Kühlung", "Cooling"), "mdi:snowflake-thermometer")
+    hints = _template(cooling_view, _COOLING_HINTS, t)
+    cards = [heading, *([{**hints, "show_empty": False}] if hints else [])]
     if not present:
-        return []
+        return [_shown_if(card, cooling_view, on=True) for card in cards]
     rows = "\n".join(
         f"| {name} | {{{{ value('{entity}', {digits}, '{unit}') }}}} "
         f"| {target.replace('%s', entity)} |"
@@ -1882,8 +1905,7 @@ def _cooling_overview(
         ),
         "grid_options": {"columns": "full"},
     }
-    heading = _heading(t("Kühlung", "Cooling"), "mdi:snowflake-thermometer")
-    return [_shown_if(card, cooling_view, on=True) for card in (heading, table)]
+    return [_shown_if(card, cooling_view, on=True) for card in (*cards, table)]
 
 
 def _cooling_details(

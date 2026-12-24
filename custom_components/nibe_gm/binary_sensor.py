@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import override
+from typing import Any, override
 
 from homeassistant.components.binary_sensor import (
     BinarySensorDeviceClass,
@@ -28,6 +28,7 @@ class NibeGmBinarySensorDescription(BinarySensorEntityDescription):
     value_fn: Callable[[NibeGmData], bool | None]
     # Source for cooling the sensor needs. Without it, the sensor is not created.
     cooling_source: str | None = None
+    attributes_fn: Callable[[NibeGmData], dict[str, Any]] | None = None
 
 
 BINARY_SENSORS: tuple[NibeGmBinarySensorDescription, ...] = (
@@ -63,6 +64,8 @@ COOLING_SENSORS: tuple[NibeGmBinarySensorDescription, ...] = (
         key="cooling_view",
         translation_key="cooling_view",
         value_fn=lambda data: data.cooling_view,
+        # The dashboard shows them in the cooling view.
+        attributes_fn=lambda data: {"hints": data.cooling_hints},
     ),
 )
 
@@ -92,6 +95,7 @@ class NibeGmBinarySensor(NibeGmEntity, BinarySensorEntity):
     """Shows a yes or no that the coordinator worked out."""
 
     entity_description: NibeGmBinarySensorDescription
+    _unrecorded_attributes = frozenset({"hints"})
 
     @property
     @override
@@ -107,3 +111,10 @@ class NibeGmBinarySensor(NibeGmEntity, BinarySensorEntity):
     def is_on(self) -> bool | None:
         """Return the state."""
         return self.entity_description.value_fn(self.coordinator.data)
+
+    @property
+    @override
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Return the hints for cooling, or nothing for the other sensors."""
+        attributes_fn = self.entity_description.attributes_fn
+        return None if attributes_fn is None else attributes_fn(self.coordinator.data)

@@ -1,7 +1,7 @@
 # Concept: evaluation of cooling (version 1.17.0)
 
-Status: concept, agreed with the owner on 2026-12-23. Pull requests 1 (detection), 2 (figures), 3 (dashboard) and 4 (schedule)
-of section 7 are done, the last one follows. Based on `main` at version 1.16.0.
+Status: concept, agreed with the owner on 2026-12-23. All five pull requests of section 7 are built: detection, figures,
+dashboard, schedule and hints. Based on `main` at version 1.16.0.
 
 Some NIBE heat pumps can also cool through the underfloor heating. Until now the integration only looks at heating
 and hot water. This concept describes how cooling gets its own readings, charts and hints.
@@ -23,8 +23,8 @@ nothing. The only value it ever writes stays the compressor start value (menu 4.
 | `async_detect_entities` (`config_flow.py`) | Finds myUplink entities by the end of their `unique_id` | A second table with the parameters for cooling |
 | Store, repairs, `t()` | State survives a restart, German and English | Cooling season, last cooling run, chosen view |
 
-New: one module `cooling.py` without Home Assistant imports. It holds the detection, the season, the cooling runs,
-the stops at the limit, the dew point and the recommended schedule.
+New: three modules without Home Assistant imports. `cooling.py` holds the detection, the season, the cooling runs, the
+stops at the limit and the dew point, `cooling_schedule.py` the recommended schedule and `cooling_hints.py` the hints.
 
 Three things in today's code change **only if cooling is evaluated**:
 
@@ -50,7 +50,7 @@ repair hint then name the entity that has to be turned on.
 | 47343 | Start active cooling (menu 1.9.5) | number | Line in the chart of the degree minutes | no |
 | 44302 | Cooling energy, compressor only (kWh) | sensor | Cooling energy per day, performance factor | no |
 | 40737 | Operating hours, of which cooling | sensor | Cooling hours, cross-check of the runtime | no |
-| 48731, 48739, 47335 | Cooling curve, offset, time between heating and cooling | sensor / number | Only for the texts of the hints | no |
+| 48731, 48739, 47335 | Cooling curve, offset, time between heating and cooling | sensor / number | Only read, not used yet | no |
 
 Already selected today and used as well: 49994 (priority), 40067 (outdoor average), 47375 (heating stop), 40008
 (supply), 40012 (return), 44701 (frequency), 44064 (compressor status), 44703 (defrost), 44069 (start counter),
@@ -152,7 +152,7 @@ off until the user selects it.
 | Value | Source |
 |---|---|
 | Minimum supply 18 °C | Factory value of the VVM 320. NIBE: with underfloor cooling, the minimum supply temperature must be limited to prevent condensation |
-| Minimum flow while cooling 9 l/min for the F2040-8 | NIBE installer manual F2040 (0.15 l/s) |
+| Minimum flow while cooling 9 l/min for the F2040-8 | NIBE installer manual F2040 (IHB EN 1848-8, page 65: 0.15 l/s), checked again on 2026-12-24 |
 | Cooling degree days: base 21 °C, only days with a mean of 24 °C or more | Eurostat |
 | At least 60 minutes per cooling run, at most 10 cooling starts per day | Our own targets, adjustable |
 | Stop at the limit: at most 0.3 K above the minimum supply | Our own value |
@@ -252,16 +252,23 @@ were looked at. Writing a second value would break the first rule of `CLAUDE.md`
 - Every pull request runs `ruff`, `mypy`, `pytest` with at least 97 % coverage, the code review and the security scan.
   Findings go to the owner first.
 
-Hints planned for pull request 5, each with the menu number for the VVM 320 and the S series:
+Hints of pull request 5, each with the menu number for the VVM 320 and the S series. The owner agreed to the thresholds
+on 2026-12-24. All of them, with their sources, are in the [guide](guide.md#hints-for-cooling):
 
 - The target of the cooling curve is less than 2 K above the minimum supply temperature.
-- Many runs end at the limit. Check the cooling curve and the speed of the heating pump while cooling (menu 5.11.1.2):
-  more flow lets the supply temperature drop more slowly.
-- Cooling runs are short.
+- Many runs end at the limit. Check the cooling curve, the pauses and the speed of the heating pump while cooling (menu
+  5.11.1.2): more flow lets the supply temperature drop more slowly.
+- Cooling runs are short, or there are many starts.
+- The water flow is below the minimum from the settings.
 - The margin to the dew point is too small.
 - The heat pump never cools although it is warm enough. Cooling has to be released once: on the F2040 in the installer
-  menu (5.11.1.1), on newer outdoor units with a DIP switch. This is a job for the installer.
-- A schedule on the display is the only pause. The integration cannot see it and says so.
+  menu (5.11.1.1), on the F2120 and the S2125 with a DIP switch. This is a job for the installer.
+
+They live in `cooling_hints.py`, without Home Assistant imports, and show in the block "Cooling" on the overview. They
+are an attribute of *Cooling view active*, so there is no new entity. They never name times and follow the card with the
+schedule. The integration cannot see the schedule on the display.
+
+Also in pull request 5: a repair hint (`dew_source_missing`) if a selected sensor for the dew point is turned off or gone.
 
 ## 8. Open questions for the first warm week
 

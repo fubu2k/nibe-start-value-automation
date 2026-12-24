@@ -34,6 +34,7 @@ Home Assistant Marketplace (HACS before 2026.11).
 | `history.py`, `zones.py`, `monitor.py` | Evaluation of readings, per start value and per month, no Home Assistant imports |
 | `cooling.py` | Detects cooling, the cooling season, cooling runs and the dew point, no Home Assistant imports. Cooling is only read, never written. |
 | `cooling_schedule.py` | Suggests times for the cooling schedule, no Home Assistant imports. Only shown, never written. |
+| `cooling_hints.py` | Hints for cooling with menu numbers, no Home Assistant imports. Only shown, never written. |
 | `ratings.py` | Traffic light, sentences and guide values, no Home Assistant imports |
 | `texts.py` | German and English side by side |
 | `dashboard_config.py`, `dashboard.py` | Builds the dashboard and shows it in the sidebar |

@@ -791,6 +791,10 @@
     "cooling_source_missing": {
       "title": "Eine Quelle für die Kühlung fehlt",
       "description": "Diese Entitäten sind als Quelle für die Kühlung gewählt, aber deaktiviert oder nicht mehr vorhanden:\n\n{entities}\n\nSolange sie fehlen, sind die Sensoren dazu nicht verfügbar. Aktiviere die Entitäten in myUplink: Einstellungen → Geräte & Dienste → myUplink → Entitäten, dort die deaktivierten einblenden. Brauchst du eine Quelle nicht, leere ihr Feld in den Einstellungen dieser Integration unter „Kühlung“. Die Meldung verschwindet dann."
+    },
+    "dew_source_missing": {
+      "title": "Ein Sensor für den Taupunkt fehlt",
+      "description": "Diese Entitäten sind für den Taupunkt gewählt, aber deaktiviert oder nicht mehr vorhanden:\n\n{entities}\n\nSolange eine davon fehlt, gibt es keinen Taupunkt und keine Warnung, wenn der Fußboden feucht werden kann. Aktiviere die Entität wieder: Einstellungen → Geräte & Dienste → Entitäten, dort die deaktivierten einblenden. Oder wähle in den Einstellungen dieser Integration unter „Kühlung“ andere Sensoren. Brauchst du den Taupunkt nicht, leere dort beide Felder. Die Meldung verschwindet dann."
     }
   },
   "title": "NIBE Startwert-Automatik",

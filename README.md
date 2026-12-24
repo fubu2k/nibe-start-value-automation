@@ -154,6 +154,12 @@ You find all of them on the page *Details* under *Cooling*:
 
 Our own targets are 60 minutes per cooling run and at most 10 cooling starts per day. You can change both ([details and sources](docs/guide.md#figures-for-cooling)).
 
+**Hints in simple words.** If something is off, the overview says what is wrong, what you can change and in which menu of the heat pump:
+
+![Hints for cooling with the menu numbers](docs/cooling-hints.png)
+
+The hints about the runs only appear after 10 cooling runs within 7 days. If everything is fine, nothing is shown ([thresholds and sources](docs/guide.md#hints-for-cooling)).
+
 **When should it cool?** Below the charts, a card suggests times for the cooling schedule of your heat pump: two short periods with two pauses. During a pause, the floor takes up heat again, so the next run can last longer.
 
 ![The recommended cooling schedule with its times and pauses](docs/cooling-schedule.png)
@@ -223,8 +229,16 @@ myUplink creates a lot of entities, and most of them are off. You need these:
 | *Optional:* compressor frequency, current and requested | `…current_compressor_frequency_eb101`, `…requested_compressor_freq_eb101` |
 | *Optional:* number of starts | `…number_of_starts` |
 | *Optional:* room temperature (BT50) | `…room_temperature_bt50` |
-| *Optional, if your heat pump can cool:* start cooling (number) | `…start_cooling` |
-| *Optional, for the cooling energy:* cooling, compressor only | `…cooling_compressor_only` |
+
+**If your heat pump can cool,** turn these on as well. The number is at the end of the unique ID in myUplink. Only the first one is needed, each of the others adds something:
+
+| What for | Name (usually) | Number |
+|---|---|---|
+| Start cooling (number). Turns the evaluation of cooling on | `…start_cooling` | 47374 |
+| Calculated supply temperature for cooling: line in the chart, hint about the cooling curve | `…calculated_cooling_supply_climate_system_1` | 44270 |
+| Start active cooling (number): line in the chart of the degree minutes | `…start_active_cooling` | 47343 |
+| Cooling energy, compressor only: cooling energy and performance factor | `…cooling_compressor_only` | 44302 |
+| Operating hours of cooling | `…of_which_cooling` | 40737 |
 
 How to do it: go to *Settings → Devices & services → myUplink → Entities* and set the filter to show disabled entities. Open the entity, tap the gear icon and turn on **Enabled**. It appears after about a minute. The names can be slightly different on your system.
 
@@ -277,6 +291,7 @@ The sliders and times are on the dashboard under *Settings*. Everything else is 
 | The automation turned itself off | The heat pump did not confirm a new value several times in a row. Home Assistant shows this under *Settings → Repairs*. Check the start value in myUplink or on the display, then turn the switch *Automation* on again. |
 | *Repairs* warns about a second automation | Another automation also uses the start value. Turn it off. Only one may write. |
 | *Repairs* says a source for cooling is missing | The named entity is turned off in myUplink or no longer exists. Turn it on under *Devices & services → myUplink → Entities*. If you do not need it, clear its field under *Configure → Cooling*. |
+| *Repairs* says a sensor for the dew point is missing | The humidity or temperature sensor you chose is turned off or no longer exists. Turn it on again, choose another one under *Configure → Cooling*, or clear both fields. |
 | No push messages arrive | Run your actions under *Configure → Notification* once by hand in the developer tools. Check which messages are selected under *Configure → Monitoring and push messages*. |
 | The dashboard is missing in the sidebar | Turn on *Show dashboard in the sidebar* under *Configure → Dashboard, language and guide values*. |
 | A chart or a card is missing | Its source entity is not selected. Add it under *Configure* or through *Reconfigure*. Some charts need a second source or a sensor with long-term statistics ([which ones](docs/guide.md#the-history-page)). |

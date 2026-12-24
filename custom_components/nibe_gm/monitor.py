@@ -98,6 +98,14 @@ DAY_FIELDS = (
     "cool_runs",
     "cool_ends",
     "cool_aborts",
+    # For the hints: time in which cooling was detected, target for the supply
+    # while the compressor cools, time with the supply too close to the dew
+    # point, and time that was warm enough
+    "cool_active_s",
+    "cool_target",
+    "cool_target_s",
+    "cool_dew_s",
+    "cool_warm_s",
 )
 
 
@@ -170,6 +178,12 @@ class CoolingTick:
     running: bool
     # Counter of the cooling energy in kWh, None without a source
     cold_meter: float | None = None
+    # Target for the supply in °C, None without a source
+    target: float | None = None
+    # The supply is too close to the dew point
+    dew_close: bool = False
+    # The outdoor average is at or above "start cooling"
+    warm: bool = False
 
 
 @dataclass(slots=True)
@@ -266,7 +280,7 @@ class Monitor:
         if cooling is not None:
             if cold:
                 day.add("cool_cold", cold)
-            self._add_cooling(day, previous, now, readings, running=cooling.running)
+            self._add_cooling(day, previous, now, readings, cooling)
         charging = readings.get(CONF_HOT_WATER_CHARGING)
         if charging is not None:
             day.add("charging_s", seconds)
@@ -360,16 +374,24 @@ class Monitor:
         previous: datetime,
         now: datetime,
         readings: dict[str, float | None],
-        *,
-        running: bool,
+        cooling: CoolingTick,
     ) -> None:
-        """Add one tick of a cooling run of the compressor."""
-        if not running:
+        """Add one tick while cooling is evaluated, most of it only during a run."""
+        seconds = (now - previous).total_seconds()
+        if cooling.warm:
+            day.add("cool_warm_s", seconds)
+        if cooling.active:
+            day.add("cool_active_s", seconds)
+            if cooling.dew_close:
+                day.add("cool_dew_s", seconds)
+        if not cooling.running:
             self.cooling_since = None
             return
         if self.cooling_since is None:
             self.cooling_since = now
-        seconds = (now - previous).total_seconds()
+        if cooling.target is not None:
+            day.add("cool_target", cooling.target * seconds)
+            day.add("cool_target_s", seconds)
         day.add("cool_runtime", seconds)
         frequency = readings.get(CONF_FREQUENCY)
         if frequency is not None and frequency > 0:

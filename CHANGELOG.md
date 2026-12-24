@@ -2,7 +2,7 @@
 
 ## 1.17.0
 
-Not released yet. This section grows with the next pull requests.
+Not released yet.
 
 - **New: the integration notices when your heat pump cools.** Some NIBE heat pumps can cool through the underfloor heating. Four new entities show it:
   - *Cooling running*: on while the heat pump cools. myUplink reports this with the priority 60. As a second way, it also counts if the compressor runs and the water to the floor is at least 0.5 K colder than the water coming back, for 3 minutes. Hot water and defrosts do not count, and this second way only applies while the average outdoor temperature is above the heating stop.
@@ -29,6 +29,16 @@ Not released yet. This section grows with the next pull requests.
   - The first suggestion is our own: cool from 8:00 to 12:00 and from 18:00 to 22:00.
   - With readings, the stops at the limit, the runtime per cooling start and, if you like, your solar surplus decide. It only changes after at least 7 days with cooling that clearly speak for other times. One sentence says why. The solar surplus moves it only once. It survives a restart. [How it works](docs/guide.md#recommended-cooling-schedule).
   - New settings under *Configure → Cooling*: *Hours of cooling in one go at most* (4, our own value), *Cool at night* (off) and *Sensor for solar surplus* (empty).
+- **New: hints for cooling.** In the cooling view, the block *Cooling* on the overview says what is wrong, what you can change and in which menu (VVM 320 and S series). There are hints for:
+  - a cooling curve that is too close to the limit,
+  - many runs that end at the limit,
+  - short runs or many starts, measured against your own targets,
+  - too little water flow,
+  - water that is too close to the dew point,
+  - several warm days without any cooling. Cooling has to be released once by the installer.
+  - The runs are only rated after 10 cooling runs within 7 days. While nothing is wrong, nothing is shown. The thresholds are our own values, except for the minimum water flow. [All thresholds and sources](docs/guide.md#hints-for-cooling).
+  - The hints never name times for the cooling schedule. They point to the card on the page *History*. The traffic light for heating does not change.
+- **New: a hint under *Settings → Repairs* if a sensor for the dew point is missing.** If a selected sensor is turned off or gone, Home Assistant names it. Until now, the cards just disappeared.
 - **New topic *Cooling* on the page *Details*** with every reading and a short explanation. It is there all year round.
 - New sensor *Minimum supply temperature for cooling*. It only repeats the value from your settings, because a chart needs an entity to draw a line.
 - **Changed while cooling is evaluated: cooling starts are no longer cold starts.** Until now, every start for cooling counted as a cold start. That made *Cold starts per day*, *Cold starts per year* and *Runtime per cold start* look worse in summer than your heating really is. Now they have their own counter, and the runtime of the cooling runs is left out of *Runtime per cold start*. On a warm day, a new start can wait up to 10 minutes until the integration knows whether it belongs to cooling. Starts counted before the update keep their kind.
@@ -36,9 +46,9 @@ Not released yet. This section grows with the next pull requests.
 - **Without cooling, nothing changes.** If cooling is not evaluated, every figure is counted exactly as in 1.16.0, and the dashboard looks the same. Tests compare both.
 - **Optional: the dew point.** Choose a sensor for the humidity and one for the temperature of the same room under *Configure → Cooling*. You then get *Dew point in the room* and *Supply margin to the dew point*. If the water to the floor gets colder than the dew point, the floor can get damp. A new push message *Dew point too close* warns if the margin stays below 2 K for 10 minutes while the heat pump cools. **For existing setups it is off** until you select it under *Monitoring and push messages*. This also applies to very old setups that never saved their choice of messages. The 2 K are our own value.
 - **New settings under *Configure → Cooling*:**
-  - *Minimum water flow while cooling*: 9.0 l/min, the value for the F2040-8 from the NIBE installer manual F2040 (0.15 l/s). If you have another outdoor unit, please enter its value.
+  - *Minimum water flow while cooling*: 9.0 l/min, the value for the F2040-8 from the NIBE installer manual F2040 (IHB EN 1848-8, page 65: 0.15 l/s). If you have another outdoor unit, please enter its value.
   - *Target: minutes per cooling run* (60) and *Target: cooling starts per day at most* (10). **Both are our own targets, not values from NIBE.**
-  - The sensors show these three values as attributes. Hints that use them follow in this version.
+  - The sensors show these three values as attributes. The hints use them too.
 - The value *Cooling permitted* (parameter 48241) only appears in the diagnostics. It is unclear what it shows, so nothing depends on it.
 - The concept behind this version is in [docs/cooling-concept.md](docs/cooling-concept.md).
 - The 0.5 K, 3 minutes, 24 hours and 72 hours are our own values. Priority 60 for cooling comes from the list of values that myUplink reports for a VVM 320. It could not be checked on a running system in winter.
