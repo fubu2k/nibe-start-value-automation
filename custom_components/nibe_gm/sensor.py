@@ -440,7 +440,7 @@ MONITORING_SENSORS: tuple[NibeGmSensorDescription, ...] = (
         "spread_today",
         lambda data: data.spread_today,
         CONF_RETURN,
-        device_class=SensorDeviceClass.TEMPERATURE,
+        device_class=SensorDeviceClass.TEMPERATURE_DELTA,
         native_unit_of_measurement=UnitOfTemperature.KELVIN,
         state_class=SensorStateClass.MEASUREMENT,
         suggested_display_precision=1,
