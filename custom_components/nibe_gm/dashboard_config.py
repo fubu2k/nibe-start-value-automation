@@ -1664,8 +1664,107 @@ def _cold_flow_question(own: _HistorySources, t: Texts) -> Card | None:
     )
 
 
+# Menus of the cooling schedule: user manual VVM 320 (UHB EN 2028-7), pages 31 and
+# 32, and installer manual VVM S320 (IHB DE 2327-1), page 51
+_COOLING_SCHEDULE = """\
+| | [[Kühlen||Cool]] | [[Pause danach||Pause after it]] |
+|:--|:--|:--|
+{% set pauses = state_attr(entity, 'pause') -%}
+{% for time in state_attr(entity, 'cooling') or [] -%}
+| {{ loop.index }} | **{{ time }}** | **{{ pauses[loop.index0] }}** |
+{% endfor %}
+[[**Das stellst du selbst am Display ein**, für jeden Tag gleich. VVM 320: Trag im \
+Menü 1.3.2 die **Pausen** ein. S-Serie: Menü 6.2. Die Integration schreibt und \
+schaltet nichts.||\
+**You enter this on the display yourself**, the same for every day. VVM 320: enter the \
+**pauses** in menu 1.3.2. S series: menu 6.2. The integration writes and switches \
+nothing.]]
+
+{{ state_attr(entity, 'reason') or '' }}"""
+
+
+def _cooling_schedule(
+    entity: str | None, *, night: bool, surplus: bool | None, t: Texts
+) -> Card | None:
+    """Show the times to enter in the cooling schedule of the heat pump.
+
+    "surplus" is None without a sensor for solar surplus and False if it is gone.
+    """
+    return _topic(
+        _heading(
+            t("Empfohlenes Zeitprogramm Kühlung", "Recommended cooling schedule"),
+            "mdi:calendar-clock",
+            "title",
+        ),
+        _template(entity, _COOLING_SCHEDULE, t),
+        _note(
+            t(
+                "**Warum die Pausen?** Das Handbuch der VVM 320 ist nicht eindeutig: "
+                "Einmal ist Kühlen in den Zeiten von Menü 1.3.2 erlaubt, einmal "
+                "gesperrt. An einer VVM 320 E im Betrieb sperren sie das Kühlen. "
+                "Deshalb trägst du die Pausen ein. Schau am nächsten Tag nach: Kühlt "
+                "deine Wärmepumpe genau in den Pausen, trag stattdessen die Kühlzeiten "
+                "ein.",
+                "**Why the pauses?** The manual of the VVM 320 is not clear: in one "
+                "place, the times in menu 1.3.2 allow cooling, in another they block "
+                "it. On a VVM 320 E in use, they block it. That is why you enter the "
+                "pauses. Check the next day: if your heat pump cools during the pauses "
+                "instead, enter the times for cooling.",
+            )
+        ),
+        _note(
+            t(
+                "**Was bringt eine Pause?** In der Pause nimmt der Fußboden wieder "
+                "Wärme auf. Danach kann die Wärmepumpe länger am Stück kühlen. "
+                "**Passt es?** Schau nach einer Woche oben nach: Es sollte "
+                "weniger Abbrüche an der Grenze und längere Läufe geben.",
+                "**What is a pause good for?** During a pause, the floor takes up "
+                "heat again. After that, the heat pump can cool longer in one go. "
+                "**Does it fit?** Look at the charts above after a week: there "
+                "should be fewer stops at the limit and longer runs.",
+            )
+        ),
+        _note(
+            t(
+                "**Nachts kühlen ist an.** Fürs Einschlafen bringt Vorkühlen am "
+                "Nachmittag mehr, weil der Fußboden erst nach zwei bis drei Stunden "
+                "reagiert. Strom aus dem Netz kostet nachts außerdem mehr als eigener "
+                "PV-Strom.",
+                "**Cool at night is on.** To fall asleep in a cool room, cooling in "
+                "the afternoon helps more, because the floor only reacts after two to "
+                "three hours. Electricity from the grid at night also costs more than "
+                "your own solar power.",
+            )
+        )
+        if night
+        else None,
+        _note(
+            t(
+                "Dein PV-Überschuss zählt mit, sobald genug Messwerte da sind. Er "
+                "verschiebt die Zeiten nur einmal, damit der Vorschlag ruhig bleibt.",
+                "Your solar surplus counts as soon as there are enough readings. It "
+                "moves the times only once, so that the suggestion stays calm.",
+            )
+            if surplus
+            else t(
+                "Der gewählte Sensor für PV-Überschuss fehlt oder ist deaktiviert. Der "
+                "Vorschlag rechnet ohne ihn weiter. Aktiviere ihn wieder oder wähle "
+                "unter Konfigurieren → Kühlung einen anderen.",
+                "The selected sensor for solar surplus is gone or turned off. The "
+                "suggestion goes on without it. Turn it on again or choose another one "
+                "under Configure → Cooling.",
+            )
+        )
+        if surplus is not None
+        else None,
+    )
+
+
 def _history_view(
-    own: _HistorySources, cooling_view: str | None, t: Texts
+    own: _HistorySources,
+    cooling_view: str | None,
+    schedule: Card | None,
+    t: Texts,
 ) -> list[Card | None]:
     """Build the history page, one topic per question.
 
@@ -1686,6 +1785,7 @@ def _history_view(
         _calm_cooling_question(own, t),
         _cooling_electricity_question(own, t),
         _cold_flow_question(own, t),
+        schedule,
     ]
     return [
         section and _shown_if(section, cooling_view, on=on)
@@ -2771,6 +2871,16 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
             cooling=entry.runtime_data.cooling_source,
         ),
         cooling_view,
+        _cooling_schedule(
+            sensor("cooling_schedule"),
+            night=settings.cooling_at_night,
+            surplus=(
+                None
+                if entry.runtime_data.pv_surplus is None
+                else entry.runtime_data.pv_surplus_usable
+            ),
+            t=t,
+        ),
         t,
     )
 

@@ -41,7 +41,9 @@ from .const import (
     CONF_BLOCK,
     CONF_CONFIRM_MINUTES,
     CONF_COOLING,
+    CONF_COOLING_AT_NIGHT,
     CONF_COOLING_FLOW_MIN,
+    CONF_COOLING_HOURS_MAX,
     CONF_COOLING_RUNTIME_GOOD,
     CONF_COOLING_STARTS_MAX,
     CONF_COOLING_SUPPLY_MIN,
@@ -68,6 +70,7 @@ from .const import (
     CONF_MILD_DEFROST_LIMIT,
     CONF_NOTIFY_ACTIONS,
     CONF_PUMP_TYPE,
+    CONF_PV_SURPLUS,
     CONF_REFERENCE_ROOM,
     CONF_REFERENCE_ROOM_TARGET,
     CONF_ROOM,
@@ -84,6 +87,7 @@ from .const import (
     CONF_T_LOW,
     CONF_WEATHER,
     COOLING_ENTITIES,
+    COOLING_HOURS_MAX_RANGE,
     COOLING_MODES,
     COOLING_RUNTIME_GOOD_RANGE,
     COOLING_STARTS_MAX_RANGE,
@@ -274,6 +278,11 @@ COOLING_SCHEMA = vol.Schema(
             *COOLING_RUNTIME_GOOD_RANGE, "min"
         ),
         vol.Required(CONF_COOLING_STARTS_MAX): _number(*COOLING_STARTS_MAX_RANGE),
+        vol.Required(CONF_COOLING_HOURS_MAX): _number(*COOLING_HOURS_MAX_RANGE, "h"),
+        vol.Required(CONF_COOLING_AT_NIGHT): BooleanSelector(),
+        vol.Optional(CONF_PV_SURPLUS): EntitySelector(
+            EntitySelectorConfig(domain="sensor", device_class="power")
+        ),
         vol.Optional(CONF_HUMIDITY): EntitySelector(
             EntitySelectorConfig(domain="sensor", device_class="humidity")
         ),
@@ -628,6 +637,7 @@ class NibeGmOptionsFlow(OptionsFlowWithReload):
                         or key in self._cooling_offered
                     ),
                     *DEW_ENTITIES,
+                    CONF_PV_SURPLUS,
                 ]
             )
             return self._save({**cleared, **user_input})

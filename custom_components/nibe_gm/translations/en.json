@@ -268,6 +268,9 @@
           "cooling_flow_min": "Minimum water flow while cooling",
           "cooling_runtime_good": "Target: minutes per cooling run (own target)",
           "cooling_starts_max": "Target: cooling starts per day at most (own target)",
+          "cooling_hours_max": "Hours of cooling in one go at most (own value)",
+          "cooling_at_night": "Cool at night",
+          "pv_surplus": "Sensor for solar surplus (optional, for the schedule)",
           "humidity": "Humidity in the room (optional, for the dew point)",
           "dew_room": "Temperature in the same room (optional, for the dew point)"
         },
@@ -283,8 +286,11 @@
           "cooling_switch_time": "How long the heat pump waits between heating and cooling (parameter 47335). Only for hints.",
           "cooling_supply_min": "The water to the floor must not get colder than this, otherwise the floor can get damp. myUplink does not report the value, so you enter it here. Factory setting of the VVM 320: 18 °C. A cooling run that ends at most 0.3 K above it counts as a \"stop at the limit\". The integration does not change the value on the heat pump.",
           "cooling_flow_min": "At least this much water has to flow while cooling. Default 9.0 l/min: this is the value for the F2040-8 from the NIBE installer manual F2040 (0.15 l/s), more than while heating. For other outdoor units, look it up in their own manual. The sensor \"Flow while cooling today\" shows it as an attribute.",
-          "cooling_runtime_good": "A cooling run should last at least this long on average. Default 30 minutes. This is our own target, not a value from NIBE. Short runs need more electricity and put strain on the compressor.",
+          "cooling_runtime_good": "A cooling run should last at least this long on average. Default 60 minutes. This is our own target, not a value from NIBE. Short runs need more electricity and put strain on the compressor.",
           "cooling_starts_max": "The compressor should start for cooling at most this often per day. Default 10 starts. This is our own target, not a value from NIBE.",
+          "cooling_hours_max": "A period in the recommended schedule is never longer than this. Default 4 hours. This is our own value, not one from NIBE. If the heat pump cools too long in one go, the floor gets too cold and the runs get short.",
+          "cooling_at_night": "Off: the recommended schedule stays between 7:00 and 23:00. On: the second period is always 22:00 to 24:00. To fall asleep in a cool room, cooling in the afternoon helps more, and electricity from the grid at night costs more than your own solar power. This setting only changes the suggestion, nothing on the heat pump.",
+          "pv_surplus": "Power your solar panels have left over right now, in W or kW. The value has to be positive when there is a surplus. While you use power from the grid, it may be 0 or negative. The integration then prefers cooling times with a surplus. An average of at least 500 W counts as surplus, which is our own value. Without a sensor, only the runs count.",
           "humidity": "A sensor for the humidity in a room that is cooled. Together with the temperature below, the integration works out the dew point: if the water to the floor gets colder than that, the floor can get damp. Leave both fields empty if you have no such sensor.",
           "dew_room": "The temperature in the same room as the humidity. Without both sensors, \"Dew point in the room\" and \"Supply margin to the dew point\" do not exist. If the margin is below 2 K while cooling, you get a push message if you selected it. The 2 K are our own value."
         }
@@ -747,6 +753,9 @@
       },
       "cooling_supply_min": {
         "name": "Minimum supply temperature for cooling"
+      },
+      "cooling_schedule": {
+        "name": "Recommended cooling schedule"
       },
       "dew_point": {
         "name": "Dew point in the room"

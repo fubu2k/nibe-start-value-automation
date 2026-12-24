@@ -1,7 +1,7 @@
 # Concept: evaluation of cooling (version 1.17.0)
 
-Status: concept, agreed with the owner on 2026-12-23. Pull requests 1 (detection), 2 (figures) and 3 (dashboard) of section 7
-are done, the others follow. Based on `main` at version 1.16.0.
+Status: concept, agreed with the owner on 2026-12-23. Pull requests 1 (detection), 2 (figures), 3 (dashboard) and 4 (schedule)
+of section 7 are done, the last one follows. Based on `main` at version 1.16.0.
 
 Some NIBE heat pumps can also cool through the underfloor heating. Until now the integration only looks at heating
 and hot water. This concept describes how cooling gets its own readings, charts and hints.
@@ -134,12 +134,13 @@ Keys never change later. Names can.
 | `cooling` | Kühlung auswerten (Automatisch / An / Aus) | Evaluate cooling (Automatic / On / Off) | Automatic |
 | eight sources | one field per parameter, filled in by the `unique_id` | the same | found or empty |
 | `cooling_supply_min` | Mindestvorlauf Kühlung | Minimum supply temperature for cooling | 18 °C |
-| `cooling_runtime_good` | Ziel: Minuten pro Kühllauf (eigener Zielwert) | Target: minutes per cooling run (own target) | 30 |
+| `cooling_runtime_good` | Ziel: Minuten pro Kühllauf (eigener Zielwert) | Target: minutes per cooling run (own target) | 60 |
 | `cooling_starts_max` | Ziel: höchstens Kühlstarts pro Tag (eigener Zielwert) | Target: cooling starts per day at most (own target) | 10 |
 | `cooling_flow_min` | Mindestdurchfluss beim Kühlen | Minimum water flow while cooling | 9.0 l/min |
 | `humidity`, `dew_room` | Luftfeuchte und Temperatur im Raum (optional, für den Taupunkt) | Humidity and temperature in the room (optional, for the dew point) | empty |
 | `pv_surplus` | Sensor für PV-Überschuss (optional, für das empfohlene Zeitprogramm) | Sensor for solar surplus (optional, for the recommended schedule) | empty |
 | `cooling_at_night` | Nachts kühlen | Cool at night | off |
+| `cooling_hours_max` | Höchstens Stunden am Stück kühlen (eigener Wert) | Hours of cooling in one go at most (own value) | 4 |
 
 *Automatic* means: cooling is evaluated as soon as the entity for *Start cooling* (47374) is turned on in myUplink.
 
@@ -153,7 +154,7 @@ off until the user selects it.
 | Minimum supply 18 °C | Factory value of the VVM 320. NIBE: with underfloor cooling, the minimum supply temperature must be limited to prevent condensation |
 | Minimum flow while cooling 9 l/min for the F2040-8 | NIBE installer manual F2040 (0.15 l/s) |
 | Cooling degree days: base 21 °C, only days with a mean of 24 °C or more | Eurostat |
-| At least 30 minutes per cooling run, at most 10 cooling starts per day | Our own targets, adjustable |
+| At least 60 minutes per cooling run, at most 10 cooling starts per day | Our own targets, adjustable |
 | Stop at the limit: at most 0.3 K above the minimum supply | Our own value |
 | Dew point margin 2 K | Our own value. Trade sources name 1 to 2 K |
 
@@ -191,18 +192,23 @@ to enter in the cooling schedule of the heat pump (VVM 320: menu 1.3.2). The use
 The card shows:
 
 1. Up to two time periods per day, in the form of the menu, with the menu number.
-2. Without readings: a first suggestion. Cool during the day (about 10:00 to 17:00), pause in the evening and at
-   night. It is marked as our own suggestion.
+2. Without readings: a first suggestion. Cool from 8:00 to 12:00 and from 18:00 to 22:00, pause in between and at
+   night. It is marked as our own suggestion. (Until 2026-12-24 the plan was one period from 10:00 to 17:00. The owner's
+   experience: after about 5 hours in one go, the floor is too cold and the runs get short.)
 3. With readings: a suggestion from the hours in which runs end at the limit, from the runtime per cooling start and,
    if selected, from a sensor for solar surplus (hours with surplus).
-4. The option *Cool at night* adds a short second period.
+4. The option *Cool at night* makes the second period 22:00 to 24:00.
 5. The suggestion only changes if at least 7 days with cooling clearly speak for other times. A sentence says why.
 6. A short reason in simple words, and how to tell after a week whether it helped: fewer stops at the limit, longer
    runs.
 7. Both the times for cooling and the times of the pause. The NIBE manual is not clear about whether a period in menu
-   1.3.2 allows or blocks cooling.
+   1.3.2 allows or blocks cooling. Checked again on 2026-12-24: pages 31 and 32 of the user manual UHB EN 2028-7
+   contradict each other. For the S series it is menu 6.2.
 
-Why day rather than night, in the words the card will use:
+The rule with its points and two examples is in the [guide](guide.md#recommended-cooling-schedule). It lives in
+`cooling_schedule.py`, without Home Assistant imports. The sums per hour are kept for at most 14 days with cooling.
+
+Background on day and night. The card only names the second and third point, and only with *Cool at night*:
 
 - At night the heat pump works a little more efficiently, because the air is cooler. NIBE states for the F2040-8 at
   full output an EER of 3.50 at 27 °C outside and 3.08 at 35 °C.
@@ -259,7 +265,8 @@ Hints planned for pull request 5, each with the menu number for the VVM 320 and 
 ## 8. Open questions for the first warm week
 
 - Does the priority really show 60 while cooling, and do the degree minutes count upwards?
-- Does a period in menu 1.3.2 allow or block cooling?
+- ~~Does a period in menu 1.3.2 allow or block cooling?~~ Answered by the owner on 2026-12-24: on the reference system
+  (VVM 320 E) it blocks cooling. The card says to enter the pauses.
 - What does 48241 "cooling permitted" show?
 - In which steps does the counter for the cooling energy (44302) count?
 - myUplink reports every few minutes. How many short runs are missed, and does the start counter close the gap?

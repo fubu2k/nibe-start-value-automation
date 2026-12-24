@@ -48,7 +48,7 @@ from .const import (
 )
 from .coordinator import NibeGmConfigEntry, NibeGmCoordinator
 from .dashboard_config import async_build_dashboard
-from .sensor import COOLING_SENSORS, cooling_sensors
+from .sensor import COOLING_SENSORS, SCHEDULE_SENSOR, cooling_sensors
 
 async_register_dashboard: Callable[[HomeAssistant, NibeGmConfigEntry], None] | None
 try:
@@ -159,6 +159,7 @@ def _async_remove_unused(hass: HomeAssistant, entry: NibeGmConfigEntry) -> None:
             (Platform.BINARY_SENSOR, "cooling_active"),
             (Platform.BINARY_SENSOR, "cooling_view"),
             (Platform.SELECT, "view"),
+            (Platform.SENSOR, SCHEDULE_SENSOR.key),
         ]
     if (
         not entry.runtime_data.evaluates_cooling
@@ -234,6 +235,8 @@ def _async_follow_renames(hass: HomeAssistant, entry: NibeGmConfigEntry) -> None
         *watched,
         *entry.runtime_data.dew_sources.values(),
     ]
+    if entry.runtime_data.pv_surplus is not None:
+        tracked.append(entry.runtime_data.pv_surplus)
     if entry.runtime_data.weather is not None:
         tracked.append(entry.runtime_data.weather)
     entry.async_on_unload(

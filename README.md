@@ -152,7 +152,13 @@ You find all of them on the page *Details* under *Cooling*:
 
 ![Every reading for cooling on the Details page](docs/cooling-details.png)
 
-Our own targets are 30 minutes per cooling run and at most 10 cooling starts per day. You can change both ([details and sources](docs/guide.md#figures-for-cooling)).
+Our own targets are 60 minutes per cooling run and at most 10 cooling starts per day. You can change both ([details and sources](docs/guide.md#figures-for-cooling)).
+
+**When should it cool?** Below the charts, a card suggests times for the cooling schedule of your heat pump: two short periods with two pauses. During a pause, the floor takes up heat again, so the next run can last longer.
+
+![The recommended cooling schedule with its times and pauses](docs/cooling-schedule.png)
+
+You enter the pauses on the display yourself (VVM 320: menu 1.3.2). The integration writes and switches nothing. The first suggestion is our own. After at least 7 days with cooling, your readings can change it, and one sentence says why ([how it works](docs/guide.md#recommended-cooling-schedule)).
 
 This starts by itself as soon as the entity for *Start cooling* (number 47374) is turned on in myUplink. Without it, nothing new appears. You can change this under *Cooling* in the settings ([how it works](docs/guide.md#cooling-optional)):
 
@@ -243,6 +249,7 @@ The sliders and times are on the dashboard under *Settings*. Everything else is 
 | say where push messages go | Notification |
 | turn the evaluation of cooling on or off, choose its sources | Cooling |
 | change the targets for cooling, choose the sensors for the dew point | Cooling |
+| choose a sensor for solar surplus, cool at night | Cooling |
 | change the language of the dashboard | Dashboard, language and guide values |
 | enter the minimum water flow of your outdoor unit ([values](docs/guide.md#supply-minus-return-and-the-water-flow)) | Dashboard, language and guide values |
 | change from which temperature on defrosts count as rare ([why](docs/guide.md#defrosts-in-mild-weather)) | Dashboard, language and guide values |

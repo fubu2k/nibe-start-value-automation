@@ -105,6 +105,9 @@
       "cooling_runtime_today": {
         "default": "mdi:timer-outline"
       },
+      "cooling_schedule": {
+        "default": "mdi:calendar-clock"
+      },
       "cooling_starts_today": {
         "default": "mdi:snowflake"
       },

@@ -9,7 +9,7 @@ text can never exist in one language only.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import datetime
+from datetime import date
 import re
 from typing import Any
 
@@ -50,7 +50,7 @@ class Texts:
         text = f"{value:,.0f}"
         return text.replace(",", ".") if self.german else text
 
-    def day(self, moment: datetime) -> str:
+    def day(self, moment: date) -> str:
         """Format a date without the year."""
         return moment.strftime("%d.%m.") if self.german else moment.strftime("%d %b")
 

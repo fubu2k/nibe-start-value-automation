@@ -235,10 +235,18 @@ COOLING_SUPPLY_MIN_RANGE: Final = (5.0, 30.0, 0.5)
 # Our own targets, not manufacturer information. Both can be changed.
 CONF_COOLING_RUNTIME_GOOD: Final = "cooling_runtime_good"
 CONF_COOLING_STARTS_MAX: Final = "cooling_starts_max"
-DEFAULT_COOLING_RUNTIME_GOOD: Final = 30
+DEFAULT_COOLING_RUNTIME_GOOD: Final = 60
 DEFAULT_COOLING_STARTS_MAX: Final = 10
 COOLING_RUNTIME_GOOD_RANGE: Final = (5, 240, 5)
 COOLING_STARTS_MAX_RANGE: Final = (1, 50, 1)
+# For the suggested cooling schedule. The user enters it on the display.
+CONF_PV_SURPLUS: Final = "pv_surplus"
+CONF_COOLING_AT_NIGHT: Final = "cooling_at_night"
+CONF_COOLING_HOURS_MAX: Final = "cooling_hours_max"
+# Longer periods let the floor get too cold, and the runs get short. Our own
+# value from one house, so it can be changed.
+DEFAULT_COOLING_HOURS_MAX: Final = 4
+COOLING_HOURS_MAX_RANGE: Final = (2, 6, 1)
 # Minimum flow while cooling of the F2040-8: 0.15 l/s (NIBE installer manual
 # F2040). More than while heating.
 CONF_COOLING_FLOW_MIN: Final = "cooling_flow_min"
@@ -326,6 +334,8 @@ DEFAULT_OPTIONS: Final[dict[str, object]] = {
     CONF_COOLING_RUNTIME_GOOD: DEFAULT_COOLING_RUNTIME_GOOD,
     CONF_COOLING_STARTS_MAX: DEFAULT_COOLING_STARTS_MAX,
     CONF_COOLING_FLOW_MIN: DEFAULT_COOLING_FLOW_MIN,
+    CONF_COOLING_HOURS_MAX: DEFAULT_COOLING_HOURS_MAX,
+    CONF_COOLING_AT_NIGHT: False,
 }
 
 # --- Windows and limits -----------------------------------------------------

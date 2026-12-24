@@ -17,7 +17,9 @@ from .const import (
     CONF_ADD_HEAT_DIFF,
     CONF_ALERTS,
     CONF_CONFIRM_MINUTES,
+    CONF_COOLING_AT_NIGHT,
     CONF_COOLING_FLOW_MIN,
+    CONF_COOLING_HOURS_MAX,
     CONF_COOLING_RUNTIME_GOOD,
     CONF_COOLING_STARTS_MAX,
     CONF_COOLING_SUPPLY_MIN,
@@ -106,6 +108,8 @@ class Settings:
     cooling_runtime_good: float
     cooling_starts_max: int
     cooling_flow_min: float
+    cooling_hours_max: int
+    cooling_at_night: bool
 
     @classmethod
     def from_options(cls, options: Mapping[str, Any]) -> Self:
@@ -150,6 +154,8 @@ class Settings:
             cooling_runtime_good=float(values[CONF_COOLING_RUNTIME_GOOD]),
             cooling_starts_max=int(values[CONF_COOLING_STARTS_MAX]),
             cooling_flow_min=float(values[CONF_COOLING_FLOW_MIN]),
+            cooling_hours_max=int(values[CONF_COOLING_HOURS_MAX]),
+            cooling_at_night=bool(values[CONF_COOLING_AT_NIGHT]),
         )
 
 

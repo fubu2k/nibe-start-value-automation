@@ -294,7 +294,7 @@ Without the evaluation of cooling, everything is counted as before.
 
 | Value | Guide value | Source |
 |---|---|---|
-| Runtime per cooling start | at least 30 minutes (adjustable) | our own target |
+| Runtime per cooling start | at least 60 minutes (adjustable) | our own target |
 | Cooling starts per day | at most 10 (adjustable) | our own target |
 | Water flow while cooling | at least 9.0 l/min (adjustable) | NIBE installer manual F2040, value of the F2040-8 (0.15 l/s) |
 | Minimum supply temperature for cooling | 18 °C (adjustable) | factory setting of the VVM 320 |
@@ -305,12 +305,57 @@ Without the evaluation of cooling, everything is counted as before.
 
 The three adjustable values are under *Configure → Cooling*. The sensors show them as attributes, and the overview shows them next to your values. They are not rated yet, the hints follow.
 
+### Recommended cooling schedule
+
+The sensor *Recommended cooling schedule* and the card on the page *History* suggest when the heat pump should cool and when it should pause. **You enter the times on the display yourself.** The integration writes and switches nothing.
+
+![The recommended cooling schedule with simulated values](cooling-schedule.png)
+
+**Where to enter them:**
+
+- **VVM 320: menu 1.3.2.** It takes up to two periods per day. The user manual (UHB EN 2028-7) is not clear about what a period means. On page 31, it is a time in which cooling is allowed. On page 32, it is a time in which cooling is blocked. On our reference system, a VVM 320 E, a period **blocks** cooling. So enter the **pauses**. Other software versions could differ, so look at the chart *Compressor frequency* the next day. If the heat pump cooled during the pauses instead, enter the times for cooling. The card names both.
+- **S series: menu 6.2** (installer manual VVM S320, IHB DE 2327-1, page 51). There you create a mode and give it its times. The manual names cooling and blocking as settings of a mode, but does not explain them for cooling.
+
+**First suggestion:** cool from 8:00 to 12:00 and from 18:00 to 22:00, pause in between and at night. This is our own suggestion, not one from NIBE. It comes from one house with underfloor heating, in which more than 5 hours of cooling in one go made the floor too cold and the runs too short.
+
+**With readings,** the integration looks at the last 14 days with cooling, once a day. Every hour from 7:00 to 23:00 gets points:
+
+| What is true for the hour? | Points |
+|---|---|
+| It is part of the present suggestion / it is not | +1 / −1 |
+| At least two thirds of the runs that ended in it were stops at the limit | −5 |
+| Otherwise: the runs lasted at least as long as your target on average / they were shorter than three quarters of it / in between | +1 / −2 / 0 |
+| Solar surplus on at least half of the days / less often | +3 / −1 |
+
+The two periods with the most points win. Each one lasts at least 2 hours and at most as long as the setting *Hours of cooling in one go at most* (4 by default). There are at least 4 hours between them.
+
+- **Example 1:** All runs are long, but between 11:00 and 12:00 and between 21:00 and 22:00 most of them end at the limit. The present suggestion gets 6 × 2 − 2 × 4 = 4 points. 8:00 to 11:00 and 18:00 to 21:00 get 6 × 2 = 12 points. This is the new suggestion.
+- **Example 2:** All runs are long, and there is solar surplus from 10:00 to 17:00. The present suggestion gets 6 × 1 + 2 × 5 = 16 points. 10:00 to 14:00 and 18:00 to 22:00 get 2 × 5 + 2 × 2 + 4 × 1 = 18 points. This is the new suggestion.
+
+**It stays calm:**
+
+- It only changes after at least 7 days with cooling since the last change, and only if other times are better by at least 2 points. A sentence says why.
+- An hour that was given up because of many stops at the limit stays rated like that until the end of the year, unless new runs show something else. Without this, it would come back as soon as you pause there.
+- If more than half of the rated hours in the suggestion are bad (short runs or stops at the limit), the integration looks at when it goes wrong. If a period only goes wrong after 2 hours or more, it is made shorter. If it goes wrong right at the beginning, other times hardly help. The suggestion then stays, and the card says to check the cooling curve first (VVM 320: menu 1.9.1.2, S series: menu 1.30.2).
+- It survives a restart. If you change a setting so that the suggestion no longer fits, it starts with the first suggestion again and needs 7 new days.
+
+**What counts:**
+
+- A run belongs to the hour in which it ended. Because myUplink reports late, 5 minutes are taken off. An hour is rated from 5 runs on. Long runs do not end in every hour, so some hours have no rating. A run that ends in the first hour of a period cannot last an hour, so with a target of 60 minutes this hour never counts as short.
+- Runs that hand over to hot water or heating do not count, and neither do runs that end within 20 minutes after a suggested period. The schedule ended those.
+- *Sensor for solar surplus* (optional): a sensor for power in W or kW that is positive while your solar panels have power left over. An average of at least 500 W counts. It is only measured while the compressor is off, because the heat pump would use the surplus itself. An hour counts from 4 days on with at least 10 minutes of readings each. **The surplus moves the suggestion only once.** A change that the runs alone would have made as well does not count. After that, only the runs can change it, until you choose another sensor or a setting resets the suggestion. The reason: while the heat pump cools, it hides the surplus of these hours. The hours outside would always look sunnier, and the suggestion would swing back and forth. If the sensor is gone or turned off, the suggestion goes on without it.
+- *Cool at night* (off by default): the second period is then always 22:00 to 24:00, and the first one ends at 18:00 at the latest. The floor needs two to three hours to react. To fall asleep in a cool room, cooling in the afternoon helps more. Electricity from the grid at night also costs more than your own solar power.
+
+The sums per hour are stored for at most 14 days with cooling, and only while cooling is evaluated. All numbers in this section are our own values. You can change the longest period and the target for the runtime, the others are fixed. They only affect the suggestion.
+
+**Does it fit?** Look at the chart *Cooling starts and stops at the limit* after a week. There should be fewer stops at the limit, and the runtime per cooling start should be longer.
+
 ### Cooling on the dashboard
 
 While *Cooling view active* is on:
 
 - **Overview:** the block *Cooling* appears with the main figures and their targets.
-- **History:** the four questions show their charts for cooling. Otherwise they show the charts for heating.
+- **History:** the four questions show their charts for cooling. Otherwise they show the charts for heating. Below them is the [recommended cooling schedule](#recommended-cooling-schedule).
 
 It switches at once, without reloading the page. If the sensor has no state, the charts for heating show. The page *Details* has the topic *Cooling* with every reading all year round. If you turn the sensor *Cooling view active* off, the charts for heating stay and the selection *View* disappears. If cooling is not evaluated, the dashboard looks exactly as in 1.16.0.
 

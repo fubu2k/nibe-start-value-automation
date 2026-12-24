@@ -23,6 +23,12 @@ Not released yet. This section grows with the next pull requests.
   - The page *History* shows charts for cooling instead of heating, with the same four questions. For 24 hours: supply, its target, return, the minimum supply and the dew point, the compressor frequency, and the degree minutes with the line *Start active cooling*. For 30 days and 12 months: starts, stops at the limit, runtime per start, cooling energy, electricity, performance factor and cooling degree days.
   - The overview gets the block *Cooling* with your values next to their targets. It says which targets are our own.
   - After the cooling season, the charts for heating come back by themselves.
+- **New: a recommended cooling schedule.** A card on the page *History* suggests when the heat pump should cool and when it should pause: two short periods per day. The new sensor *Recommended cooling schedule* has the same text.
+  - **You enter the times on the display yourself** (VVM 320: menu 1.3.2, S series: menu 6.2). The integration writes and switches nothing.
+  - The card names both, the times for cooling and the pauses. The manual of the VVM 320 is not clear about whether a period allows or blocks cooling. On our reference system, a VVM 320 E, it blocks cooling, so the card says to enter the pauses.
+  - The first suggestion is our own: cool from 8:00 to 12:00 and from 18:00 to 22:00.
+  - With readings, the stops at the limit, the runtime per cooling start and, if you like, your solar surplus decide. It only changes after at least 7 days with cooling that clearly speak for other times. One sentence says why. The solar surplus moves it only once. It survives a restart. [How it works](docs/guide.md#recommended-cooling-schedule).
+  - New settings under *Configure → Cooling*: *Hours of cooling in one go at most* (4, our own value), *Cool at night* (off) and *Sensor for solar surplus* (empty).
 - **New topic *Cooling* on the page *Details*** with every reading and a short explanation. It is there all year round.
 - New sensor *Minimum supply temperature for cooling*. It only repeats the value from your settings, because a chart needs an entity to draw a line.
 - **Changed while cooling is evaluated: cooling starts are no longer cold starts.** Until now, every start for cooling counted as a cold start. That made *Cold starts per day*, *Cold starts per year* and *Runtime per cold start* look worse in summer than your heating really is. Now they have their own counter, and the runtime of the cooling runs is left out of *Runtime per cold start*. On a warm day, a new start can wait up to 10 minutes until the integration knows whether it belongs to cooling. Starts counted before the update keep their kind.
@@ -31,7 +37,7 @@ Not released yet. This section grows with the next pull requests.
 - **Optional: the dew point.** Choose a sensor for the humidity and one for the temperature of the same room under *Configure → Cooling*. You then get *Dew point in the room* and *Supply margin to the dew point*. If the water to the floor gets colder than the dew point, the floor can get damp. A new push message *Dew point too close* warns if the margin stays below 2 K for 10 minutes while the heat pump cools. **For existing setups it is off** until you select it under *Monitoring and push messages*. This also applies to very old setups that never saved their choice of messages. The 2 K are our own value.
 - **New settings under *Configure → Cooling*:**
   - *Minimum water flow while cooling*: 9.0 l/min, the value for the F2040-8 from the NIBE installer manual F2040 (0.15 l/s). If you have another outdoor unit, please enter its value.
-  - *Target: minutes per cooling run* (30) and *Target: cooling starts per day at most* (10). **Both are our own targets, not values from NIBE.**
+  - *Target: minutes per cooling run* (60) and *Target: cooling starts per day at most* (10). **Both are our own targets, not values from NIBE.**
   - The sensors show these three values as attributes. Hints that use them follow in this version.
 - The value *Cooling permitted* (parameter 48241) only appears in the diagnostics. It is unclear what it shows, so nothing depends on it.
 - The concept behind this version is in [docs/cooling-concept.md](docs/cooling-concept.md).

@@ -59,8 +59,10 @@ OWN = {
 # The guide values of the form, unchanged
 TARGETS = {
     "cooling_flow_min": 9.0,
-    "cooling_runtime_good": 30,
+    "cooling_runtime_good": 60,
     "cooling_starts_max": 10,
+    "cooling_hours_max": 4,
+    "cooling_at_night": False,
 }
 # A warm day on which the heat pump cools
 COOLING_DAY = {
@@ -688,7 +690,8 @@ async def test_menu_item_cooling(
         return {
             str(marker): marker.description["suggested_value"]
             for marker in result["data_schema"].schema
-            if marker.description and marker.description.get("suggested_value")
+            if marker.description
+            and marker.description.get("suggested_value") is not None
         }
 
     result = await open_form()
@@ -724,6 +727,7 @@ async def test_menu_item_cooling(
         "cooling_start": START_COOLING,
         "humidity": None,
         "dew_room": None,
+        "pv_surplus": None,
     }
     assert entry.runtime_data.cooling_sources == {"cooling_start": START_COOLING}
 
