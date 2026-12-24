@@ -3,14 +3,26 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.components.recorder.common import (
+    async_wait_recording_done,
+    do_adhoc_statistics,
+)
 
+from homeassistant.components.recorder import Recorder
+from homeassistant.components.recorder.statistics import (
+    get_metadata,
+    statistics_during_period,
+)
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import entity_registry as er, issue_registry as ir
+from homeassistant.setup import async_setup_component
+from homeassistant.util import dt as dt_util
 
 from custom_components.nibe_gm.const import DOMAIN
 from custom_components.nibe_gm.monitor import Day, Monitor
@@ -173,3 +185,120 @@ def test_flow_needs_no_return_sensor() -> None:
     day = run(Monitor(), 0, 10, return_line=None)
     assert day.get("flow") / day.get("flow_s") == pytest.approx(8.0)
     assert day.get("spread_s") == 0
+
+
+async def with_spread(
+    hass: HomeAssistant, entry: MockConfigEntry, hass_storage: dict[str, Any]
+) -> str:
+    """Set up with a stored spread of 3 K today and return the sensor."""
+    await setup(hass, entry)
+    await hass.config_entries.async_unload(entry.entry_id)
+    hass_storage[DOMAIN]["data"]["monitor"]["days"] = {
+        dt_util.now().date().isoformat(): {
+            "values": {"spread": 9000.0, "spread_s": 3000.0},
+            "bands": {},
+            "gm_min": None,
+        }
+    }
+    await setup(hass, entry)
+    return entity_id(hass, entry, "sensor", "spread_today")
+
+
+async def test_spread_in_degrees_celsius(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    hass_storage: dict[str, Any],
+) -> None:
+    """3 K of difference are 3 °C or 5.4 °F of difference, not -270 °C."""
+    sensor = await with_spread(hass, entry, hass_storage)
+    registry = er.async_get(hass)
+    for unit, reading in (("°C", 3.0), ("°F", 5.4), ("K", 3.0)):
+        registry.async_update_entity_options(
+            sensor, "sensor", {"unit_of_measurement": unit}
+        )
+        await hass.async_block_till_done()
+        state = hass.states.get(sensor)
+        assert state.attributes["unit_of_measurement"] == unit
+        assert float(state.state) == pytest.approx(reading)
+
+
+@pytest.mark.parametrize("before", ["K", "°C"])
+async def test_long_term_statistics_go_on(
+    recorder_mock: Recorder,
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    hass_storage: dict[str, Any],
+    freezer: FrozenDateTimeFactory,
+    before: str,
+) -> None:
+    """Statistics from before the fix stay and continue in the same row.
+
+    Also if the user had chosen °C. The recorder kept those in °C.
+    """
+    assert await async_setup_component(hass, "sensor", {})
+    start = dt_util.utcnow().replace(minute=0, second=0, microsecond=0)
+    # Before the period that counts
+    freezer.move_to(start - timedelta(minutes=10))
+    sensor = await with_spread(hass, entry, hass_storage)
+    await hass.config_entries.async_unload(entry.entry_id)
+    await async_wait_recording_done(hass)
+    freezer.move_to(start + timedelta(minutes=1))
+    # As version 1.16.0 reported it
+    hass.states.async_set(
+        sensor,
+        "4.0" if before == "K" else "-269.15",
+        {
+            "device_class": "temperature",
+            "state_class": "measurement",
+            "unit_of_measurement": before,
+        },
+    )
+    await async_wait_recording_done(hass)
+    do_adhoc_statistics(hass, start=start)
+    await async_wait_recording_done(hass)
+
+    def metadata() -> dict[str, Any]:
+        found = get_metadata(hass, statistic_ids={sensor})
+        assert list(found) == [sensor]
+        number, row = found[sensor]
+        return {**row, "number": number}
+
+    old = await recorder_mock.async_add_executor_job(metadata)
+    assert old["unit_class"] == "temperature"
+
+    hass.states.async_remove(sensor)
+    await async_wait_recording_done(hass)
+    freezer.move_to(start + timedelta(minutes=6))
+    if before != "K":
+        er.async_get(hass).async_update_entity_options(
+            sensor, "sensor", {"unit_of_measurement": before}
+        )
+    await setup(hass, entry)
+    assert hass.states.get(sensor).state == "3.0"
+    await async_wait_recording_done(hass)
+    do_adhoc_statistics(hass, start=start + timedelta(minutes=5))
+    await async_wait_recording_done(hass)
+
+    new = await recorder_mock.async_add_executor_job(metadata)
+    # The same row, only with the right kind of conversion
+    assert new == {**old, "unit_class": "temperature_delta"}
+    rows = await recorder_mock.async_add_executor_job(
+        partial(
+            statistics_during_period,
+            hass,
+            start,
+            None,
+            {sensor},
+            "5minute",
+            None,
+            {"max", "min"},
+        )
+    )
+    first, second = rows[sensor]
+    assert first["max"] == pytest.approx(4.0 if before == "K" else -269.15)
+    assert second["min"] == pytest.approx(3.0)
+    assert not [
+        issue for domain, issue in ir.async_get(hass).issues if domain == "sensor"
+    ]
