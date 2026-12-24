@@ -1452,7 +1452,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
                 ended=event is not RunEvent.STARTED,
                 aborted=event is RunEvent.ABORTED,
             )
-        # A run that hands over to hot water says nothing about the hour.
+        # A run that hands over to hot water or heating says nothing about the hour.
         if event in (RunEvent.ENDED, RunEvent.ABORTED) and not switched:
             self._schedule.add_run(
                 dt_util.as_local(now),

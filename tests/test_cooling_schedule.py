@@ -290,6 +290,36 @@ def test_solar_surplus_counts_only_while_the_sensor_is_there() -> None:
     assert len(schedule.cooling_days(day)) == 7
 
 
+@pytest.mark.parametrize("night", [False, True])
+@pytest.mark.parametrize("sunrise", [8, 9, 10])
+@pytest.mark.parametrize("sunset", [15, 16, 17, 18, 20])
+def test_sun_that_is_hidden_by_long_runs(
+    night: bool, sunrise: int, sunset: int
+) -> None:
+    """A heat pump that cools without a break hides the surplus of these hours.
+
+    The user follows every suggestion. It must still settle, not swing back and
+    forth between the hours that are measured and those that are not.
+    """
+    schedule = CoolingSchedule()
+    schedule.configure(longest=4, night=night, sun_source=PV)
+    seen = [schedule.windows]
+    for offset in range(70):
+        day = DAY1 + timedelta(days=offset)
+        busy = hours_of(schedule.windows)
+        ends = tuple(end - 1 for _start, end in schedule.windows)
+        surplus = {
+            hour: 2.0 if sunrise <= hour < sunset else 0.0
+            for hour in ALL_HOURS
+            if hour not in busy
+        }
+        cool(schedule, day, hours=ends, length=4 * HOUR, sun=surplus)
+        schedule.update(day + timedelta(days=1), 60, use_sun=True)
+        if schedule.windows != seen[-1]:
+            assert schedule.windows not in seen
+            seen.append(schedule.windows)
+
+
 def test_the_sentence_about_bad_hours_everywhere() -> None:
     """It names the menu of the cooling curve and goes away again."""
     schedule = CoolingSchedule()
@@ -301,6 +331,38 @@ def test_the_sentence_about_bad_hours_everywhere() -> None:
         assert "1.30.2" in text
     after(schedule, day, 14)
     assert schedule.reason is Reason.CONFIRMED
+
+
+def test_advice_goes_away_once_the_runs_are_good() -> None:
+    """After a new cooling curve, runs that fill the period end only with it."""
+    schedule = CoolingSchedule()
+    day = after(schedule, DAY1, 8, limit=(8, 9, 10, 18, 19))
+    assert schedule.reason is Reason.EVERYWHERE
+    for offset in range(DAYS_KEPT):
+        for hour in (12, 22):
+            end = local(day + timedelta(days=offset), hour, 3)
+            schedule.add_run(end, 4 * HOUR, aborted=False)
+        schedule.update(day + timedelta(days=offset + 1), 60, use_sun=False)
+    assert (schedule.windows, schedule.reason) == (START, Reason.CONFIRMED)
+    assert schedule.limited == {}
+
+
+def test_readings_of_last_year_do_not_count() -> None:
+    """The first look in January must not renew what was seen in September."""
+    schedule = CoolingSchedule()
+    after(schedule, date(2027, 9, 1), 8, limit=(8, 9, 10, 18, 19))
+    schedule.update(date(2028, 1, 1), 60, use_sun=False)
+    assert schedule.cooling_days(date(2028, 1, 1)) == []
+    assert 2028 not in schedule.limited.values()
+
+
+def test_a_reset_by_the_settings_needs_new_days() -> None:
+    """The times the user may just have entered do not change the next day."""
+    schedule = CoolingSchedule()
+    day = after(schedule, DAY1, 8, hours=(9, 10, 18, 19))
+    schedule.configure(longest=3, night=False, sun_source=None)
+    assert schedule.windows == ((8, 11), (18, 21))
+    assert schedule.view(day, sun=False).days == 0
 
 
 def test_which_hour_a_run_belongs_to() -> None:
@@ -349,6 +411,7 @@ def test_storage() -> None:
     schedule = CoolingSchedule()
     after(schedule, DAY1, 9, limit=(11, 21), sun={12: 1.0}, use_sun=True)
     schedule.sun_source = PV
+    schedule.sunny = {12: True, 18: False}
     data = json.loads(json.dumps(schedule.as_dict()))
     assert CoolingSchedule.from_dict(data) == schedule
     empty = CoolingSchedule()
@@ -363,6 +426,7 @@ def test_storage() -> None:
         {"days": {"2027-07-01": {"runs": 1, "hours": {"5": [-1] * 6}}}},
         {"days": []},
         {"limited": None},
+        {"sunny": {"x": True}},
     ]
     for change in changes:
         assert CoolingSchedule.from_dict({**data, **change}) == empty, change

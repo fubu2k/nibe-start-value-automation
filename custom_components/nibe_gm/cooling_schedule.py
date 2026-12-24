@@ -316,6 +316,10 @@ class CoolingSchedule:
     # Hours with many stops at the limit, and the year they were seen in. They
     # stay out, because without runs nothing would speak against them any more.
     limited: dict[int, int] = field(default_factory=dict)
+    # Last known solar surplus of each hour. While the heat pump cools without a
+    # break, it hides the surplus. Without this memory, the hours outside would
+    # always look sunnier, and the suggestion would swing back and forth.
+    sunny: dict[int, bool] = field(default_factory=dict)
     # Entity of the solar surplus that the sums belong to
     sun_source: str | None = None
     evaluated: date | None = None
@@ -329,10 +333,13 @@ class CoolingSchedule:
         if self.windows not in possible(longest, night=night):
             self.windows = first_suggestion(longest, night=night)
             self.reason, self.changed, self.dropped = Reason.START, None, ()
+            # The next change needs new days, like after any other change.
+            self.days.clear()
         if sun_source is not None and sun_source != self.sun_source:
             for day in self.days.values():
                 for sums in day.hours.values():
                     sums[SUN] = sums[SUN_TIME] = 0.0
+            self.sunny.clear()
             self.sun_source = sun_source
 
     # --- Readings ------------------------------------------------------------
@@ -391,10 +398,11 @@ class CoolingSchedule:
         if len(days) < DAYS_NEEDED:
             return True
         verdicts = self._verdicts(days, runtime_good, today.year)
+        self.sunny |= self._sunny(days)
         best, reason = suggest(
             self.windows,
             verdicts,
-            self._sunny(days) if use_sun else {},
+            self.sunny if use_sun else {},
             self.longest,
             night=self.night,
         )
@@ -416,9 +424,11 @@ class CoolingSchedule:
         return True
 
     def _prune(self, today: date) -> None:
-        """Keep only the last days with cooling."""
+        """Keep only the last days with cooling. A new year starts afresh."""
         key_today = today.isoformat()
-        cooled = [key for key in sorted(self.days) if self.days[key].runs]
+        first = today.replace(month=1, day=1).isoformat()
+        cooled = [key for key in sorted(self.days) if key >= first]
+        cooled = [key for key in cooled if self.days[key].runs]
         kept = {*[key for key in cooled if key < key_today][-DAYS_KEPT:], key_today}
         self.days = {key: day for key, day in self.days.items() if key in kept}
 
@@ -426,6 +436,7 @@ class CoolingSchedule:
         self, days: list[DaySums], runtime_good: float, year: int
     ) -> dict[int, Verdict]:
         """Rate the hours by the runs that ended in them."""
+        inside = hours_of(self.windows)
         result: dict[int, Verdict] = {}
         for hour in range(FIRST_HOUR, LAST_HOUR):
             sums = [0.0] * SUMS
@@ -433,8 +444,12 @@ class CoolingSchedule:
                 for index, value in enumerate(day.hours.get(hour, ())):
                     sums[index] += value
             if sums[ENDS] < RUNS_NEEDED:
-                # A new year may have a new cooling curve, so it starts afresh.
-                if self.limited.get(hour) == year:
+                # Inside, no run ends in this hour any more, so it is fine. Outside,
+                # nothing runs, so the mark stays. A new year may have a new
+                # cooling curve, so it starts afresh.
+                if hour in inside:
+                    self.limited.pop(hour, None)
+                elif self.limited.get(hour) == year:
                     result[hour] = Verdict.LIMIT
                 continue
             self.limited.pop(hour, None)
@@ -499,6 +514,7 @@ class CoolingSchedule:
                 for key, day in self.days.items()
             },
             "limited": {str(hour): year for hour, year in self.limited.items()},
+            "sunny": {str(hour): sunny for hour, sunny in self.sunny.items()},
             "sun_source": self.sun_source,
             "evaluated": self.evaluated.isoformat() if self.evaluated else None,
             "longest": self.longest,
@@ -535,6 +551,7 @@ class CoolingSchedule:
                 for key, day in sorted(data["days"].items())[-DAYS_KEPT - 1 :]
             },
             limited={_hour(hour): int(year) for hour, year in data["limited"].items()},
+            sunny={_hour(hour): sun is True for hour, sun in data["sunny"].items()},
             sun_source=source if isinstance(source, str) else None,
             evaluated=_date(data["evaluated"]),
             longest=longest,

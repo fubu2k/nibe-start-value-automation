@@ -208,7 +208,7 @@ The card shows:
 The rule with its points and two examples is in the [guide](guide.md#recommended-cooling-schedule). It lives in
 `cooling_schedule.py`, without Home Assistant imports. The sums per hour are kept for at most 14 days with cooling.
 
-Why day rather than night, in the words the card will use:
+Background on day and night. The card only names the second and third point, and only with *Cool at night*:
 
 - At night the heat pump works a little more efficiently, because the air is cooler. NIBE states for the F2040-8 at
   full output an EER of 3.50 at 27 °C outside and 3.08 at 35 °C.

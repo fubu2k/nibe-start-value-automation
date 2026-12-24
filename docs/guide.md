@@ -335,15 +335,15 @@ The two periods with the most points win. Each one lasts at least 2 hours and at
 **It stays calm:**
 
 - It only changes after at least 7 days with cooling since the last change, and only if other times are better by at least 2 points. A sentence says why.
-- An hour with many stops at the limit stays rated like that until the end of the year, unless new runs show something else. Without this, it would come back as soon as you pause there.
-- If the runs are short or end at the limit in more than half of the hours, other times hardly help. The suggestion then stays, and the card says to check the cooling curve first (VVM 320: menu 1.9.1.2, S series: menu 1.30.2).
-- It survives a restart. If you change a setting so that the suggestion no longer fits, it starts with the first suggestion again.
+- An hour that was given up because of many stops at the limit stays rated like that until the end of the year, unless new runs show something else. Without this, it would come back as soon as you pause there.
+- If the runs are short or end at the limit in more than half of the suggested hours, other times hardly help. The suggestion then stays, and the card says to check the cooling curve first (VVM 320: menu 1.9.1.2, S series: menu 1.30.2).
+- It survives a restart. If you change a setting so that the suggestion no longer fits, it starts with the first suggestion again and needs 7 new days.
 
 **What counts:**
 
 - A run belongs to the hour in which it ended. Because myUplink reports late, 5 minutes are taken off. An hour is rated from 3 runs on.
-- Runs that hand over to hot water do not count, and neither do runs that end within 10 minutes after a suggested period. The schedule ended those.
-- *Sensor for solar surplus* (optional): a sensor for power in W or kW that is positive while your solar panels have power left over. An average of at least 500 W counts. It is only measured while the compressor is off, because the heat pump would use the surplus itself. An hour counts from 4 days on with at least 10 minutes of readings each. If the sensor is gone or turned off, the suggestion goes on without it.
+- Runs that hand over to hot water or heating do not count, and neither do runs that end within 10 minutes after a suggested period. The schedule ended those.
+- *Sensor for solar surplus* (optional): a sensor for power in W or kW that is positive while your solar panels have power left over. An average of at least 500 W counts. It is only measured while the compressor is off, because the heat pump would use the surplus itself. An hour counts from 4 days on with at least 10 minutes of readings each. The last result of an hour is remembered, because a heat pump that cools without a break hides the surplus of that hour. If the sensor is gone or turned off, the suggestion goes on without it.
 - *Cool at night* (off by default): the second period is then always 22:00 to 24:00, and the first one ends at 18:00 at the latest. The floor needs two to three hours to react. To fall asleep in a cool room, cooling in the afternoon helps more. Electricity from the grid at night also costs more than your own solar power.
 
 The sums per hour are stored for at most 14 days with cooling, and only while cooling is evaluated. All numbers in this section are our own values. You can change the longest period and the target for the runtime, the others are fixed. They only affect the suggestion.
