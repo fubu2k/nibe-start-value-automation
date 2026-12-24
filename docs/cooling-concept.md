@@ -50,7 +50,7 @@ repair hint then name the entity that has to be turned on.
 | 47343 | Start active cooling (menu 1.9.5) | number | Line in the chart of the degree minutes | no |
 | 44302 | Cooling energy, compressor only (kWh) | sensor | Cooling energy per day, performance factor | no |
 | 40737 | Operating hours, of which cooling | sensor | Cooling hours, cross-check of the runtime | no |
-| 48731, 48739, 47335 | Cooling curve, offset, time between heating and cooling | sensor / number | Only for the texts of the hints | no |
+| 48731, 48739, 47335 | Cooling curve, offset, time between heating and cooling | sensor / number | Only read, not used yet | no |
 
 Already selected today and used as well: 49994 (priority), 40067 (outdoor average), 47375 (heating stop), 40008
 (supply), 40012 (return), 44701 (frequency), 44064 (compressor status), 44703 (defrost), 44069 (start counter),
