@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.17.1
+
+**In short:** this version protects your heat pump better against broken readings, damaged data and bad timing. A security review of version 1.17.0 found the problems. All of them were rated low. Please update.
+
+**Writing to the heat pump**
+
+- **Fixed: a broken reading could make Home Assistant forget the lock time.** After an impossible reading, for example an outdoor temperature with 20 digits, nothing could be saved any more. After a restart, the automation could write again too early, or be on again although you had turned it off. Impossible readings now count as missing. The limits are our own and far away from any real value.
+- **New: nothing is written if the lock time cannot be saved**, for example because the disk is full. The sensor *Last check result* then shows *Lock time could not be saved, nothing written*, and you get a push message.
+- **Changed: a selected sensor for the alarm, the number of alarms or the utility lock must work.** Until now, a sensor that was unavailable counted as "no alarm" or "not locked". Now nothing is written until it is back, and the status shows *Readings missing*. If you see this for a long time, check the sensor or clear its field under *Sources, evaluation and weather forecast*. If you selected none of them, nothing changes for you.
+- **Fixed: turning off or pausing at the last moment.** If you did it while the automation was just about to write, this one value was still sent.
+- **Fixed: a restart while the heat pump had not confirmed yet did not count as an error.** Now it does, unless the heat pump reports the new value after the restart. So the automation also turns itself off after repeated errors if Home Assistant restarts in between.
+- **Fixed: a push message that never ends blocked all further checks.** Messages are now sent on their own.
+
+**Data and settings**
+
+- **Fixed: damaged stored data could keep the integration from starting.** Damaged entries are now left out and named in the log. If the data about the last write is damaged, the automation turns itself off and the lock time starts again. Then turn it on again by hand.
+- **Fixed: the sliders accepted a value that is not a number.** The app and the dashboard never send one, but other programs could. If one was saved before, the default is used.
+- **Fixed: a broken reading could stop the display of all values** for hours, delete the learned times for cooling or break the list of all states in Home Assistant.
+- **Fixed: a broken humidity sensor or a wrong unit** at the sensors for the dew point could stop the check and the push messages.
+- **Fixed: the setup form failed** if the write counter of the old automation was not a usable number.
+- **Less work for Home Assistant:** if many readings arrive at once, the values are calculated once per second at most. Readings that follow each other within seconds are merged, about half a minute for the compressor frequency. myUplink reports once a minute, so nothing is lost there.
+- Unchanged: your settings, all limits, the counted days and the lock time.
+
 ## 1.17.0
 
 **In short:** if your heat pump can cool, the integration now shows how well that works, gives you hints with the menu numbers and suggests times for pauses. It only reads for this. If your heat pump does not cool, almost nothing changes for you.

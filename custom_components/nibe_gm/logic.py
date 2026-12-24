@@ -9,6 +9,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from enum import StrEnum
+import math
 from typing import Any, Self
 
 from .const import (
@@ -45,6 +46,8 @@ from .const import (
     CONF_T_HIGH,
     CONF_T_LOW,
     DEFAULT_OPTIONS,
+    DEFAULT_READING_LIMITS,
+    READING_LIMITS,
     TIME_KEYS,
 )
 
@@ -75,6 +78,7 @@ class CheckResult(StrEnum):
     WAITING = "waiting"
     CHANGED = "changed"
     NOT_CONFIRMED = "not_confirmed"
+    NOT_SAVED = "not_saved"
     SELF_DISABLED = "self_disabled"
 
 
@@ -114,7 +118,16 @@ class Settings:
     @classmethod
     def from_options(cls, options: Mapping[str, Any]) -> Self:
         """Build settings from config entry options, filling in defaults."""
-        values: dict[str, Any] = {**DEFAULT_OPTIONS, **options}
+        # Up to version 1.17.0 a slider accepted "not a number". It was saved as
+        # an empty value. The default replaces both.
+        values: dict[str, Any] = {
+            **DEFAULT_OPTIONS,
+            **{
+                key: value
+                for key, value in options.items()
+                if value is not None and not is_nan_or_inf(value)
+            },
+        }
         if CONF_ALERTS not in options:
             # Setups from before version 1.6 never saved their choice. Messages
             # that were added later stay off for them until they are selected.
@@ -159,8 +172,23 @@ class Settings:
         )
 
 
+def is_nan_or_inf(value: object) -> bool:
+    """Return whether a value is a number that nobody can calculate with."""
+    return isinstance(value, float) and not math.isfinite(value)
+
+
+def plausible(key: str, value: float | None) -> float | None:
+    """Return the reading of a source or None if it cannot be real."""
+    if value is None:
+        return None
+    low, high = READING_LIMITS.get(key, DEFAULT_READING_LIMITS)
+    return value if low <= value <= high else None
+
+
 def stage_errors(options: Mapping[str, Any]) -> dict[str, str]:
     """Return form errors for stages and thresholds, empty if all is fine."""
+    if any(map(is_nan_or_inf, options.values())):
+        return {"base": "not_a_number"}
     settings = Settings.from_options(options)
     warm, mild, cold = settings.stages
     high, low = settings.thresholds
@@ -256,6 +284,8 @@ class Snapshot:
     alarm: bool = False
     stale: bool = False
     blocked: bool = False
+    # False if a selected sensor for the alarm or the utility lock says nothing
+    protection_known: bool = True
 
     @property
     def forecast_decides(self) -> bool:
@@ -315,11 +345,13 @@ def _first_blocker(
     assert snap.defrost is not None
 
     # The target stays visible, but nothing is written while the readings are
-    # old, the heat pump reports an alarm or the utility locks it.
+    # old, the heat pump reports an alarm or the utility locks it. The same
+    # applies while a selected sensor for one of them does not say anything.
     for flag, result in (
         (snap.stale, CheckResult.STALE),
         (snap.alarm, CheckResult.ALARM),
         (snap.blocked, CheckResult.BLOCKED),
+        (not snap.protection_known, CheckResult.MISSING_DATA),
     ):
         if flag:
             return result

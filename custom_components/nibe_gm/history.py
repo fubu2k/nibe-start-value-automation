@@ -3,19 +3,24 @@
 from __future__ import annotations
 
 from collections import deque
-from collections.abc import Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import StrEnum
 from itertools import pairwise
+import logging
 from typing import Any, Self
 
 from .const import (
     FREQUENCY_LOW,
     FREQUENCY_PEAK,
     FREQUENCY_VERY_HIGH,
+    SAMPLES_MAX,
     STARTS_WINDOW,
+    STORED_SUM_MAX,
 )
+
+_LOGGER = logging.getLogger(__name__)
 
 # A bigger jump comes from a replaced or reset counter, not from real starts.
 MAX_PLAUSIBLE_INCREMENT = 100
@@ -32,12 +37,52 @@ COOLING_SETTLE = timedelta(seconds=90)
 COOLING_RECENT = timedelta(minutes=5)
 
 
+def stored_number(value: object, limit: float = STORED_SUM_MAX) -> float:
+    """Return a number from the storage or raise ValueError."""
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not -limit <= value <= limit
+    ):
+        raise ValueError(f"Not a usable number: {value!r}")
+    return value
+
+
+def stored_time(value: str) -> datetime:
+    """Return a time with its time zone from the storage or raise ValueError."""
+    result = datetime.fromisoformat(value)
+    if result.tzinfo is None:
+        raise ValueError(f"Time without a time zone: {value!r}")
+    return result
+
+
+def restore_items[T](
+    name: str, items: Iterable[Any], convert: Callable[[Any], T]
+) -> list[T]:
+    """Convert stored entries one by one. Damaged ones are left out."""
+    result: list[T] = []
+    damaged = 0
+    for item in items:
+        try:
+            result.append(convert(item))
+        except AttributeError, KeyError, TypeError, ValueError, OverflowError:
+            damaged += 1
+    if damaged:
+        _LOGGER.warning("Left out %d damaged stored entries (%s)", damaged, name)
+    return result
+
+
 class StepHistory:
     """Readings that stay valid until the next one. None marks a gap."""
 
     def __init__(self, keep: timedelta) -> None:
         """Initialize with the time span to keep."""
         self._keep = keep
+        # Readings that follow each other faster are merged. So a sensor that
+        # reports all the time cannot fill the memory or slow down the evaluation.
+        # For the longest window this is about half a minute, less than the
+        # minute between two readings of myUplink.
+        self._spacing = keep / SAMPLES_MAX
         self._samples: deque[tuple[datetime, float | None]] = deque()
 
     def add(self, timestamp: datetime, value: float | None) -> None:
@@ -45,6 +90,9 @@ class StepHistory:
         if self._samples:
             last_timestamp, last_value = self._samples[-1]
             if timestamp < last_timestamp or value == last_value:
+                return
+            if timestamp - last_timestamp < self._spacing:
+                self._samples[-1] = (last_timestamp, value)
                 return
         self._samples.append((timestamp, value))
         cutoff = timestamp - self._keep
@@ -401,21 +449,28 @@ class CompressorTracker:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Self:
-        """Restore from the stored representation."""
+        """Restore from the stored representation. Damaged entries are left out."""
         since = data.get("since")
         ended = data.get("defrost_ended")
         classified = data.get("classified_since")
+        count = data.get("last_count")
+        active = data.get("defrost_active")
+
+        def start(item: Any) -> tuple[datetime, int, StartKind | None]:
+            """Convert one stored start."""
+            moment, number, kind = item
+            return (
+                stored_time(moment),
+                int(stored_number(number, MAX_PLAUSIBLE_INCREMENT)),
+                StartKind(kind) if kind else None,
+            )
+
         return cls(
-            last_count=data.get("last_count"),
-            since=datetime.fromisoformat(since) if since else None,
-            starts=[
-                (datetime.fromisoformat(ts), n, StartKind(kind) if kind else None)
-                for ts, n, kind in data.get("starts", [])
-            ],
-            defrosts=[datetime.fromisoformat(ts) for ts in data.get("defrosts", [])],
-            defrost_active=data.get("defrost_active"),
-            defrost_ended=datetime.fromisoformat(ended) if ended else None,
-            classified_since=(
-                datetime.fromisoformat(classified) if classified else None
-            ),
+            last_count=None if count is None else int(stored_number(count)),
+            since=stored_time(since) if since else None,
+            starts=restore_items("starts", data.get("starts", []), start),
+            defrosts=restore_items("defrosts", data.get("defrosts", []), stored_time),
+            defrost_active=active if isinstance(active, bool) else None,
+            defrost_ended=stored_time(ended) if ended else None,
+            classified_since=stored_time(classified) if classified else None,
         )

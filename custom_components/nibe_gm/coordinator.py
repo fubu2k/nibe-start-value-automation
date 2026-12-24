@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from enum import StrEnum
@@ -31,6 +31,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
     ATTR_ENTITY_ID,
     ATTR_UNIT_OF_MEASUREMENT,
+    STATE_OFF,
     STATE_ON,
     UnitOfEnergy,
     UnitOfPower,
@@ -52,6 +53,7 @@ from homeassistant.helpers import (
     entity_registry as er,
     issue_registry as ir,
 )
+from homeassistant.helpers.debounce import Debouncer
 from homeassistant.helpers.event import (
     async_track_state_change_event,
     async_track_time_change,
@@ -107,6 +109,7 @@ from .const import (
     CONF_SUPPLY_CALC,
     CONF_USE_FORECAST,
     CONF_WEATHER,
+    CONVERTED_KEYS,
     COOLING_AUTO,
     COOLING_DAYS,
     COOLING_ENTITIES,
@@ -117,6 +120,7 @@ from .const import (
     DEW_ENTITIES,
     DEW_POINT_MARGIN,
     DOMAIN,
+    ENERGY_LIMITS,
     EXTRA_ENTITIES,
     FORECAST_MAX_AGE,
     FORECAST_REFRESH,
@@ -137,8 +141,10 @@ from .const import (
     OPTIONAL_ENTITIES,
     PAUSE_DAYS,
     PAUSE_OFF,
+    POWER_LIMITS,
     REFERENCE_ROOM_COVERAGE,
     REFERENCE_ROOM_WINDOW,
+    REFRESH_COOLDOWN,
     REQUIRED_ENTITIES,
     RUNTIME_KEEP,
     STALE_AFTER,
@@ -149,6 +155,7 @@ from .const import (
     TIME_KEYS,
     UPDATE_INTERVAL,
     VIEW_AUTO,
+    WRITES_MAX,
     ZONE_KEYS,
     ZONES_BACKFILL,
     ZONES_SAVE_INTERVAL,
@@ -185,6 +192,8 @@ from .history import (
     energy_between,
     frequency_mean_max,
     hours_above_zero,
+    stored_number,
+    stored_time,
 )
 from .logic import (
     CheckResult,
@@ -193,6 +202,7 @@ from .logic import (
     Snapshot,
     evaluate,
     expected_temperature,
+    plausible,
     stage_errors,
 )
 from .monitor import MAX_GAP, CoolingTick, Day, MildDefrosts, Monitor, band_of
@@ -362,6 +372,12 @@ def parse_attribute(state: State | None, attribute: str) -> float | None:
     return float(value) if isinstance(value, (int, float)) else None
 
 
+def unit_of(state: State | None) -> str | None:
+    """Return the unit of a state. Anything but a text counts as no unit."""
+    unit = state.attributes.get(ATTR_UNIT_OF_MEASUREMENT) if state else None
+    return unit if isinstance(unit, str) else None
+
+
 @callback
 def async_detect_cooling(
     hass: HomeAssistant, device_id: str | None
@@ -462,6 +478,17 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         self._script: Script | None = None
         self._busy = False
         self._check_task: asyncio.Task[None] | None = None
+        # Home Assistant was stopped while a write waited for its confirmation.
+        self._interrupted = False
+        # Many readings arrive at the same moment. One recalculation is enough.
+        self._refresh: Debouncer[None] = Debouncer(
+            hass,
+            _LOGGER,
+            cooldown=REFRESH_COOLDOWN,
+            immediate=True,
+            function=self.async_refresh_data,
+            background=True,
+        )
 
         self.enabled = False
         self.errors = 0
@@ -591,7 +618,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         if stored is None:
             self.writes = int(self.config_entry.data.get(CONF_INITIAL_WRITES, 0))
         else:
-            self._restore(stored)
+            self._restore(stored if isinstance(stored, dict) else {})
 
         if self.evaluates_cooling:
             self._schedule.configure(
@@ -605,7 +632,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
 
         for key, (target, keep) in self._histories.items():
             for state in await self._async_recorded(key, keep):
-                target.add(state.last_updated, self._convert(key, parse_number(state)))
+                target.add(state.last_updated, self._reading(key, state))
         if stored is None or self._tracker.classified_since is None:
             # Data of version 1.4 and older has no kinds for recorded starts.
             await self._async_seed_tracker()
@@ -626,8 +653,10 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         now = dt_util.utcnow()
         for key in self.entities:
             self._process(key, None, self._state(key), now)
+        self._settle_interrupted_write()
 
         entry = self.config_entry
+        entry.async_on_unload(self._refresh.async_shutdown)
         keys = self._listened()
 
         @callback
@@ -637,7 +666,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             timestamp = new_state.last_updated if new_state else dt_util.utcnow()
             for key in keys[event.data["entity_id"]]:
                 self._process(key, event.data["old_state"], new_state, timestamp)
-            self.async_refresh_data()
+            self._refresh.async_schedule_call()
 
         entry.async_on_unload(
             async_track_state_change_event(self.hass, list(keys), state_changed)
@@ -708,35 +737,121 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         await self._store.async_save(self._stored_data())
 
     def _restore(self, stored: dict[str, Any]) -> None:
-        """Take over stored data."""
-        self.enabled = stored["enabled"]
-        self.errors = stored["errors"]
-        self.writes = stored["writes"]
-        self.last_attempt = dt_util.parse_datetime(stored["last_attempt"] or "")
-        self.last_check = dt_util.parse_datetime(stored["last_check"] or "")
-        if stored["last_result"] is not None:
-            self.last_result = CheckResult(stored["last_result"])
-        # Home Assistant was stopped while waiting for the confirmation.
-        if self.last_result is CheckResult.WAITING:
-            self.last_result = CheckResult.NOT_CONFIRMED
-        # A clock that was set wrong must not lock the automation for ages.
-        now = dt_util.utcnow()
-        if self.last_attempt is not None and self.last_attempt > now:
-            self.last_attempt = now
-        self._tracker = CompressorTracker.from_dict(stored["tracker"])
-        # These keys are missing in data stored before version 1.2.
-        self.pause = stored.get("pause", PAUSE_OFF)
-        self.paused_until = dt_util.parse_datetime(stored.get("paused_until") or "")
+        """Take over stored data. Damaged parts never lead to a write."""
+        self._restore_control(stored)
+        # Without a tracker, the starts are counted again from the recorder.
+        self._tracker = self._restore_part(
+            stored.get("tracker"), CompressorTracker.from_dict, CompressorTracker
+        )
         if "zones" in stored:
-            self._zones = ZoneEvaluation.from_dict(stored["zones"])
+            self._zones = self._restore_part(
+                stored["zones"], ZoneEvaluation.from_dict, ZoneEvaluation
+            )
         if "monitor" in stored:
-            self._monitor = Monitor.from_dict(stored["monitor"])
+            self._monitor = self._restore_part(
+                stored["monitor"], Monitor.from_dict, Monitor
+            )
         # This key is missing in data stored before version 1.17.
         cooling = stored.get("cooling")
         if isinstance(cooling, dict):
             self._season = CoolingSeason.from_dict(cooling.get("season"))
             self.view = valid_view(cooling.get("view"))
             self._schedule = CoolingSchedule.from_dict(cooling.get("schedule"))
+
+    @staticmethod
+    def _restore_part[T](
+        data: Any, restore: Callable[[Any], T], empty: Callable[[], T]
+    ) -> T:
+        """Restore one evaluation or start it again if the data is unusable."""
+        try:
+            return restore(data)
+        except AttributeError, KeyError, TypeError, ValueError, OverflowError:
+            _LOGGER.warning("Stored data is damaged, an evaluation starts again")
+            return empty()
+
+    def _restore_control(self, stored: dict[str, Any]) -> None:
+        """Take over the state of the automation.
+
+        If something is unreadable, the automation stays off and the lock time
+        starts now. So damaged data can only prevent a write, never cause one.
+        """
+        damaged: list[str] = []
+
+        def count(key: str, fallback: int) -> int:
+            """Return a stored counter."""
+            try:
+                return abs(int(stored_number(stored.get(key), WRITES_MAX)))
+            except ValueError:
+                damaged.append(key)
+                return fallback
+
+        def moment(key: str) -> datetime | None:
+            """Return a stored time, None if there was none or it is damaged."""
+            value = stored.get(key)
+            if value is None and (key in stored or key == "paused_until"):
+                return None
+            try:
+                return stored_time(value or "")
+            except TypeError, ValueError:
+                damaged.append(key)
+                return None
+
+        now = dt_util.utcnow()
+        self.errors = count("errors", 0)
+        self.writes = count(
+            "writes", int(self.config_entry.data.get(CONF_INITIAL_WRITES, 0))
+        )
+        self.last_attempt = moment("last_attempt")
+        # A clock that was set wrong must not lock the automation for ages.
+        if "last_attempt" in damaged or (
+            self.last_attempt is not None and self.last_attempt > now
+        ):
+            self.last_attempt = now
+        # These keys are missing in data stored before version 1.2.
+        self.paused_until = moment("paused_until")
+        self.pause = stored.get("pause", PAUSE_OFF)
+        if self.pause not in (PAUSE_OFF, *PAUSE_DAYS):
+            self._clear_pause()
+            damaged.append("pause")
+        if not isinstance(stored.get("enabled"), bool):
+            damaged.append("enabled")
+        self.enabled = stored.get("enabled") is True and not damaged
+        if damaged:
+            _LOGGER.warning(
+                "Stored data is damaged (%s). The automation is off now, please "
+                "turn it on again",
+                ", ".join(damaged),
+            )
+        # Only shown, so damaged values have no consequence.
+        self.last_check = moment("last_check")
+        result = stored.get("last_result")
+        self.last_result = CheckResult(result) if result in list(CheckResult) else None
+        self._interrupted = self.last_result is CheckResult.WAITING
+
+    def _settle_interrupted_write(self) -> None:
+        """Rate a write that was waiting when Home Assistant was stopped.
+
+        It counts as an error unless the heat pump reports the value. Otherwise
+        repeated errors would go unnoticed if a restart always came in between.
+        """
+        if not self._interrupted:
+            return
+        self._interrupted = False
+        change = self._monitor.changes[-1] if self._monitor.changes else None
+        target = change["to"] if change else None
+        if target is not None and self.number(CONF_START_VALUE) == target:
+            self._rate_write(CheckResult.CHANGED)
+            return
+        self._rate_write(CheckResult.NOT_CONFIRMED)
+        if self.enabled and self.errors >= self.settings.max_errors:
+            self._turn_off_after_errors(target)
+
+    def _rate_write(self, result: CheckResult) -> None:
+        """Remember whether the last write was confirmed."""
+        self.errors = 0 if result is CheckResult.CHANGED else self.errors + 1
+        self.last_result = result
+        if self._monitor.changes:
+            self._monitor.changes[-1]["result"] = result
 
     @callback
     def _stored_data(self) -> dict[str, Any]:
@@ -802,7 +917,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             events.extend(
                 (state.last_updated, order, key, value)
                 for state in await self._async_recorded(key, STARTS_WINDOW)
-                if (value := parse_number(state)) is not None
+                if (value := self._reading(key, state)) is not None
             )
         tracker = CompressorTracker()
         for timestamp, _order, key, value in sorted(events):
@@ -847,7 +962,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         """Evaluate the recorded days, so the first result is there at once."""
         keys = set(self._monitor_keys()) | set(self._zone_keys())
         events: list[ZoneEvent] = [
-            (state.last_updated, key, self._convert(key, parse_number(state)))
+            (state.last_updated, key, self._reading(key, state))
             for key in keys
             if key in self.entities and key != CONF_REFERENCE_ROOM
             for state in await self._async_recorded(key, ZONES_BACKFILL)
@@ -882,7 +997,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         """Find out the units of the energy and power sources."""
         for key in (CONF_ENERGY, CONF_ADD_HEAT, CONF_HEAT_OUTPUT):
             state = self._state(key)
-            unit = state.attributes.get(ATTR_UNIT_OF_MEASUREMENT) if state else None
+            unit = unit_of(state)
             if key == CONF_ENERGY and unit in EnergyConverter.VALID_UNITS:
                 self.energy_kind = "energy"
                 self._factors[key] = EnergyConverter.convert(
@@ -914,11 +1029,27 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         ):
             return value
         factor = self._factors.get(key)
-        return None if factor is None else value * factor
+        if factor is None:
+            return None
+        metered = key == CONF_ENERGY and self.energy_kind == "energy"
+        low, high = ENERGY_LIMITS if metered else POWER_LIMITS
+        converted = value * factor
+        return converted if low <= converted <= high else None
+
+    def _reading(self, key: str, state: State | None) -> float | None:
+        """Return a state as a plausible reading in kWh, kW or its own unit."""
+        return self._convert(key, self._plausible(key, state))
+
+    @staticmethod
+    def _plausible(key: str, state: State | None) -> float | None:
+        """Return the number of a state, None if it cannot be real."""
+        value = parse_number(state)
+        # The unit decides how big these may be, see "_convert".
+        return value if key in CONVERTED_KEYS else plausible(key, value)
 
     def value(self, key: str) -> float | None:
         """Return the current value of a source in kWh, kW or its own unit."""
-        return self._convert(key, self.number(key))
+        return self._reading(key, self._state(key))
 
     # --- Readings -----------------------------------------------------------
 
@@ -929,14 +1060,14 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
 
     def number(self, key: str) -> float | None:
         """Return the current numeric value of a source entity."""
-        return parse_number(self._state(key))
+        return self._plausible(key, self._state(key))
 
     @callback
     def _process(
         self, key: str, old: State | None, new: State | None, timestamp: datetime
     ) -> None:
         """Feed a reading into the histories and counters."""
-        value = parse_number(new)
+        value = self._plausible(key, new)
         if key in self._histories:
             self._histories[key][0].add(timestamp, self._convert(key, value))
         if value is None:
@@ -955,7 +1086,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
                 timestamp,
                 value,
                 # After an outage the kind of the missed starts is unknown.
-                classify=parse_number(old) is not None,
+                classify=self._plausible(key, old) is not None,
                 cooling=self._cooling_hint(),
             )
             if changed and self.evaluates_zones:
@@ -1096,10 +1227,14 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             value = item.get("temperature")
             if timestamp is None or not isinstance(value, (int, float)):
                 continue
-            celsius = TemperatureConverter.convert(
-                value, unit or UnitOfTemperature.CELSIUS, UnitOfTemperature.CELSIUS
+            celsius = plausible(
+                CONF_OUTDOOR,
+                TemperatureConverter.convert(
+                    value, unit or UnitOfTemperature.CELSIUS, UnitOfTemperature.CELSIUS
+                ),
             )
-            points.append((dt_util.as_utc(timestamp), celsius))
+            if celsius is not None:
+                points.append((dt_util.as_utc(timestamp), celsius))
         if not points:
             raise ValueError("The forecast contains no temperatures")
         return points
@@ -1119,7 +1254,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
     def _snapshot(self, now: datetime) -> Snapshot:
         """Collect all readings for a decision."""
         start_state = self._state(CONF_START_VALUE)
-        current = parse_number(start_state)
+        current = self.number(CONF_START_VALUE)
         connectivity = self._state(CONF_CONNECTIVITY)
         return Snapshot(
             now=now,
@@ -1141,6 +1276,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             alarm=self.has_alarm(),
             stale=self._data_age(now) > STALE_AFTER,
             blocked=self._is_on(CONF_BLOCK),
+            protection_known=self._protection_known(),
         )
 
     def _calculate(self) -> NibeGmData:
@@ -1440,7 +1576,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         season = self._season.update(
             now,
             snapshot.nibe_avg,
-            parse_number(self.hass.states.get(source)),
+            self._cooling_number(CONF_COOLING_START),
             cooling=cooling,
         )
         if season != before or cooling != self._was_cooling:
@@ -1509,7 +1645,8 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
     def _cooling_number(self, key: str) -> float | None:
         """Return the current value of a source for cooling."""
         entity_id = self.cooling_sources.get(key)
-        return parse_number(self.hass.states.get(entity_id)) if entity_id else None
+        state = self.hass.states.get(entity_id) if entity_id else None
+        return self._plausible(key, state)
 
     @property
     def pv_surplus_usable(self) -> bool:
@@ -1520,10 +1657,12 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         """Return the solar surplus in kW."""
         state = self.hass.states.get(self.pv_surplus) if self.pv_surplus else None
         value = parse_number(state)
-        unit = state.attributes.get(ATTR_UNIT_OF_MEASUREMENT) if state else None
+        unit = unit_of(state)
         if value is None or unit not in PowerConverter.VALID_UNITS:
             return None
-        return PowerConverter.convert(value, unit, UnitOfPower.KILO_WATT)
+        surplus = PowerConverter.convert(value, unit, UnitOfPower.KILO_WATT)
+        low, high = POWER_LIMITS
+        return surplus if low <= surplus <= high else None
 
     def _update_schedule(self, now: datetime) -> None:
         """Collect the readings for the suggested schedule. Nothing is written."""
@@ -1569,12 +1708,14 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         value = parse_number(state)
         if state is None or value is None:
             return None
-        unit = state.attributes.get(ATTR_UNIT_OF_MEASUREMENT)
-        if unit is None:
-            return value
-        if unit not in EnergyConverter.VALID_UNITS:
-            return None
-        return EnergyConverter.convert(value, unit, UnitOfEnergy.KILO_WATT_HOUR)
+        # Without a unit, the counter is in kWh.
+        if state.attributes.get(ATTR_UNIT_OF_MEASUREMENT) is not None:
+            unit = unit_of(state)
+            if unit not in EnergyConverter.VALID_UNITS:
+                return None
+            value = EnergyConverter.convert(value, unit, UnitOfEnergy.KILO_WATT_HOUR)
+        low, high = ENERGY_LIMITS
+        return value if low <= value <= high else None
 
     def _cooling_seconds_today(self) -> float:
         """Return how long the compressor cooled today."""
@@ -1587,8 +1728,8 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             return None, None
         humidity = parse_number(self.hass.states.get(self.dew_sources[CONF_HUMIDITY]))
         room = self.hass.states.get(self.dew_sources[CONF_DEW_ROOM])
-        temperature = parse_number(room)
-        unit = room.attributes.get(ATTR_UNIT_OF_MEASUREMENT) if room else None
+        temperature = self._plausible(CONF_DEW_ROOM, room)
+        unit = unit_of(room)
         if temperature is not None and unit in TemperatureConverter.VALID_UNITS:
             temperature = TemperatureConverter.convert(
                 temperature, unit, UnitOfTemperature.CELSIUS
@@ -1882,6 +2023,22 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         """Return True if the heat pump reports an alarm."""
         count = self.number(CONF_ALARM_COUNT)
         return self._is_on(CONF_ALARM) or (count is not None and count > 0)
+
+    def _protection_known(self) -> bool:
+        """Return whether every selected sensor for a protection says something.
+
+        A sensor for the alarm or the utility lock that is gone or unavailable
+        must not count as "no alarm" or "not locked".
+        """
+        return all(
+            (state := self._state(key)) is not None
+            and state.state in (STATE_ON, STATE_OFF)
+            for key in (CONF_ALARM, CONF_BLOCK)
+            if key in self.entities
+        ) and (
+            CONF_ALARM_COUNT not in self.entities
+            or self.number(CONF_ALARM_COUNT) is not None
+        )
 
     # --- Push messages ------------------------------------------------------
 
@@ -2269,6 +2426,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         assert target is not None
         # Persist the lock before writing: neither an error nor a crash may
         # lead to a second write within the lock time.
+        before = (self.last_attempt, self.writes)
         self.last_attempt = snapshot.now
         self.last_result = CheckResult.WAITING
         self.writes += 1
@@ -2284,12 +2442,22 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             CHANGE_LOG_SIZE,
         )
         await self._store.async_save(self._stored_data())
+        saved = await self._async_lock_saved()
+        # Somebody may have turned the automation off while the lock was saved.
+        # From here on, nothing waits any more until the command is out.
+        paused = self._is_paused(dt_util.utcnow())
+        if not saved or not self.enabled or paused:
+            self.last_attempt, self.writes = before
+            self._monitor.changes.pop()
+            self.last_result = CheckResult.PAUSED if paused else CheckResult.DISABLED
+            if not saved:
+                self.last_result = CheckResult.NOT_SAVED
+                self._send_not_saved()
+            return
         self.async_refresh_data()
 
         if await self._async_set_and_confirm(target):
-            self.errors = 0
-            self.last_result = CheckResult.CHANGED
-            self._monitor.changes[-1]["result"] = CheckResult.CHANGED
+            self._rate_write(CheckResult.CHANGED)
             reason = self.texts(
                 f"Außentemperatur 6-h-Mittel {snapshot.mean:.1f} °C",
                 f"outdoor temperature 6 h average {snapshot.mean:.1f} °C",
@@ -2302,7 +2470,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
                     f", forecast for the next {hours} h decides: "
                     f"{snapshot.forecast:.1f} °C",
                 )
-            await self._async_notify(
+            self._send(
                 self.texts(
                     "Nibe: Start Verdichter geändert",
                     "Nibe: compressor start value changed",
@@ -2314,14 +2482,11 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             )
             return
 
-        self.errors += 1
-        self._monitor.changes[-1]["result"] = CheckResult.NOT_CONFIRMED
-        state = self._state(CONF_START_VALUE)
-        reported = state.state if state else self.texts("nichts", "nothing")
+        self._rate_write(CheckResult.NOT_CONFIRMED)
+        reported = self._reported_start_value()
         max_errors = self.settings.max_errors
         if self.errors < max_errors:
-            self.last_result = CheckResult.NOT_CONFIRMED
-            await self._async_notify(
+            self._send(
                 self.texts(
                     "⚠️ Nibe: GM-Startwert NICHT bestätigt",
                     "⚠️ Nibe: start value NOT confirmed",
@@ -2338,9 +2503,52 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             )
             return
 
+        self._turn_off_after_errors(target)
+        await self._store.async_save(self._stored_data())
+
+    async def _async_lock_saved(self) -> bool:
+        """Return whether the lock time is really in the storage.
+
+        The storage only logs an error if it cannot save, for example because the
+        disk is full. Then a restart would forget the lock.
+        """
+        store: Store[dict[str, Any]] = Store(self.hass, STORAGE_VERSION, STORAGE_KEY)
+        try:
+            stored = await store.async_load()
+        except (HomeAssistantError, OSError) as err:
+            _LOGGER.debug("Cannot read the stored data: %s", err)
+            return False
+        assert self.last_attempt is not None
+        return (
+            isinstance(stored, dict)
+            and stored.get("last_attempt") == self.last_attempt.isoformat()
+        )
+
+    def _send_not_saved(self) -> None:
+        """Tell the user that nothing was written because saving failed."""
+        self._send(
+            self.texts("⚠️ Nibe: Speichern geht nicht", "⚠️ Nibe: cannot save"),
+            self.texts(
+                "Home Assistant konnte die Sperrzeit nicht speichern. Deshalb "
+                "wurde nichts an die Wärmepumpe geschrieben. Prüfe den freien "
+                "Speicherplatz und das Protokoll von Home Assistant.",
+                "Home Assistant could not save the lock time. That is why nothing "
+                "was written to the heat pump. Check the free disk space and the "
+                "log of Home Assistant.",
+            ),
+        )
+
+    def _reported_start_value(self) -> str:
+        """Return what the heat pump reports as start value, for messages."""
+        state = self._state(CONF_START_VALUE)
+        return state.state if state else self.texts("nichts", "nothing")
+
+    def _turn_off_after_errors(self, target: int | None) -> None:
+        """Turn the automation off after repeated errors and report it."""
+        reported = self._reported_start_value()
+        shown = "?" if target is None else str(target)
         self.enabled = False
         self.last_result = CheckResult.SELF_DISABLED
-        await self._store.async_save(self._stored_data())
         ir.async_create_issue(
             self.hass,
             DOMAIN,
@@ -2351,20 +2559,20 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             translation_key=ISSUE_SELF_DISABLED,
             translation_placeholders={
                 "errors": str(self.errors),
-                "target": str(target),
+                "target": shown,
                 "reported": reported,
             },
         )
-        await self._async_notify(
+        self._send(
             self.texts(
                 "⛔ Nibe: GM-Automatik deaktiviert", "⛔ Nibe: automation turned off"
             ),
             self.texts(
-                f"{self.errors} Schreibfehler in Folge (Soll {target} GM, Wärmepumpe "
+                f"{self.errors} Schreibfehler in Folge (Soll {shown} GM, Wärmepumpe "
                 f"meldet {reported}). Die Automatik hat sich selbst "
                 "abgeschaltet. Bitte "
                 "myUplink/Display prüfen und danach von Hand wieder einschalten.",
-                f"{self.errors} write errors in a row (target {target} DM, the "
+                f"{self.errors} write errors in a row (target {shown} DM, the "
                 f"heat pump reports {reported}). The automation turned itself "
                 "off. Please "
                 "check myUplink or the display and then turn it on again by hand.",

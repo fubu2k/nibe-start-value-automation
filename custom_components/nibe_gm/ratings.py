@@ -1057,6 +1057,21 @@ def _when(moment: datetime, now: datetime, t: Texts) -> str:
 
 
 _STATUS_TEXTS: dict[CheckResult, tuple[Level, tuple[str, str]]] = {
+    CheckResult.NOT_SAVED: (
+        Level.PROBLEM,
+        (
+            (
+                "Home Assistant konnte die Sperrzeit nicht speichern. Deshalb wurde "
+                "nichts an die Wärmepumpe geschrieben. Prüfe den freien Speicherplatz "
+                "und das Protokoll von Home Assistant."
+            ),
+            (
+                "Home Assistant could not save the lock time. That is why nothing "
+                "was written to the heat pump. Check the free disk space and the log "
+                "of Home Assistant."
+            ),
+        ),
+    ),
     CheckResult.OFFLINE: (
         Level.PROBLEM,
         (
@@ -1159,6 +1174,11 @@ _STATUS_TEXTS: dict[CheckResult, tuple[Level, tuple[str, str]]] = {
 }
 
 
+def _shown_status(status: CheckResult, last_result: CheckResult | None) -> CheckResult:
+    """Return what to explain. A failed save matters more than the readings."""
+    return last_result if last_result is CheckResult.NOT_SAVED else status
+
+
 def summary(
     *,
     now: datetime,
@@ -1190,8 +1210,9 @@ def summary(
                 "the automation on again.",
             )
         )
-    if status in _STATUS_TEXTS:
-        level, text = _STATUS_TEXTS[status]
+    shown = _shown_status(status, last_result)
+    if shown in _STATUS_TEXTS:
+        level, text = _STATUS_TEXTS[shown]
         sentences.append(t(*text))
 
     if mean is not None and heating_stop is not None and mean >= heating_stop:

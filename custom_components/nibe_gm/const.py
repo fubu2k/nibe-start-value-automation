@@ -338,6 +338,52 @@ DEFAULT_OPTIONS: Final[dict[str, object]] = {
     CONF_COOLING_AT_NIGHT: False,
 }
 
+# --- Plausible readings -----------------------------------------------------
+# Readings outside are treated as missing. The limits are our own and far wider
+# than any real value: they only keep broken readings out of the sums and out of
+# the storage, which cannot hold every number.
+_TEMPERATURE_LIMITS: Final = (-100.0, 250.0)
+_SMALL_LIMITS: Final = (-1_000.0, 1_000.0)
+READING_LIMITS: Final[dict[str, tuple[float, float]]] = {
+    CONF_START_VALUE: (-10_000.0, 10_000.0),
+    CONF_HEATING_STOP: _TEMPERATURE_LIMITS,
+    CONF_OUTDOOR: _TEMPERATURE_LIMITS,
+    CONF_NIBE_AVG: _TEMPERATURE_LIMITS,
+    CONF_PRIORITY: _SMALL_LIMITS,
+    CONF_COMPRESSOR_STATUS: _SMALL_LIMITS,
+    CONF_DEFROST: _SMALL_LIMITS,
+    CONF_SUPPLY: _TEMPERATURE_LIMITS,
+    CONF_SUPPLY_CALC: _TEMPERATURE_LIMITS,
+    CONF_RETURN: _TEMPERATURE_LIMITS,
+    CONF_DEGREE_MINUTES: (-100_000.0, 100_000.0),
+    CONF_FREQUENCY: _SMALL_LIMITS,
+    CONF_FREQUENCY_REQUESTED: _SMALL_LIMITS,
+    CONF_PUMP_SPEED: _SMALL_LIMITS,
+    CONF_FLOW: (-100_000.0, 100_000.0),
+    CONF_ROOM: _TEMPERATURE_LIMITS,
+    CONF_REFERENCE_ROOM: _TEMPERATURE_LIMITS,
+    CONF_HOT_WATER_CHARGING: _TEMPERATURE_LIMITS,
+    CONF_HOT_WATER_TOP: _TEMPERATURE_LIMITS,
+    CONF_LEGIONELLA: _TEMPERATURE_LIMITS,
+    CONF_COOLING_START: _TEMPERATURE_LIMITS,
+    CONF_COOLING_SUPPLY_CALC: _TEMPERATURE_LIMITS,
+    CONF_DEW_ROOM: _TEMPERATURE_LIMITS,
+}
+# For every other source, for example counters
+DEFAULT_READING_LIMITS: Final = (-1e9, 1e9)
+# Energy and power have many units, so these apply after the conversion.
+ENERGY_LIMITS: Final = (-1e9, 1e9)
+POWER_LIMITS: Final = (-1_000.0, 1_000.0)
+CONVERTED_KEYS: Final = (CONF_ENERGY, CONF_ADD_HEAT, CONF_HEAT_OUTPUT)
+# A sum in the storage above this comes from broken readings.
+STORED_SUM_MAX: Final = 1e12
+# Counted writes of an old automation above this are not taken over.
+WRITES_MAX: Final = 10_000_000
+# Combinations of start value and temperature band in the evaluation
+BUCKETS_MAX: Final = 500
+# Readings one history keeps at most, see "StepHistory"
+SAMPLES_MAX: Final = 40_000
+
 # --- Windows and limits -----------------------------------------------------
 MEAN_WINDOW: Final = timedelta(hours=6)
 # At least half of the window needs real readings, otherwise nothing is written.
@@ -352,6 +398,8 @@ STARTS_WINDOW: Final = timedelta(days=14)
 # Runtimes per start need the compressor frequency of the whole window.
 RUNTIME_KEEP: Final = timedelta(days=15)
 UPDATE_INTERVAL: Final = timedelta(minutes=1)
+# Seconds between two recalculations when many readings arrive at once
+REFRESH_COOLDOWN: Final = 1.0
 
 FREQUENCY_LOW: Final = 30.0
 FREQUENCY_PEAK: Final = 50.0

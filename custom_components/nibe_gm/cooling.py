@@ -44,6 +44,8 @@ MAGNUS_B = 243.12
 # The formula holds between these temperatures in °C.
 MAGNUS_RANGE = (-45.0, 60.0)
 HUMIDITY_MAX = 100.0
+# No room is drier than this. A tiny number would break the logarithm.
+HUMIDITY_MIN = 1.0
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -231,7 +233,7 @@ def dew_point(temperature: float | None, humidity: float | None) -> float | None
     if (
         temperature is None
         or humidity is None
-        or not 0 < humidity <= HUMIDITY_MAX
+        or not HUMIDITY_MIN <= humidity <= HUMIDITY_MAX
         or not MAGNUS_RANGE[0] <= temperature <= MAGNUS_RANGE[1]
     ):
         return None

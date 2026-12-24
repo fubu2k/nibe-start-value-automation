@@ -25,6 +25,7 @@ from .const import (
     CONF_PRIORITY,
     CONF_RETURN,
     CONF_ROOM,
+    CONF_START_VALUE,
     CONF_SUPPLY,
     COOLING_DEGREE_BASE,
     COOLING_DEGREE_FROM,
@@ -32,8 +33,16 @@ from .const import (
     DEFROST_LONG_MINUTES,
     MILD_DEFROST_FROM,
     MONITOR_DAYS,
+    READING_LIMITS,
+    STORED_SUM_MAX,
 )
-from .history import DEFROST_ON, MAX_ENERGY_STEP
+from .history import (
+    DEFROST_ON,
+    MAX_ENERGY_STEP,
+    restore_items,
+    stored_number,
+    stored_time,
+)
 
 TEMPERATURE_BAND = 3
 MAX_GAP = timedelta(minutes=5)
@@ -731,27 +740,75 @@ class Monitor:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Self:
-        """Restore from the stored representation."""
+        """Restore from the stored representation. Damaged entries are left out."""
         legionella = data.get("legionella")
+        source = data.get("charging_source")
         return cls(
-            days={
-                key: Day(
-                    values=dict(item["values"]),
-                    bands={int(band): part for band, part in item["bands"].items()},
-                    gm_min=item["gm_min"],
-                )
-                for key, item in data["days"].items()
-            },
-            cop={
-                (month, band, mode): [heat, energy]
-                for month, band, mode, heat, energy in data["cop"]
-            },
-            defrosts=[
-                Defrost(datetime.fromisoformat(start), seconds, outdoor)
-                for start, seconds, outdoor in data["defrosts"]
-            ],
-            legionella=datetime.fromisoformat(legionella) if legionella else None,
+            days=dict(restore_items("days", data["days"].items(), _restore_day)),
+            cop=dict(restore_items("performance", data["cop"], _restore_cop)),
+            defrosts=restore_items("defrosts", data["defrosts"], _restore_defrost),
+            legionella=(
+                next(iter(restore_items("legionella", [legionella], stored_time)), None)
+                if legionella
+                else None
+            ),
             # Missing in data stored before version 1.15.1
-            charging_source=data.get("charging_source"),
-            changes=list(data.get("changes", [])),
+            charging_source=source if isinstance(source, str) else None,
+            changes=restore_items("changes", data.get("changes", []), _restore_change),
         )
+
+
+_OUTDOOR_MAX = READING_LIMITS[CONF_OUTDOOR][1]
+
+
+def _optional(value: Any, limit: float) -> float | None:
+    """Return a stored number that may be missing."""
+    return None if value is None else stored_number(value, limit)
+
+
+def _restore_day(item: tuple[str, Any]) -> tuple[str, Day]:
+    """Convert one stored day or raise an error."""
+    key, data = item
+    date.fromisoformat(key)
+    return key, Day(
+        values={name: stored_number(part) for name, part in data["values"].items()},
+        bands={
+            int(stored_number(int(band), _OUTDOOR_MAX)): stored_number(part)
+            for band, part in data["bands"].items()
+        },
+        gm_min=_optional(data["gm_min"], READING_LIMITS[CONF_DEGREE_MINUTES][1]),
+    )
+
+
+def _restore_cop(item: list[Any]) -> tuple[tuple[str, int, str], list[float]]:
+    """Convert one stored pair of heat and electricity or raise an error."""
+    month, band, mode, heat, energy = item
+    date.fromisoformat(f"{month}-01")
+    if not isinstance(mode, str):
+        raise TypeError("Not an operating mode")
+    return (month, int(stored_number(band, _OUTDOOR_MAX)), mode), [
+        stored_number(heat),
+        stored_number(energy),
+    ]
+
+
+def _restore_defrost(item: list[Any]) -> Defrost:
+    """Convert one stored defrost or raise an error."""
+    start, seconds, outdoor = item
+    return Defrost(
+        stored_time(start),
+        _optional(seconds, STORED_SUM_MAX),
+        _optional(outdoor, _OUTDOOR_MAX),
+    )
+
+
+def _restore_change(item: dict[str, Any]) -> dict[str, Any]:
+    """Check one stored write or raise an error."""
+    stored_time(item["time"])
+    limit = READING_LIMITS[CONF_START_VALUE][1]
+    stored_number(item["from"], limit)
+    stored_number(item["to"], limit)
+    _optional(item["outdoor"], _OUTDOOR_MAX)
+    if not isinstance(item["result"], str):
+        raise TypeError("Not a result")
+    return item

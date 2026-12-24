@@ -1,0 +1,700 @@
+"""Broken readings, damaged storage and bad timing never lead to a wrong write."""
+
+from __future__ import annotations
+
+import asyncio
+from copy import deepcopy
+from datetime import timedelta
+import json
+from typing import Any
+from unittest.mock import patch
+
+from freezegun.api import FrozenDateTimeFactory
+import pytest
+from pytest_homeassistant.common import (
+    MockConfigEntry,
+    async_fire_time_changed,
+    async_mock_service,
+)
+from pytest_homeassistant.typing import ClientSessionGenerator
+
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.core import HomeAssistant, ServiceCall, State
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.json import json_bytes
+from homeassistant.helpers.storage import Store
+from homeassistant.setup import async_setup_component
+from homeassistant.util import dt as dt_util
+
+from custom_components.nibe_gm.const import (
+    BUCKETS_MAX,
+    DEFAULT_OPTIONS,
+    DOMAIN,
+    SAMPLES_MAX,
+)
+from custom_components.nibe_gm.cooling import dew_point
+from custom_components.nibe_gm.coordinator import NibeGmCoordinator
+from custom_components.nibe_gm.history import StepHistory
+from custom_components.nibe_gm.logic import Settings, stage_errors
+from custom_components.nibe_gm.zones import ZoneEvaluation
+
+from .conftest import START, HeatPump
+from .test_control import press, run_until_waiting, setup, switch, value
+
+ROOM = "sensor.room"
+HUMIDITY = "sensor.humidity"
+DEW_ROOM = "sensor.dew_room"
+SURPLUS = "sensor.surplus"
+LOCKED = {"last_attempt": "2026-12-16T09:00:00+00:00", "last_result": "changed"}
+
+
+def with_options(hass: HomeAssistant, entry: MockConfigEntry, **options: Any) -> None:
+    """Change options before the setup."""
+    hass.config_entries.async_update_entry(entry, options={**entry.options, **options})
+
+
+async def minutes(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    count: int = 1,
+) -> None:
+    """Let minutes pass, each with a poll of myUplink."""
+    for _ in range(count):
+        freezer.tick(60)
+        pump.poll()
+        entry.runtime_data._async_tick(dt_util.utcnow())
+        await hass.async_block_till_done()
+
+
+async def restart(hass: HomeAssistant, entry: MockConfigEntry) -> NibeGmCoordinator:
+    """Unload and set up again, as a restart does."""
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    return await setup(hass, entry)
+
+
+# --- Broken readings ---------------------------------------------------------
+
+
+@pytest.mark.parametrize("key", ["outdoor_raw", "start_value"])
+@pytest.mark.parametrize("bad", ["1e20", "-3.4e38", "1e308"])
+async def test_lock_survives_a_broken_reading(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    hass_storage: dict[str, Any],
+    key: str,
+    bad: str,
+) -> None:
+    """One absurd reading must not keep the lock and the switch from being saved."""
+    await setup(hass, entry)
+    await switch(hass, entry, "turn_on")
+    await minutes(hass, pump, entry, freezer, 2)
+    good = hass.states.get(
+        {"outdoor_raw": "sensor.wp_outdoor", "start_value": START}[key]
+    )
+    assert good is not None
+    pump.set(key, bad)
+    await minutes(hass, pump, entry, freezer)
+    pump.set(key, good.state)
+    freezer.tick(timedelta(hours=7))
+    pump.poll()
+    await press(hass, entry)
+    assert pump.writes == [-220]
+    pump.set("start_value", -300.0)
+
+    coordinator = await restart(hass, entry)
+    assert coordinator.enabled
+    await press(hass, entry)
+    assert value(hass, entry, "last_result") == "locked"
+    assert pump.writes == [-220]
+
+    await switch(hass, entry, "turn_off")
+    coordinator = await restart(hass, entry)
+    assert not coordinator.enabled
+
+
+@pytest.mark.parametrize(
+    "key", ["outdoor_raw", "supply_actual", "return_line", "flow", "degree_minutes"]
+)
+async def test_restart_after_a_huge_reading(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    hass_storage: dict[str, Any],
+    key: str,
+) -> None:
+    """A sum must not become infinite, or the next start would fail."""
+    with_options(hass, entry, room=ROOM)
+    hass.states.async_set(ROOM, "1e308")
+    pump.set("priority", 30)
+    pump.set("frequency", 50)
+    await setup(hass, entry)
+    pump.set(key, "1e308")
+    await minutes(hass, pump, entry, freezer, 20)
+    days = list(entry.runtime_data._monitor.days)
+    coordinator = await restart(hass, entry)
+    assert entry.state is ConfigEntryState.LOADED
+    assert list(coordinator._monitor.days) == days
+
+
+async def test_states_stay_readable(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    hass_client: ClientSessionGenerator,
+) -> None:
+    """A broken reading must not break the list of all states."""
+    assert await async_setup_component(hass, "api", {})
+    await setup(hass, entry)
+    client = await hass_client()
+    await minutes(hass, pump, entry, freezer, 2)
+    pump.set("degree_minutes", "-1e20")
+    pump.set("outdoor_raw", "-1e20")
+    await minutes(hass, pump, entry, freezer)
+    pump.set("degree_minutes", "-50")
+    pump.set("outdoor_raw", "0.0")
+    await minutes(hass, pump, entry, freezer)
+    assert (await client.get("/api/states")).status == 200
+
+
+@pytest.mark.parametrize("bad", ["1e308", "-1e308"])
+async def test_entities_go_on_after_a_broken_outdoor_reading(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    bad: str,
+) -> None:
+    """The mean leaves broken readings out instead of failing for hours."""
+    await setup(hass, entry)
+    pump.set("outdoor_raw", bad)
+    freezer.tick(60)
+    entry.runtime_data.async_refresh_data()
+    assert value(hass, entry, "outdoor_mean") == "0.0"
+
+
+@pytest.mark.parametrize(
+    ("humidity", "unit"), [("1e-323", "°C"), ("50", ["°C"]), ("50", {"a": 1})]
+)
+async def test_broken_dew_point_sensor_does_not_stop_the_write(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    humidity: str,
+    unit: Any,
+) -> None:
+    """The dew point is only shown. It must never stop the control."""
+    hass.states.async_set(HUMIDITY, humidity)
+    hass.states.async_set(DEW_ROOM, "22", {"unit_of_measurement": unit})
+    with_options(hass, entry, cooling="on", humidity=HUMIDITY, dew_room=DEW_ROOM)
+    await setup(hass, entry)
+    await switch(hass, entry, "turn_on")
+    await press(hass, entry)
+    assert pump.writes == [-220]
+
+
+def test_dew_point_limits() -> None:
+    """Only a humidity that exists in a room counts."""
+    assert dew_point(22.0, 0.5) is None
+    assert dew_point(22.0, 50.0) == pytest.approx(11.1, abs=0.1)
+
+
+@pytest.mark.parametrize(
+    ("surplus", "unit", "expected"),
+    [("1e308", "W", None), ("2000", "W", 2.0), ("5", ["W"], None)],
+)
+async def test_broken_surplus(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    surplus: str,
+    unit: Any,
+    expected: float | None,
+) -> None:
+    """A huge solar surplus would delete the learned cooling times."""
+    hass.states.async_set(SURPLUS, surplus, {"unit_of_measurement": unit})
+    with_options(hass, entry, cooling="on", pv_surplus=SURPLUS)
+    coordinator = await setup(hass, entry)
+    assert coordinator._surplus() == expected
+
+
+@pytest.mark.parametrize(
+    ("reading", "unit", "expected"),
+    [("1500", "W", 1.5), ("1e308", "W", None), ("1e20", "kWh", None), ("7", "kWh", 7)],
+)
+async def test_energy_limits_apply_after_the_conversion(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    reading: str,
+    unit: str,
+    expected: float | None,
+) -> None:
+    """Units differ by factors of a billion, so the converted value counts."""
+    hass.states.async_set("sensor.energy", reading, {"unit_of_measurement": unit})
+    with_options(hass, entry, energy="sensor.energy")
+    coordinator = await setup(hass, entry)
+    assert coordinator.value("energy") == expected
+
+
+@pytest.mark.parametrize(
+    ("reading", "unit", "expected"),
+    [("5", None, 5), ("5", ["kWh"], None), ("1e20", "kWh", None), ("5", "m", None)],
+)
+async def test_cold_meter(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    reading: str,
+    unit: Any,
+    expected: float | None,
+) -> None:
+    """The counter of the cooling energy is checked like the others."""
+    attributes = {} if unit is None else {"unit_of_measurement": unit}
+    hass.states.async_set("sensor.cold", reading, attributes)
+    with_options(hass, entry, cooling="on", cooling_energy="sensor.cold")
+    coordinator = await setup(hass, entry)
+    assert coordinator._cold_meter() == expected
+
+
+# --- Settings ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "key", ["hysteresis", "t_high", "t_low", "room_target", "reference_room_target"]
+)
+async def test_slider_refuses_nan(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry, key: str
+) -> None:
+    """A NaN value passes the limits of Home Assistant, but not ours."""
+    coordinator = await setup(hass, entry)
+    before = dict(entry.options)
+    with pytest.raises(ServiceValidationError) as error:
+        coordinator.async_change_setting(key, float("nan"))
+    assert error.value.translation_key == "not_a_number"
+    assert entry.options == before
+
+
+def test_nan_that_was_saved_before() -> None:
+    """Version 1.17.0 saved "not a number" as an empty value."""
+    for broken in (None, float("nan"), float("inf")):
+        settings = Settings.from_options({**DEFAULT_OPTIONS, "hysteresis": broken})
+        assert settings.hysteresis == DEFAULT_OPTIONS["hysteresis"]
+    assert stage_errors({**DEFAULT_OPTIONS, "t_low": float("nan")}) == {
+        "base": "not_a_number"
+    }
+
+
+# --- Sensors for the alarm and the utility lock --------------------------------
+
+
+@pytest.mark.parametrize("state", ["unavailable", "unknown", None])
+@pytest.mark.parametrize(
+    ("key", "source", "good"),
+    [
+        ("alarm", "binary_sensor.alarm", "off"),
+        ("block", "binary_sensor.block", "off"),
+        ("alarm_count", "sensor.alarm_count", "0"),
+    ],
+)
+async def test_silent_protection_blocks_the_write(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    key: str,
+    source: str,
+    good: str,
+    state: str | None,
+) -> None:
+    """A sensor that says nothing is no "all clear"."""
+    if state is not None:
+        hass.states.async_set(source, state)
+    with_options(hass, entry, **{key: source})
+    await setup(hass, entry)
+    await switch(hass, entry, "turn_on")
+    await press(hass, entry)
+    assert pump.writes == []
+    assert value(hass, entry, "last_result") == "missing_data"
+    assert value(hass, entry, "target") == "-220"
+
+    hass.states.async_set(source, good)
+    await press(hass, entry)
+    assert pump.writes == [-220]
+
+
+# --- Load --------------------------------------------------------------------
+
+
+@pytest.mark.cooldown
+async def test_many_readings_are_calculated_once(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """The first reading counts at once, the others together a second later."""
+    coordinator = await setup(hass, entry)
+    with patch.object(
+        coordinator, "_calculate", wraps=coordinator._calculate
+    ) as calculate:
+        for number in range(200):
+            pump.set("degree_minutes", -number)
+            await hass.async_block_till_done()
+        assert calculate.call_count <= 2
+        assert coordinator.data.degree_minutes != -199
+        freezer.tick(2)
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert coordinator.data.degree_minutes == -199
+        assert calculate.call_count <= 4
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+def test_history_merges_very_fast_readings() -> None:
+    """The memory stays limited, and the last reading counts."""
+    keep = timedelta(hours=1)
+    history = StepHistory(keep)
+    start = dt_util.utcnow()
+    step = keep / SAMPLES_MAX / 10
+    for number in range(1000):
+        history.add(start + number * step, float(number))
+    assert len(history._samples) <= 101
+    assert history.values(start, start + keep)[-1] == 999.0
+
+
+def test_history_keeps_every_minute() -> None:
+    """Readings of myUplink are never merged, not even in the longest window."""
+    history = StepHistory(timedelta(days=15))
+    start = dt_util.utcnow()
+    for number in range(100):
+        history.add(start + timedelta(seconds=45 * number), float(number))
+    assert len(history._samples) == 100
+
+
+def test_number_of_start_values_is_limited() -> None:
+    """Readings that jump around must not fill the storage."""
+    zones = ZoneEvaluation()
+    now = dt_util.utcnow()
+    readings: dict[str, float | None] = {
+        "outdoor_raw": 0.0,
+        "nibe_avg": 0.0,
+        "heating_stop": 11.0,
+        "priority": 30.0,
+        "frequency": 0.0,
+    }
+    for number in range(BUCKETS_MAX + 50):
+        readings["start_value"] = float(-number)
+        zones.tick(now + timedelta(minutes=number), readings)
+    assert len(zones.buckets) == BUCKETS_MAX
+
+
+# --- Damaged storage ---------------------------------------------------------
+
+
+@pytest.fixture
+async def stored(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    hass_storage: dict[str, Any],
+) -> dict[str, Any]:
+    """Return stored data with every kind of entry, for a test to damage."""
+    pump.set("priority", 30)
+    pump.set("frequency", 50)
+    await setup(hass, entry)
+    await switch(hass, entry, "turn_on")
+    await minutes(hass, pump, entry, freezer, 3)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    data = hass_storage[DOMAIN]["data"]
+    data.update(LOCKED)
+    data["monitor"]["cop"] = [["2026-12", 0, "heating", 4.0, 1.0]]
+    data["monitor"]["defrosts"] = [["2026-12-16T01:00:00+00:00", 300.0, 1.0]]
+    data["monitor"]["changes"] = [
+        {
+            "time": "2026-12-16T09:00:00+00:00",
+            "from": -300,
+            "to": -220,
+            "outdoor": 0.0,
+            "forecast": False,
+            "result": "changed",
+        }
+    ]
+    data["tracker"]["starts"] = [["2026-12-16T01:00:00+00:00", 1, "cold"]]
+    return data
+
+
+async def test_valid_storage_stays_complete(
+    hass: HomeAssistant, entry: MockConfigEntry, stored: dict[str, Any]
+) -> None:
+    """The checks must not drop anything that is fine."""
+    before = deepcopy(stored)
+    coordinator = await setup(hass, entry)
+    after = json.loads(json_bytes(coordinator._stored_data()))
+    for key in ("enabled", "errors", "writes", "last_attempt", "zones"):
+        assert after[key] == before[key]
+    for key in ("days", "cop", "defrosts", "changes"):
+        assert after["monitor"][key] == before["monitor"][key]
+    assert after["tracker"]["starts"] == before["tracker"]["starts"]
+
+
+@pytest.mark.parametrize(
+    ("key", "damaged"),
+    [
+        ("last_attempt", "yesterday"),
+        ("last_attempt", 5),
+        ("last_attempt", "2026-12-16T09:00:00"),
+        ("enabled", "false"),
+        ("errors", "1"),
+        ("errors", None),
+        ("writes", None),
+        ("pause", "forever"),
+        ("pause", ["1_day"]),
+        ("paused_until", "soon"),
+    ],
+)
+async def test_damaged_control_data_turns_the_automation_off(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    stored: dict[str, Any],
+    key: str,
+    damaged: Any,
+) -> None:
+    """Unreadable data may prevent a write, but never cause one."""
+    stored[key] = damaged
+    coordinator = await setup(hass, entry)
+    assert entry.state is ConfigEntryState.LOADED
+    assert not coordinator.enabled
+    await switch(hass, entry, "turn_on")
+    await press(hass, entry)
+    assert pump.writes == []
+    assert value(hass, entry, "last_result") == "locked"
+
+
+async def test_missing_control_data(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    hass_storage: dict[str, Any],
+) -> None:
+    """An empty store is no reason to write."""
+    hass_storage[DOMAIN] = {"version": 1, "data": ["nothing"]}
+    coordinator = await setup(hass, entry)
+    assert not coordinator.enabled
+    await switch(hass, entry, "turn_on")
+    await press(hass, entry)
+    assert pump.writes == []
+
+
+@pytest.mark.parametrize(
+    ("path", "damaged"),
+    [
+        (("tracker",), None),
+        (("tracker", "since"), "2026-12-16T09:00:00"),
+        (("tracker", "last_count"), "many"),
+        (("tracker", "starts"), [["never", 1, "cold"], ["x"]]),
+        (("tracker", "defrost_active"), "yes"),
+        (("zones",), []),
+        (("zones", "sources"), 5),
+        (("zones", "buckets"), [{"key": [-300, 0], "seconds": None}, {"key": 1}, 7]),
+        (("zones", "buckets"), [[10**30, 0, 1.0], [-300, 10**30, 1.0], [-300, "a"]]),
+        (("zones", "buckets"), [{"key": [-300, 0], "gm_min": -(10**20)}]),
+        (("monitor",), []),
+        (("monitor", "days"), {"2026-12-15": {"values": {"room": None}}, "x": 1}),
+        (("monitor", "cop"), [["2026-12", 0, 5, 1.0, 1.0], ["never", 0, "a", 1, 1]]),
+        (("monitor", "defrosts"), [["2026-12-16T09:00:00", 1.0, 1.0], None]),
+        (("monitor", "changes"), [{"time": "x"}, "text"]),
+        (("monitor", "legionella"), "never"),
+        (("monitor", "charging_source"), 5),
+        (("last_check",), "never"),
+        (("last_result",), "perfect"),
+        (("last_result",), ["changed"]),
+    ],
+)
+async def test_damaged_evaluation_is_left_out(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    stored: dict[str, Any],
+    path: tuple[str, ...],
+    damaged: Any,
+) -> None:
+    """The integration starts, keeps the lock and goes on saving."""
+    target = stored
+    for key in path[:-1]:
+        target = target[key]
+    target[path[-1]] = damaged
+    coordinator = await setup(hass, entry)
+    assert entry.state is ConfigEntryState.LOADED
+    assert coordinator.enabled
+    json_bytes(coordinator._stored_data())
+    await press(hass, entry)
+    assert value(hass, entry, "last_result") == "locked"
+    assert pump.writes == []
+
+
+# --- Saving and timing --------------------------------------------------------
+
+
+@pytest.mark.parametrize("lost", ["ignored", "unreadable"])
+async def test_no_write_if_the_lock_cannot_be_saved(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    hass_storage: dict[str, Any],
+    lost: str,
+) -> None:
+    """Home Assistant only logs a full disk. Then nothing may be written."""
+    calls = async_mock_service(hass, "notify", "phone")
+    with_options(
+        hass,
+        entry,
+        notify_actions=[
+            {"action": "notify.phone", "data": {"message": "{{ message }}"}}
+        ],
+    )
+    coordinator = await setup(hass, entry)
+    await switch(hass, entry, "turn_on")
+    if lost == "ignored":
+        broken = patch.object(Store, "_async_write_data")
+    else:
+        broken = patch.object(Store, "async_load", side_effect=OSError)
+    with broken:
+        await press(hass, entry)
+    assert pump.writes == []
+    assert value(hass, entry, "last_result") == "not_saved"
+    assert value(hass, entry, "writes") == "18"
+    assert coordinator.last_attempt is None
+    assert coordinator._monitor.changes == []
+    assert "Sperrzeit nicht speichern" in calls[0].data["message"]
+    assert "Sperrzeit nicht speichern" in coordinator.data.summary_text
+
+    await press(hass, entry)
+    assert pump.writes == [-220]
+
+
+@pytest.mark.parametrize(
+    ("service", "data", "result"),
+    [("switch", {}, "disabled"), ("select", {"option": "1_day"}, "paused")],
+)
+async def test_turned_off_while_the_lock_is_saved(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    service: str,
+    data: dict[str, Any],
+    result: str,
+) -> None:
+    """The last moment to stop is right before the command."""
+    coordinator = await setup(hass, entry)
+    await switch(hass, entry, "turn_on")
+    original = coordinator._async_lock_saved
+
+    async def interrupted() -> bool:
+        """Turn off or pause while the lock is being saved."""
+        saved = await original()
+        if service == "switch":
+            await coordinator.async_set_enabled(enabled=False)
+        else:
+            await coordinator.async_set_pause(data["option"])
+        return saved
+
+    with patch.object(coordinator, "_async_lock_saved", interrupted):
+        await press(hass, entry)
+    assert pump.writes == []
+    assert value(hass, entry, "last_result") == result
+    assert value(hass, entry, "writes") == "18"
+    assert coordinator.last_attempt is None
+
+
+async def test_endless_notification_does_not_block_the_checks(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """The check is over as soon as the heat pump has confirmed."""
+    started = asyncio.Event()
+
+    async def endless(_call: ServiceCall) -> None:
+        """Never finish."""
+        started.set()
+        await asyncio.Event().wait()
+
+    hass.services.async_register("notify", "phone", endless)
+    with_options(hass, entry, notify_actions=[{"action": "notify.phone"}])
+    coordinator = await setup(hass, entry)
+    await switch(hass, entry, "turn_on")
+    assert coordinator.async_start_check()
+    await started.wait()
+    await coordinator._check_task
+    assert pump.writes == [-220]
+    assert coordinator.async_start_check()
+    await coordinator._check_task
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_restarts_while_waiting_count_as_errors(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """The automation turns itself off, also if a restart always comes first."""
+    pump.confirms = False
+    await setup(hass, entry)
+    await switch(hass, entry, "turn_on")
+    for errors in (1, 2):
+        coordinator = entry.runtime_data
+        assert coordinator.async_start_check()
+        await run_until_waiting(coordinator)
+        coordinator = await restart(hass, entry)
+        assert coordinator.errors == errors
+        assert coordinator._monitor.changes[-1]["result"] == "not_confirmed"
+        freezer.tick(timedelta(hours=12))
+        pump.poll()
+    assert not coordinator.enabled
+    assert value(hass, entry, "last_result") == "self_disabled"
+    assert ir.async_get(hass).async_get_issue(DOMAIN, "self_disabled")
+    assert pump.writes == [-220, -220]
+
+
+async def test_confirmed_during_the_restart(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """If the heat pump reports the value after the restart, all is fine."""
+    pump.confirms = False
+    coordinator = await setup(hass, entry)
+    await switch(hass, entry, "turn_on")
+    assert coordinator.async_start_check()
+    await run_until_waiting(coordinator)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    pump.set("start_value", -220.0)
+    coordinator = await setup(hass, entry)
+    assert coordinator.errors == 0
+    assert value(hass, entry, "last_result") == "changed"
+    assert coordinator._monitor.changes[-1]["result"] == "changed"
+    assert coordinator.last_attempt is not None
+
+
+async def test_interrupted_write_without_a_log_entry(
+    hass: HomeAssistant, entry: MockConfigEntry, stored: dict[str, Any]
+) -> None:
+    """The log of changes can be damaged as well."""
+    stored.update(last_result="waiting", errors=1)
+    stored["monitor"]["changes"] = []
+    coordinator = await setup(hass, entry)
+    assert not coordinator.enabled
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, "self_disabled")
+    assert issue is not None
+    assert issue.translation_placeholders is not None
+    assert issue.translation_placeholders["target"] == "?"
+
+
+def test_state_without_a_number() -> None:
+    """A text is no reading."""
+    assert NibeGmCoordinator._plausible("flow", State("sensor.a", "text")) is None
