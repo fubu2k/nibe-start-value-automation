@@ -6,7 +6,7 @@
 
 A custom integration for NIBE heat pumps with myUplink. It adjusts one setting of the heat pump, the compressor start value (menu 4.9.3), to the outdoor temperature. A ready-made dashboard is included.
 
-In a German Home Assistant, the integration is called "NIBE Startwert-Automatik".
+In a German Home Assistant, the integration is called "NIBE Startwert-Automatik". There is also a [page with pictures in German](docs/bilder.md).
 
 [![Open in the Marketplace](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=fubu2k&repository=nibe-start-value-automation&category=integration)
 [![Set up the integration](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=nibe_gm)
