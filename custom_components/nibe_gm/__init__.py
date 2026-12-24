@@ -41,6 +41,7 @@ from .const import (
     DOMAIN,
     ISSUE_CONFLICT,
     ISSUE_COOLING_SOURCE,
+    ISSUE_DEW_SOURCE,
     ISSUE_SELF_DISABLED,
     SERVICE_GET_DASHBOARD,
     STORAGE_KEY,
@@ -259,5 +260,10 @@ async def async_unload_entry(hass: HomeAssistant, entry: NibeGmConfigEntry) -> b
 async def async_remove_entry(hass: HomeAssistant, entry: NibeGmConfigEntry) -> None:
     """Delete the stored data and open repair issues."""
     await Store(hass, STORAGE_VERSION, STORAGE_KEY).async_remove()
-    for issue_id in (ISSUE_CONFLICT, ISSUE_COOLING_SOURCE, ISSUE_SELF_DISABLED):
+    for issue_id in (
+        ISSUE_CONFLICT,
+        ISSUE_COOLING_SOURCE,
+        ISSUE_DEW_SOURCE,
+        ISSUE_SELF_DISABLED,
+    ):
         ir.async_delete_issue(hass, DOMAIN, issue_id)

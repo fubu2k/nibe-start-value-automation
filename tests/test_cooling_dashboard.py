@@ -261,8 +261,11 @@ async def test_block_on_the_overview(
     config = await cooling_setup(hass, pump, entry)
     first = page(config, 0, "on")[0]["cards"]
     before = page(config, 0, "off")[0]["cards"]
-    heading, table = first[-2:]
-    assert first[:-2] == before
+    heading, hints, table = first[-3:]
+    assert first[:-3] == before
+    # Without hints, the frontend leaves the card out.
+    assert hints["show_empty"] is False
+    assert Template(hints["content"], hass).async_render(parse_result=False) == ""
     assert heading["heading"] == "Kühlung"
 
     def render() -> str:

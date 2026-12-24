@@ -791,6 +791,10 @@
     "cooling_source_missing": {
       "title": "A source for cooling is missing",
       "description": "These entities are selected as a source for cooling, but they are disabled or no longer exist:\n\n{entities}\n\nAs long as they are missing, the sensors that need them are unavailable. Enable the entities in myUplink: Settings → Devices & services → myUplink → Entities, and show the disabled ones there. If you do not need a source, clear its field in the settings of this integration under \"Cooling\". This message then disappears."
+    },
+    "dew_source_missing": {
+      "title": "A sensor for the dew point is missing",
+      "description": "These entities are selected for the dew point, but they are turned off or no longer exist:\n\n{entities}\n\nWhile one of them is missing, there is no dew point and no warning if the floor can get damp. Turn the entity on again: Settings → Devices & services → Entities, and show the disabled ones there. Or choose other sensors in the settings of this integration under \"Cooling\". If you do not need the dew point, clear both fields there. The message then disappears."
     }
   },
   "title": "NIBE Start Value Automation",
