@@ -2,7 +2,7 @@
 
 ## 1.17.0
 
-Not released yet.
+**In short:** if your heat pump can cool, the integration now shows how well that works, gives you hints with the menu numbers and suggests times for pauses. It only reads for this. If your heat pump does not cool, almost nothing changes for you.
 
 - **New: the integration notices when your heat pump cools.** Some NIBE heat pumps can cool through the underfloor heating. Four new entities show it:
   - *Cooling running*: on while the heat pump cools. myUplink reports this with the priority 60. As a second way, it also counts if the compressor runs and the water to the floor is at least 0.5 K colder than the water coming back, for 3 minutes. Hot water and defrosts do not count, and this second way only applies while the average outdoor temperature is above the heating stop.
@@ -38,7 +38,7 @@ Not released yet.
   - several warm days without any cooling. Cooling has to be released once by the installer.
   - The runs are only rated after 10 cooling runs within 7 days. While nothing is wrong, nothing is shown. The thresholds are our own values, except for the minimum water flow. [All thresholds and sources](docs/guide.md#hints-for-cooling).
   - The hints never name times for the cooling schedule. They point to the card on the page *History*. The traffic light for heating does not change.
-- **New: a hint under *Settings → Repairs* if a sensor for the dew point is missing.** If a selected sensor is turned off or gone, Home Assistant names it. Until now, the cards just disappeared.
+- **New: a hint under *Settings → Repairs* if a sensor for the dew point is missing.** If a selected sensor is turned off or gone, Home Assistant names it.
 - **New topic *Cooling* on the page *Details*** with every reading and a short explanation. It is there all year round.
 - New sensor *Minimum supply temperature for cooling*. It only repeats the value from your settings, because a chart needs an entity to draw a line.
 - **Changed while cooling is evaluated: cooling starts are no longer cold starts.** Until now, every start for cooling counted as a cold start. That made *Cold starts per day*, *Cold starts per year* and *Runtime per cold start* look worse in summer than your heating really is. Now they have their own counter, and the runtime of the cooling runs is left out of *Runtime per cold start*. On a warm day, a new start can wait up to 10 minutes until the integration knows whether it belongs to cooling. Starts counted before the update keep their kind.
