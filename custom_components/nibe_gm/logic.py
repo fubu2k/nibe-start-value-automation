@@ -9,6 +9,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from enum import StrEnum
+import math
 from typing import Any, Self
 
 from .const import (
@@ -45,6 +46,8 @@ from .const import (
     CONF_T_HIGH,
     CONF_T_LOW,
     DEFAULT_OPTIONS,
+    DEFAULT_READING_LIMITS,
+    READING_LIMITS,
     TIME_KEYS,
 )
 
@@ -75,6 +78,7 @@ class CheckResult(StrEnum):
     WAITING = "waiting"
     CHANGED = "changed"
     NOT_CONFIRMED = "not_confirmed"
+    NOT_SAVED = "not_saved"
     SELF_DISABLED = "self_disabled"
 
 
@@ -114,7 +118,7 @@ class Settings:
     @classmethod
     def from_options(cls, options: Mapping[str, Any]) -> Self:
         """Build settings from config entry options, filling in defaults."""
-        values: dict[str, Any] = {**DEFAULT_OPTIONS, **options}
+        values: dict[str, Any] = {**DEFAULT_OPTIONS, **repaired(options)}
         if CONF_ALERTS not in options:
             # Setups from before version 1.6 never saved their choice. Messages
             # that were added later stay off for them until they are selected.
@@ -159,15 +163,64 @@ class Settings:
         )
 
 
+def is_nan_or_inf(value: object) -> bool:
+    """Return whether a value is a number that nobody can calculate with."""
+    return isinstance(value, float) and not math.isfinite(value)
+
+
+def repaired(options: Mapping[str, Any]) -> dict[str, Any]:
+    """Return the options with defaults for saved values that are no numbers.
+
+    Up to version 1.17.0 a slider accepted "not a number". It was saved as an
+    empty value. If the default does not fit the other values of the user, the
+    whole group gets its defaults, so that no order is turned around.
+    """
+    broken = {
+        key
+        for key, value in options.items()
+        if DEFAULT_OPTIONS.get(key) is not None
+        and (value is None or is_nan_or_inf(value))
+    }
+    result = {**options, **{key: DEFAULT_OPTIONS[key] for key in broken}}
+    values: dict[str, Any] = {**DEFAULT_OPTIONS, **result}
+    for keys, fits in ((_STAGES, _stages_fit), (_THRESHOLDS, _thresholds_fit)):
+        if broken.intersection(keys) and not fits(
+            *(float(values[key]) for key in keys)
+        ):
+            result.update({key: DEFAULT_OPTIONS[key] for key in keys})
+    return result
+
+
+_STAGES = (CONF_STAGE_WARM, CONF_STAGE_MILD, CONF_STAGE_COLD)
+_THRESHOLDS = (CONF_T_HIGH, CONF_T_LOW, CONF_HYSTERESIS)
+
+
+def _stages_fit(warm: float, mild: float, cold: float) -> bool:
+    """Return whether the start values ascend."""
+    return warm < mild < cold
+
+
+def _thresholds_fit(high: float, low: float, hysteresis: float) -> bool:
+    """Return whether the buffers leave room for the middle stage."""
+    return high - low > 2 * hysteresis
+
+
+def plausible(key: str, value: float | None) -> float | None:
+    """Return the reading of a source or None if it cannot be real."""
+    if value is None:
+        return None
+    low, high = READING_LIMITS.get(key, DEFAULT_READING_LIMITS)
+    return value if low <= value <= high else None
+
+
 def stage_errors(options: Mapping[str, Any]) -> dict[str, str]:
     """Return form errors for stages and thresholds, empty if all is fine."""
+    if any(map(is_nan_or_inf, options.values())):
+        return {"base": "not_a_number"}
     settings = Settings.from_options(options)
-    warm, mild, cold = settings.stages
-    high, low = settings.thresholds
-    if not warm < mild < cold:
+    if not _stages_fit(*settings.stages):
         return {"base": "stages_not_ascending"}
-    # Overlapping hysteresis bands would leave no room for the middle stage.
-    if high - low <= 2 * settings.hysteresis:
+    if not _thresholds_fit(*settings.thresholds, settings.hysteresis):
         return {"base": "thresholds_too_close"}
     return {}
 
@@ -256,6 +309,8 @@ class Snapshot:
     alarm: bool = False
     stale: bool = False
     blocked: bool = False
+    # False if a selected sensor for the alarm or the utility lock says nothing
+    protection_known: bool = True
 
     @property
     def forecast_decides(self) -> bool:
@@ -315,11 +370,13 @@ def _first_blocker(
     assert snap.defrost is not None
 
     # The target stays visible, but nothing is written while the readings are
-    # old, the heat pump reports an alarm or the utility locks it.
+    # old, the heat pump reports an alarm or the utility locks it. The same
+    # applies while a selected sensor for one of them does not say anything.
     for flag, result in (
         (snap.stale, CheckResult.STALE),
         (snap.alarm, CheckResult.ALARM),
         (snap.blocked, CheckResult.BLOCKED),
+        (not snap.protection_known, CheckResult.MISSING_DATA),
     ):
         if flag:
             return result

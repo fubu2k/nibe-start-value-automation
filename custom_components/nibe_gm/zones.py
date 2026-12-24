@@ -13,6 +13,7 @@ import math
 from typing import Any, Self
 
 from .const import (
+    BUCKETS_MAX,
     CONF_ADD_HEAT,
     CONF_COMPRESSOR_STATUS,
     CONF_DEFROST,
@@ -28,8 +29,14 @@ from .const import (
     CONF_ROOM,
     CONF_START_VALUE,
     DEFAULT_HIGH_OUTPUT_FROM,
+    READING_LIMITS,
 )
-from .history import MAX_ENERGY_STEP, CompressorTracker
+from .history import (
+    MAX_ENERGY_STEP,
+    CompressorTracker,
+    restore_items,
+    stored_number,
+)
 from .monitor import Monitor
 
 TEMPERATURE_BAND = 3
@@ -177,7 +184,12 @@ class ZoneEvaluation:
         seconds = (now - previous).total_seconds()
         heating = round(priority) == 30
         band = math.floor(outdoor / TEMPERATURE_BAND) * TEMPERATURE_BAND
-        bucket = self.buckets.setdefault((round(value), band), Bucket())
+        key = (round(value), band)
+        if key not in self.buckets and len(self.buckets) >= BUCKETS_MAX:
+            # Real values never reach this, only readings that jump around.
+            self.pending.clear()
+            return
+        bucket = self.buckets.setdefault(key, Bucket())
         bucket.seconds += seconds
         bucket.outdoor += seconds * outdoor
         if heating and frequency > 0:
@@ -272,16 +284,39 @@ class ZoneEvaluation:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Self:
-        """Restore from the stored representation, also from version 1.2."""
-        buckets: dict[tuple[int, int], Bucket] = {}
-        for item in data["buckets"]:
-            if isinstance(item, list):
-                value, band, *sums = item
-                buckets[value, band] = Bucket(*sums)
-            else:
-                value, band = item.pop("key")
-                buckets[value, band] = Bucket(**item)
-        return cls(buckets=buckets, sources=data.get("sources", ""))
+        """Restore from the stored representation, also from version 1.2.
+
+        Damaged entries are left out.
+        """
+        buckets = restore_items("start values", data["buckets"], _restore_bucket)
+        sources = data.get("sources", "")
+        return cls(
+            buckets=dict(buckets[:BUCKETS_MAX]),
+            sources=sources if isinstance(sources, str) else "",
+        )
+
+
+def _restore_bucket(
+    item: list[Any] | dict[str, Any],
+) -> tuple[tuple[int, int], Bucket]:
+    """Convert one stored bucket or raise an error."""
+    if isinstance(item, list):
+        value, band, *sums = item
+        bucket = Bucket(*sums)
+    else:
+        value, band = item["key"]
+        bucket = Bucket(**{key: part for key, part in item.items() if key != "key"})
+    for part in fields(bucket):
+        number = getattr(bucket, part.name)
+        if number is not None or part.name != "gm_min":
+            stored_number(number)
+    limits = READING_LIMITS
+    if bucket.gm_min is not None:
+        stored_number(bucket.gm_min, limits[CONF_DEGREE_MINUTES][1])
+    stored_number(value, limits[CONF_START_VALUE][1])
+    # The lowest band begins just below the lowest temperature.
+    stored_number(band, limits[CONF_OUTDOOR][1])
+    return (int(value), int(band)), bucket
 
 
 def replay(

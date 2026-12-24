@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import time, timedelta
+from types import SimpleNamespace
 from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
@@ -12,13 +13,18 @@ from pytest_homeassistant.common import (
     async_fire_time_changed,
 )
 
+from homeassistant.components.automation import DOMAIN as AUTOMATION_DOMAIN
 from homeassistant.config_entries import SOURCE_USER
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.setup import async_setup_component
 
 from custom_components.nibe_gm.const import DEFAULT_OPTIONS, DOMAIN
-from custom_components.nibe_gm.migration import _clean, _from_inline
+from custom_components.nibe_gm.migration import (
+    _clean,
+    _from_inline,
+    async_import_settings,
+)
 
 from .conftest import ENTITIES, START, HeatPump
 from .test_control import entity_id, setup, switch
@@ -165,3 +171,29 @@ async def test_change_times_and_lock(
     await hass.async_block_till_done(wait_background_tasks=True)
     assert pump.writes == [-220]
     assert entry.runtime_data.settings.lock == timedelta(hours=5)
+
+
+@pytest.mark.parametrize("counter", ["inf", "nan", "1e30", "-1", "text"])
+async def test_broken_write_counter(
+    hass: HomeAssistant, pump: HeatPump, counter: str
+) -> None:
+    """The settings are taken over, only the counter is left out."""
+    hass.states.async_set("counter.writes", counter)
+    old = SimpleNamespace(
+        entity_id="automation.old",
+        raw_config=None,
+        raw_blueprint_inputs={
+            "use_blueprint": {
+                "input": {
+                    "start_value": START,
+                    "write_counter": "counter.writes",
+                    "lock_hours": 12,
+                }
+            }
+        },
+    )
+    hass.data[AUTOMATION_DOMAIN] = SimpleNamespace(entities=[old])
+    imported = async_import_settings(hass, START)
+    assert imported is not None
+    assert imported.options["lock_hours"] == 12
+    assert imported.writes is None

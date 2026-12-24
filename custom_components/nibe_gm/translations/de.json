@@ -126,6 +126,7 @@
     },
     "error": {
       "entity_missing": "Diese Entität gibt es nicht oder sie ist deaktiviert.",
+      "not_a_number": "Bitte gib eine Zahl ein.",
       "stages_not_ascending": "Die Startwerte müssen aufsteigen, zum Beispiel −300, −220, −150.",
       "thresholds_too_close": "Die Schwellen liegen zu nah beieinander. Ihr Abstand muss größer sein als der doppelte Puffer."
     },
@@ -328,6 +329,7 @@
       }
     },
     "error": {
+      "not_a_number": "Bitte gib eine Zahl ein.",
       "stages_not_ascending": "Die Startwerte müssen aufsteigen, zum Beispiel −300, −220, −150.",
       "thresholds_too_close": "Die Schwellen liegen zu nah beieinander. Ihr Abstand muss größer sein als der doppelte Puffer.",
       "invalid_actions": "Home Assistant kann diese Aktionen nicht lesen. Prüfe Schreibweise und Einrückung.",
@@ -457,6 +459,7 @@
           "blocked": "Sperrzeit des Netzbetreibers, keine Änderung",
           "changed": "Startwert geändert",
           "not_confirmed": "Wärmepumpe hat die Änderung nicht bestätigt",
+          "not_saved": "Sperrzeit ließ sich nicht speichern, nichts geschrieben",
           "self_disabled": "Nach Fehlern selbst abgeschaltet"
         }
       },
@@ -483,6 +486,7 @@
           "blocked": "Sperrzeit des Netzbetreibers, keine Änderung",
           "changed": "Startwert geändert",
           "not_confirmed": "Wärmepumpe hat die Änderung nicht bestätigt",
+          "not_saved": "Sperrzeit ließ sich nicht speichern, nichts geschrieben",
           "self_disabled": "Nach Fehlern selbst abgeschaltet"
         }
       },
@@ -766,6 +770,9 @@
     }
   },
   "exceptions": {
+    "not_a_number": {
+      "message": "Bitte gib eine Zahl ein."
+    },
     "stages_not_ascending": {
       "message": "Die Startwerte müssen aufsteigen, zum Beispiel −300, −220, −150."
     },

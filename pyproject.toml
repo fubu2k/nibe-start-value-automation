@@ -42,6 +42,7 @@ asyncio_default_fixture_loop_scope = "function"
 # Home Assistant has to set up its httpx alias before respx is imported.
 addopts = "-p no:respx"
 testpaths = ["tests"]
+markers = ["cooldown: keeps the pause between two recalculations"]
 
 [tool.coverage.report]
 fail_under = 97

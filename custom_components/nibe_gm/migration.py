@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from datetime import time
 import json
 import logging
+import math
 import re
 from typing import Any
 
@@ -35,6 +36,7 @@ from .const import (
     T_HIGH_RANGE,
     T_LOW_RANGE,
     TIME_KEYS,
+    WRITES_MAX,
 )
 from .logic import stage_errors
 
@@ -72,11 +74,12 @@ class Imported:
 
 
 def _number(value: Any) -> float | None:
-    """Return a number or None."""
+    """Return a finite number or None."""
     try:
-        return float(value)
-    except TypeError, ValueError:
+        number = float(value)
+    except TypeError, ValueError, OverflowError:
         return None
+    return number if math.isfinite(number) else None
 
 
 def _time(value: Any) -> str | None:
@@ -198,6 +201,10 @@ def async_import_settings(hass: HomeAssistant, start_value: str) -> Imported | N
         writes = None
         if isinstance(counter, str) and (state := hass.states.get(counter)):
             number = _number(state.state)
-            writes = int(number) if number is not None and number >= 0 else None
+            writes = (
+                int(number)
+                if number is not None and 0 <= number <= WRITES_MAX
+                else None
+            )
         return Imported(automation.entity_id, options, writes)
     return None

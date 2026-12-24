@@ -126,6 +126,7 @@
     },
     "error": {
       "entity_missing": "This entity does not exist or is disabled.",
+      "not_a_number": "Please enter a number.",
       "stages_not_ascending": "The start values must ascend, for example −300, −220, −150.",
       "thresholds_too_close": "The thresholds are too close together. The gap must be more than twice the buffer."
     },
@@ -328,6 +329,7 @@
       }
     },
     "error": {
+      "not_a_number": "Please enter a number.",
       "stages_not_ascending": "The start values must ascend, for example −300, −220, −150.",
       "thresholds_too_close": "The thresholds are too close together. The gap must be more than twice the buffer.",
       "invalid_actions": "Home Assistant cannot read these actions. Check the spelling and the indentation.",
@@ -457,6 +459,7 @@
           "blocked": "Utility lock, no change",
           "changed": "Start value changed",
           "not_confirmed": "Heat pump did not confirm",
+          "not_saved": "Lock time could not be saved, nothing written",
           "self_disabled": "Turned itself off after errors"
         }
       },
@@ -483,6 +486,7 @@
           "blocked": "Utility lock, no change",
           "changed": "Start value changed",
           "not_confirmed": "Heat pump did not confirm",
+          "not_saved": "Lock time could not be saved, nothing written",
           "self_disabled": "Turned itself off after errors"
         }
       },
@@ -766,6 +770,9 @@
     }
   },
   "exceptions": {
+    "not_a_number": {
+      "message": "Please enter a number."
+    },
     "stages_not_ascending": {
       "message": "The start values must ascend, for example −300, −220, −150."
     },

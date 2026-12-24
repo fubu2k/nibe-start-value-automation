@@ -12,6 +12,7 @@ from pytest_homeassistant.common import MockConfigEntry
 
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import HomeAssistant, ServiceCall, callback
+from homeassistant.helpers.debounce import Debouncer
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
@@ -119,6 +120,21 @@ def _custom_integrations(request: pytest.FixtureRequest) -> None:
     if "recorder_mock" in request.fixturenames:
         request.getfixturevalue("recorder_mock")
     request.getfixturevalue("enable_custom_integrations")
+
+
+@pytest.fixture(autouse=True)
+def _no_cooldown(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Recalculate right after every reading, so that no test has to wait.
+
+    Tests of the cooldown itself have the marker "cooldown".
+    """
+    if "cooldown" in request.keywords:
+        return
+    monkeypatch.setattr(
+        Debouncer, "async_schedule_call", lambda self: self.function and self.function()
+    )
 
 
 @pytest.fixture(autouse=True)
