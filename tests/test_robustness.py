@@ -291,6 +291,31 @@ def test_nan_that_was_saved_before() -> None:
     }
 
 
+def test_defaults_that_do_not_fit() -> None:
+    """A single default must not turn the order of the thresholds around."""
+    options = {**DEFAULT_OPTIONS, "t_high": None, "t_low": 6.0, "stage_warm": -400}
+    settings = Settings.from_options(options)
+    assert settings.thresholds == (5.0, 2.0)
+    assert settings.stages[0] == -400
+    fitting = Settings.from_options({**options, "t_low": 1.0})
+    assert fitting.thresholds == (5.0, 1.0)
+    # Without a broken value, nothing is replaced behind the back of the user.
+    options = {**DEFAULT_OPTIONS, "t_high": 5.0, "t_low": 6.0}
+    assert stage_errors(options) == {"base": "thresholds_too_close"}
+
+
+async def test_slider_repairs_a_broken_neighbour(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """After a broken value, the sliders work again and save real numbers."""
+    with_options(hass, entry, t_high=None, t_low=6.0)
+    coordinator = await setup(hass, entry)
+    coordinator.async_change_setting("t_low", 1.0)
+    assert entry.options["t_high"] == 5.0
+    assert entry.options["t_low"] == 1.0
+    assert coordinator.settings.thresholds == (5.0, 1.0)
+
+
 # --- Sensors for the alarm and the utility lock --------------------------------
 
 
@@ -575,6 +600,10 @@ async def test_no_write_if_the_lock_cannot_be_saved(
     assert coordinator._monitor.changes == []
     assert "Sperrzeit nicht speichern" in calls[0].data["message"]
     assert "Sperrzeit nicht speichern" in coordinator.data.summary_text
+    # Later, the alarm and a turned off automation are more important.
+    await switch(hass, entry, "turn_off")
+    assert "Sperrzeit nicht speichern" not in coordinator.data.summary_text
+    await switch(hass, entry, "turn_on")
 
     await press(hass, entry)
     assert pump.writes == [-220]
@@ -638,6 +667,15 @@ async def test_endless_notification_does_not_block_the_checks(
     assert await hass.config_entries.async_unload(entry.entry_id)
 
 
+async def after_timeout(
+    coordinator: NibeGmCoordinator, freezer: FrozenDateTimeFactory
+) -> None:
+    """Let the time for the confirmation run out."""
+    await run_until_waiting(coordinator)
+    freezer.tick(timedelta(minutes=5, seconds=1))
+    await coordinator._check_task
+
+
 async def test_restarts_while_waiting_count_as_errors(
     hass: HomeAssistant,
     pump: HeatPump,
@@ -652,7 +690,13 @@ async def test_restarts_while_waiting_count_as_errors(
         coordinator = entry.runtime_data
         assert coordinator.async_start_check()
         await run_until_waiting(coordinator)
+        # Several restarts in a row still count as one error.
+        await restart(hass, entry)
         coordinator = await restart(hass, entry)
+        assert value(hass, entry, "last_result") == "waiting"
+        assert coordinator.errors == errors - 1
+        assert not coordinator.async_start_check()
+        await after_timeout(coordinator, freezer)
         assert coordinator.errors == errors
         assert coordinator._monitor.changes[-1]["result"] == "not_confirmed"
         freezer.tick(timedelta(hours=12))
@@ -663,36 +707,81 @@ async def test_restarts_while_waiting_count_as_errors(
     assert pump.writes == [-220, -220]
 
 
-async def test_confirmed_during_the_restart(
-    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+@pytest.mark.parametrize("first", ["unavailable", "-300.0", "-220.0"])
+async def test_confirmed_after_the_restart(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry, first: str
 ) -> None:
-    """If the heat pump reports the value after the restart, all is fine."""
+    """After a start, myUplink may need a moment to report the new value."""
     pump.confirms = False
     coordinator = await setup(hass, entry)
     await switch(hass, entry, "turn_on")
     assert coordinator.async_start_check()
     await run_until_waiting(coordinator)
     assert await hass.config_entries.async_unload(entry.entry_id)
-    pump.set("start_value", -220.0)
+    pump.set("start_value", first)
     coordinator = await setup(hass, entry)
+    pump.set("start_value", -220.0)
+    await coordinator._check_task
     assert coordinator.errors == 0
     assert value(hass, entry, "last_result") == "changed"
     assert coordinator._monitor.changes[-1]["result"] == "changed"
     assert coordinator.last_attempt is not None
+    assert coordinator.enabled
 
 
-async def test_interrupted_write_without_a_log_entry(
-    hass: HomeAssistant, entry: MockConfigEntry, stored: dict[str, Any]
+@pytest.mark.parametrize("older", [True, False])
+async def test_interrupted_write_without_its_log_entry(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    stored: dict[str, Any],
+    older: bool,
 ) -> None:
-    """The log of changes can be damaged as well."""
-    stored.update(last_result="waiting", errors=1)
-    stored["monitor"]["changes"] = []
+    """An older entry with the same target must not count as a confirmation."""
+    pump.set("start_value", -220.0)
+    stored.update(
+        last_result="waiting", errors=1, last_attempt="2026-12-16T09:20:00+00:00"
+    )
+    if not older:
+        stored["monitor"]["changes"] = []
     coordinator = await setup(hass, entry)
+    await after_timeout(coordinator, freezer)
     assert not coordinator.enabled
     issue = ir.async_get(hass).async_get_issue(DOMAIN, "self_disabled")
     assert issue is not None
     assert issue.translation_placeholders is not None
     assert issue.translation_placeholders["target"] == "?"
+    assert [item["result"] for item in coordinator._monitor.changes] == (
+        ["changed"] if older else []
+    )
+
+
+@pytest.mark.cooldown
+async def test_start_after_cooling_is_a_cold_start(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """The kind of a start must not wait for the next recalculation."""
+    with_options(hass, entry, cooling="on")
+    pump.set("priority", 60)
+    pump.set("frequency", 40)
+    pump.set("compressor_status", 60)
+    coordinator = await setup(hass, entry)
+    await minutes(hass, pump, entry, freezer, 2)
+    assert coordinator._runs.running
+    # One poll: the first value uses up the immediate recalculation.
+    pump.set("degree_minutes", "-51")
+    pump.set("priority", 20)
+    pump.set("frequency", 0)
+    pump.set("compressor_status", 20)
+    pump.set("number_of_starts", 21946)
+    await hass.async_block_till_done()
+    assert not coordinator._runs.running
+    assert coordinator._tracker.starts[-1][2] != "cooling"
+    assert await hass.config_entries.async_unload(entry.entry_id)
 
 
 def test_state_without_a_number() -> None:

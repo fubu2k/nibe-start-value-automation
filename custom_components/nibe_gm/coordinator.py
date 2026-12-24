@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable, Iterable
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from enum import StrEnum
@@ -203,6 +203,7 @@ from .logic import (
     evaluate,
     expected_temperature,
     plausible,
+    repaired,
     stage_errors,
 )
 from .monitor import MAX_GAP, CoolingTick, Day, MildDefrosts, Monitor, band_of
@@ -478,8 +479,6 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         self._script: Script | None = None
         self._busy = False
         self._check_task: asyncio.Task[None] | None = None
-        # Home Assistant was stopped while a write waited for its confirmation.
-        self._interrupted = False
         # Many readings arrive at the same moment. One recalculation is enough.
         self._refresh: Debouncer[None] = Debouncer(
             hass,
@@ -653,8 +652,12 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         now = dt_util.utcnow()
         for key in self.entities:
             self._process(key, None, self._state(key), now)
-        self._settle_interrupted_write()
+        self._async_start_listeners()
+        self._resume_interrupted_write()
 
+    @callback
+    def _async_start_listeners(self) -> None:
+        """Follow the readings, the clock and the check times."""
         entry = self.config_entry
         entry.async_on_unload(self._refresh.async_shutdown)
         keys = self._listened()
@@ -664,7 +667,13 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             """Process a new reading."""
             new_state = event.data["new_state"]
             timestamp = new_state.last_updated if new_state else dt_util.utcnow()
-            for key in keys[event.data["entity_id"]]:
+            affected = keys[event.data["entity_id"]]
+            if self.evaluates_cooling and CONF_NUMBER_OF_STARTS in affected:
+                # The kind of a start depends on whether a cooling run is going
+                # on. The recalculation that finds out may still be waiting.
+                now = dt_util.utcnow()
+                self._cooling(now, self._snapshot(now))
+            for key in affected:
                 self._process(key, event.data["old_state"], new_state, timestamp)
             self._refresh.async_schedule_call()
 
@@ -826,32 +835,6 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         self.last_check = moment("last_check")
         result = stored.get("last_result")
         self.last_result = CheckResult(result) if result in list(CheckResult) else None
-        self._interrupted = self.last_result is CheckResult.WAITING
-
-    def _settle_interrupted_write(self) -> None:
-        """Rate a write that was waiting when Home Assistant was stopped.
-
-        It counts as an error unless the heat pump reports the value. Otherwise
-        repeated errors would go unnoticed if a restart always came in between.
-        """
-        if not self._interrupted:
-            return
-        self._interrupted = False
-        change = self._monitor.changes[-1] if self._monitor.changes else None
-        target = change["to"] if change else None
-        if target is not None and self.number(CONF_START_VALUE) == target:
-            self._rate_write(CheckResult.CHANGED)
-            return
-        self._rate_write(CheckResult.NOT_CONFIRMED)
-        if self.enabled and self.errors >= self.settings.max_errors:
-            self._turn_off_after_errors(target)
-
-    def _rate_write(self, result: CheckResult) -> None:
-        """Remember whether the last write was confirmed."""
-        self.errors = 0 if result is CheckResult.CHANGED else self.errors + 1
-        self.last_result = result
-        if self._monitor.changes:
-            self._monitor.changes[-1]["result"] = result
 
     @callback
     def _stored_data(self) -> dict[str, Any]:
@@ -2364,7 +2347,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
 
         The options stay the only source, so form and sliders always agree.
         """
-        options = {**self.config_entry.options, key: value}
+        options = {**repaired(self.config_entry.options), key: value}
         if errors := stage_errors(options):
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key=errors["base"]
@@ -2416,9 +2399,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
                 "Check finished: %s (target %s)", self.last_result, evaluation.target
             )
         finally:
-            self._busy = False
-            self._store.async_delay_save(self._stored_data, STORAGE_SAVE_DELAY)
-            self.async_refresh_data()
+            self._finish_check()
 
     async def _async_write(self, snapshot: Snapshot, evaluation: Evaluation) -> None:
         """Send exactly one write command and wait for the confirmation."""
@@ -2456,8 +2437,10 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             return
         self.async_refresh_data()
 
-        if await self._async_set_and_confirm(target):
-            self._rate_write(CheckResult.CHANGED)
+        if await self._async_confirmed(
+            target, partial(self._async_set_start_value, target)
+        ):
+            self._rate_write(CheckResult.CHANGED, self._monitor.changes[-1])
             reason = self.texts(
                 f"Außentemperatur 6-h-Mittel {snapshot.mean:.1f} °C",
                 f"outdoor temperature 6 h average {snapshot.mean:.1f} °C",
@@ -2482,8 +2465,22 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             )
             return
 
-        self._rate_write(CheckResult.NOT_CONFIRMED)
+        await self._async_report_failure(target, self._monitor.changes[-1])
+
+    def _rate_write(self, result: CheckResult, change: dict[str, Any] | None) -> None:
+        """Remember whether a write was confirmed, also in its log entry."""
+        self.errors = 0 if result is CheckResult.CHANGED else self.errors + 1
+        self.last_result = result
+        if change is not None:
+            change["result"] = result
+
+    async def _async_report_failure(
+        self, target: int | None, change: dict[str, Any] | None
+    ) -> None:
+        """Count a write that was not confirmed and stop after too many."""
+        self._rate_write(CheckResult.NOT_CONFIRMED, change)
         reported = self._reported_start_value()
+        shown = "?" if target is None else str(target)
         max_errors = self.settings.max_errors
         if self.errors < max_errors:
             self._send(
@@ -2492,10 +2489,10 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
                     "⚠️ Nibe: start value NOT confirmed",
                 ),
                 self.texts(
-                    f"Soll {target} GM, Wärmepumpe meldet weiter {reported}. "
+                    f"Soll {shown} GM, Wärmepumpe meldet weiter {reported}. "
                     f"Fehler {self.errors} von {max_errors}. Kein erneuter Versuch vor "
                     "Ablauf der Sperrzeit – bitte in myUplink oder am Display prüfen.",
-                    f"Target {target} DM, the heat pump still reports "
+                    f"Target {shown} DM, the heat pump still reports "
                     f"{reported}. Error {self.errors} of {max_errors}. No new "
                     "attempt before the lock time is over."
                     " Please check myUplink or the display.",
@@ -2505,6 +2502,46 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
 
         self._turn_off_after_errors(target)
         await self._store.async_save(self._stored_data())
+
+    @callback
+    def _resume_interrupted_write(self) -> None:
+        """Go on waiting for a confirmation if a restart came in between.
+
+        Otherwise repeated errors would go unnoticed if a restart always came
+        first. The readings of myUplink need a moment after a start.
+        """
+        if self.last_result is not CheckResult.WAITING:
+            return
+        self._busy = True
+        self._check_task = self.config_entry.async_create_background_task(
+            self.hass, self._async_resume_write(), f"{DOMAIN} confirmation"
+        )
+
+    async def _async_resume_write(self) -> None:
+        """Wait for the confirmation of a write from before the restart."""
+        try:
+            change = self._monitor.changes[-1] if self._monitor.changes else None
+            # The entry of this write may have been damaged and left out.
+            if change is not None and (
+                self.last_attempt is None
+                or change["result"] != CheckResult.WAITING
+                or change["time"] != self.last_attempt.isoformat()
+            ):
+                change = None
+            target = None if change is None else int(change["to"])
+            if await self._async_confirmed(target):
+                self._rate_write(CheckResult.CHANGED, change)
+            else:
+                await self._async_report_failure(target, change)
+        finally:
+            self._finish_check()
+
+    @callback
+    def _finish_check(self) -> None:
+        """Allow the next check and save the result."""
+        self._busy = False
+        self._store.async_delay_save(self._stored_data, STORAGE_SAVE_DELAY)
+        self.async_refresh_data()
 
     async def _async_lock_saved(self) -> bool:
         """Return whether the lock time is really in the storage.
@@ -2579,15 +2616,40 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             ),
         )
 
-    async def _async_set_and_confirm(self, target: int) -> bool:
-        """Write the value and wait until the heat pump reports it."""
+    async def _async_set_start_value(self, target: int) -> None:
+        """Send the write command. This is the only place that writes."""
+        try:
+            await self.hass.services.async_call(
+                NUMBER_DOMAIN,
+                SERVICE_SET_VALUE,
+                {
+                    ATTR_ENTITY_ID: self.entities[CONF_START_VALUE],
+                    ATTR_VALUE: target,
+                },
+                blocking=True,
+                context=Context(),
+            )
+        except Exception as err:  # noqa: BLE001
+            # Whatever went wrong in the cloud integration: the command may have
+            # arrived anyway, so keep waiting. A missing confirmation is counted
+            # as an error afterwards.
+            _LOGGER.warning("Writing the start value failed: %s", err)
+
+    async def _async_confirmed(
+        self, target: int | None, command: Callable[[], Awaitable[None]] | None = None
+    ) -> bool:
+        """Run the command, if any, and wait until the heat pump reports the target.
+
+        Without a known target, nothing can confirm it.
+        """
         entity_id = self.entities[CONF_START_VALUE]
         confirmed = asyncio.Event()
 
         @callback
         def check_state(event: Event[EventStateChangedData]) -> None:
             """Compare the reported value with the target."""
-            if parse_number(event.data["new_state"]) == target:
+            reported = parse_number(event.data["new_state"])
+            if reported is not None and reported == target:
                 confirmed.set()
 
         unsubscribe: CALLBACK_TYPE = async_track_state_change_event(
@@ -2595,22 +2657,10 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         )
         try:
             async with asyncio.timeout(self.settings.confirm_timeout.total_seconds()):
-                try:
-                    await self.hass.services.async_call(
-                        NUMBER_DOMAIN,
-                        SERVICE_SET_VALUE,
-                        {ATTR_ENTITY_ID: entity_id, ATTR_VALUE: target},
-                        blocking=True,
-                        context=Context(),
-                    )
-                except Exception as err:  # noqa: BLE001
-                    # Whatever went wrong in the cloud integration: the command
-                    # may have arrived anyway, so keep waiting. A missing
-                    # confirmation is counted as an error afterwards.
-                    _LOGGER.warning("Writing the start value failed: %s", err)
-                if self.number(CONF_START_VALUE) == target:
-                    return True
-                await confirmed.wait()
+                if command is not None:
+                    await command()
+                if target is None or self.number(CONF_START_VALUE) != target:
+                    await confirmed.wait()
         except TimeoutError:
             return False
         finally:

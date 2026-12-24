@@ -118,16 +118,7 @@ class Settings:
     @classmethod
     def from_options(cls, options: Mapping[str, Any]) -> Self:
         """Build settings from config entry options, filling in defaults."""
-        # Up to version 1.17.0 a slider accepted "not a number". It was saved as
-        # an empty value. The default replaces both.
-        values: dict[str, Any] = {
-            **DEFAULT_OPTIONS,
-            **{
-                key: value
-                for key, value in options.items()
-                if value is not None and not is_nan_or_inf(value)
-            },
-        }
+        values: dict[str, Any] = {**DEFAULT_OPTIONS, **repaired(options)}
         if CONF_ALERTS not in options:
             # Setups from before version 1.6 never saved their choice. Messages
             # that were added later stay off for them until they are selected.
@@ -177,6 +168,43 @@ def is_nan_or_inf(value: object) -> bool:
     return isinstance(value, float) and not math.isfinite(value)
 
 
+def repaired(options: Mapping[str, Any]) -> dict[str, Any]:
+    """Return the options with defaults for saved values that are no numbers.
+
+    Up to version 1.17.0 a slider accepted "not a number". It was saved as an
+    empty value. If the default does not fit the other values of the user, the
+    whole group gets its defaults, so that no order is turned around.
+    """
+    broken = {
+        key
+        for key, value in options.items()
+        if DEFAULT_OPTIONS.get(key) is not None
+        and (value is None or is_nan_or_inf(value))
+    }
+    result = {**options, **{key: DEFAULT_OPTIONS[key] for key in broken}}
+    values: dict[str, Any] = {**DEFAULT_OPTIONS, **result}
+    for keys, fits in ((_STAGES, _stages_fit), (_THRESHOLDS, _thresholds_fit)):
+        if broken.intersection(keys) and not fits(
+            *(float(values[key]) for key in keys)
+        ):
+            result.update({key: DEFAULT_OPTIONS[key] for key in keys})
+    return result
+
+
+_STAGES = (CONF_STAGE_WARM, CONF_STAGE_MILD, CONF_STAGE_COLD)
+_THRESHOLDS = (CONF_T_HIGH, CONF_T_LOW, CONF_HYSTERESIS)
+
+
+def _stages_fit(warm: float, mild: float, cold: float) -> bool:
+    """Return whether the start values ascend."""
+    return warm < mild < cold
+
+
+def _thresholds_fit(high: float, low: float, hysteresis: float) -> bool:
+    """Return whether the buffers leave room for the middle stage."""
+    return high - low > 2 * hysteresis
+
+
 def plausible(key: str, value: float | None) -> float | None:
     """Return the reading of a source or None if it cannot be real."""
     if value is None:
@@ -190,12 +218,9 @@ def stage_errors(options: Mapping[str, Any]) -> dict[str, str]:
     if any(map(is_nan_or_inf, options.values())):
         return {"base": "not_a_number"}
     settings = Settings.from_options(options)
-    warm, mild, cold = settings.stages
-    high, low = settings.thresholds
-    if not warm < mild < cold:
+    if not _stages_fit(*settings.stages):
         return {"base": "stages_not_ascending"}
-    # Overlapping hysteresis bands would leave no room for the middle stage.
-    if high - low <= 2 * settings.hysteresis:
+    if not _thresholds_fit(*settings.thresholds, settings.hysteresis):
         return {"base": "thresholds_too_close"}
     return {}
 

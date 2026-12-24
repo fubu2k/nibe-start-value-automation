@@ -268,7 +268,13 @@ async def test_reload_while_waiting(
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert coordinator._check_task.done()
 
-    await setup(hass, entry)
+    # The new instance goes on waiting for the confirmation.
+    coordinator = await setup(hass, entry)
+    assert value(hass, entry, "last_result") == "waiting"
+    await run_until_waiting(coordinator)
+    freezer.tick(timedelta(minutes=5, seconds=1))
+    await coordinator._check_task
+    pump.poll()
     assert value(hass, entry, "last_result") == "not_confirmed"
     assert value(hass, entry, "status") == "locked"
     assert value(hass, entry, "writes") == "19"

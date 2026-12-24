@@ -10,13 +10,13 @@
 - **New: nothing is written if the lock time cannot be saved**, for example because the disk is full. The sensor *Last check result* then shows *Lock time could not be saved, nothing written*, and you get a push message.
 - **Changed: a selected sensor for the alarm, the number of alarms or the utility lock must work.** Until now, a sensor that was unavailable counted as "no alarm" or "not locked". Now nothing is written until it is back, and the status shows *Readings missing*. If you see this for a long time, check the sensor or clear its field under *Sources, evaluation and weather forecast*. If you selected none of them, nothing changes for you.
 - **Fixed: turning off or pausing at the last moment.** If you did it while the automation was just about to write, this one value was still sent.
-- **Fixed: a restart while the heat pump had not confirmed yet did not count as an error.** Now it does, unless the heat pump reports the new value after the restart. So the automation also turns itself off after repeated errors if Home Assistant restarts in between.
+- **Fixed: a restart while the heat pump had not confirmed yet did not count as an error.** Now the integration goes on waiting after the restart. If the heat pump does not report the new value in time, it counts as an error. So the automation also turns itself off after repeated errors if Home Assistant restarts in between.
 - **Fixed: a push message that never ends blocked all further checks.** Messages are now sent on their own.
 
 **Data and settings**
 
 - **Fixed: damaged stored data could keep the integration from starting.** Damaged entries are now left out and named in the log. If the data about the last write is damaged, the automation turns itself off and the lock time starts again. Then turn it on again by hand.
-- **Fixed: the sliders accepted a value that is not a number.** The app and the dashboard never send one, but other programs could. If one was saved before, the default is used.
+- **Fixed: the sliders accepted a value that is not a number.** The app and the dashboard never send one, but other programs could. If one was saved before, the default is used. If it does not fit your other thresholds, all three get their defaults. Then please check them once.
 - **Fixed: a broken reading could stop the display of all values** for hours, delete the learned times for cooling or break the list of all states in Home Assistant.
 - **Fixed: a broken humidity sensor or a wrong unit** at the sensors for the dew point could stop the check and the push messages.
 - **Fixed: the setup form failed** if the write counter of the old automation was not a usable number.

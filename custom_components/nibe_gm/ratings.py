@@ -1174,9 +1174,24 @@ _STATUS_TEXTS: dict[CheckResult, tuple[Level, tuple[str, str]]] = {
 }
 
 
+_BEFORE_NOT_SAVED = (
+    CheckResult.DISABLED,
+    CheckResult.PAUSED,
+    CheckResult.OFFLINE,
+    CheckResult.STALE,
+    CheckResult.ALARM,
+)
+
+
 def _shown_status(status: CheckResult, last_result: CheckResult | None) -> CheckResult:
-    """Return what to explain. A failed save matters more than the readings."""
-    return last_result if last_result is CheckResult.NOT_SAVED else status
+    """Return what to explain.
+
+    A failed save concerns the last check. It is only news while the automation
+    works and the heat pump itself has no problem.
+    """
+    if last_result is CheckResult.NOT_SAVED and status not in _BEFORE_NOT_SAVED:
+        return last_result
+    return status
 
 
 def summary(
