@@ -61,7 +61,7 @@ BAD: dict[str, dict[str, Any]] = {
     NO_COOLING: {"idle_warm_days": 3},
     FLOW: {"flow": 8.9},
     CURVE: {"supply_target": 19.9},
-    ABORTS: {"abort_share": 50},
+    ABORTS: {"abort_share": 50, "runtime_per_start": 59},
     SHORT: {"runtime_per_start": 44},
     STARTS: {"starts_per_day": 10.5},
 }
@@ -117,7 +117,10 @@ def test_each_hint_alone(title: str, changes: dict[str, Any]) -> None:
         # 2 K above 18 °C, also with the rounding of a mean
         {"supply_target": 20.0},
         {"supply_target": 19.96},
-        {"abort_share": 49},
+        {"abort_share": 49, "runtime_per_start": 59},
+        # Long runs that the schedule ends near the limit are fine.
+        {"abort_share": 100, "runtime_per_start": 60},
+        {"abort_share": 100, "runtime_per_start": 240},
         # Three quarters of the target, as for the schedule
         {"runtime_per_start": 45},
         {"starts_per_day": 10.0},
@@ -166,7 +169,7 @@ def test_never_against_the_card_with_the_schedule(changes: dict[str, Any]) -> No
 
 def test_the_curve_is_only_explained_once() -> None:
     """The second hint points to the first one."""
-    first, second = hints(abort_share=70, supply_target=19.0)
+    first, second = hints(abort_share=70, runtime_per_start=50, supply_target=19.0)
     assert first["title"] == CURVE
     assert "Menü 1.9.1.2" in first["steps"][0]
     assert second["steps"][0] == "Stell zuerst die Kühlkurve ein, wie oben beschrieben."
@@ -174,9 +177,9 @@ def test_the_curve_is_only_explained_once() -> None:
 
 def test_curve_above_the_limit() -> None:
     """If the target is fine but runs still end at the limit, warmer is the way."""
-    (hint,) = hints(abort_share=70, supply_target=20.5)
+    (hint,) = hints(abort_share=70, runtime_per_start=50, supply_target=20.5)
     assert "etwas wärmer bleibt als jetzt" in hint["steps"][0]
-    (hint,) = hints(abort_share=70, supply_target=None)
+    (hint,) = hints(abort_share=70, runtime_per_start=None, supply_target=None)
     assert "mindestens 20 °C" in hint["steps"][0]
 
 
@@ -309,6 +312,25 @@ async def test_warm_but_no_cooling(
     # The counter of the cooling energy also shows that it cooled.
     fill(entry, range(5, 6), cool_cold=3.0)
     await hass.async_block_till_done()
+    assert shown(hass, entry) == []
+
+
+async def test_detected_cooling_counts_without_a_reading_of_the_compressor(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """The heat pump reports cooling, so it cannot be "warm, but no cooling"."""
+    register(hass)
+    for key, item in {**COOLING_DAY, "frequency": "unavailable"}.items():
+        pump.set(key, item)
+    await setup(hass, entry)
+    fill(entry, range(1, 4), cool_warm_s=6 * 3600.0)
+    await minutes(hass, freezer, 3)
+    today = entry.runtime_data._monitor.days[dt_util.now().date().isoformat()]
+    assert today.get("cool_runtime") == today.get("cool_runs") == 0
+    assert today.get("cool_active_s") > 0
     assert shown(hass, entry) == []
 
 

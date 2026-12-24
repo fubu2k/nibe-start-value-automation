@@ -1696,11 +1696,12 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         # Today is not over yet, so only the days before it count for the mean.
         cooled_starts = [count for count in starts[1:COOLING_DAYS] if count]
         target_time = sum(day.get("cool_target_s") for day in week)
-        # The counter of the cooling energy also sees what the detection misses.
+        # The counter of the cooling energy also sees what the detection misses,
+        # and the detection works without a reading of the compressor.
         cooled = any(starts) or any(
             day.get(key) > 0
             for day in days
-            for key in ("cool_runtime", "cool_ends", "cool_cold")
+            for key in ("cool_active_s", "cool_runtime", "cool_ends", "cool_cold")
         )
         warm = sum(day.get("cool_warm_s") >= WARM_HOURS * 3600 for day in days[1:])
         settings = self.settings

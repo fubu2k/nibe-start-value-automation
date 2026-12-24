@@ -314,16 +314,18 @@ In the cooling view, the block *Cooling* on the overview shows a hint if somethi
 | Hint | Appears if |
 |---|---|
 | The cooling curve is too close to the limit | the target for the supply (parameter 44270) is less than 2 K above the minimum supply, on average over the cooling time of 7 days |
-| Many runs end at the limit | at least half of the runs of the last 7 days were stops at the limit |
+| Many runs end at the limit | at least half of the runs of the last 7 days were stops at the limit, and the runtime per cooling start (7 days) is below your target |
 | The cooling runs are short | the runtime per cooling start (7 days) is below three quarters of your target, so below 45 minutes with a target of 60. The recommended schedule uses the same line |
 | Many starts while cooling | more starts per day than your target, on average over the days with cooling. Today does not count, because it is not over yet |
 | Too little water flows while cooling | the water flow while cooling today is below the minimum from your settings, with at least 30 minutes of readings |
 | The floor can get damp | the supply was less than 2 K above the dew point for at least 10 minutes in total today, while the heat pump cooled |
 | Warm enough, but no cooling | on at least 3 of the last 7 full days, the average outdoor temperature (parameter 40067) was at or above *Start cooling* for 6 hours or more, and there was no cooling in these days or today |
 
+- **Warm, but no cooling:** any sign of cooling removes this hint, also if only the priority (parameter 49994) shows it.
 - **Only with enough readings:** the first five need at least 10 cooling runs that ended within 7 days. The last two do not depend on runs.
 - **Sources:** the minimum water flow comes from NIBE (see the table above). The targets for runs and starts are our own and adjustable. All other numbers in this section are our own values and fixed. They only decide when a hint shows.
-- **One hint, not two:** runs that end at the limit are short as well. Then only the hint about the limit shows, and it names the runtime.
+- **One hint, not two:** while the hint about the limit shows, the hints about short runs and many starts are left out. The limit is the cause then. If the runs are short, it names the runtime.
+- **Long runs are fine:** if the runs reach your target, there is no hint about the limit. A pause can end a long run while the water is cold. That is no problem.
 - **No contradiction with the schedule:** the hints never name times. They point to the card *Recommended cooling schedule*. If the card says to check the cooling curve first, the hints say so too and advise to leave the pauses as they are.
 - **After a change,** most hints need a few days to go away, because they look at the last 7 days. Only change one value at a time.
 - The traffic light only looks at heating. The hints do not change it.
