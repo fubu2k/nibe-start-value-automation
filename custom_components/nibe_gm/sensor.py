@@ -163,12 +163,6 @@ SENSORS: tuple[NibeGmSensorDescription, ...] = (
         value_fn=lambda data: data.last_result,
     ),
     NibeGmSensorDescription(
-        key="target",
-        translation_key="target",
-        native_unit_of_measurement=UNIT_DEGREE_MINUTES,
-        value_fn=lambda data: data.target,
-    ),
-    NibeGmSensorDescription(
         key="outdoor_mean",
         translation_key="outdoor_mean",
         device_class=SensorDeviceClass.TEMPERATURE,
@@ -361,6 +355,12 @@ FORECAST_SENSORS: tuple[NibeGmSensorDescription, ...] = (
     ),
 )
 
+TARGET_SENSOR = NibeGmSensorDescription(
+    key="target",
+    translation_key="target",
+    native_unit_of_measurement=UNIT_DEGREE_MINUTES,
+    value_fn=lambda data: data.target,
+)
 SUMMARY_SENSOR = NibeGmSensorDescription(
     key="summary",
     translation_key="summary",
@@ -737,7 +737,12 @@ async def async_setup_entry(
         for description in SENSORS
         if description.source is None or description.source in coordinator.entities
     )
-    async_add_entities([NibeGmSummarySensor(coordinator, SUMMARY_SENSOR)])
+    async_add_entities(
+        [
+            NibeGmTargetSensor(coordinator, TARGET_SENSOR),
+            NibeGmSummarySensor(coordinator, SUMMARY_SENSOR),
+        ]
+    )
     async_add_entities(
         NibeGmSensor(coordinator, description)
         for description in MONITORING_SENSORS
@@ -773,6 +778,18 @@ class NibeGmSensor(NibeGmEntity, SensorEntity):
     def native_value(self) -> date | datetime | float | str | None:
         """Return the value."""
         return self.entity_description.value_fn(self.coordinator.data)
+
+
+class NibeGmTargetSensor(NibeGmSensor):
+    """The start value that fits the weather."""
+
+    _unrecorded_attributes = frozenset({"supply_above_target"})
+
+    @property
+    @override
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return what the dashboard needs to estimate the runtime."""
+        return {"supply_above_target": self.coordinator.data.supply_above_target}
 
 
 class NibeGmCoolingSensor(NibeGmSensor):
@@ -828,7 +845,7 @@ class NibeGmScheduleSensor(NibeGmSensor):
 class NibeGmZoneSensor(NibeGmSensor):
     """Shows the evaluated days, the key figures are in the attributes."""
 
-    _unrecorded_attributes = frozenset({"by_start_value", "comparison"})
+    _unrecorded_attributes = frozenset({"by_start_value", "comparison", "test"})
 
     @property
     @override
@@ -837,6 +854,7 @@ class NibeGmZoneSensor(NibeGmSensor):
         return {
             "by_start_value": self.coordinator.data.zones,
             "comparison": self.coordinator.data.zone_comparison,
+            "test": self.coordinator.data.compare_text,
         }
 
 

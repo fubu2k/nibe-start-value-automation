@@ -27,6 +27,7 @@ from homeassistant.helpers.typing import ConfigType
 
 from .const import (
     CONF_ADD_HEAT,
+    CONF_COMPARE_VALUE,
     CONF_COOLING_START,
     CONF_ENERGY,
     CONF_FLOW,
@@ -179,6 +180,8 @@ def _async_remove_unused(hass: HomeAssistant, entry: NibeGmConfigEntry) -> None:
         unused += [
             (Platform.SENSOR, "zone_evaluation"),
             (Platform.BUTTON, "reset_zones"),
+            (Platform.SELECT, "compare"),
+            (Platform.NUMBER, CONF_COMPARE_VALUE),
         ]
     registry = er.async_get(hass)
     for platform, key in unused:

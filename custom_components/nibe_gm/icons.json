@@ -34,6 +34,9 @@
       },
       "lock_hours": {
         "default": "mdi:lock-clock"
+      },
+      "compare_value": {
+        "default": "mdi:scale-balance"
       }
     },
     "select": {
@@ -42,6 +45,9 @@
       },
       "view": {
         "default": "mdi:swap-horizontal"
+      },
+      "compare": {
+        "default": "mdi:scale-balance"
       }
     },
     "sensor": {

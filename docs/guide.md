@@ -207,8 +207,39 @@ The table on the dashboard shows for each start value: starts per day, runtime p
 
 - Only **cold starts for heating** count, and only while it is cold enough to heat. Starts for hot water, after a defrost or when switching are left out, because the start value has no influence on them.
 - **Only compare the table for the fair comparison** (*Fair comparison*). In the first table, −150 always runs in cold weather and −300 always in mild weather, so part of the difference comes from the weather. The fair comparison only lists start values that each ran for at least one day in the same temperature range (3 degrees wide).
-- For something to appear there, the same range has to run with two start values. For example, move one threshold for one or two weeks.
+- For something to appear there, the same range has to run with two start values. The easiest way is the [guided comparison](#compare-two-start-values).
 - You find *Reset evaluation* on the device page of the integration.
+
+### Compare two start values
+
+*New in version 1.19.0.*
+
+Every start value belongs to one zone, so two values normally never run in the same weather. The guided comparison changes that: two values take turns in one zone, one week each.
+
+1. Set the *Second value* on the dashboard under *Settings → Compare two start values*.
+2. Choose the zone, best the one that applies now. The second value has to lie between the start values of the neighboring zones.
+3. Leave the automation on. The second value goes first. It is written after the usual 6 hours of waiting, or when you press *Check now*.
+
+**It ends by itself** when both values have run for 7 days in the same temperature ranges, or after 8 weeks. After that, your normal start value applies again. If you change a start value or the second value, or choose *No comparison*, it ends right away.
+
+**What is compared:** only temperature ranges (3 degrees wide) in which both values ran for at least one day. Every range has the same weight for both values. Days from before the comparison count too.
+
+**What it costs:** at most one additional write per week and one at the end. The lock and all safety checks apply. If the weather changes to another zone, the start value of that zone applies as usual.
+
+The 7 days, the 8 weeks and the change every week are our own values.
+
+### Estimated runtime
+
+The explanation below the sliders shows a rough runtime for each start value:
+
+> runtime in minutes = start value ÷ (supply − calculated supply)
+
+While the compressor runs, the heating water is warmer than needed. Every minute, that difference is subtracted from the degree minutes until they are back at zero. With a start value of −300 and water that is 3 degrees too warm, this takes 100 minutes.
+
+- The difference is the average of the last 7 days, and only of runs that began with heating. After hot water, the supply is still hot and would distort it.
+- It appears after 3 hours of such runs, and only if the difference is at least 0.5 degrees.
+- It is only right for the weather of the last 7 days. In cold weather the calculated supply is higher, so all runs get longer.
+- Checked on the reference system: measured runs of 86 to 106 minutes, estimates at most about 15 minutes off. Values for other start values were not measured.
 
 ### Electricity, performance, room and additional heat (optional)
 

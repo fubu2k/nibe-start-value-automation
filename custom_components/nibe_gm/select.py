@@ -1,4 +1,4 @@
-"""Selections: a pause that ends by itself, and the view of the dashboard."""
+"""Selections: a pause, a comparison of two start values and the view."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from homeassistant.components.select import SelectEntity, SelectEntityDescriptio
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
+from .compare import CompareZone
 from .const import PAUSE_DAYS, PAUSE_OFF, VIEWS
 from .coordinator import NibeGmConfigEntry
 from .entity import NibeGmEntity
@@ -18,6 +19,10 @@ PAUSE = SelectEntityDescription(
     key="pause", translation_key="pause", options=[PAUSE_OFF, *PAUSE_DAYS]
 )
 VIEW = SelectEntityDescription(key="view", translation_key="view", options=list(VIEWS))
+
+COMPARE = SelectEntityDescription(
+    key="compare", translation_key="compare", options=list(CompareZone)
+)
 
 
 async def async_setup_entry(
@@ -30,6 +35,8 @@ async def async_setup_entry(
     entities: list[SelectEntity] = [NibeGmPauseSelect(coordinator, PAUSE)]
     if coordinator.evaluates_cooling:
         entities.append(NibeGmViewSelect(coordinator, VIEW))
+    if coordinator.evaluates_zones:
+        entities.append(NibeGmCompareSelect(coordinator, COMPARE))
     async_add_entities(entities)
 
 
@@ -46,6 +53,21 @@ class NibeGmPauseSelect(NibeGmEntity, SelectEntity):
     async def async_select_option(self, option: str) -> None:
         """Start or end a pause."""
         await self.coordinator.async_set_pause(option)
+
+
+class NibeGmCompareSelect(NibeGmEntity, SelectEntity):
+    """Starts a comparison of two start values that ends by itself."""
+
+    @property
+    @override
+    def current_option(self) -> str:
+        """Return the zone that is compared."""
+        return self.coordinator.data.compare_zone
+
+    @override
+    async def async_select_option(self, option: str) -> None:
+        """Start or end a comparison."""
+        await self.coordinator.async_set_comparison(option)
 
 
 class NibeGmViewSelect(NibeGmEntity, SelectEntity):

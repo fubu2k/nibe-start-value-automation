@@ -1,0 +1,269 @@
+"""Guided comparison of two start values, free of Home Assistant imports.
+
+The start value of one zone and a second value take turns, one week each. That
+way both run in the same weather, which never happens otherwise: every zone has
+its own value. The evaluation per start value then compares them.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from enum import StrEnum
+from typing import Any, Self
+
+from .const import STAGE_RANGE
+from .history import stored_time
+from .texts import Texts
+from .zones import MIN_DAYS, Bucket
+
+# All of these are our own values.
+PHASE = timedelta(days=7)
+MAX_PHASES = 8
+# Days in the same temperature ranges after which the comparison is over
+ENOUGH_DAYS = 7.0
+
+
+class CompareZone(StrEnum):
+    """Zone whose start value is compared."""
+
+    OFF = "off"
+    MILD = "mild"
+    TRANSITION = "transition"
+    COLD = "cold"
+
+    @property
+    def position(self) -> int:
+        """Return the position in the stages, from mild to cold."""
+        return (CompareZone.MILD, CompareZone.TRANSITION, CompareZone.COLD).index(self)
+
+
+class CompareEnd(StrEnum):
+    """Why a comparison ended."""
+
+    ENOUGH = "enough"
+    TIME = "time"
+    STOPPED = "stopped"
+
+
+def fits(zone: CompareZone, value: int, stages: tuple[int, int, int]) -> bool:
+    """Return whether a second value keeps the order of the three stages."""
+    low, high = STAGE_RANGE[0], STAGE_RANGE[1]
+    index = zone.position
+    if index > 0:
+        low = stages[index - 1] + 1
+    if index < len(stages) - 1:
+        high = stages[index + 1] - 1
+    return low <= value <= high and value != stages[index]
+
+
+@dataclass(frozen=True, slots=True)
+class Comparison:
+    """A running comparison."""
+
+    zone: CompareZone
+    # The normal start value of the zone and the one it is compared with
+    normal: int
+    second: int
+    start: datetime
+
+    def phase(self, now: datetime) -> int:
+        """Return the number of the week, counted from 0."""
+        return max((now - self.start) // PHASE, 0)
+
+    def value(self, now: datetime) -> int:
+        """Return the start value for this week. The second value goes first."""
+        return self.normal if self.phase(now) % 2 else self.second
+
+    def next_change(self, now: datetime) -> datetime:
+        """Return when the other value has its turn."""
+        return self.start + PHASE * (self.phase(now) + 1)
+
+    @property
+    def latest_end(self) -> datetime:
+        """Return when the comparison ends at the latest."""
+        return self.start + PHASE * MAX_PHASES
+
+    def as_dict(self) -> dict[str, Any]:
+        """Return a JSON-serializable representation."""
+        return {
+            "zone": self.zone,
+            "normal": self.normal,
+            "second": self.second,
+            "start": self.start.isoformat(),
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> Self | None:
+        """Restore from the storage. None if no comparison was running."""
+        if not data:
+            return None
+        zone = CompareZone(data["zone"])
+        values = (int(data["normal"]), int(data["second"]))
+        if zone is CompareZone.OFF or not all(
+            STAGE_RANGE[0] <= value <= STAGE_RANGE[1] for value in values
+        ):
+            raise ValueError("Not a usable comparison")
+        return cls(zone, *values, stored_time(data["start"]))
+
+
+@dataclass(frozen=True, slots=True)
+class CompareResult:
+    """Figures of two start values in the same temperature ranges."""
+
+    normal: dict[str, float | None]
+    second: dict[str, float | None]
+    # Days of the value that has fewer of them
+    days: float
+
+
+def compare(
+    buckets: Mapping[tuple[int, int], Bucket], normal: int, second: int
+) -> CompareResult | None:
+    """Compare two start values, only where both ran for at least one day.
+
+    Every temperature range counts equally for both values. Otherwise the value
+    that ran more in the cold would look worse.
+    """
+    bands = [
+        band
+        for value, band in buckets
+        if value == normal
+        and all(
+            (bucket := buckets.get((item, band))) is not None
+            and bucket.seconds >= MIN_DAYS * 86400
+            for item in (normal, second)
+        )
+    ]
+    if not bands:
+        return None
+    rows: list[dict[str, float | None]] = []
+    # The weight of a range is the time of the value that ran less in it.
+    weights = [
+        min(buckets[normal, band].seconds, buckets[second, band].seconds)
+        for band in bands
+    ]
+    for value in (normal, second):
+        parts = [buckets[value, band].row() for band in bands]
+        row: dict[str, float | None] = {"start_value": value}
+        for key in ("starts_per_day", "kwh_per_day", "room", "cop"):
+            figures = [part[key] for part in parts]
+            row[key] = (
+                None
+                if any(figure is None for figure in figures)
+                else round(
+                    sum(
+                        figure * weight
+                        for figure, weight in zip(figures, weights, strict=True)
+                        if figure is not None
+                    )
+                    / sum(weights),
+                    2,
+                )
+            )
+        starts = sum(buckets[value, band].starts for band in bands)
+        runtime = sum(buckets[value, band].runtime for band in bands)
+        row["runtime_per_start"] = round(runtime / starts / 60) if starts else None
+        rows.append(row)
+    return CompareResult(rows[0], rows[1], round(sum(weights) / 86400, 1))
+
+
+_ZONE_NAMES = {
+    CompareZone.MILD: ("bei mildem Wetter", "in mild weather"),
+    CompareZone.TRANSITION: (
+        "in der Übergangszeit",
+        "in the transition between mild and cold",
+    ),
+    CompareZone.COLD: ("bei Kälte", "in cold weather"),
+}
+
+
+def _figures(row: Mapping[str, float | None], t: Texts) -> str:
+    """Write the figures of one start value in one line."""
+    parts = []
+    if (starts := row["starts_per_day"]) is not None:
+        parts.append(
+            t(
+                f"{t.number(starts)} Starts pro Tag",
+                f"{t.number(starts)} starts per day",
+            )
+        )
+    if (runtime := row["runtime_per_start"]) is not None:
+        parts.append(
+            t(
+                f"{t.number(runtime, 0)} min pro Start",
+                f"{t.number(runtime, 0)} min per start",
+            )
+        )
+    if (energy := row["kwh_per_day"]) is not None:
+        parts.append(
+            t(f"{t.number(energy)} kWh pro Tag", f"{t.number(energy)} kWh per day")
+        )
+    if (room := row["room"]) is not None:
+        parts.append(
+            t(f"{t.number(room)} °C im Haus", f"{t.number(room)} °C in the house")
+        )
+    return ", ".join(parts)
+
+
+def describe(
+    item: Comparison,
+    result: CompareResult | None,
+    now: datetime,
+    *,
+    running: bool,
+    t: Texts,
+) -> str:
+    """Describe a comparison in a few simple sentences. "now" is the local time."""
+    unit = t("GM", "DM")
+    zone = t(*_ZONE_NAMES[item.zone])
+    sentences = [
+        t(
+            f"Verglichen {'werden' if running else 'wurden'} die Startwerte "
+            f"{item.normal} und {item.second} {unit} {zone}.",
+            f"The start values {item.normal} and {item.second} {unit} "
+            f"{'are' if running else 'were'} compared {zone}.",
+        )
+    ]
+    if running:
+        active = item.value(now)
+        other = item.normal if active == item.second else item.second
+        last = item.latest_end.astimezone(now.tzinfo)
+        change = min(item.next_change(now).astimezone(now.tzinfo), last)
+        done = 0.0 if result is None else result.days
+        sentences.append(
+            t(
+                f"Diese Woche ist {active} dran, ab {t.day(change)} {other}. "
+                f"Bei gleichem Wetter gibt es bisher von beiden {t.number(done)} "
+                f"Tage. Der Vergleich endet nach {t.number(ENOUGH_DAYS, 0)} solchen "
+                f"Tagen oder spätestens am {t.day(last)} von selbst.",
+                f"This week it is the turn of {active}, from {t.day(change)} on "
+                f"{other}. So far there are {t.number(done)} days of both in the "
+                f"same weather. The comparison is finished after "
+                f"{t.number(ENOUGH_DAYS, 0)} days, on {t.day(last)} at "
+                "the latest.",
+            )
+        )
+    if result is None:
+        if not running:
+            sentences.append(
+                t(
+                    "Es gab zu wenige Tage mit gleichem Wetter. Es lässt sich nicht "
+                    "sagen, welcher Wert besser ist.",
+                    "There were too few days with the same weather. It is not "
+                    "possible to say which value is better.",
+                )
+            )
+        return " ".join(sentences)
+    lines = [
+        f"- **{round(row['start_value'] or 0)} {unit}:** {_figures(row, t)}"
+        for row in (result.normal, result.second)
+    ]
+    note = t(
+        "Weniger Starts und weniger Strom sind gut, solange es im Haus warm genug "
+        "bleibt. Kleine Unterschiede sind Zufall.",
+        "Fewer starts and less electricity are good, as long as the house stays warm "
+        "enough. Small differences are chance.",
+    )
+    return " ".join(sentences) + "\n\n" + "\n".join(lines) + "\n\n" + note

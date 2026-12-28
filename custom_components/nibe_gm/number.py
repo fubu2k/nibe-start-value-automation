@@ -19,6 +19,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import (
+    CONF_COMPARE_VALUE,
     CONF_HYSTERESIS,
     CONF_LOCK_HOURS,
     CONF_REFERENCE_ROOM,
@@ -182,6 +183,15 @@ NUMBERS: tuple[NibeGmNumberDescription, ...] = (
             ),
         ),
     ),
+    NibeGmNumberDescription(
+        key=CONF_COMPARE_VALUE,
+        translation_key=CONF_COMPARE_VALUE,
+        native_step=STAGE_STEP,
+        native_unit_of_measurement=UNIT_DEGREE_MINUTES,
+        value_fn=lambda settings: settings.compare_value,
+        min_fn=lambda settings: STAGE_MIN,
+        max_fn=lambda settings: STAGE_MAX,
+    ),
     _room(CONF_ROOM_TARGET, CONF_ROOM, lambda settings: settings.room_target),
     _room(
         CONF_REFERENCE_ROOM_TARGET,
@@ -200,8 +210,13 @@ async def async_setup_entry(
     async_add_entities(
         NibeGmNumber(entry.runtime_data, description)
         for description in NUMBERS
-        if description.source is None
-        or description.source in entry.runtime_data.entities
+        if (
+            description.source is None
+            or description.source in entry.runtime_data.entities
+        )
+        and (
+            description.key != CONF_COMPARE_VALUE or entry.runtime_data.evaluates_zones
+        )
     )
 
 

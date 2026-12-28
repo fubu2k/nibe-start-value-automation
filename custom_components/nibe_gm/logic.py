@@ -17,6 +17,7 @@ from .const import (
     ALERTS_OFF_BY_DEFAULT,
     CONF_ADD_HEAT_DIFF,
     CONF_ALERTS,
+    CONF_COMPARE_VALUE,
     CONF_CONFIRM_MINUTES,
     CONF_COOLING_AT_NIGHT,
     CONF_COOLING_FLOW_MIN,
@@ -118,6 +119,9 @@ class Settings:
     cooling_flow_min: float
     cooling_hours_max: int
     cooling_at_night: bool
+    compare_value: int
+    # Value that is not used this week because of a comparison, and its zone
+    resting: tuple[int, int] | None = None
 
     @classmethod
     def from_options(cls, options: Mapping[str, Any]) -> Self:
@@ -162,6 +166,7 @@ class Settings:
             cooling_flow_min=float(values[CONF_COOLING_FLOW_MIN]),
             cooling_hours_max=int(values[CONF_COOLING_HOURS_MAX]),
             cooling_at_night=bool(values[CONF_COOLING_AT_NIGHT]),
+            compare_value=int(values[CONF_COMPARE_VALUE]),
         )
 
 
@@ -241,10 +246,14 @@ def compute_target(temperature: float, current: int, settings: Settings) -> int:
     """
     stages = settings.stages
     thresholds = settings.thresholds
-    if current not in stages:
+    if settings.resting is not None and current == settings.resting[0]:
+        # The other value of a comparison belongs to the same zone.
+        index = settings.resting[1]
+    elif current in stages:
+        index = stages.index(current)
+    else:
         return stages[sum(limit > temperature for limit in thresholds)]
 
-    index = stages.index(current)
     coldest_min = sum(
         limit >= temperature + settings.hysteresis for limit in thresholds
     )

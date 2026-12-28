@@ -359,6 +359,15 @@
           "heating": "Heizen",
           "cooling": "Kühlen"
         }
+      },
+      "compare": {
+        "name": "Startwerte vergleichen",
+        "state": {
+          "off": "Kein Vergleich",
+          "mild": "Zone mild",
+          "transition": "Zone Übergang",
+          "cold": "Zone kalt"
+        }
       }
     },
     "button": {
@@ -396,6 +405,9 @@
       },
       "reference_room_target": {
         "name": "Gewünschte Temperatur im Referenzraum"
+      },
+      "compare_value": {
+        "name": "Vergleichswert"
       }
     },
     "binary_sensor": {
@@ -766,6 +778,9 @@
     },
     "not_loaded": {
       "message": "Die NIBE Startwert-Automatik ist nicht geladen. Prüfe sie unter „Geräte & Dienste“."
+    },
+    "compare_value_unfit": {
+      "message": "Der Vergleichswert passt nicht. Er muss zwischen den Startwerten der Nachbarzonen liegen und sich vom normalen Startwert unterscheiden."
     }
   },
   "issues": {
