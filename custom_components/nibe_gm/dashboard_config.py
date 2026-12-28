@@ -2812,6 +2812,16 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 color="blue",
             ),
             _tile(
+                sensor("hot_water_starts_today"),
+                t("Starts dafür heute", "Starts for it today"),
+                color="blue",
+            ),
+            _tile(
+                sensor("hot_water_soon_today"),
+                t("Kurz nach einem Lauf", "Soon after a run"),
+                color="blue",
+            ),
+            _tile(
                 sensor("hot_water_runtime_today"),
                 t("Laufzeit heute", "Runtime today"),
                 color="blue",
@@ -2827,14 +2837,18 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 "Warmwasser braucht mehr Strom pro kWh Wärme als Heizen, weil es "
                 "heißer werden muss. Legionellen sind Bakterien, die sich in warmem "
                 "Wasser vermehren. Zum Schutz wird der Speicher regelmäßig stark "
-                "aufgeheizt. Dabei hilft der Heizstab. Unter "
+                "aufgeheizt. Dabei hilft der Heizstab. „Kurz nach einem Lauf“ zählt "
+                "Starts für Warmwasser höchstens 30 Minuten nach dem Ende eines "
+                "Laufs. Sie hätten in diesen Lauf gepasst. Unter "
                 f"{settings.hot_water_min:.0f} °C oben im Speicher kommt eine "
                 "Warnung.",
                 "Hot water needs more electricity per kWh of heat than "
                 "heating, because it has to get hotter. Legionella are bacteria "
                 "that multiply in warm water. As a protection, the tank is heated "
                 "up strongly at regular intervals. The immersion heater helps with "
-                "that. You get a warning when"
+                "that. “Soon after a run” counts starts for hot water at most 30 "
+                "minutes after the end of a run. They would have fitted into that "
+                "run. You get a warning when"
                 f" the top of the tank is below {settings.hot_water_min:.0f} °C.",
             )
         ),

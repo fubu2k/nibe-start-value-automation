@@ -226,7 +226,15 @@ from .logic import (
     repaired,
     stage_errors,
 )
-from .monitor import MAX_GAP, CoolingTick, Day, MildDefrosts, Monitor, band_of
+from .monitor import (
+    MAX_GAP,
+    CoolingTick,
+    Day,
+    HotWaterStarts,
+    MildDefrosts,
+    Monitor,
+    band_of,
+)
 from .ratings import (
     DAYS_PER_YEAR,
     MARGIN_PROBLEM,
@@ -295,6 +303,9 @@ class Monitoring:
     flow_today: float | None = None
     flow_minutes: float = 0.0
     hw_charges_today: int | None = None
+    hw_starts_today: int | None = None
+    hw_soon_today: int | None = None
+    hw_starts_week: HotWaterStarts | None = None
     hw_runtime_today: float | None = None
     hw_energy_today: float | None = None
     hw_share_today: float | None = None
@@ -1579,6 +1590,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
                         else 0
                     ),
                     hot_water_share=monitoring.hw_share_today,
+                    hot_water_starts=monitoring.hw_starts_week,
                     kwh_per_kd=monitoring.kwh_per_kd,
                     kwh_per_kd_previous=monitoring.kwh_per_kd_previous,
                     alarm=monitoring.alarm,
@@ -2116,6 +2128,9 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             flow_today=today_mean("flow"),
             flow_minutes=0.0 if day is None else day.get("flow_s") / 60,
             hw_charges_today=None if day is None else round(day.get("hw_charges")),
+            hw_starts_today=None if day is None else round(day.get("hw_starts")),
+            hw_soon_today=None if day is None else round(day.get("hw_soon")),
+            hw_starts_week=monitor.hot_water_starts(today),
             hw_runtime_today=(
                 None if day is None else round(day.get("hw_runtime") / 60)
             ),

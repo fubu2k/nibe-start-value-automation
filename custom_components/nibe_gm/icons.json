@@ -231,6 +231,12 @@
       },
       "zone_evaluation": {
         "default": "mdi:chart-box-outline"
+      },
+      "hot_water_starts_today": {
+        "default": "mdi:water-boiler"
+      },
+      "hot_water_soon_today": {
+        "default": "mdi:water-sync"
       }
     },
     "switch": {

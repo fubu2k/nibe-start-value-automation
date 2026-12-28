@@ -661,6 +661,14 @@
         "name": "Warmwasser-Ladungen heute",
         "unit_of_measurement": "Ladungen"
       },
+      "hot_water_starts_today": {
+        "name": "Starts für Warmwasser heute",
+        "unit_of_measurement": "Starts"
+      },
+      "hot_water_soon_today": {
+        "name": "Warmwasser kurz nach einem Lauf heute",
+        "unit_of_measurement": "Starts"
+      },
       "hot_water_runtime_today": {
         "name": "Warmwasser-Laufzeit heute"
       },

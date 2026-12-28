@@ -661,6 +661,14 @@
         "name": "Hot water charges today",
         "unit_of_measurement": "charges"
       },
+      "hot_water_starts_today": {
+        "name": "Starts for hot water today",
+        "unit_of_measurement": "starts"
+      },
+      "hot_water_soon_today": {
+        "name": "Hot water soon after a run today",
+        "unit_of_measurement": "starts"
+      },
       "hot_water_runtime_today": {
         "name": "Hot water runtime today"
       },

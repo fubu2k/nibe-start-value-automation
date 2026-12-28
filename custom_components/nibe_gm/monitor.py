@@ -70,6 +70,13 @@ UNKNOWN_LENGTH = 0.0
 # at least this far above its target (our own values).
 MIN_ABOVE_SECONDS = 3 * 3600
 MIN_ABOVE = 0.5
+# The operating mode of a start is only reliable after a moment. If it stays
+# unknown, the start is left out.
+START_SETTLE = timedelta(minutes=2)
+START_TIMEOUT = timedelta(minutes=10)
+# Hot water this soon after a run could have been part of it (our own value).
+SOON_AFTER_RUN = timedelta(minutes=30)
+WEEK_DAYS = 7
 # Supply and return need this long to settle after a compressor start, a defrost
 # or hot water. Until then, the spread says nothing (our own value).
 SETTLING_TIME = timedelta(minutes=15)
@@ -102,6 +109,12 @@ DAY_FIELDS = (
     # since 1.19. The estimate of the runtime needs it.
     "above",
     "above_s",
+    # Starts of the compressor from standstill, since 1.20: time they were
+    # followed, all of them, for hot water, and for hot water soon after a run
+    "run_s",
+    "run_starts",
+    "hw_starts",
+    "hw_soon",
     # Cooling, since 1.17 and only while cooling is evaluated: compressor
     # runtime, electricity and cooling energy, means while the compressor
     # cools, and the runs that were seen to start, to end and to end at the
@@ -227,6 +240,53 @@ class MildDefrosts:
     above_limit: int
 
 
+@dataclass(frozen=True, slots=True)
+class HotWaterStarts:
+    """Starts of the compressor within the last 7 days."""
+
+    # Averages per day
+    all: float
+    hot_water: float
+    # Number of starts for hot water soon after a run
+    soon: int
+
+
+@dataclass(slots=True)
+class RunWatch:
+    """Follows when the compressor starts from standstill, and what for."""
+
+    running: bool | None = None
+    stopped: datetime | None = None
+    # The current standstill comes from a defrost, not from the end of a run
+    defrost: bool = False
+    started: datetime | None = None
+    # Whether the start came soon after a run
+    soon: bool = False
+
+    def follow(
+        self, now: datetime, *, running: bool, mode: str, defrost: bool
+    ) -> str | None:
+        """Process one tick. Return the mode of a start once it is known."""
+        before, self.running = self.running, running
+        if not running:
+            if before:
+                self.stopped, self.defrost = now, False
+            self.defrost = self.defrost or defrost
+            self.started = None
+            return None
+        if before is False and not self.defrost:
+            self.started = now
+            self.soon = (
+                self.stopped is not None and now - self.stopped <= SOON_AFTER_RUN
+            )
+        if self.started is None or now - self.started < START_SETTLE:
+            return None
+        if mode == IDLE and now - self.started < START_TIMEOUT:
+            return None
+        self.started = None
+        return None if mode == IDLE else mode
+
+
 @dataclass(slots=True)
 class Monitor:
     """Everything that needs a long memory."""
@@ -247,6 +307,7 @@ class Monitor:
     heating_since: datetime | None = None
     # Whether the current run began with heating, None while it is unknown
     pure_heating: bool | None = None
+    runs: RunWatch = field(default_factory=RunWatch)
     # The same for cooling
     cooling_since: datetime | None = None
     last_cold: float | None = None
@@ -276,6 +337,7 @@ class Monitor:
             # What happened in between is unknown, so the settling starts again.
             self.heating_since = None
             self.cooling_since = None
+            self.runs = RunWatch()
             return
         seconds = (now - previous).total_seconds()
         day = self.days.setdefault(local.date().isoformat(), Day())
@@ -290,6 +352,7 @@ class Monitor:
                 power * seconds / 3600 if power is not None and power >= 0 else None
             )
 
+        self._add_starts(day, now, seconds, readings, mode=mode, running=running)
         self._add_above(day, seconds, readings, mode=mode, running=running)
         self._add_day(
             day, local, seconds, readings, energy=energy, mode=mode, running=running
@@ -363,6 +426,47 @@ class Monitor:
         if mode == HOT_WATER and self.last_mode not in (HOT_WATER, None):
             day.add("hw_charges", 1)
         self.last_mode = mode
+
+    def _add_starts(
+        self,
+        day: Day,
+        now: datetime,
+        seconds: float,
+        readings: dict[str, float | None],
+        *,
+        mode: str,
+        running: bool,
+    ) -> None:
+        """Count the starts from standstill and what they were for."""
+        if readings.get(CONF_FREQUENCY) is None:
+            # What happens during an outage is unknown.
+            self.runs = RunWatch()
+            return
+        day.add("run_s", seconds)
+        defrost = (readings.get(CONF_DEFROST) or 0.0) >= DEFROST_ON
+        started = self.runs.follow(now, running=running, mode=mode, defrost=defrost)
+        if started is None:
+            return
+        day.add("run_starts", 1)
+        if started == HOT_WATER:
+            day.add("hw_starts", 1)
+            if self.runs.soon:
+                day.add("hw_soon", 1)
+
+    def hot_water_starts(self, today: date) -> HotWaterStarts | None:
+        """Return the starts of the last 7 days, None before one full day."""
+        first = (today - timedelta(days=WEEK_DAYS - 1)).isoformat()
+        days = [
+            day for key, day in self.days.items() if first <= key <= today.isoformat()
+        ]
+        span = sum(day.get("run_s") for day in days) / DAY_SECONDS
+        if span < 1:
+            return None
+        return HotWaterStarts(
+            all=round(sum(day.get("run_starts") for day in days) / span, 1),
+            hot_water=round(sum(day.get("hw_starts") for day in days) / span, 1),
+            soon=round(sum(day.get("hw_soon") for day in days)),
+        )
 
     def _add_above(
         self,
