@@ -624,7 +624,7 @@ SCHEDULE_NOTE = """\
 [[**Wann ändert die Automatik etwas?** Sie vergleicht jede Minute, ob ein anderer \
 Startwert besser zum Wetter passt. Bleibt das {settle} Stunden lang so, stellt sie \
 ihn ein. Wird gerade Warmwasser gemacht oder taut die Wärmepumpe ab, wartet sie, \
-bis das vorbei ist.
+bis das vorbei ist. Steht oben „Unbekannt“, ist gerade nichts zu ändern.
 
 **Warum nicht sofort?** Den Startwert speichert die Wärmepumpe dauerhaft in einem \
 Speicherbaustein (EEPROM). Der hält nur eine begrenzte Zahl von Schreibvorgängen \
@@ -639,7 +639,8 @@ zwei Änderungen in 24 Stunden, meist viel weniger.||\
 **When does the automation change something?** Every minute it compares whether \
 another start value fits the weather better. If that stays the same for {settle} \
 hours, it sets the new value. While hot water is being made or a defrost is \
-running, it waits until that is over.
+running, it waits until that is over. If it says “Unknown” above, nothing has to \
+change right now.
 
 **Why not right away?** The heat pump stores the start value permanently in a \
 memory chip (EEPROM). The chip only lasts for a limited number of writes, a bit \
