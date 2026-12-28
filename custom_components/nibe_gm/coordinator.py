@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Coroutine
 from dataclasses import replace
 from datetime import datetime, timedelta
 from functools import partial
 import logging
+from pathlib import Path
 from time import monotonic
 from typing import Any, override
 
@@ -183,10 +184,17 @@ class NibeGmCoordinator(MessagesCoordinator):
     async def _async_setup(self) -> None:
         """Load stored data, read the recorder and start the listeners."""
         stored = await self._store.async_load()
+        if stored is None and await self.hass.async_add_executor_job(
+            self._file_was_damaged
+        ):
+            # Nobody knows when the last write was, so the lock starts now.
+            stored = {}
         if stored is None:
             self.writes = int(self.config_entry.data.get(CONF_INITIAL_WRITES, 0))
         else:
             self._restore(stored if isinstance(stored, dict) else {})
+        # Not before the data was restored, or it would be overwritten.
+        self.config_entry.async_on_unload(self._close_after_failure)
 
         if self.evaluates_cooling:
             self._schedule.configure(
@@ -258,7 +266,7 @@ class NibeGmCoordinator(MessagesCoordinator):
         @callback
         def stopping(_: Event) -> None:
             """Save when Home Assistant stops. It does not unload the integration."""
-            self._store.async_delay_save(self._stored_data)
+            self._save_later(0)
 
         entry.async_on_unload(
             self.hass.bus.async_listen(EVENT_HOMEASSISTANT_STOP, stopping)
@@ -279,6 +287,14 @@ class NibeGmCoordinator(MessagesCoordinator):
         for key, entity_id in self.dew_sources.items():
             keys.setdefault(entity_id, []).append(key)
         return keys
+
+    @callback
+    def _close_after_failure(self) -> Coroutine[Any, Any, None] | None:
+        """Close if the setup failed. Home Assistant does not unload it then.
+
+        Otherwise, a late save could overwrite the data of the next try.
+        """
+        return None if self._closed else self.async_close()
 
     async def async_close(self) -> None:
         """Stop a running check and save the data when the entry is unloaded."""
@@ -398,6 +414,11 @@ class NibeGmCoordinator(MessagesCoordinator):
         self.last_check = moment("last_check")
         result = stored.get("last_result")
         self.last_result = CheckResult(result) if result in list(CheckResult) else None
+
+    def _file_was_damaged(self) -> bool:
+        """Return whether Home Assistant put a damaged file aside. Runs in a thread."""
+        path = Path(self._store.path)
+        return any(path.parent.glob(f"{path.name}.corrupt.*"))
 
     def _restore_lock_timer(self, stored: dict[str, Any]) -> None:
         """Go on with the timer of the lock after a restart of Home Assistant."""

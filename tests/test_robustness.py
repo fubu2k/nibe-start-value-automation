@@ -7,6 +7,7 @@ from copy import deepcopy
 from dataclasses import replace
 from datetime import timedelta
 import json
+from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
@@ -1055,3 +1056,46 @@ async def test_figures_survive_a_stop_of_home_assistant(
     await hass.async_stop(force=True)
     day = hass_storage[DOMAIN]["data"]["monitor"]["days"]["2026-12-16"]
     assert day["values"]["hw_runtime"] >= 9 * 60
+
+
+async def test_lock_after_a_file_that_cannot_be_read(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    hass_storage: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Home Assistant puts such a file aside and starts with nothing."""
+    monkeypatch.setattr(Store, "path", str(tmp_path / DOMAIN))
+    (tmp_path / f"{DOMAIN}.corrupt.2026-12-16T09:00:00+00:00").touch()
+    assert DOMAIN not in hass_storage
+    coordinator = await setup(hass, entry)
+    await switch(hass, entry, "turn_on")
+    assert coordinator.writes == 18
+    await press(hass, entry)
+    assert value(hass, entry, "last_result") == "locked"
+    assert pump.writes == []
+
+
+async def test_no_save_after_a_failed_setup(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """Home Assistant does not unload an entry whose setup failed."""
+    coordinators: list[NibeGmCoordinator] = []
+    original = NibeGmCoordinator._async_start_listeners
+
+    def start(coordinator: NibeGmCoordinator) -> None:
+        original(coordinator)
+        coordinators.append(coordinator)
+        coordinator._save_later()
+        raise ValueError("broken")
+
+    with patch.object(NibeGmCoordinator, "_async_start_listeners", start):
+        assert not await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    # Neither the save from before the failure nor a new one is still to come.
+    assert coordinators[0]._store._data is None
+    with patch.object(coordinators[0]._store, "async_delay_save") as save:
+        coordinators[0]._save_later()
+    save.assert_not_called()

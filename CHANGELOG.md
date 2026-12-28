@@ -12,6 +12,7 @@
 - **Fixed: a restart of Home Assistant lost up to 15 minutes of the daily figures**, for example the runtime and the electricity for hot water. Now they are saved when Home Assistant stops.
 - **Changed: the lock after a write no longer depends on the clock at all**, also after a restart. A timer counts it, but only while Home Assistant runs. So a wrong clock can neither end the lock too early nor lock twice. If Home Assistant was off, the lock lasts that much longer. For the last change before this update, the clock still counts once.
 - **Changed: removing the integration no longer deletes the lock and the counter of writes.** If you set it up again, both go on. All evaluations are still deleted.
+- **Fixed: a file that Home Assistant could not read at all made the integration forget the lock.** Now the lock starts again and the automation is off until you turn it on.
 
 ## 1.19.0
 
