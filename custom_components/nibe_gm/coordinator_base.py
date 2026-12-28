@@ -612,11 +612,6 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         if not self._closed:
             self._store.async_delay_save(self._stored_data, delay)
 
-    @callback
-    def _close(self) -> None:
-        """Save nothing from now on. Also called if the setup fails."""
-        self._closed = True
-
     @property
     def _lock_timer(self) -> float | None:
         """Return the start of the lock on a timer that does not follow the clock."""

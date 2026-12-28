@@ -1088,11 +1088,14 @@ async def test_no_save_after_a_failed_setup(
     def start(coordinator: NibeGmCoordinator) -> None:
         original(coordinator)
         coordinators.append(coordinator)
+        coordinator._save_later()
         raise ValueError("broken")
 
     with patch.object(NibeGmCoordinator, "_async_start_listeners", start):
         assert not await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
+    # Neither the save from before the failure nor a new one is still to come.
+    assert coordinators[0]._store._data is None
     with patch.object(coordinators[0]._store, "async_delay_save") as save:
         coordinators[0]._save_later()
     save.assert_not_called()

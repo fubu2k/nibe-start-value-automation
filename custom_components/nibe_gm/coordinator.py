@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Coroutine
 from dataclasses import replace
 from datetime import datetime, timedelta
 from functools import partial
@@ -193,6 +193,8 @@ class NibeGmCoordinator(MessagesCoordinator):
             self.writes = int(self.config_entry.data.get(CONF_INITIAL_WRITES, 0))
         else:
             self._restore(stored if isinstance(stored, dict) else {})
+        # Not before the data was restored, or it would be overwritten.
+        self.config_entry.async_on_unload(self._close_after_failure)
 
         if self.evaluates_cooling:
             self._schedule.configure(
@@ -234,7 +236,6 @@ class NibeGmCoordinator(MessagesCoordinator):
     def _async_start_listeners(self) -> None:
         """Follow the readings and the clock."""
         entry = self.config_entry
-        entry.async_on_unload(self._close)
         entry.async_on_unload(self._refresh.async_shutdown)
         keys = self._listened()
 
@@ -287,10 +288,18 @@ class NibeGmCoordinator(MessagesCoordinator):
             keys.setdefault(entity_id, []).append(key)
         return keys
 
+    @callback
+    def _close_after_failure(self) -> Coroutine[Any, Any, None] | None:
+        """Close if the setup failed. Home Assistant does not unload it then.
+
+        Otherwise, a late save could overwrite the data of the next try.
+        """
+        return None if self._closed else self.async_close()
+
     async def async_close(self) -> None:
         """Stop a running check and save the data when the entry is unloaded."""
         # The listeners still run while the data is saved.
-        self._close()
+        self._closed = True
         if self._check_task is not None and not self._check_task.done():
             self._check_task.cancel()
             await asyncio.wait([self._check_task])
