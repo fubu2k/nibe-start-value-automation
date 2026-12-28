@@ -220,13 +220,13 @@ Every start value belongs to one zone, so two values normally never run in the s
 2. Choose the zone, best the one that applies now. The second value has to lie between the start values of the neighboring zones.
 3. Leave the automation on. The second value goes first. It is written after the usual 6 hours of waiting, or when you press *Check now*.
 
-**It ends by itself** when both values have run for 7 days in the same temperature ranges, or after 8 weeks. After that, your normal start value applies again. If you change a start value or the second value, or choose *No comparison*, it ends right away.
+**It ends by itself** when both values have run for 7 days in the same temperature ranges, but not before each had one turn (two weeks). It ends after 8 weeks at the latest. After that, your normal start value applies again. If you change a start value or the second value, or choose *No comparison*, it ends right away.
 
-**What is compared:** only temperature ranges (3 degrees wide) in which both values ran for at least one day. Every range has the same weight for both values. Days from before the comparison count too.
+**What is compared:** only temperature ranges (3 degrees wide) in which both values ran for at least one day. Every range has the same weight for both values. The runtime per start is worked out the same way. Days from before the comparison count too.
 
 **What it costs:** at most one additional write per week and one at the end. The lock and all safety checks apply. If the weather changes to another zone, the start value of that zone applies as usual.
 
-The 7 days, the 8 weeks and the change every week are our own values.
+The 7 days, the 2 and 8 weeks, the change every week and the one day per range are our own values.
 
 ### Estimated runtime
 
@@ -240,6 +240,8 @@ While the compressor runs, the heating water is warmer than needed. Every minute
 - It appears after 3 hours of such runs, and only if the difference is at least 0.5 degrees.
 - It is only right for the weather of the last 7 days. In cold weather the calculated supply is higher, so all runs get longer.
 - Checked on the reference system: measured runs of 86 to 106 minutes, estimates at most about 15 minutes off. Values for other start values were not measured.
+
+The 7 days, the 3 hours and the 0.5 degrees are our own values.
 
 ### Electricity, performance, room and additional heat (optional)
 

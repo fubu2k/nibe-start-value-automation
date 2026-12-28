@@ -380,8 +380,10 @@ class Monitor:
         if not running:
             self.pure_heating = None
             return
-        if self.pure_heating is None and mode in (HEATING, HOT_WATER):
-            self.pure_heating = mode == HEATING
+        if self.pure_heating is None:
+            # Right after a start, the mode may not be reported yet.
+            if mode != IDLE:
+                self.pure_heating = mode == HEATING
         elif mode != HEATING:
             self.pure_heating = False
         supply, target = readings.get(CONF_SUPPLY), readings.get(CONF_SUPPLY_CALC)

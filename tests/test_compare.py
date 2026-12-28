@@ -20,6 +20,7 @@ from homeassistant.util import dt as dt_util
 from custom_components.nibe_gm.compare import (
     ENOUGH_DAYS,
     PHASE,
+    CompareResult,
     CompareZone,
     Comparison,
     compare,
@@ -84,6 +85,15 @@ def test_values_take_turns() -> None:
     item = Comparison(CompareZone.MILD, -300, -250, T0)
     values = [item.value(T0 + PHASE * week) for week in range(4)]
     assert values == [-250, -300, -250, -300]
+    # Also if nobody ended it in time, for example while Home Assistant was off
+    assert item.value(T0 + PHASE * 8) == -300
+    assert not item.over(T0 + PHASE * 7, None)
+    assert item.over(T0 + PHASE * 8, None)
+    enough = CompareResult({}, {}, ENOUGH_DAYS)
+    assert not item.over(T0 + PHASE, enough)
+    assert item.over(T0 + PHASE * 2, enough)
+    assert item.plausible(T0)
+    assert not item.plausible(T0 - timedelta(days=1))
     assert item.value(T0 - timedelta(hours=1)) == -250
     assert item.next_change(T0 + timedelta(days=8)) == T0 + PHASE * 2
     assert item.latest_end == T0 + timedelta(weeks=8)
@@ -147,6 +157,23 @@ def test_ranges_count_equally_for_both() -> None:
     assert result.normal["starts_per_day"] == result.second["starts_per_day"] == 6.0
 
 
+def test_runtime_has_the_same_weights() -> None:
+    """Two values that behave the same get the same runtime."""
+
+    def ran(days: float, starts: float, minutes: float) -> Bucket:
+        return bucket(days, starts=days * starts, runtime=days * starts * minutes * 60)
+
+    buckets = {
+        (-300, 6): ran(1, 2, 100),
+        (-300, 0): ran(9, 10, 20),
+        (-250, 6): ran(9, 2, 100),
+        (-250, 0): ran(1, 10, 20),
+    }
+    result = compare(buckets, -300, -250)
+    assert result is not None
+    assert result.normal["runtime_per_start"] == result.second["runtime_per_start"]
+
+
 def test_sentences() -> None:
     """The text is there in both languages, running and finished."""
     item = Comparison(CompareZone.MILD, -300, -250, T0)
@@ -155,9 +182,13 @@ def test_sentences() -> None:
     assert text == (
         "Verglichen werden die Startwerte -300 und -250 GM bei mildem Wetter. "
         "Diese Woche ist -250 dran, ab 08.12. -300. Bei gleichem Wetter gibt es "
-        "bisher von beiden 0,0 Tage. Der Vergleich endet nach 7 solchen Tagen oder "
-        "spätestens am 26.01. von selbst."
+        "bisher von beiden 0,0 Tage. Der Vergleich endet nach 7 solchen Tagen, "
+        "frühestens nach zwei Wochen, oder spätestens am 26.01. von selbst."
     )
+    end = T0 + timedelta(days=55)
+    text = describe(item, None, end, running=True, t=GERMAN)
+    assert "Das ist die letzte Woche, -300 ist dran." in text
+    assert "ab 26.01." not in text
     text = describe(item, None, now, running=False, t=ENGLISH)
     assert "too few days with the same weather" in text
     buckets = {
@@ -234,9 +265,11 @@ async def test_enough_days_end_the_comparison(
     entry.runtime_data._zones.buckets.update(
         {(-220, 0): bucket(days, starts=20), (-190, 0): bucket(days, starts=30)}
     )
-    await pass_time(hass, freezer, 0.2)
+    # Both had a turn, although there was enough data from the beginning.
+    await pass_time(hass, freezer, 13.9 * 24, step=20)
+    assert entry.runtime_data.data.compare_zone == "transition"
+    await pass_time(hass, freezer, 24, step=20)
     assert entry.runtime_data.data.compare_zone == "off"
-    await pass_time(hass, freezer, 13)
     assert pump.writes == [-190, -220]
     assert "Verglichen wurden" in entry.runtime_data.data.compare_text
 
@@ -267,8 +300,41 @@ async def test_restart_and_changed_settings(
     entry.runtime_data.async_change_setting("stage_mild", -210.0)
     assert entry.runtime_data.data.compare_zone == "off"
     await choose(hass, entry, "mild")
+    # A zone that does not fit is refused, the comparison goes on.
+    with pytest.raises(ServiceValidationError):
+        await choose(hass, entry, "cold")
+    assert entry.runtime_data._comparison is not None
+    assert entry.runtime_data.data.compare_zone == "mild"
     await choose(hass, entry, "off")
     assert entry.runtime_data.data.compare_zone == "off"
+
+
+@pytest.mark.parametrize("start", ["9999-12-31T00:00:00+00:00", None])
+async def test_start_in_the_future(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    start: str | None,
+) -> None:
+    """After a wrong clock or with damaged data, no comparison goes on forever."""
+    await setup(hass, entry)
+    await switch(hass, entry, "turn_on")
+    await choose(hass, entry, "mild")
+    coordinator = entry.runtime_data
+    if start is None:
+        # The clock was a year ahead when it started.
+        coordinator._comparison = replace(
+            coordinator._comparison, start=dt_util.utcnow() + timedelta(days=365)
+        )
+    else:
+        stored = coordinator._stored_data()
+        stored["comparison"]["start"] = start
+        coordinator._restore(stored)
+    await pass_time(hass, freezer, 0.2)
+    assert coordinator.data.compare_zone == "off"
+    await pass_time(hass, freezer, 6)
+    assert pump.writes == [-220]
 
 
 async def test_no_comparison_without_evaluation(
@@ -318,6 +384,11 @@ def test_supply_above_target() -> None:
     heat(monitor, T0 + timedelta(hours=4.1), 0.5, priority=20, supply_actual=45)
     heat(monitor, T0 + timedelta(hours=4.6), 1, supply_actual=35)
     assert monitor.supply_above_target(today) == 3.0
+    # The mode is reported a few minutes after the start.
+    late = Monitor()
+    heat(late, T0, 0.1, priority=10)
+    heat(late, T0 + timedelta(hours=0.1), 4)
+    assert late.supply_above_target(today) == 3.0
     # Too close to the target: the estimate would be endless.
     cold = Monitor()
     heat(cold, T0, 5, supply_actual=24.2)

@@ -7,7 +7,7 @@ its own value. The evaluation per start value then compares them.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
@@ -16,11 +16,15 @@ from typing import Any, Self
 from .const import STAGE_RANGE
 from .history import stored_time
 from .texts import Texts
-from .zones import MIN_DAYS, Bucket
+from .zones import DAY, MIN_DAYS, Bucket
 
 # All of these are our own values.
 PHASE = timedelta(days=7)
 MAX_PHASES = 8
+# Both values have at least one turn, also if there are days from before.
+MIN_PHASES = 2
+# A start in the future comes from a wrong clock or damaged data.
+CLOCK_TOLERANCE = timedelta(hours=1)
 # Days in the same temperature ranges after which the comparison is over
 ENOUGH_DAYS = 7.0
 
@@ -37,14 +41,6 @@ class CompareZone(StrEnum):
     def position(self) -> int:
         """Return the position in the stages, from mild to cold."""
         return (CompareZone.MILD, CompareZone.TRANSITION, CompareZone.COLD).index(self)
-
-
-class CompareEnd(StrEnum):
-    """Why a comparison ended."""
-
-    ENOUGH = "enough"
-    TIME = "time"
-    STOPPED = "stopped"
 
 
 def fits(zone: CompareZone, value: int, stages: tuple[int, int, int]) -> bool:
@@ -74,7 +70,18 @@ class Comparison:
 
     def value(self, now: datetime) -> int:
         """Return the start value for this week. The second value goes first."""
-        return self.normal if self.phase(now) % 2 else self.second
+        phase = self.phase(now)
+        return self.normal if phase % 2 or phase >= MAX_PHASES else self.second
+
+    def plausible(self, now: datetime) -> bool:
+        """Return whether the start is not in the future."""
+        return self.start <= now + CLOCK_TOLERANCE
+
+    def over(self, now: datetime, result: CompareResult | None) -> bool:
+        """Return whether there is enough data or the time is up."""
+        phase = self.phase(now)
+        enough = result is not None and result.days >= ENOUGH_DAYS
+        return phase >= MAX_PHASES or (enough and phase >= MIN_PHASES)
 
     def next_change(self, now: datetime) -> datetime:
         """Return when the other value has its turn."""
@@ -118,6 +125,14 @@ class CompareResult:
     days: float
 
 
+def _weighted(figures: Sequence[float], weights: Sequence[float]) -> float:
+    """Return the weighted mean."""
+    products = (
+        figure * weight for figure, weight in zip(figures, weights, strict=True)
+    )
+    return sum(products) / sum(weights)
+
+
 def compare(
     buckets: Mapping[tuple[int, int], Bucket], normal: int, second: int
 ) -> CompareResult | None:
@@ -132,7 +147,7 @@ def compare(
         if value == normal
         and all(
             (bucket := buckets.get((item, band))) is not None
-            and bucket.seconds >= MIN_DAYS * 86400
+            and bucket.seconds >= MIN_DAYS * DAY
             for item in (normal, second)
         )
     ]
@@ -145,28 +160,25 @@ def compare(
         for band in bands
     ]
     for value in (normal, second):
-        parts = [buckets[value, band].row() for band in bands]
-        row: dict[str, float | None] = {"start_value": value}
-        for key in ("starts_per_day", "kwh_per_day", "room", "cop"):
-            figures = [part[key] for part in parts]
+        parts = [buckets[value, band] for band in bands]
+        starts = _weighted([part.starts / part.seconds for part in parts], weights)
+        runtime = _weighted([part.runtime / part.seconds for part in parts], weights)
+        row: dict[str, float | None] = {
+            "start_value": value,
+            "starts_per_day": round(starts * DAY, 2),
+            "runtime_per_start": round(runtime / starts / 60) if starts else None,
+        }
+        for key in ("kwh_per_day", "room"):
+            figures = [
+                figure for part in parts if (figure := part.row()[key]) is not None
+            ]
             row[key] = (
-                None
-                if any(figure is None for figure in figures)
-                else round(
-                    sum(
-                        figure * weight
-                        for figure, weight in zip(figures, weights, strict=True)
-                        if figure is not None
-                    )
-                    / sum(weights),
-                    2,
-                )
+                round(_weighted(figures, weights), 2)
+                if len(figures) == len(parts)
+                else None
             )
-        starts = sum(buckets[value, band].starts for band in bands)
-        runtime = sum(buckets[value, band].runtime for band in bands)
-        row["runtime_per_start"] = round(runtime / starts / 60) if starts else None
         rows.append(row)
-    return CompareResult(rows[0], rows[1], round(sum(weights) / 86400, 1))
+    return CompareResult(rows[0], rows[1], round(sum(weights) / DAY, 1))
 
 
 _ZONE_NAMES = {
@@ -230,21 +242,30 @@ def describe(
         active = item.value(now)
         other = item.normal if active == item.second else item.second
         last = item.latest_end.astimezone(now.tzinfo)
-        change = min(item.next_change(now).astimezone(now.tzinfo), last)
         done = 0.0 if result is None else result.days
-        sentences.append(
+        change = item.next_change(now).astimezone(now.tzinfo)
+        sentences += [
             t(
-                f"Diese Woche ist {active} dran, ab {t.day(change)} {other}. "
-                f"Bei gleichem Wetter gibt es bisher von beiden {t.number(done)} "
-                f"Tage. Der Vergleich endet nach {t.number(ENOUGH_DAYS, 0)} solchen "
-                f"Tagen oder spätestens am {t.day(last)} von selbst.",
+                f"Diese Woche ist {active} dran, ab {t.day(change)} {other}.",
                 f"This week it is the turn of {active}, from {t.day(change)} on "
-                f"{other}. So far there are {t.number(done)} days of both in the "
-                f"same weather. The comparison is finished after "
-                f"{t.number(ENOUGH_DAYS, 0)} days, on {t.day(last)} at "
-                "the latest.",
+                f"{other}.",
             )
-        )
+            if change < last
+            else t(
+                f"Das ist die letzte Woche, {active} ist dran.",
+                f"This is the last week, it is the turn of {active}.",
+            ),
+            t(
+                f"Bei gleichem Wetter gibt es bisher von beiden "
+                f"{t.number(done)} Tage. Der Vergleich endet nach "
+                f"{t.number(ENOUGH_DAYS, 0)} solchen Tagen, frühestens nach zwei "
+                f"Wochen, oder spätestens am {t.day(last)} von selbst.",
+                f"So far there are {t.number(done)} days of both in the same "
+                f"weather. The comparison ends by itself after "
+                f"{t.number(ENOUGH_DAYS, 0)} such days, after two weeks at the "
+                f"earliest and on {t.day(last)} at the latest.",
+            ),
+        ]
     if result is None:
         if not running:
             sentences.append(

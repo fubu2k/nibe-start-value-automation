@@ -72,8 +72,6 @@ from homeassistant.util.unit_conversion import (
 )
 
 from .compare import (
-    ENOUGH_DAYS,
-    CompareEnd,
     CompareZone,
     Comparison,
     compare,
@@ -2523,19 +2521,21 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             not self.evaluates_zones
             or self.settings.stages[item.zone.position] != item.normal
             or not fits(item.zone, item.second, self.settings.stages)
+            or not item.plausible(dt_util.utcnow())
         ):
             self._comparison = None
 
     async def async_set_comparison(self, option: str) -> None:
         """Start or end a comparison. This alone never writes to the heat pump."""
         zone = CompareZone(option)
-        self._end_comparison(CompareEnd.STOPPED)
+        second = self.settings.compare_value
+        if zone is not CompareZone.OFF and not fits(zone, second, self.settings.stages):
+            # A comparison that is already running goes on.
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="compare_value_unfit"
+            )
+        self._end_comparison(finished=False)
         if zone is not CompareZone.OFF:
-            second = self.settings.compare_value
-            if not fits(zone, second, self.settings.stages):
-                raise ServiceValidationError(
-                    translation_domain=DOMAIN, translation_key="compare_value_unfit"
-                )
             self._comparison = Comparison(
                 zone,
                 self.settings.stages[zone.position],
@@ -2546,13 +2546,13 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         self.async_refresh_data()
 
     @callback
-    def _end_comparison(self, reason: CompareEnd) -> None:
+    def _end_comparison(self, *, finished: bool) -> None:
         """End a comparison. The normal start value counts again."""
         if (item := self._comparison) is None:
             return
         self._comparison, self._compared = None, item
         self._store.async_delay_save(self._stored_data, STORAGE_SAVE_DELAY)
-        if reason is not CompareEnd.STOPPED:
+        if finished:
             self._send(
                 self.texts(
                     "Nibe: Vergleich der Startwerte fertig",
@@ -2566,11 +2566,10 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         """End the comparison once there is enough data or its time is over."""
         if (item := self._comparison) is None:
             return
-        result = compare(self._zones.buckets, item.normal, item.second)
-        if result is not None and result.days >= ENOUGH_DAYS:
-            self._end_comparison(CompareEnd.ENOUGH)
-        elif now >= item.latest_end:
-            self._end_comparison(CompareEnd.TIME)
+        if not item.plausible(now):
+            self._end_comparison(finished=False)
+        elif item.over(now, compare(self._zones.buckets, item.normal, item.second)):
+            self._end_comparison(finished=True)
 
     def _compare_text(self, now: datetime) -> str:
         """Describe the running or the last comparison in simple sentences."""
@@ -2608,7 +2607,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         self.settings = Settings.from_options(options)
         if key in COMPARED_KEYS:
             # The comparison was about other values.
-            self._end_comparison(CompareEnd.STOPPED)
+            self._end_comparison(finished=False)
         self.async_refresh_data()
         # The calculated data may be unchanged, but the limits have moved.
         self.async_update_listeners()
