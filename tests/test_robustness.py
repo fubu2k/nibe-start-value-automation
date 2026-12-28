@@ -21,7 +21,7 @@ from pytest_homeassistant.typing import ClientSessionGenerator
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, ServiceCall, State
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.json import json_bytes
 from homeassistant.helpers.storage import Store
@@ -930,6 +930,74 @@ async def test_removal_keeps_the_lock_and_the_counter(
     assert "damaged" not in caplog.text
     freezer.tick(timedelta(hours=11, minutes=2))
     assert evaluated(coordinator) is not CheckResult.LOCKED
+
+
+async def test_removal_with_unreadable_data(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    hass_storage: dict[str, Any],
+) -> None:
+    """If the file cannot be read, it stays. Nobody knows what is in it."""
+    await setup(hass, entry)
+    await switch(hass, entry, "turn_on")
+    await press(hass, entry)
+    with patch.object(Store, "async_load", side_effect=HomeAssistantError("broken")):
+        await hass.config_entries.async_remove(entry.entry_id)
+        await hass.async_block_till_done()
+    assert hass_storage[DOMAIN]["data"]["last_attempt"] is not None
+
+
+async def test_removal_with_damaged_data(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    hass_storage: dict[str, Any],
+) -> None:
+    """Damaged data locks after a new setup instead of forgetting the last write."""
+    await setup(hass, entry)
+    original = NibeGmCoordinator.async_close
+
+    async def close(coordinator: NibeGmCoordinator) -> None:
+        await original(coordinator)
+        hass_storage[DOMAIN]["data"].pop("last_attempt")
+
+    with patch.object(NibeGmCoordinator, "async_close", close):
+        await hass.config_entries.async_remove(entry.entry_id)
+        await hass.async_block_till_done()
+    again = MockConfigEntry(domain=DOMAIN, data=entry.data, options=entry.options)
+    again.add_to_hass(hass)
+    pump.set("start_value", -300.0)
+    coordinator = await setup(hass, again)
+    assert not coordinator.enabled
+    assert evaluated(coordinator) is CheckResult.LOCKED
+
+
+async def test_no_late_save_after_closing(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    hass_storage: dict[str, Any],
+) -> None:
+    """A reading during the last save must not bring the old data back."""
+    coordinator = await setup(hass, entry)
+    await switch(hass, entry, "turn_on")
+    await press(hass, entry)
+    original = coordinator._store.async_save
+
+    async def save(data: dict[str, Any]) -> None:
+        await original(data)
+        freezer.tick(timedelta(minutes=20))
+        coordinator._async_tick(dt_util.utcnow())
+
+    with patch.object(coordinator._store, "async_save", save):
+        await hass.config_entries.async_remove(entry.entry_id)
+    freezer.tick(timedelta(minutes=2))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert hass_storage[DOMAIN]["data"]["enabled"] is False
+    assert "zones" not in hass_storage[DOMAIN]["data"]
 
 
 async def test_damaged_lock_with_a_wrong_clock(

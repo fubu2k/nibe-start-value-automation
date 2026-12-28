@@ -272,12 +272,14 @@ async def async_remove_entry(hass: HomeAssistant, entry: NibeGmConfigEntry) -> N
     store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, STORAGE_KEY)
     try:
         stored = await store.async_load()
-    except HomeAssistantError, OSError:
-        stored = None
-    if isinstance(stored, dict) and stored.get("last_attempt") is not None:
-        await store.async_save(kept_after_removal(stored))
+    except (HomeAssistantError, OSError) as err:
+        _LOGGER.warning("The stored data cannot be read and stays: %s", err)
     else:
-        await store.async_remove()
+        data = stored if isinstance(stored, dict) else {}
+        if stored is None or data.get("last_attempt", "") is None:
+            await store.async_remove()
+        else:
+            await store.async_save(kept_after_removal(data))
     for issue_id in (
         ISSUE_CONFLICT,
         ISSUE_COOLING_SOURCE,

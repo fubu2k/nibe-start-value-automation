@@ -98,6 +98,7 @@ from .const import (
     STALE_AFTER,
     STARTS_WINDOW,
     STORAGE_KEY,
+    STORAGE_SAVE_DELAY,
     STORAGE_VERSION,
     ZONE_KEYS,
     ZONES_BACKFILL,
@@ -132,8 +133,6 @@ if TYPE_CHECKING:
     from .coordinator import NibeGmConfigEntry
 _LOGGER = logging.getLogger(__name__)
 
-# The clock and the timer of the lock may differ by this much (our own value).
-CLOCK_JUMP = timedelta(minutes=1)
 # Longer than any lock, so more is not worth storing
 LOCK_PASSED_MAX = timedelta(days=7).total_seconds()
 # Not part of the coordinator, so that it survives a reload of the integration
@@ -170,6 +169,7 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, STORAGE_KEY)
         self._script: Script | None = None
         self._busy = False
+        self._closed = False
         self._check_task: asyncio.Task[None] | None = None
         # Many readings arrive at the same moment. One recalculation is enough.
         self._refresh: Debouncer[None] = Debouncer(
@@ -606,6 +606,12 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
             return self._plausible(CONF_DEFROST, self._state(CONF_DEFROST))
         return signal
 
+    @callback
+    def _save_later(self) -> None:
+        """Save in a moment, unless the data was already saved for the last time."""
+        if not self._closed:
+            self._store.async_delay_save(self._stored_data, STORAGE_SAVE_DELAY)
+
     @property
     def _lock_timer(self) -> float | None:
         """Return the start of the lock on a timer that does not follow the clock."""
@@ -629,20 +635,16 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         timer decides that only counts while Home Assistant runs. It never runs
         ahead of the real time. Data stored before version 1.20 has none.
         """
-        by_clock = None
-        if self.last_attempt is not None and self.last_attempt <= now:
-            by_clock = self.last_attempt + self.settings.lock
         if self._lock_timer is None:
-            if self.last_attempt is None or by_clock is not None:
-                return by_clock
+            if self.last_attempt is None:
+                return None
+            if self.last_attempt <= now:
+                return self.last_attempt + self.settings.lock
             # The clock is behind, or it was ahead at the write. Nobody knows
             # which, so the whole lock time starts now.
             self._lock_timer = monotonic()
         passed = timedelta(seconds=monotonic() - self._lock_timer)
         end = now + self.settings.lock - passed
-        if by_clock is not None and abs(end - by_clock) <= CLOCK_JUMP:
-            # Both run at slightly different speeds. That is no jump.
-            return by_clock
         # Full minutes, so that the shown time does not change all the time
         rounded = end.replace(second=0, microsecond=0)
         return end if rounded == end else rounded + timedelta(minutes=1)

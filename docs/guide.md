@@ -490,7 +490,7 @@ Readings that cannot be real count as missing, for example an outdoor temperatur
 
 If the stored data about the last write is damaged, the automation turns itself off and the lock time starts again. The log names the damaged part.
 
-The clock of Home Assistant can be wrong, for example right after a start. That is why the lock does not follow the clock. A timer counts it, but only while Home Assistant runs. It goes on after a restart. So the lock can never end too early, but it can last longer: if Home Assistant was off for an hour, the lock is an hour longer.
+The clock of Home Assistant can be wrong, for example right after a start. That is why the lock does not follow the clock. A timer counts it, but only while Home Assistant runs. It goes on after a restart. So the lock can never end too early, but it can last longer: if Home Assistant was off for an hour, the lock is an hour longer. For a change from before version 1.20.0, the clock still counts.
 
 **If you remove the integration,** its evaluations and settings are deleted. Three things stay in a small file: the time of the last change, the lock and the counter of writes. If you set it up again, the lock goes on and the counter does not start again. The automation is off after every new setup.
 
