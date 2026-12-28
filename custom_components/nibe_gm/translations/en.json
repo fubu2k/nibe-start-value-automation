@@ -53,7 +53,7 @@
       },
       "stages": {
         "title": "Stages and thresholds",
-        "description": "The defaults come from **one** system (VVM 320 E with F2040) and do not suit every house. Your current start value is **{current}**. Write it down so you can always go back.\n\nAfter setup the automation is **turned off**. You turn it on yourself.\n\nTaken over from your automation: {imported}. Check times, lock and wait time from there apply as well. You can change everything later in the dashboard or under Configure.",
+        "description": "The defaults come from **one** system (VVM 320 E with F2040) and do not suit every house. Your current start value is **{current}**. Write it down so you can always go back.\n\nAfter setup the automation is **turned off**. You turn it on yourself.\n\nTaken over from your automation: {imported}. The lock time and the time to wait for the confirmation apply as well, but the lock is at least 12 hours. You can change everything later in the dashboard or under Configure.",
         "data": {
           "stage_warm": "Start value above the upper threshold (mild)",
           "stage_mild": "Start value between the thresholds",

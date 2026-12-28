@@ -253,6 +253,11 @@ def compute_target(temperature: float, current: int, settings: Settings) -> int:
     return stages[min(max(new, index - 1), index + 1)]
 
 
+# Old or impossible readings say nothing about the weather, although they still
+# lead to a target.
+_NO_NEWS = (CheckResult.STALE, CheckResult.IMPLAUSIBLE, CheckResult.OFFLINE)
+
+
 @dataclass(slots=True)
 class Settling:
     """Watches how long a new target has stayed the same.
@@ -268,13 +273,15 @@ class Settling:
     def update(self, now: datetime, snap: Snapshot, evaluation: Evaluation) -> None:
         """Process the latest evaluation, at least once a minute."""
         target = evaluation.target
-        if target is None:
-            # Readings are missing. A short gap does not start the wait again.
+        if target is None or evaluation.result in _NO_NEWS:
+            # Nothing new is known. A short gap does not start the wait again.
             return
-        if (
-            target == snap.current
-            or evaluation.result is CheckResult.ABOVE_HEATING_STOP
-        ):
+        too_warm = (
+            snap.mean is not None
+            and snap.heating_stop is not None
+            and snap.mean >= snap.heating_stop
+        )
+        if target == snap.current or too_warm:
             self.target = self.since = self.seen = None
             return
         if (

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from itertools import pairwise
 from typing import Any
@@ -10,9 +11,16 @@ from freezegun.api import FrozenDateTimeFactory
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
-from homeassistant.core import HomeAssistant, State
+from homeassistant.core import (
+    HomeAssistant,
+    ServiceCall,
+    ServiceResponse,
+    State,
+    SupportsResponse,
+)
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
+from homeassistant.util.json import JsonValueType
 
 from custom_components.nibe_gm.const import (
     DEFAULT_OPTIONS,
@@ -32,6 +40,7 @@ from custom_components.nibe_gm.logic import (
 
 from .conftest import ENTITIES, HeatPump
 from .test_control import entity_id, press, setup, switch, value
+from .test_safety import notifications
 
 T0 = datetime(2026, 12, 1, tzinfo=UTC)
 WAIT = timedelta(hours=6)
@@ -189,7 +198,11 @@ def test_settling() -> None:
     assert settling.target is None
     # Too warm to heat
     follow(settling, 9, -220)
-    follow(settling, 10, -220, CheckResult.ABOVE_HEATING_STOP)
+    assert settling.since is not None
+    moment = T0 + timedelta(hours=10)
+    warm = replace(snapshot(moment), mean=12.0, heating_stop=11.0)
+    # Also during an alarm, which is reported first
+    settling.update(moment, warm, Evaluation(CheckResult.ALARM, -220))
     assert settling.since is None
 
 
@@ -202,6 +215,17 @@ def test_settling_with_gaps() -> None:
     assert settling.since == T0
     follow(settling, 3, -220)
     assert settling.since == T0 + timedelta(hours=3)
+
+
+@pytest.mark.parametrize("result", [CheckResult.STALE, CheckResult.IMPLAUSIBLE])
+def test_old_readings_do_not_count(result: CheckResult) -> None:
+    """A frozen value is no proof that the weather stayed the same."""
+    settling = Settling()
+    follow(settling, 0, -220)
+    for hour in range(1, 6):
+        follow(settling, hour, -220, result)
+    assert not follow(settling, 6, -220)
+    assert settling.since == T0 + timedelta(hours=6)
 
 
 def test_settling_survives_a_restart() -> None:
@@ -238,15 +262,22 @@ async def test_reload_keeps_the_wait(
     assert pump.writes == [-220]
 
 
+@pytest.mark.parametrize("warm", [False, True])
 async def test_no_storm_if_saving_fails(
     hass: HomeAssistant,
     pump: HeatPump,
     entry: MockConfigEntry,
     freezer: FrozenDateTimeFactory,
     monkeypatch: pytest.MonkeyPatch,
+    warm: bool,
 ) -> None:
     """After a failed save, the next try follows an hour later, not a minute."""
     tries: list[datetime] = []
+    calls = notifications(hass)
+    hass.config_entries.async_update_entry(
+        entry,
+        options={**entry.options, "notify_actions": [{"action": "notify.test"}]},
+    )
 
     async def not_saved(_self: NibeGmCoordinator) -> bool:
         tries.append(dt_util.utcnow())
@@ -260,10 +291,15 @@ async def test_no_storm_if_saving_fails(
     assert value(hass, entry, "last_result") == "not_saved"
     assert value(hass, entry, "summary") == "problem"
     assert len(tries) == 3
+    assert len(calls) == 1
     # Once nothing has to change any more, the problem is gone.
-    pump.set("start_value", -220.0)
+    if warm:
+        pump.set("heating_stop", -5.0)
+    else:
+        pump.set("start_value", -220.0)
     await pass_time(hass, freezer, 0.2)
-    assert value(hass, entry, "last_result") == "no_change"
+    expected = "above_heating_stop" if warm else "no_change"
+    assert value(hass, entry, "last_result") == expected
     assert value(hass, entry, "summary") == "good"
 
 
@@ -314,3 +350,43 @@ async def test_rarely_used_entities_start_turned_off(
     }
     assert off == OFF_BY_DEFAULT - {"cold_week"}
     assert isinstance(hass.states.get(kept.entity_id), State)
+
+
+async def test_reload_keeps_the_wait_with_forecast(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """The first forecast after a restart comes before the first look."""
+    pump.set("outdoor_raw", 8.0)
+    pump.set("nibe_avg", 8.0)
+    hass.states.async_set("weather.home", "cloudy", {"temperature_unit": "°C"})
+
+    async def forecast(_call: ServiceCall) -> ServiceResponse:
+        begin = dt_util.utcnow().replace(minute=0, second=0, microsecond=0)
+        points: list[JsonValueType] = [
+            {
+                "datetime": (begin + timedelta(hours=hour)).isoformat(),
+                "temperature": 8.0 if hour < 2 else 0.0,
+            }
+            for hour in range(20)
+        ]
+        return {"weather.home": {"forecast": points}}
+
+    hass.services.async_register(
+        "weather", "get_forecasts", forecast, supports_response=SupportsResponse.ONLY
+    )
+    hass.config_entries.async_update_entry(
+        entry,
+        options={**entry.options, "weather": "weather.home", "use_forecast": True},
+    )
+    await setup(hass, entry)
+    await switch(hass, entry, "turn_on")
+    await pass_time(hass, freezer, 3)
+    planned = value(hass, entry, "next_check")
+    assert planned != "unknown"
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await setup(hass, entry)
+    await pass_time(hass, freezer, 0.5)
+    assert value(hass, entry, "next_check") == planned

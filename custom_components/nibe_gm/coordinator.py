@@ -516,6 +516,8 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         self._forecast: list[tuple[datetime, float]] = []
         self._forecast_fetched: datetime | None = None
         self._forecast_tried: datetime | None = None
+        # Whether the first forecast after a start has arrived or failed
+        self._forecast_known = False
 
         self.evaluates_zones = bool(
             entry.options.get(CONF_EVALUATE_ZONES, True)
@@ -1244,6 +1246,8 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             # Weather integrations can raise anything. Without a forecast the
             # measured mean decides alone.
             _LOGGER.debug("No forecast available: %s", err)
+        finally:
+            self._forecast_known = True
         self.async_refresh_data()
 
     def _parse_forecast(
@@ -2479,15 +2483,19 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         This runs every minute. It only starts a check when every safety check
         allows a write, so a write waits for hot water or a defrost by itself.
         """
+        if self.uses_forecast and not self._forecast_known:
+            # Right after a start, the target could look different for a moment.
+            return
         snapshot = self._snapshot(now)
         evaluation = evaluate(snapshot, self.settings)
         self._settling.update(now, snapshot, evaluation)
         if (
             self.last_result is CheckResult.NOT_SAVED
-            and evaluation.result is CheckResult.NO_CHANGE
+            and evaluation.target is not None
+            and self._settling.target is None
         ):
             # The write that could not be saved is not needed any more.
-            self.last_result = CheckResult.NO_CHANGE
+            self.last_result = evaluation.result
         if (
             self.enabled
             and not self._is_paused(now)
@@ -2573,9 +2581,12 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             self.last_result = CheckResult.PAUSED if paused else CheckResult.DISABLED
             if not saved:
                 self.last_result = CheckResult.NOT_SAVED
+                if self._not_before is None:
+                    # Only once, not after every try
+                    self._send_not_saved()
                 self._not_before = dt_util.utcnow() + SAVE_RETRY
-                self._send_not_saved()
             return
+        self._not_before = None
         self.async_refresh_data()
 
         if await self._async_confirmed(

@@ -144,6 +144,8 @@ All guide values are for typical houses. Yours can differ without anything being
 
 The *Details* view shows every reading, sorted by topic, with a short explanation below each one.
 
+New setups start with 19 rarely used entities turned off, for example the values per week, the shares by frequency and the age of the readings. The dashboard leaves them out. You can turn them on on the device page of the integration. After that, they appear in the dashboard. Setups from before version 1.18 keep all their entities.
+
 ![Details view with simulated values](details.png)
 
 ## The History page
