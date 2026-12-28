@@ -63,6 +63,8 @@ MAX_DEFROST_GAP = timedelta(hours=12)
 # The F2040 ends a defrost after 8 min 20 s. With a reading every 5 minutes, it can
 # look up to 5 minutes longer. Even longer means a gap in the readings.
 MAX_DEFROST_SECONDS = 15 * 60
+# A defrost that myUplink missed. Only the start counter shows that it happened.
+UNKNOWN_LENGTH = 0.0
 # Supply and return need this long to settle after a compressor start, a defrost
 # or hot water. Until then, the spread says nothing (our own value).
 SETTLING_TIME = timedelta(minutes=15)
@@ -495,6 +497,11 @@ class Monitor:
         cutoff = timestamp - DEFROST_WINDOW - timedelta(days=1)
         self.defrosts = [item for item in self.defrosts if item.start >= cutoff]
 
+    def missed_defrost(self, timestamp: datetime, outdoor: float | None) -> None:
+        """Record a defrost that only the start counter shows."""
+        self.defrosts.append(Defrost(timestamp, UNKNOWN_LENGTH, outdoor))
+        self.defrosts.sort(key=lambda item: item.start)
+
     def log_change(self, entry: dict[str, Any], size: int) -> None:
         """Remember a write to the heat pump."""
         self.changes = [*self.changes, entry][-size:]
@@ -623,7 +630,7 @@ class Monitor:
     def defrost_stats(self, now: datetime) -> dict[str, float | None]:
         """Return length and spacing of the defrosts of the last 14 days."""
         recent = [item for item in self.defrosts if item.start >= now - DEFROST_WINDOW]
-        lengths = [item.seconds for item in recent if item.seconds is not None]
+        lengths = [item.seconds for item in recent if item.seconds]
         gaps = [
             (later.start - earlier.start).total_seconds()
             for earlier, later in pairwise(recent)
@@ -642,7 +649,7 @@ class Monitor:
         lengths = [
             item.seconds
             for item in self.defrosts
-            if item.seconds is not None and item.start >= now - DEFROST_WINDOW
+            if item.seconds and item.start >= now - DEFROST_WINDOW
         ]
         long = sum(seconds >= DEFROST_LONG_MINUTES * 60 for seconds in lengths)
         return len(lengths), long
@@ -695,13 +702,15 @@ class Monitor:
         for item in self.defrosts:
             if item.outdoor is None or item.start < now - DEFROST_WINDOW:
                 continue
-            pair = counts.setdefault(band_of(item.outdoor), [0, 0.0])
+            pair = counts.setdefault(band_of(item.outdoor), [0, 0, 0.0])
             pair[0] += 1
-            pair[1] += item.seconds or 0.0
+            if item.seconds:
+                pair[1] += 1
+                pair[2] += item.seconds
         rows = []
         for band in sorted(seconds, reverse=True):
             days = seconds[band] / DAY_SECONDS
-            count, total = counts.get(band, [0, 0.0])
+            count, measured, total = counts.get(band, [0, 0, 0.0])
             if days < MIN_BAND_DAYS:
                 continue
             rows.append(
@@ -709,7 +718,9 @@ class Monitor:
                     "from": band,
                     "to": band + TEMPERATURE_BAND,
                     "per_day": round(count / days, 1),
-                    "duration_min": round(total / count / 60, 1) if count else None,
+                    "duration_min": (
+                        round(total / measured / 60, 1) if measured else None
+                    ),
                     "days": round(days, 1),
                 }
             )

@@ -70,6 +70,7 @@ from homeassistant.util.unit_conversion import (
 )
 
 from .const import (
+    ALARM_CODE_DEFROST,
     CHANGE_LOG_SIZE,
     CONF_ADD_HEAT,
     CONF_ALARM,
@@ -117,6 +118,7 @@ from .const import (
     COOLING_ON,
     COOLING_PARAMETER_IDS,
     COOLING_PERMITTED_PARAMETER_ID,
+    DATA_AGE_STEP,
     DEW_ENTITIES,
     DEW_POINT_MARGIN,
     DOMAIN,
@@ -147,6 +149,7 @@ from .const import (
     REFRESH_COOLDOWN,
     REQUIRED_ENTITIES,
     RUNTIME_KEEP,
+    SHORT_OUTAGE,
     STALE_AFTER,
     STARTS_WINDOW,
     STORAGE_KEY,
@@ -189,6 +192,7 @@ from .history import (
     StartKind,
     StepHistory,
     compressor_day,
+    defrost_signal,
     energy_between,
     frequency_mean_max,
     hours_above_zero,
@@ -515,6 +519,8 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         # Alert name -> since when its condition holds; names already sent
         self._alert_since: dict[str, datetime] = {}
         self._alerts_sent: set[str] = set()
+        # Since when the heat pump is offline or still reports incomplete readings
+        self._outage_since: datetime | None = None
         # Whether the heat pump delivered readings at the last look, for the log
         self._reachable = True
         self._zones_saved = dt_util.utcnow()
@@ -895,7 +901,13 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         """
         events: list[tuple[datetime, int, str, float]] = []
         for order, key in enumerate(
-            (CONF_DEFROST, CONF_COMPRESSOR_STATUS, CONF_NUMBER_OF_STARTS)
+            (
+                CONF_DEFROST,
+                CONF_ALARM_COUNT,
+                CONF_PRIORITY,
+                CONF_COMPRESSOR_STATUS,
+                CONF_NUMBER_OF_STARTS,
+            )
         ):
             events.extend(
                 (state.last_updated, order, key, value)
@@ -903,13 +915,23 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
                 if (value := self._reading(key, state)) is not None
             )
         tracker = CompressorTracker()
+        signals: dict[str, float] = {}
         for timestamp, _order, key, value in sorted(events):
-            if key == CONF_DEFROST:
-                tracker.update_defrost(timestamp, value)
+            tracker.resolve_running(timestamp)
+            if key in (CONF_DEFROST, CONF_ALARM_COUNT):
+                signals[key] = value
+                signal = defrost_signal(
+                    signals.get(CONF_DEFROST), signals.get(CONF_ALARM_COUNT)
+                )
+                if signal is not None:
+                    tracker.update_defrost(timestamp, signal)
+            elif key == CONF_PRIORITY:
+                tracker.update_mode(timestamp, value)
             elif key == CONF_COMPRESSOR_STATUS:
                 tracker.update_status(timestamp, value)
             else:
                 tracker.update_count(timestamp, value, classify=True)
+        tracker.resolve_running(dt_util.utcnow())
         if tracker.classified_since is None:
             # Nothing recorded: classification starts with the first reading.
             tracker.classified_since = dt_util.utcnow()
@@ -1032,6 +1054,8 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
 
     def value(self, key: str) -> float | None:
         """Return the current value of a source in kWh, kW or its own unit."""
+        if key == CONF_DEFROST:
+            return self.number(key)
         return self._reading(key, self._state(key))
 
     # --- Readings -----------------------------------------------------------
@@ -1043,7 +1067,10 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
 
     def number(self, key: str) -> float | None:
         """Return the current numeric value of a source entity."""
-        return self._plausible(key, self._state(key))
+        value = self._plausible(key, self._state(key))
+        if key == CONF_DEFROST:
+            return defrost_signal(value, self.number(CONF_ALARM_COUNT))
+        return value
 
     @callback
     def _process(
@@ -1056,10 +1083,11 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         if value is None:
             return
         changed = False
-        if key == CONF_DEFROST:
-            changed = self._tracker.update_defrost(timestamp, value)
-            if changed:
-                self._record_defrost(timestamp, value, startup=old is None)
+        if key in (CONF_DEFROST, CONF_ALARM_COUNT):
+            changed = self._follow_defrost(timestamp, startup=old is None)
+        elif key == CONF_PRIORITY:
+            since = new.last_changed if old is None and new else timestamp
+            self._tracker.update_mode(since, value)
         elif key == CONF_COMPRESSOR_STATUS:
             # At startup the state may have been valid for a while already.
             since = new.last_changed if old is None and new else timestamp
@@ -1079,20 +1107,22 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             self._store.async_delay_save(self._stored_data, STORAGE_SAVE_DELAY)
 
     @callback
-    def _record_defrost(
-        self, timestamp: datetime, value: float, *, startup: bool
-    ) -> None:
-        """Record a defrost in the monitor and warn if there are too many.
+    def _follow_defrost(self, timestamp: datetime, *, startup: bool) -> bool:
+        """Count a defrost and warn if there are too many. True if it changed.
 
         At startup the end of a defrost that ran during a restart is unknown.
         Counting it would add the downtime to its length.
         """
-        active = value >= DEFROST_ON
+        signal = self.number(CONF_DEFROST)
+        if signal is None or not self._tracker.update_defrost(timestamp, signal):
+            return False
+        active = signal >= DEFROST_ON
         self._monitor.defrost(
             timestamp, active, self.number(CONF_OUTDOOR), known_end=not startup
         )
         if active and not startup:
             self._async_defrost_alert(timestamp)
+        return True
 
     @callback
     def _async_tick(self, _now: datetime) -> None:
@@ -1100,6 +1130,8 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         self._async_check_conflicts()
         self._async_check_cooling_sources()
         now = dt_util.utcnow()
+        for timestamp in self._tracker.resolve_running(now):
+            self._monitor.missed_defrost(timestamp, self.number(CONF_OUTDOOR))
         if self.paused_until is not None and now >= self.paused_until:
             self._clear_pause()
             self._store.async_delay_save(self._stored_data, STORAGE_SAVE_DELAY)
@@ -1274,6 +1306,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         cooling_active, cooling_season = self._cooling(now, snapshot)
         evaluation = evaluate(snapshot, self.settings)
         status = evaluation.result
+        self._follow_outage(now, status)
         if self._busy:
             status = CheckResult.WAITING
         elif not self.enabled:
@@ -1444,6 +1477,14 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
                 ),
             ),
         )
+
+    def _follow_outage(self, now: datetime, result: CheckResult) -> None:
+        """Remember since when the connection to the heat pump is gone."""
+        if result is CheckResult.OFFLINE:
+            self._outage_since = self._outage_since or now
+        elif result is not CheckResult.MISSING_DATA:
+            # Right after an outage, some readings come back a moment later.
+            self._outage_since = None
 
     # --- Cooling (read only) -------------------------------------------------
 
@@ -1872,6 +1913,10 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         level, text = build_summary(
             now=dt_util.now(),
             enabled=self.enabled,
+            short_outage=(
+                self._outage_since is not None
+                and snapshot.now - self._outage_since < SHORT_OUTAGE
+            ),
             status=status,
             last_result=self.last_result,
             paused_until=(
@@ -1944,7 +1989,9 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         return Monitoring(
             alarm=self.has_alarm(),
             blocked=self._is_on(CONF_BLOCK),
-            data_age=round(self._data_age(now) / timedelta(minutes=1)),
+            data_age=self._data_age(now)
+            // timedelta(minutes=DATA_AGE_STEP)
+            * DATA_AGE_STEP,
             add_heat_threshold=threshold,
             add_heat_margin=margin,
             gm_min_today=None if day is None else day.gm_min,
@@ -2003,9 +2050,18 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         return value if value is not None else self.settings.legionella_temp
 
     def has_alarm(self) -> bool:
-        """Return True if the heat pump reports an alarm."""
-        count = self.number(CONF_ALARM_COUNT)
-        return self._is_on(CONF_ALARM) or (count is not None and count > 0)
+        """Return True if the heat pump reports an alarm.
+
+        During a defrost it reports the alarm number 183. That is no alarm.
+        """
+        return self._is_on(CONF_ALARM) or self._alarm_code() is not None
+
+    def _alarm_code(self) -> int | None:
+        """Return the number of the active alarm, None without an alarm."""
+        code = self.number(CONF_ALARM_COUNT)
+        if code is None or code <= 0 or round(code) == ALARM_CODE_DEFROST:
+            return None
+        return round(code)
 
     def _protection_known(self) -> bool:
         """Return whether every selected sensor for a protection says something.
@@ -2042,7 +2098,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         )
         top = self.number(CONF_HOT_WATER_TOP)
         connected = self._is_on(CONF_CONNECTIVITY)
-        count = self.number(CONF_ALARM_COUNT)
+        code = self._alarm_code()
         dew, margin = self._dew_point(self.number(CONF_SUPPLY))
         return {
             "dew_point": (
@@ -2075,8 +2131,8 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
                     "The heat pump reports an alarm",
                 )
                 + (
-                    self.texts(f" ({count:.0f} aktiv)", f" ({count:.0f} active)")
-                    if count
+                    self.texts(f" (Nummer {code})", f" (number {code})")
+                    if code is not None
                     else ""
                 )
                 + self.texts(

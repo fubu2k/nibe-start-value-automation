@@ -2849,7 +2849,7 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
             _tile(source(CONF_ALARM), t("Alarm", "Alarm"), color="red"),
             _tile(
                 source(CONF_ALARM_COUNT),
-                t("Aktive Alarme", "Active alarms"),
+                t("Alarmnummer", "Alarm number"),
                 color="red",
             ),
             _tile(

@@ -207,7 +207,7 @@
           "hot_water_top": "Hot water top (BT7)",
           "legionella": "Legionella protection temperature",
           "alarm": "Heat pump alarm",
-          "alarm_count": "Number of active alarms",
+          "alarm_count": "Number of the active alarm",
           "block": "Utility lock",
           "weather": "Weather entity",
           "forecast_hours": "Look-ahead"
@@ -224,7 +224,7 @@
           "hot_water_top": "Sensor BT7 at the top of the tank. For the display and the push message \"Hot water too cold\".",
           "legionella": "E.g. \"Stop temp. per. increase\". Otherwise the value under \"Monitoring\" applies.",
           "alarm": "While an alarm is active, the automation writes nothing.",
-          "alarm_count": "Works instead of or together with the alarm above. More than 0 counts as an alarm.",
+          "alarm_count": "Works instead of or together with the alarm above. 0 means no alarm. At NIBE, 183 means that a defrost is running, which is normal. Every other number counts as an alarm.",
           "block": "Optional. Some grid operators switch heat pumps off for a while. The integration does not detect this by itself. If you have a signal for it, select it here, for example a contact on the ripple control receiver (it receives the switching commands). While it is on, the automation writes nothing.",
           "weather": "Only entities with an hourly forecast. Leave empty for no forecast.",
           "forecast_hours": "This many hours of the forecast are taken into account."

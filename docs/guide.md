@@ -95,6 +95,12 @@ The +7 °C, the 3 defrosts per day, the 2 defrosts and the 14 days are our own v
 
 **Why is the length only "about"?** myUplink often reports new readings only every 5 minutes. A defrost of 6 minutes then looks like 5 or 10 minutes. That is why a single long defrost says nothing. Only if most of them look long, you get a hint, and there is no push message for it.
 
+**How a defrost is recognized:** one of these is enough.
+
+1. The defrost sensor (parameter 44703) is on.
+2. The alarm number (parameter 45001) is 183. NIBE lists it as "defrosting in progress", an operating state and no alarm. This needs the sensor for the alarm number under *Sources, evaluation and weather forecast*.
+3. The start counter goes up in the middle of a run, although the heat pump neither switched between heating and hot water in the 10 minutes before nor right after. The compressor then stopped and started again between two reports of myUplink. The length of such a defrost is unknown, so it only counts, without a length. The 10 minutes are our own value.
+
 **What NIBE says about the F2040** (technical manual): it usually defrosts after 37 minutes of running at the earliest and stops after 8 minutes 20 seconds at the latest.
 
 **Open question:** according to the same manual, the F2040 returns oil to the compressor after 3 hours of heating, as a "variant of the defrost". We do not know whether myUplink reports this as a defrost. If it does, it is counted like one here. The integration does nothing special about it. If you have observed this on your heat pump, please open an [issue](https://github.com/fubu2k/nibe-start-value-automation/issues).
@@ -207,7 +213,7 @@ Under *Configure → Sources, evaluation and weather forecast* you can add more 
 | Reference room | the room that should be the warmest ([which room to choose](#reference-room)). Only shown, with its own wanted temperature | your own sensor |
 | Hot water charging and top | hot water evaluation and warning | "Hot water charging (BT6)", "Hot water top (BT7)" |
 | Legionella protection temperature | temperature of the regular heat-up | "Stop temp. per. increase" |
-| Heat pump alarm, number of active alarms | write protection, display and push message | "Alarm", "Alarms" |
+| Heat pump alarm, number of the active alarm | write protection, display and push message | "Alarm", "Alarms" |
 | Utility lock | write protection | your own entity |
 
 If you have added the degree minutes, the table also shows the lowest value for each start value. When you add a source, the integration evaluates the last 10 days again, except for the reference room.
@@ -432,14 +438,16 @@ The automation writes nothing while
 - the heat pump reports an **alarm** (only if you chose the alarm sensor in the sources),
 - there have been no new readings for more than **30 minutes**, even though myUplink says it is connected,
 - your **electricity grid operator blocks** the heat pump (only with your own entity for this, see below),
-- a sensor you chose for the alarm, the number of alarms or the utility lock is **unavailable or unknown**. It could hide an alarm. The status then shows *Readings missing*,
+- a sensor you chose for the alarm, the alarm number or the utility lock is **unavailable or unknown**. It could hide an alarm. The status then shows *Readings missing*,
 - Home Assistant **cannot save the lock time**, for example because the disk is full. The integration reads the saved file again before it writes.
 
 Readings that cannot be real count as missing, for example an outdoor temperature below −100 or above 250 °C. These limits are our own and very wide. They only keep broken readings out of the statistics.
 
 If the stored data about the last write is damaged, the automation turns itself off and the lock time starts again. The log names the damaged part.
 
-The target value stays visible. The traffic light in the overview shows the reason.
+The target value stays visible. The traffic light in the overview shows the reason. If the connection to the heat pump is gone, the light only turns red after **10 minutes** (our own value), because short interruptions are common. Nothing is written from the first second on.
+
+The alarm number **183** is no alarm. It means that a defrost is running. Nothing is written then either.
 
 ### Push messages
 

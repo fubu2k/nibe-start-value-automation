@@ -12,6 +12,7 @@ import logging
 from typing import Any, Self
 
 from .const import (
+    ALARM_CODE_DEFROST,
     FREQUENCY_LOW,
     FREQUENCY_PEAK,
     FREQUENCY_VERY_HIGH,
@@ -35,6 +36,13 @@ COOLING_SETTLE = timedelta(seconds=90)
 # A start that is counted this long after cooling was last seen still belongs to
 # it: the counter is sometimes reported later than the run (our own value).
 COOLING_RECENT = timedelta(minutes=5)
+# A start while the compressor runs waits this long, then the operating mode and
+# the defrost signal have been reported too.
+RUNNING_SETTLE = timedelta(seconds=90)
+# A change of the operating mode explains a start for this long. myUplink often
+# reports only every 5 minutes (our own value).
+MODE_CHANGE_RECENT = timedelta(minutes=10)
+MODES_WITH_DEFROST = (20, 30)
 
 
 def stored_number(value: object, limit: float = STORED_SUM_MAX) -> float:
@@ -144,6 +152,16 @@ class StepHistory:
 
 # The defrost signal is 0 or 1; anything from 0.5 counts as active.
 DEFROST_ON = 0.5
+
+
+def defrost_signal(flag: float | None, alarm_code: float | None) -> float | None:
+    """Combine the two ways in which the heat pump reports a defrost.
+
+    Parameter 44703 misses some defrosts. The alarm number 183 shows them too.
+    """
+    if alarm_code is not None and round(alarm_code) == ALARM_CODE_DEFROST:
+        return 1.0
+    return flag
 
 
 @dataclass(frozen=True, slots=True)
@@ -266,6 +284,12 @@ class CompressorTracker:
     # Starts that wait to be sorted into cold or cooling. Not stored: after a
     # restart their kind stays unknown.
     pending: list[datetime] = field(default_factory=list)
+    # Operating mode (20 hot water, 30 heating) and when it changed
+    mode: int | None = None
+    mode_changed: datetime | None = None
+    # Starts of a compressor that was already running. They wait until it is
+    # clear whether the mode changed. Not stored, like "pending".
+    running: list[datetime] = field(default_factory=list)
 
     def update_defrost(self, timestamp: datetime, value: float) -> bool:
         """Process the defrost signal. Return True if it changed."""
@@ -285,6 +309,13 @@ class CompressorTracker:
         if (status := round(value)) != self.status:
             self.status = status
             self.status_changed = timestamp
+
+    def update_mode(self, timestamp: datetime, value: float) -> None:
+        """Process the operating mode (priority) of the heat pump."""
+        if (mode := round(value)) != self.mode:
+            if self.mode is not None:
+                self.mode_changed = timestamp
+            self.mode = mode
 
     def update_count(
         self,
@@ -319,6 +350,13 @@ class CompressorTracker:
                 elif kind is StartKind.COLD and cooling is False:
                     kind = None
                     self.pending.append(timestamp)
+                elif (
+                    kind is StartKind.MODE_SWITCH
+                    and not cooling
+                    and self.mode is not None
+                ):
+                    kind = None
+                    self.running.append(timestamp)
             self.starts.append((timestamp, increment, kind))
         self._prune(timestamp)
         return True
@@ -337,6 +375,46 @@ class CompressorTracker:
         ):
             return StartKind.MODE_SWITCH
         return StartKind.COLD
+
+    def resolve_running(self, now: datetime) -> list[datetime]:
+        """Sort the starts of a running compressor. Return the missed defrosts.
+
+        myUplink often reports only every 5 minutes, so it can miss a defrost.
+        Then only the start counter moves: the compressor stopped and started
+        again in the middle of a run, and the operating mode did not change.
+        """
+        missed: list[datetime] = []
+        kinds: dict[datetime, StartKind] = {}
+        waiting: list[datetime] = []
+        for timestamp in self.running:
+            if now - timestamp < RUNNING_SETTLE:
+                waiting.append(timestamp)
+                continue
+            if self.defrost_active or (
+                self.defrost_ended is not None and self.defrost_ended >= timestamp
+            ):
+                # The defrost was reported a moment after the start.
+                kinds[timestamp] = StartKind.AFTER_DEFROST
+            elif self.mode not in MODES_WITH_DEFROST or (
+                self.mode_changed is not None
+                and self.mode_changed >= timestamp - MODE_CHANGE_RECENT
+            ):
+                kinds[timestamp] = StartKind.MODE_SWITCH
+            else:
+                kinds[timestamp] = StartKind.AFTER_DEFROST
+                missed.append(timestamp)
+        self.running = waiting
+        self._sort(kinds)
+        self.defrosts = sorted([*self.defrosts, *missed])
+        return missed
+
+    def _sort(self, kinds: dict[datetime, StartKind]) -> None:
+        """Give waiting starts their kind."""
+        if kinds:
+            self.starts = [
+                (timestamp, count, kinds.get(timestamp) if kind is None else kind)
+                for timestamp, count, kind in self.starts
+            ]
 
     def resolve_pending(
         self, now: datetime, *, cooling: bool, other_mode: bool, detected: bool = False
@@ -362,13 +440,8 @@ class CompressorTracker:
             else:
                 waiting.append(timestamp)
         self.pending = waiting
-        if not kinds:
-            return False
-        self.starts = [
-            (timestamp, count, kinds.get(timestamp) if kind is None else kind)
-            for timestamp, count, kind in self.starts
-        ]
-        return True
+        self._sort(kinds)
+        return bool(kinds)
 
     def count_starts(
         self,

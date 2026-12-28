@@ -1174,6 +1174,18 @@ _STATUS_TEXTS: dict[CheckResult, tuple[Level, tuple[str, str]]] = {
 }
 
 
+_SHORT_OUTAGE_TEXT = (
+    (
+        "Die Verbindung zur Wärmepumpe ist gerade kurz weg. Meist ist sie nach "
+        "wenigen Minuten wieder da. Die Wärmepumpe heizt normal weiter, die "
+        "Automatik ändert solange nichts."
+    ),
+    (
+        "The connection to the heat pump is gone for a moment. It usually comes "
+        "back within a few minutes. The heat pump keeps heating normally. Until "
+        "then, the automation changes nothing."
+    ),
+)
 _BEFORE_NOT_SAVED = (
     CheckResult.DISABLED,
     CheckResult.PAUSED,
@@ -1194,6 +1206,15 @@ def _shown_status(status: CheckResult, last_result: CheckResult | None) -> Check
     return status
 
 
+def _status_text(
+    status: CheckResult, last_result: CheckResult | None, *, short_outage: bool
+) -> tuple[Level, tuple[str, str]] | None:
+    """Return the traffic light and the sentence for a status, if it needs one."""
+    if short_outage and status in (CheckResult.OFFLINE, CheckResult.MISSING_DATA):
+        return Level.GOOD, _SHORT_OUTAGE_TEXT
+    return _STATUS_TEXTS.get(_shown_status(status, last_result))
+
+
 def summary(
     *,
     now: datetime,
@@ -1207,6 +1228,7 @@ def summary(
     stages: tuple[int, int, int],
     next_check: datetime | None,
     rows: list[Check],
+    short_outage: bool = False,
     t: Texts = GERMAN,
 ) -> tuple[Level, str]:
     """Return the traffic light and a few simple sentences."""
@@ -1225,9 +1247,10 @@ def summary(
                 "the automation on again.",
             )
         )
-    shown = _shown_status(status, last_result)
-    if shown in _STATUS_TEXTS:
-        level, text = _STATUS_TEXTS[shown]
+    if (
+        row := _status_text(status, last_result, short_outage=short_outage)
+    ) is not None:
+        level, text = row
         sentences.append(t(*text))
 
     if mean is not None and heating_stop is not None and mean >= heating_stop:

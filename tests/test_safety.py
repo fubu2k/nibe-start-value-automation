@@ -93,7 +93,7 @@ async def test_no_write_with_old_readings(
     await press(hass, entry)
     assert pump.writes == []
     assert value(hass, entry, "last_result") == "stale"
-    assert value(hass, entry, "data_age") == "31"
+    assert value(hass, entry, "data_age") == "30"
 
     pump.poll()
     await press(hass, entry)

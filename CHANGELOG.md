@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.17.2
+
+**In short:** a normal defrost is no longer reported as an alarm, defrosts are counted completely, and the traffic light no longer turns red because of a short interruption.
+
+- **Fixed: a defrost was treated as an alarm.** The sensor *Alarms* of myUplink shows the number of the alarm, not how many there are. NIBE uses the number 183 for "defrosting in progress". That is normal operation (NIBE technical manual F2040). Until now, the traffic light turned red for a few minutes with every such defrost, a push message could follow, and a check at that moment ended with *Alarm*. Now 183 counts as a defrost. **Nothing is written during a defrost, as before.** Every other number is still an alarm, and the push message names it.
+- **Fixed: defrosts were missing in the statistics.** The defrost sensor of myUplink misses some of them. Now the alarm number 183 counts too. A defrost that both of them miss is found with the start counter: if the compressor starts again in the middle of a run and the heat pump did not switch between heating and hot water, it was a defrost. Its length is unknown and is left out of the averages.
+- **You will probably see more defrosts than before, and fewer *Mode switch starts*.** Your heat pump does not defrost more often, they are only counted now. Starts and defrosts that were counted before the update stay as they are and disappear from the averages after 14 days.
+- A start of a running compressor now gets its kind after about 90 seconds. Until then it only counts in the total.
+- **Changed: the traffic light stays calm during short interruptions.** If the connection to the heat pump is gone, it turns red only after 10 minutes. The text says so right away. **The write protection still applies from the first second.** The 10 minutes are our own value.
+- **Changed: *Age of readings* moves in steps of 5 minutes.** Before, it could jump between 0 and 1 more than a thousand times a day and fill the database.
+- Unchanged: all limits, your settings and everything that is written to the heat pump.
+
 ## 1.17.1
 
 **In short:** this version protects your heat pump better against broken readings, damaged data and bad timing. A security review of version 1.17.0 found the problems. All of them were rated low. Please update.
