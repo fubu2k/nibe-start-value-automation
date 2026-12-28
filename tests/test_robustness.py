@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from copy import deepcopy
+from dataclasses import replace
 from datetime import timedelta
 import json
 from typing import Any
@@ -27,6 +28,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
+from custom_components.nibe_gm import coordinator as coordinator_module
 from custom_components.nibe_gm.const import (
     BUCKETS_MAX,
     DEFAULT_OPTIONS,
@@ -34,9 +36,14 @@ from custom_components.nibe_gm.const import (
     SAMPLES_MAX,
 )
 from custom_components.nibe_gm.cooling import dew_point
-from custom_components.nibe_gm.coordinator import NibeGmCoordinator
+from custom_components.nibe_gm.coordinator import LOCK_TIMER, NibeGmCoordinator
 from custom_components.nibe_gm.history import StepHistory
-from custom_components.nibe_gm.logic import Settings, stage_errors
+from custom_components.nibe_gm.logic import (
+    CheckResult,
+    Settings,
+    evaluate,
+    stage_errors,
+)
 from custom_components.nibe_gm.zones import ZoneEvaluation
 
 from .conftest import START, HeatPump
@@ -73,6 +80,14 @@ async def restart(hass: HomeAssistant, entry: MockConfigEntry) -> NibeGmCoordina
     """Unload and set up again, as a restart does."""
     assert await hass.config_entries.async_unload(entry.entry_id)
     return await setup(hass, entry)
+
+
+def evaluated(coordinator: NibeGmCoordinator) -> CheckResult:
+    """Return the decision with a known outdoor mean. A jump of the clock loses it."""
+    snapshot = coordinator._snapshot(dt_util.utcnow())
+    return evaluate(
+        replace(snapshot, mean=0.5, stale=False), coordinator.settings
+    ).result
 
 
 # --- Broken readings ---------------------------------------------------------
@@ -787,3 +802,91 @@ async def test_start_after_cooling_is_a_cold_start(
 def test_state_without_a_number() -> None:
     """A text is no reading."""
     assert NibeGmCoordinator._plausible("flow", State("sensor.a", "text")) is None
+
+
+@pytest.mark.parametrize("again", ["restart", "reload", None])
+@pytest.mark.parametrize("jump", [timedelta(days=-30), timedelta(), timedelta(days=2)])
+async def test_lock_does_not_follow_a_wrong_clock(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    monkeypatch: pytest.MonkeyPatch,
+    hass_storage: dict[str, Any],
+    jump: timedelta,
+    again: str | None,
+) -> None:
+    """The clock is behind after a restart or jumps, also before a reload."""
+    # This timer does not jump with the clock.
+    timer = 1000.0
+    monkeypatch.setattr(coordinator_module, "monotonic", lambda: timer)
+    coordinator = await setup(hass, entry)
+    await switch(hass, entry, "turn_on")
+    await press(hass, entry)
+    assert pump.writes == [-220]
+    written = hass_storage[DOMAIN]["data"]["last_attempt"]
+    pump.set("start_value", -300.0)
+    right = dt_util.utcnow()
+    lock = coordinator.settings.lock
+
+    if again == "restart":
+        hass.data.pop(LOCK_TIMER)
+        freezer.move_to(right - timedelta(days=3))
+        pump.poll()
+        coordinator = await restart(hass, entry)
+        assert evaluated(coordinator) is CheckResult.LOCKED
+        # Whatever is saved now, the real time of the write stays.
+        await coordinator.async_set_enabled(True)
+        assert hass_storage[DOMAIN]["data"]["last_attempt"] == written
+
+    freezer.move_to(right + jump)
+    assert evaluated(coordinator) is CheckResult.LOCKED
+    if again == "reload":
+        coordinator = await restart(hass, entry)
+        assert evaluated(coordinator) is CheckResult.LOCKED
+    timer += lock.total_seconds()
+    assert evaluated(coordinator) is CheckResult.LOCKED
+    timer += 1
+    if not jump:
+        # The timer is over, but by the clock there is still time left.
+        assert evaluated(coordinator) is CheckResult.LOCKED
+        freezer.move_to(right + lock + timedelta(seconds=1))
+    assert evaluated(coordinator) is not CheckResult.LOCKED
+
+
+async def test_damaged_lock_with_a_wrong_clock(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    monkeypatch: pytest.MonkeyPatch,
+    hass_storage: dict[str, Any],
+) -> None:
+    """A lock that starts again does not end when the clock is corrected."""
+    monkeypatch.setattr(coordinator_module, "monotonic", lambda: 1000.0)
+    await setup(hass, entry)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    hass_storage[DOMAIN]["data"]["last_attempt"] = "damaged"
+    coordinator = await setup(hass, entry)
+    assert evaluated(coordinator) is CheckResult.LOCKED
+    freezer.tick(timedelta(days=3))
+    assert evaluated(coordinator) is CheckResult.LOCKED
+
+
+@pytest.mark.parametrize("stored", ["9999-12-31T23:00:00+00:00", "2030-01-01T00:00Z"])
+async def test_write_far_in_the_future(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    hass_storage: dict[str, Any],
+    stored: str,
+) -> None:
+    """An impossible time only locks, the integration still starts."""
+    await setup(hass, entry)
+    await switch(hass, entry, "turn_on")
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    hass_storage[DOMAIN]["data"]["last_attempt"] = stored
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.LOADED
+    assert evaluated(entry.runtime_data) is CheckResult.LOCKED

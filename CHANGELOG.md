@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.17.3
+
+**In short:** the lock time also holds if the clock of Home Assistant is wrong. A security review found this. It was rated low.
+
+- **Fixed: a wrong clock could end the lock too early.** Some computers start with an old time and only correct it a little later. Then the lock could end before its time. Now a second timer runs along that does not follow the clock. Nothing is written until both are over.
+- **Fixed: a clock that was ahead could lock the automation for days.** Now it is locked for the normal lock time, and once more when the clock reaches the stored time.
+- The guide now explains what happens to the lock and the counter if you remove the integration.
+- Unchanged: all limits and your settings.
+
 ## 1.17.2
 
 **In short:** a normal defrost is no longer reported as an alarm, defrosts are counted completely, and the traffic light no longer turns red because of a short interruption.

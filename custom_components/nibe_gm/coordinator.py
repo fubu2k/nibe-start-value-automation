@@ -11,6 +11,7 @@ from functools import partial
 import logging
 import math
 from operator import itemgetter
+from time import monotonic
 from typing import Any, override
 
 import probatio as vol
@@ -64,6 +65,7 @@ from homeassistant.helpers.script import Script, async_validate_actions_config
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
+from homeassistant.util.hass_dict import HassKey
 from homeassistant.util.unit_conversion import (
     EnergyConverter,
     PowerConverter,
@@ -233,6 +235,10 @@ PRIORITY_HOT_WATER = 20
 LEGIONELLA_BAND = 10.0
 ADD_HEAT_ON = 0.05
 DEFROST_ALERT_GAP = timedelta(hours=6)
+# The clock and the timer of the lock may differ by this much (our own value).
+CLOCK_JUMP = timedelta(minutes=1)
+# Not part of the coordinator, so that it survives a reload of the integration
+LOCK_TIMER: HassKey[float | None] = HassKey(f"{DOMAIN}_lock_timer")
 ALERT_DELAYS: dict[str, timedelta] = {
     "alarm": timedelta(minutes=5),
     "stale": timedelta(minutes=30),
@@ -822,11 +828,9 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             "writes", int(self.config_entry.data.get(CONF_INITIAL_WRITES, 0))
         )
         self.last_attempt = moment("last_attempt")
-        # A clock that was set wrong must not lock the automation for ages.
-        if "last_attempt" in damaged or (
-            self.last_attempt is not None and self.last_attempt > now
-        ):
+        if "last_attempt" in damaged:
             self.last_attempt = now
+            self._lock_timer = monotonic()
         # These keys are missing in data stored before version 1.2.
         self.paused_until = moment("paused_until")
         self.pause = stored.get("pause", PAUSE_OFF)
@@ -1304,8 +1308,40 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             return self._plausible(CONF_DEFROST, self._state(CONF_DEFROST))
         return signal
 
+    @property
+    def _lock_timer(self) -> float | None:
+        """Return the start of the lock on a timer that does not follow the clock."""
+        return self.hass.data.get(LOCK_TIMER)
+
+    @_lock_timer.setter
+    def _lock_timer(self, started: float | None) -> None:
+        self.hass.data[LOCK_TIMER] = started
+
+    def _lock_end(self, now: datetime) -> datetime | None:
+        """Return when the lock after the last write is over, None without one.
+
+        The clock can be wrong after a start and jump later. So the lock also has to
+        be over by a timer that does not follow the clock.
+        """
+        ends = []
+        if self.last_attempt is not None:
+            if self.last_attempt <= now:
+                ends.append(self.last_attempt + self.settings.lock)
+            elif self._lock_timer is None:
+                # The clock is behind, or it was ahead at the write. Nobody knows
+                # which, so the whole lock time starts now.
+                self._lock_timer = monotonic()
+        if self._lock_timer is not None:
+            passed = timedelta(seconds=monotonic() - self._lock_timer)
+            end = now + self.settings.lock - passed
+            # Both run at slightly different speeds. That is no jump.
+            if not ends or end - ends[0] > CLOCK_JUMP:
+                ends.append(end)
+        return max(ends, default=None)
+
     def _snapshot(self, now: datetime) -> Snapshot:
         """Collect all readings for a decision."""
+        lock_end = self._lock_end(now)
         start_state = self._state(CONF_START_VALUE)
         current = self.number(CONF_START_VALUE)
         connectivity = self._state(CONF_CONNECTIVITY)
@@ -1322,7 +1358,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             defrost=self._defrost_for_check(),
             supply=self.number(CONF_SUPPLY),
             supply_calc=self.number(CONF_SUPPLY_CALC),
-            last_attempt=self.last_attempt,
+            last_attempt=lock_end - self.settings.lock if lock_end else None,
             minimum=parse_attribute(start_state, ATTR_MIN),
             maximum=parse_attribute(start_state, ATTR_MAX),
             forecast=self._expected_temperature(now),
@@ -2501,8 +2537,9 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         assert target is not None
         # Persist the lock before writing: neither an error nor a crash may
         # lead to a second write within the lock time.
-        before = (self.last_attempt, self.writes)
+        before = (self.last_attempt, self.writes, self._lock_timer)
         self.last_attempt = snapshot.now
+        self._lock_timer = monotonic()
         self.last_result = CheckResult.WAITING
         self.writes += 1
         self._monitor.log_change(
@@ -2522,7 +2559,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         # From here on, nothing waits any more until the command is out.
         paused = self._is_paused(dt_util.utcnow())
         if not saved or not self.enabled or paused:
-            self.last_attempt, self.writes = before
+            self.last_attempt, self.writes, self._lock_timer = before
             self._monitor.changes.pop()
             self.last_result = CheckResult.PAUSED if paused else CheckResult.DISABLED
             if not saved:
