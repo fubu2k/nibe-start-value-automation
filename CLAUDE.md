@@ -29,7 +29,10 @@ Home Assistant Marketplace (HACS before 2026.11).
 
 | File in `custom_components/nibe_gm/` | Task |
 |---|---|
-| `coordinator.py` | Collects readings, checks every minute, writes, sends messages. **The only place that writes.** |
+| `coordinator.py` | Calculates the values, checks every minute, compares two start values, loads and saves the stored data, writes. **The only place that writes.** |
+| `coordinator_base.py` | Reads the sources, the weather forecast and the recorder history. Never writes. |
+| `coordinator_cooling.py`, `coordinator_messages.py` | Evaluation of cooling, push messages. Never write. |
+| `coordinator_data.py` | Values for the entities and helpers that read a state |
 | `logic.py` | Decision and safety checks, no Home Assistant imports |
 | `history.py`, `zones.py`, `monitor.py` | Evaluation of readings, per start value and per month, no Home Assistant imports |
 | `compare.py` | Guided comparison of two start values, no Home Assistant imports. Decides whose turn it is, never writes. |
@@ -39,6 +42,8 @@ Home Assistant Marketplace (HACS before 2026.11).
 | `ratings.py` | Traffic light, sentences and guide values, no Home Assistant imports |
 | `texts.py` | German and English side by side |
 | `dashboard_config.py`, `dashboard.py` | Builds the dashboard and shows it in the sidebar |
+| `dashboard_history.py`, `dashboard_cooling.py` | The History page, and cooling on the other three pages |
+| `dashboard_cards.py`, `dashboard_texts.py` | Building blocks for cards, longer texts and tables |
 | `config_flow.py`, `migration.py` | Setup, options, import from an old automation |
 | `const.py` | Keys, defaults and ranges. No magic numbers elsewhere. |
 | `sensor.py`, `number.py`, `switch.py`, ... | Entities, thin, without logic |

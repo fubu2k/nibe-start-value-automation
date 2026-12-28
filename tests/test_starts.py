@@ -15,11 +15,8 @@ from pytest_homeassistant.components.recorder.common import (
 from homeassistant.components.recorder import Recorder
 from homeassistant.core import HomeAssistant
 
-from custom_components.nibe_gm.dashboard_config import (
-    _pairs,
-    _row,
-    async_build_dashboard,
-)
+from custom_components.nibe_gm.dashboard_cards import _pairs, _row
+from custom_components.nibe_gm.dashboard_config import async_build_dashboard
 from custom_components.nibe_gm.history import CompressorTracker, StartKind
 
 from .conftest import ENTITIES, HeatPump

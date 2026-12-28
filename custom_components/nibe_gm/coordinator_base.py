@@ -1,0 +1,681 @@
+"""Readings of the heat pump, weather forecast and recorder history. Never writes."""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import datetime, timedelta
+from functools import partial
+import logging
+from operator import itemgetter
+from time import monotonic
+from typing import TYPE_CHECKING, Any
+
+from homeassistant.components.number import (
+    ATTR_MAX,
+    ATTR_MIN,
+)
+from homeassistant.components.recorder import get_instance, history
+from homeassistant.components.weather import (
+    DOMAIN as WEATHER_DOMAIN,
+    SERVICE_GET_FORECASTS,
+)
+from homeassistant.const import (
+    ATTR_ENTITY_ID,
+    STATE_OFF,
+    STATE_ON,
+    UnitOfEnergy,
+    UnitOfPower,
+    UnitOfTemperature,
+)
+from homeassistant.core import (
+    HomeAssistant,
+    State,
+    callback,
+)
+from homeassistant.helpers.debounce import Debouncer
+from homeassistant.helpers.script import Script
+from homeassistant.helpers.storage import Store
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from homeassistant.util import dt as dt_util
+from homeassistant.util.hass_dict import HassKey
+from homeassistant.util.unit_conversion import (
+    EnergyConverter,
+    PowerConverter,
+    TemperatureConverter,
+)
+
+from .compare import (
+    Comparison,
+)
+from .const import (
+    ALARM_CODE_DEFROST,
+    CONF_ADD_HEAT,
+    CONF_ALARM,
+    CONF_ALARM_COUNT,
+    CONF_BLOCK,
+    CONF_COMPRESSOR_STATUS,
+    CONF_CONNECTIVITY,
+    CONF_DEFROST,
+    CONF_DEGREE_MINUTES,
+    CONF_ENERGY,
+    CONF_EVALUATE_ZONES,
+    CONF_FREQUENCY,
+    CONF_HEAT_OUTPUT,
+    CONF_HEATING_STOP,
+    CONF_HOT_WATER_CHARGING,
+    CONF_LEGIONELLA,
+    CONF_NIBE_AVG,
+    CONF_NUMBER_OF_STARTS,
+    CONF_OUTDOOR,
+    CONF_PRIORITY,
+    CONF_PUMP_TYPE,
+    CONF_REFERENCE_ROOM,
+    CONF_START_VALUE,
+    CONF_SUPPLY,
+    CONF_SUPPLY_CALC,
+    CONF_USE_FORECAST,
+    CONF_WEATHER,
+    CONVERTED_KEYS,
+    DOMAIN,
+    ENERGY_LIMITS,
+    EXTRA_ENTITIES,
+    FORECAST_MAX_AGE,
+    FORECAST_REFRESH,
+    FORECAST_RETRY,
+    FORECAST_TIMEOUT,
+    FREQUENCY_KEEP,
+    FRESH_KEYS,
+    GAP_RECENT,
+    MEAN_MIN_COVERAGE,
+    MEAN_WINDOW,
+    OPTIONAL_ENTITIES,
+    PAUSE_OFF,
+    POWER_LIMITS,
+    REFERENCE_ROOM_WINDOW,
+    REFRESH_COOLDOWN,
+    REQUIRED_ENTITIES,
+    RUNTIME_KEEP,
+    STALE_AFTER,
+    STARTS_WINDOW,
+    STORAGE_KEY,
+    STORAGE_VERSION,
+    ZONE_KEYS,
+    ZONES_BACKFILL,
+)
+from .coordinator_data import (
+    NibeGmData,
+    parse_attribute,
+    parse_number,
+    unit_of,
+)
+from .history import (
+    CompressorTracker,
+    StepHistory,
+    defrost_signal,
+)
+from .logic import (
+    CheckResult,
+    Settings,
+    Settling,
+    Snapshot,
+    expected_temperature,
+    plausible,
+)
+from .monitor import (
+    MildDefrosts,
+    Monitor,
+)
+from .texts import Texts, select_texts
+from .zones import Event as ZoneEvent, ZoneEvaluation, replay
+
+if TYPE_CHECKING:
+    from .coordinator import NibeGmConfigEntry
+_LOGGER = logging.getLogger(__name__)
+
+# The clock and the timer of the lock may differ by this much (our own value).
+CLOCK_JUMP = timedelta(minutes=1)
+# Not part of the coordinator, so that it survives a reload of the integration
+LOCK_TIMER: HassKey[float | None] = HassKey(f"{DOMAIN}_lock_timer")
+
+
+class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
+    """Knows every source and turns its states into readings."""
+
+    config_entry: NibeGmConfigEntry
+
+    def __init__(self, hass: HomeAssistant, entry: NibeGmConfigEntry) -> None:
+        """Initialize the coordinator."""
+        super().__init__(
+            hass, _LOGGER, config_entry=entry, name=DOMAIN, always_update=False
+        )
+        self.settings = Settings.from_options(entry.options)
+        self.entities: dict[str, str] = {
+            key: entry.data[key]
+            for key in (*REQUIRED_ENTITIES, *OPTIONAL_ENTITIES)
+            if entry.data.get(key)
+        }
+        # Optional sources for efficiency and comfort live in the options.
+        self.entities.update(
+            {
+                key: entry.options[key]
+                for key in EXTRA_ENTITIES
+                if entry.options.get(key)
+            }
+        )
+        # Factor to kWh (meter) or kW (power), set up once the states are known
+        self._factors: dict[str, float] = {}
+        self.energy_kind: str | None = None
+        self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, STORAGE_KEY)
+        self._script: Script | None = None
+        self._busy = False
+        self._check_task: asyncio.Task[None] | None = None
+        # Many readings arrive at the same moment. One recalculation is enough.
+        self._refresh: Debouncer[None] = Debouncer(
+            hass,
+            _LOGGER,
+            cooldown=REFRESH_COOLDOWN,
+            immediate=True,
+            function=self.async_refresh_data,
+            background=True,
+        )
+
+        self.enabled = False
+        self.errors = 0
+        self.writes = 0
+        self.last_attempt: datetime | None = None
+        self.last_check: datetime | None = None
+        self.last_result: CheckResult | None = None
+
+        self.pause = PAUSE_OFF
+        self.paused_until: datetime | None = None
+
+        self.weather: str | None = entry.options.get(CONF_WEATHER)
+        self._forecast: list[tuple[datetime, float]] = []
+        self._forecast_fetched: datetime | None = None
+        self._forecast_tried: datetime | None = None
+        # Whether the first forecast after a start has arrived or failed
+        self._forecast_known = False
+
+        self.evaluates_zones = bool(
+            entry.options.get(CONF_EVALUATE_ZONES, True)
+            and all(key in self.entities for key in ZONE_KEYS)
+        )
+        self.pump_type: str = entry.options.get(CONF_PUMP_TYPE, "air_water")
+        self._zones = ZoneEvaluation()
+        self._monitor = Monitor()
+        self._settling = Settling()
+        # Guided comparison of two start values, and the last one that ended
+        self._comparison: Comparison | None = None
+        self._compared: Comparison | None = None
+        # After a failed save, nothing is tried again before this time
+        self._not_before: datetime | None = None
+        # Alert name -> since when its condition holds; names already sent
+        self._alert_since: dict[str, datetime] = {}
+        self._alerts_sent: set[str] = set()
+        # Since when the heat pump is offline or still reports incomplete readings
+        self._outage_since: datetime | None = None
+        # When readings were last missing, also if myUplink reports "connected"
+        self._gap_seen: datetime | None = None
+        # Whether the heat pump delivered readings at the last look, for the log
+        self._reachable = True
+        self._zones_saved = dt_util.utcnow()
+
+        self._outdoor = StepHistory(MEAN_WINDOW)
+        self._frequency = StepHistory(RUNTIME_KEEP)
+        self._priority = StepHistory(FREQUENCY_KEEP)
+        self._energy = StepHistory(FREQUENCY_KEEP)
+        self._add_heat = StepHistory(FREQUENCY_KEEP)
+        self._heat = StepHistory(FREQUENCY_KEEP)
+        self._reference_room = StepHistory(REFERENCE_ROOM_WINDOW)
+        self._tracker = CompressorTracker()
+        self._histories: dict[str, tuple[StepHistory, timedelta]] = {
+            CONF_OUTDOOR: (self._outdoor, MEAN_WINDOW),
+            CONF_FREQUENCY: (self._frequency, RUNTIME_KEEP),
+            CONF_PRIORITY: (self._priority, FREQUENCY_KEEP),
+            CONF_ENERGY: (self._energy, FREQUENCY_KEEP),
+            CONF_ADD_HEAT: (self._add_heat, FREQUENCY_KEEP),
+            CONF_HEAT_OUTPUT: (self._heat, FREQUENCY_KEEP),
+            CONF_REFERENCE_ROOM: (self._reference_room, REFERENCE_ROOM_WINDOW),
+        }
+
+    @callback
+    def _stored_data(self) -> dict[str, Any]:
+        """Return everything that has to survive a restart."""
+        raise NotImplementedError
+
+    def _calculate(self) -> NibeGmData:
+        """Calculate the values of all entities."""
+        raise NotImplementedError
+
+    def _state(self, key: str) -> State | None:
+        """Return the current state of a source entity."""
+        entity_id = self.entities.get(key)
+        return self.hass.states.get(entity_id) if entity_id else None
+
+    def number(self, key: str) -> float | None:
+        """Return the current numeric value of a source entity."""
+        value = self._plausible(key, self._state(key))
+        if key == CONF_DEFROST:
+            return defrost_signal(
+                value,
+                self.number(CONF_ALARM_COUNT),
+                has_code=CONF_ALARM_COUNT in self.entities,
+            )
+        return value
+
+    @staticmethod
+    def _plausible(key: str, state: State | None) -> float | None:
+        """Return the number of a state, None if it cannot be real."""
+        value = parse_number(state)
+        # The unit decides how big these may be, see "_convert".
+        return value if key in CONVERTED_KEYS else plausible(key, value)
+
+    def _reading(self, key: str, state: State | None) -> float | None:
+        """Return a state as a plausible reading in kWh, kW or its own unit."""
+        return self._convert(key, self._plausible(key, state))
+
+    def value(self, key: str) -> float | None:
+        """Return the current value of a source in kWh, kW or its own unit."""
+        if key == CONF_DEFROST:
+            return self.number(key)
+        return self._reading(key, self._state(key))
+
+    def _convert(self, key: str, value: float | None) -> float | None:
+        """Convert energy to kWh and power to kW. Unknown units give None."""
+        if (
+            value is None
+            or key not in self._histories
+            or key
+            in (
+                CONF_OUTDOOR,
+                CONF_FREQUENCY,
+                CONF_PRIORITY,
+                CONF_REFERENCE_ROOM,
+            )
+        ):
+            return value
+        factor = self._factors.get(key)
+        if factor is None:
+            return None
+        metered = key == CONF_ENERGY and self.energy_kind == "energy"
+        low, high = ENERGY_LIMITS if metered else POWER_LIMITS
+        converted = value * factor
+        return converted if low <= converted <= high else None
+
+    def _setup_units(self) -> None:
+        """Find out the units of the energy and power sources."""
+        for key in (CONF_ENERGY, CONF_ADD_HEAT, CONF_HEAT_OUTPUT):
+            state = self._state(key)
+            unit = unit_of(state)
+            if key == CONF_ENERGY and unit in EnergyConverter.VALID_UNITS:
+                self.energy_kind = "energy"
+                self._factors[key] = EnergyConverter.convert(
+                    1, unit, UnitOfEnergy.KILO_WATT_HOUR
+                )
+            elif unit in PowerConverter.VALID_UNITS:
+                if key == CONF_ENERGY:
+                    self.energy_kind = "power"
+                self._factors[key] = PowerConverter.convert(
+                    1, unit, UnitOfPower.KILO_WATT
+                )
+            elif key in self.entities:
+                _LOGGER.warning(
+                    "%s has no energy or power unit and is ignored", self.entities[key]
+                )
+
+    def _is_on(self, key: str) -> bool:
+        """Return True if a binary source is on."""
+        state = self._state(key)
+        return state is not None and state.state == STATE_ON
+
+    def _data_age(self, now: datetime) -> timedelta:
+        """Return how old the freshest fast reading is.
+
+        myUplink reports every minute. If even the freshest of these readings is
+        old, the connection is stuck although it reports itself as online.
+        """
+        ages = [
+            now - state.last_reported
+            for key in FRESH_KEYS
+            if (state := self._state(key)) is not None
+        ]
+        return min(ages, default=timedelta(0))
+
+    def has_alarm(self) -> bool:
+        """Return True if the heat pump reports an alarm.
+
+        During a defrost it reports the alarm number 183. That is no alarm.
+        """
+        return self._is_on(CONF_ALARM) or self._alarm_code() is not None
+
+    def _alarm_code(self) -> int | None:
+        """Return the number of the active alarm, None without an alarm."""
+        code = self.number(CONF_ALARM_COUNT)
+        if code is None or code <= 0 or round(code) == ALARM_CODE_DEFROST:
+            return None
+        return round(code)
+
+    def _protection_known(self) -> bool:
+        """Return whether every selected sensor for a protection says something.
+
+        A sensor for the alarm or the utility lock that is gone or unavailable
+        must not count as "no alarm" or "not locked".
+        """
+        return all(
+            (state := self._state(key)) is not None
+            and state.state in (STATE_ON, STATE_OFF)
+            for key in (CONF_ALARM, CONF_BLOCK)
+            if key in self.entities
+        ) and (
+            CONF_ALARM_COUNT not in self.entities
+            or self.number(CONF_ALARM_COUNT) is not None
+        )
+
+    @property
+    def texts(self) -> Texts:
+        """Return the texts in the configured language."""
+        return select_texts(self.config_entry.options, self.hass.config.language)
+
+    @property
+    def legionella_temp(self) -> float:
+        """Return the legionella temperature, from the heat pump if known."""
+        value = self.number(CONF_LEGIONELLA)
+        return value if value is not None else self.settings.legionella_temp
+
+    async def _async_recorded(self, key: str, span: timedelta) -> list[State]:
+        """Return the recorded states of an entity, empty without recorder."""
+        entity_id = self.entities.get(key)
+        if entity_id is None or "recorder" not in self.hass.config.components:
+            return []
+        result = await get_instance(self.hass).async_add_executor_job(
+            history.state_changes_during_period,
+            self.hass,
+            dt_util.utcnow() - span,
+            None,
+            entity_id,
+            True,
+        )
+        return result.get(entity_id, [])
+
+    async def _async_seed_tracker(self) -> None:
+        """Count and classify the recorded starts and defrosts.
+
+        Defrost and compressor status are replayed in time order, so every
+        recorded start gets its kind just like a live one.
+        """
+        events: list[tuple[datetime, int, str, float | None]] = []
+        for order, key in enumerate(
+            (
+                CONF_DEFROST,
+                CONF_ALARM_COUNT,
+                CONF_PRIORITY,
+                CONF_COMPRESSOR_STATUS,
+                CONF_NUMBER_OF_STARTS,
+            )
+        ):
+            events.extend(
+                (state.last_updated, order, key, self._reading(key, state))
+                for state in await self._async_recorded(key, STARTS_WINDOW)
+            )
+        tracker = CompressorTracker()
+        signals: dict[str, float | None] = {}
+        gap: datetime | None = None
+        for timestamp, _order, key, value in sorted(events, key=itemgetter(0, 1)):
+            tracker.resolve_running(timestamp)
+            known = signals.get(key) is not None or key not in signals
+            signals[key] = value
+            if value is None:
+                gap = timestamp
+            elif key in (CONF_DEFROST, CONF_ALARM_COUNT):
+                signal = defrost_signal(
+                    signals.get(CONF_DEFROST),
+                    signals.get(CONF_ALARM_COUNT),
+                    has_code=CONF_ALARM_COUNT in self.entities,
+                )
+                if signal is not None:
+                    tracker.update_defrost(timestamp, signal)
+            elif key == CONF_PRIORITY:
+                tracker.update_mode(timestamp, value)
+            elif key == CONF_COMPRESSOR_STATUS:
+                tracker.update_status(timestamp, value)
+            else:
+                tracker.update_count(
+                    timestamp,
+                    value,
+                    classify=known,
+                    gapless=gap is None or timestamp - gap > GAP_RECENT,
+                )
+        tracker.resolve_running(dt_util.utcnow())
+        if tracker.classified_since is None:
+            # Nothing recorded: classification starts with the first reading.
+            tracker.classified_since = dt_util.utcnow()
+        self._tracker = tracker
+
+    def _zone_keys(self) -> list[str]:
+        """Return every source the evaluation per start value reads.
+
+        The reference room is only shown. As a source of the evaluation it would
+        discard the days counted so far when it is added or changed.
+        """
+        optional = (CONF_DEGREE_MINUTES, *EXTRA_ENTITIES)
+        return [
+            *ZONE_KEYS,
+            *(
+                key
+                for key in optional
+                if key in self.entities and key != CONF_REFERENCE_ROOM
+            ),
+        ]
+
+    def _zone_sources(self) -> str:
+        """Return a fingerprint of the optional sources of the evaluation."""
+        keys = [key for key in self._zone_keys() if key not in ZONE_KEYS]
+        return ",".join(f"{key}={self.entities[key]}" for key in keys)
+
+    def _monitor_keys(self) -> list[str]:
+        """Return the numeric sources the monitor reads."""
+        skip = (CONF_CONNECTIVITY, CONF_ALARM, CONF_BLOCK, CONF_REFERENCE_ROOM)
+        return [key for key in self.entities if key not in skip]
+
+    async def _async_seed_history(self, *, zones: bool, monitor: bool) -> None:
+        """Evaluate the recorded days, so the first result is there at once."""
+        keys = set(self._monitor_keys()) | set(self._zone_keys())
+        events: list[ZoneEvent] = [
+            (state.last_updated, key, self._reading(key, state))
+            for key in keys
+            if key in self.entities and key != CONF_REFERENCE_ROOM
+            for state in await self._async_recorded(key, ZONES_BACKFILL)
+        ]
+        now = dt_util.utcnow()
+        seeded = Monitor(
+            energy_kind=self.energy_kind,
+            charging_source=self.entities.get(CONF_HOT_WATER_CHARGING),
+        )
+        evaluation = ZoneEvaluation(energy_kind=self.energy_kind)
+        if events:
+            evaluation = await self.hass.async_add_executor_job(
+                partial(
+                    replay,
+                    events,
+                    now - ZONES_BACKFILL,
+                    now,
+                    self.energy_kind,
+                    monitor=seeded,
+                    time_zone=dt_util.get_default_time_zone(),
+                    legionella_temp=self.legionella_temp,
+                    high_output_from=self.settings.high_output_from,
+                )
+            )
+        if zones:
+            self._zones = evaluation
+            self._zones.sources = self._zone_sources()
+        if monitor:
+            self._monitor = seeded
+
+    # --- Weather forecast ------------------------------------------------------
+
+    @property
+    def uses_forecast(self) -> bool:
+        """Return whether the forecast takes part in the decision."""
+        return self.weather is not None and bool(
+            self.config_entry.options.get(CONF_USE_FORECAST, False)
+        )
+
+    def _forecast_due(self, now: datetime) -> bool:
+        """Return whether a new forecast should be fetched."""
+        if not self.uses_forecast:
+            return False
+        if self._forecast_tried is None:
+            return True
+        failed = self._forecast_fetched != self._forecast_tried
+        interval = FORECAST_RETRY if failed else FORECAST_REFRESH
+        return now - self._forecast_tried >= interval
+
+    async def _async_update_forecast(self) -> None:
+        """Fetch the hourly forecast. Errors only disable the forecast."""
+        weather = self.weather
+        if weather is None:
+            return
+        now = dt_util.utcnow()
+        self._forecast_tried = now
+        try:
+            async with asyncio.timeout(FORECAST_TIMEOUT):
+                response = await self.hass.services.async_call(
+                    WEATHER_DOMAIN,
+                    SERVICE_GET_FORECASTS,
+                    {ATTR_ENTITY_ID: weather, "type": "hourly"},
+                    blocking=True,
+                    return_response=True,
+                )
+            self._forecast = self._parse_forecast(weather, response)
+            self._forecast_fetched = now
+        except Exception as err:  # noqa: BLE001
+            # Weather integrations can raise anything. Without a forecast the
+            # measured mean decides alone.
+            _LOGGER.debug("No forecast available: %s", err)
+        finally:
+            self._forecast_known = True
+        self.async_refresh_data()
+
+    def _parse_forecast(
+        self, weather: str, response: Any
+    ) -> list[tuple[datetime, float]]:
+        """Return the valid points of a forecast in degrees Celsius."""
+        state = self.hass.states.get(weather)
+        unit = state.attributes.get("temperature_unit") if state else None
+        points: list[tuple[datetime, float]] = []
+        for item in response[weather]["forecast"]:
+            timestamp = dt_util.parse_datetime(str(item.get("datetime")))
+            value = item.get("temperature")
+            if timestamp is None or not isinstance(value, (int, float)):
+                continue
+            celsius = plausible(
+                CONF_OUTDOOR,
+                TemperatureConverter.convert(
+                    value, unit or UnitOfTemperature.CELSIUS, UnitOfTemperature.CELSIUS
+                ),
+            )
+            if celsius is not None:
+                points.append((dt_util.as_utc(timestamp), celsius))
+        if not points:
+            raise ValueError("The forecast contains no temperatures")
+        return points
+
+    def _expected_temperature(self, now: datetime) -> float | None:
+        """Return the expected temperature if the forecast is usable."""
+        if (
+            not self.uses_forecast
+            or self._forecast_fetched is None
+            or now - self._forecast_fetched > FORECAST_MAX_AGE
+        ):
+            return None
+        return expected_temperature(
+            self._forecast, self.number(CONF_OUTDOOR), now, self.settings.forecast
+        )
+
+    def _defrost_for_check(self) -> float | None:
+        """Return the defrost signal for a decision.
+
+        Without a reading of the alarm number, the other sensor is shown alone, so
+        that the target stays visible. "protection_known" forbids the write then.
+        """
+        signal = self.number(CONF_DEFROST)
+        if signal is None:
+            return self._plausible(CONF_DEFROST, self._state(CONF_DEFROST))
+        return signal
+
+    @property
+    def _lock_timer(self) -> float | None:
+        """Return the start of the lock on a timer that does not follow the clock."""
+        return self.hass.data.get(LOCK_TIMER)
+
+    @_lock_timer.setter
+    def _lock_timer(self, started: float | None) -> None:
+        self.hass.data[LOCK_TIMER] = started
+
+    def _lock_end(self, now: datetime) -> datetime | None:
+        """Return when the lock after the last write is over, None without one.
+
+        The clock can be wrong after a start and jump later. So the lock also has to
+        be over by a timer that does not follow the clock.
+        """
+        ends = []
+        if self.last_attempt is not None:
+            if self.last_attempt <= now:
+                ends.append(self.last_attempt + self.settings.lock)
+            elif self._lock_timer is None:
+                # The clock is behind, or it was ahead at the write. Nobody knows
+                # which, so the whole lock time starts now.
+                self._lock_timer = monotonic()
+        if self._lock_timer is not None:
+            passed = timedelta(seconds=monotonic() - self._lock_timer)
+            end = now + self.settings.lock - passed
+            # Both run at slightly different speeds. That is no jump.
+            if not ends or end - ends[0] > CLOCK_JUMP:
+                ends.append(end)
+        return max(ends, default=None)
+
+    def _snapshot(self, now: datetime) -> Snapshot:
+        """Collect all readings for a decision."""
+        lock_end = self._lock_end(now)
+        start_state = self._state(CONF_START_VALUE)
+        current = self.number(CONF_START_VALUE)
+        connectivity = self._state(CONF_CONNECTIVITY)
+        return Snapshot(
+            now=now,
+            mean=self._outdoor.mean(now - MEAN_WINDOW, now, MEAN_MIN_COVERAGE),
+            current=int(current) if current is not None else None,
+            heating_stop=self.number(CONF_HEATING_STOP),
+            connected=connectivity is not None and connectivity.state == STATE_ON,
+            outdoor=self.number(CONF_OUTDOOR),
+            nibe_avg=self.number(CONF_NIBE_AVG),
+            priority=self.number(CONF_PRIORITY),
+            compressor_status=self.number(CONF_COMPRESSOR_STATUS),
+            defrost=self._defrost_for_check(),
+            supply=self.number(CONF_SUPPLY),
+            supply_calc=self.number(CONF_SUPPLY_CALC),
+            last_attempt=lock_end - self.settings.lock if lock_end else None,
+            minimum=parse_attribute(start_state, ATTR_MIN),
+            maximum=parse_attribute(start_state, ATTR_MAX),
+            forecast=self._expected_temperature(now),
+            alarm=self.has_alarm(),
+            stale=self._data_age(now) > STALE_AFTER,
+            blocked=self._is_on(CONF_BLOCK),
+            protection_known=self._protection_known(),
+        )
+
+    def _mild_defrosts(self, now: datetime) -> MildDefrosts:
+        """Count the defrosts in mild weather, by local day."""
+        return self._monitor.mild_defrosts(
+            now, dt_util.get_default_time_zone(), self.settings.mild_defrost_limit
+        )
+
+    @staticmethod
+    def _run_length(runtime: float, cold_starts: int) -> float | None:
+        """Return the minutes per cold start or None without a start."""
+        return round(runtime / cold_starts / 60) if cold_starts else None
+
+    @callback
+    def async_refresh_data(self) -> None:
+        """Recalculate all values and update the entities."""
+        self.async_set_updated_data(self._calculate())

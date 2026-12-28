@@ -117,12 +117,9 @@ from .const import (
     T_LOW_RANGE,
     UNIT_DEGREE_MINUTES,
 )
-from .coordinator import (
-    async_create_notify_script,
-    async_detect_cooling,
-    async_heat_pump_device,
-    parse_number,
-)
+from .coordinator_cooling import async_detect_cooling, async_heat_pump_device
+from .coordinator_data import parse_number
+from .coordinator_messages import async_create_notify_script
 from .logic import repaired, stage_errors
 from .migration import Imported, async_import_settings
 from .texts import select_texts

@@ -17,10 +17,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
 from custom_components.nibe_gm.const import DASHBOARD_URL_PATH, DOMAIN
-from custom_components.nibe_gm.dashboard_config import (
-    _charts,
-    async_build_dashboard,
-)
+from custom_components.nibe_gm.dashboard_cards import _charts
+from custom_components.nibe_gm.dashboard_config import async_build_dashboard
 from custom_components.nibe_gm.diagnostics import async_get_config_entry_diagnostics
 
 from .conftest import ENTITIES, HeatPump
