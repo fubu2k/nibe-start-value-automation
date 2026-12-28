@@ -444,7 +444,8 @@ async def test_next_change_with_a_wrong_clock(
         # The timer is a little slower than the clock.
         freezer.move_to(written + timedelta(minutes=minute))
         timer = 1000.0 + minute * 59
-        assert coordinator._next_change() == written + lock
+        # Rounded up to a full minute, so it does not change all the time
+        assert coordinator._next_change() == written + lock + timedelta(minutes=1)
 
     timer = 1000.0 + 3600
     freezer.move_to(written + timedelta(days=2))

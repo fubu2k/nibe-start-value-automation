@@ -57,7 +57,6 @@ from .const import (
     ISSUE_DEW_SOURCE,
     MYUPLINK_DOMAIN,
     POWER_LIMITS,
-    STORAGE_SAVE_DELAY,
     VIEW_AUTO,
 )
 from .cooling import (
@@ -354,7 +353,7 @@ class CoolingCoordinator(ReadingsCoordinator):
             cooling=cooling,
         )
         if season != before or cooling != self._was_cooling:
-            self._store.async_delay_save(self._stored_data, STORAGE_SAVE_DELAY)
+            self._save_later()
         self._was_cooling = cooling
         return active, season
 
@@ -399,7 +398,7 @@ class CoolingCoordinator(ReadingsCoordinator):
             detected=seen is not None and timedelta(0) <= now - seen <= COOLING_RECENT,
         )
         if event is not None or sorted_now:
-            self._store.async_delay_save(self._stored_data, STORAGE_SAVE_DELAY)
+            self._save_later()
         start = self._cooling_number(CONF_COOLING_START)
         _dew, margin = self._dew_point(snapshot.supply)
         self._cooling_tick = CoolingTick(
@@ -456,7 +455,7 @@ class CoolingCoordinator(ReadingsCoordinator):
             self.settings.cooling_runtime_good,
             use_sun=self.pv_surplus_usable,
         ):
-            self._store.async_delay_save(self._stored_data, STORAGE_SAVE_DELAY)
+            self._save_later()
 
     def _cooling_hint(self) -> bool | None:
         """Tell the start counter whether a new start can belong to cooling.

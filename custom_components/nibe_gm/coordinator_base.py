@@ -98,6 +98,7 @@ from .const import (
     STALE_AFTER,
     STARTS_WINDOW,
     STORAGE_KEY,
+    STORAGE_SAVE_DELAY,
     STORAGE_VERSION,
     ZONE_KEYS,
     ZONES_BACKFILL,
@@ -132,8 +133,8 @@ if TYPE_CHECKING:
     from .coordinator import NibeGmConfigEntry
 _LOGGER = logging.getLogger(__name__)
 
-# The clock and the timer of the lock may differ by this much (our own value).
-CLOCK_JUMP = timedelta(minutes=1)
+# Longer than any lock, so more is not worth storing
+LOCK_PASSED_MAX = timedelta(days=7).total_seconds()
 # Not part of the coordinator, so that it survives a reload of the integration
 LOCK_TIMER: HassKey[float | None] = HassKey(f"{DOMAIN}_lock_timer")
 
@@ -168,6 +169,7 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, STORAGE_KEY)
         self._script: Script | None = None
         self._busy = False
+        self._closed = False
         self._check_task: asyncio.Task[None] | None = None
         # Many readings arrive at the same moment. One recalculation is enough.
         self._refresh: Debouncer[None] = Debouncer(
@@ -604,6 +606,12 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
             return self._plausible(CONF_DEFROST, self._state(CONF_DEFROST))
         return signal
 
+    @callback
+    def _save_later(self) -> None:
+        """Save in a moment, unless the data was already saved for the last time."""
+        if not self._closed:
+            self._store.async_delay_save(self._stored_data, STORAGE_SAVE_DELAY)
+
     @property
     def _lock_timer(self) -> float | None:
         """Return the start of the lock on a timer that does not follow the clock."""
@@ -613,27 +621,33 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
     def _lock_timer(self, started: float | None) -> None:
         self.hass.data[LOCK_TIMER] = started
 
+    @property
+    def _lock_passed(self) -> float | None:
+        """Return the seconds on the timer of the lock, for the storage."""
+        if self._lock_timer is None:
+            return None
+        return min(monotonic() - self._lock_timer, LOCK_PASSED_MAX)
+
     def _lock_end(self, now: datetime) -> datetime | None:
         """Return when the lock after the last write is over, None without one.
 
-        The clock can be wrong after a start and jump later. So the lock also has to
-        be over by a timer that does not follow the clock.
+        The clock can be wrong at a write or after a start, and it can jump. So a
+        timer decides that only counts while Home Assistant runs. It never runs
+        ahead of the real time. Data stored before version 1.20 has none.
         """
-        ends = []
-        if self.last_attempt is not None:
+        if self._lock_timer is None:
+            if self.last_attempt is None:
+                return None
             if self.last_attempt <= now:
-                ends.append(self.last_attempt + self.settings.lock)
-            elif self._lock_timer is None:
-                # The clock is behind, or it was ahead at the write. Nobody knows
-                # which, so the whole lock time starts now.
-                self._lock_timer = monotonic()
-        if self._lock_timer is not None:
-            passed = timedelta(seconds=monotonic() - self._lock_timer)
-            end = now + self.settings.lock - passed
-            # Both run at slightly different speeds. That is no jump.
-            if not ends or end - ends[0] > CLOCK_JUMP:
-                ends.append(end)
-        return max(ends, default=None)
+                return self.last_attempt + self.settings.lock
+            # The clock is behind, or it was ahead at the write. Nobody knows
+            # which, so the whole lock time starts now.
+            self._lock_timer = monotonic()
+        passed = timedelta(seconds=monotonic() - self._lock_timer)
+        end = now + self.settings.lock - passed
+        # Full minutes, so that the shown time does not change all the time
+        rounded = end.replace(second=0, microsecond=0)
+        return end if rounded == end else rounded + timedelta(minutes=1)
 
     def _snapshot(self, now: datetime) -> Snapshot:
         """Collect all readings for a decision."""

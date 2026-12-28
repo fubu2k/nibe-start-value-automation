@@ -326,7 +326,7 @@ The sliders and times are on the dashboard under *Settings*. Everything else is 
 
 1. Turn off the switch *Automation*.
 2. Set the start value (menu 4.9.3) back to the number you wrote down. You can do this on the heat pump display or with the number entity.
-3. To remove the integration, delete it under *Devices & services* and then in the Marketplace.
+3. To remove the integration, delete it under *Devices & services* and then in the Marketplace. A small file stays, so that the lock and the counter of writes are not lost if you set it up again ([details](docs/guide.md#write-protection)).
 
 ## Help and license
 

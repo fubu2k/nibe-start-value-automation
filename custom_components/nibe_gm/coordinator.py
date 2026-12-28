@@ -90,7 +90,6 @@ from .const import (
     STALE_AFTER,
     STARTS_WINDOW,
     STORAGE_KEY,
-    STORAGE_SAVE_DELAY,
     STORAGE_VERSION,
     UPDATE_INTERVAL,
     VIEW_AUTO,
@@ -103,6 +102,7 @@ from .cooling import (
     valid_view,
 )
 from .cooling_schedule import CoolingSchedule
+from .coordinator_base import LOCK_PASSED_MAX
 from .coordinator_data import (
     DecisionBasis,
     Monitoring,
@@ -156,6 +156,24 @@ _LOGGER = logging.getLogger(__name__)
 
 
 type NibeGmConfigEntry = ConfigEntry[NibeGmCoordinator]
+
+
+def kept_after_removal(stored: dict[str, Any]) -> dict[str, Any]:
+    """Return what stays in the storage without the integration.
+
+    Only the last write and the counter. The automation is off after a new setup.
+    """
+    return {
+        "enabled": False,
+        "errors": 0,
+        "writes": stored.get("writes"),
+        # Damaged data locks and turns the automation off after a new setup.
+        "last_attempt": stored.get("last_attempt", "damaged"),
+        "lock_passed": stored.get("lock_passed"),
+        "last_check": None,
+        "last_result": None,
+        "pause": PAUSE_OFF,
+    }
 
 
 class NibeGmCoordinator(MessagesCoordinator):
@@ -264,6 +282,8 @@ class NibeGmCoordinator(MessagesCoordinator):
 
     async def async_close(self) -> None:
         """Stop a running check and save the data when the entry is unloaded."""
+        # The listeners still run while the data is saved.
+        self._closed = True
         if self._check_task is not None and not self._check_task.done():
             self._check_task.cancel()
             await asyncio.wait([self._check_task])
@@ -276,10 +296,12 @@ class NibeGmCoordinator(MessagesCoordinator):
     def _restore(self, stored: dict[str, Any]) -> None:
         """Take over stored data. Damaged parts never lead to a write."""
         self._restore_control(stored)
+        self._restore_lock_timer(stored)
         # Without a tracker, the starts are counted again from the recorder.
-        self._tracker = self._restore_part(
-            stored.get("tracker"), CompressorTracker.from_dict, CompressorTracker
-        )
+        if "tracker" in stored:
+            self._tracker = self._restore_part(
+                stored["tracker"], CompressorTracker.from_dict, CompressorTracker
+            )
         # These keys are missing in data stored before version 1.19.
         self._comparison = self._restore_part(
             stored.get("comparison", {}), Comparison.from_dict, lambda: None
@@ -350,9 +372,9 @@ class NibeGmCoordinator(MessagesCoordinator):
 
         now = dt_util.utcnow()
         self.errors = count("errors", 0)
-        self.writes = count(
-            "writes", int(self.config_entry.data.get(CONF_INITIAL_WRITES, 0))
-        )
+        initial = int(self.config_entry.data.get(CONF_INITIAL_WRITES, 0))
+        # A new setup can start with a higher number than the kept one.
+        self.writes = max(count("writes", initial), initial)
         self.last_attempt = moment("last_attempt")
         if "last_attempt" in damaged:
             self.last_attempt = now
@@ -377,6 +399,18 @@ class NibeGmCoordinator(MessagesCoordinator):
         result = stored.get("last_result")
         self.last_result = CheckResult(result) if result in list(CheckResult) else None
 
+    def _restore_lock_timer(self, stored: dict[str, Any]) -> None:
+        """Go on with the timer of the lock after a restart of Home Assistant."""
+        # This key is missing in data stored before version 1.20.
+        passed = stored.get("lock_passed")
+        if self._lock_timer is not None or passed is None:
+            return
+        try:
+            seconds = stored_number(passed, LOCK_PASSED_MAX)
+        except ValueError:
+            seconds = 0.0
+        self._lock_timer = monotonic() - max(seconds, 0.0)
+
     @override
     @callback
     def _stored_data(self) -> dict[str, Any]:
@@ -388,6 +422,7 @@ class NibeGmCoordinator(MessagesCoordinator):
             "last_attempt": (
                 self.last_attempt.isoformat() if self.last_attempt else None
             ),
+            "lock_passed": self._lock_passed,
             "last_check": self.last_check.isoformat() if self.last_check else None,
             "last_result": self.last_result,
             "tracker": self._tracker.as_dict(),
@@ -452,7 +487,7 @@ class NibeGmCoordinator(MessagesCoordinator):
                 for _ in range(self._tracker.new_cold_starts(timestamp)):
                     self._zones.add_start(timestamp)
         if changed:
-            self._store.async_delay_save(self._stored_data, STORAGE_SAVE_DELAY)
+            self._save_later()
 
     @callback
     def _follow_defrost(self, timestamp: datetime, *, startup: bool) -> bool:
@@ -484,10 +519,10 @@ class NibeGmCoordinator(MessagesCoordinator):
         for timestamp in self._tracker.resolve_running(now):
             self._monitor.missed_defrost(timestamp, self.number(CONF_OUTDOOR))
         if len(self._tracker.running) != waiting:
-            self._store.async_delay_save(self._stored_data, STORAGE_SAVE_DELAY)
+            self._save_later()
         if self.paused_until is not None and now >= self.paused_until:
             self._clear_pause()
-            self._store.async_delay_save(self._stored_data, STORAGE_SAVE_DELAY)
+            self._save_later()
         if self.evaluates_zones:
             self._zones.tick(now, {key: self.value(key) for key in self._zone_keys()})
         self._monitor.tick(
@@ -502,7 +537,7 @@ class NibeGmCoordinator(MessagesCoordinator):
             self._update_schedule(now)
         if now - self._zones_saved >= ZONES_SAVE_INTERVAL:
             self._zones_saved = now
-            self._store.async_delay_save(self._stored_data, STORAGE_SAVE_DELAY)
+            self._save_later()
         self._async_log_availability(now)
         self._async_check_alerts(now)
         self._async_follow_comparison(now)
@@ -989,7 +1024,7 @@ class NibeGmCoordinator(MessagesCoordinator):
         if (item := self._comparison) is None:
             return
         self._comparison, self._compared = None, item
-        self._store.async_delay_save(self._stored_data, STORAGE_SAVE_DELAY)
+        self._save_later()
         if finished:
             self._send(
                 self.texts(
@@ -1266,7 +1301,7 @@ class NibeGmCoordinator(MessagesCoordinator):
     def _finish_check(self) -> None:
         """Allow the next check and save the result."""
         self._busy = False
-        self._store.async_delay_save(self._stored_data, STORAGE_SAVE_DELAY)
+        self._save_later()
         self.async_refresh_data()
 
     async def _async_lock_saved(self) -> bool:

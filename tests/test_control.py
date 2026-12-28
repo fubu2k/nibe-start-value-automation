@@ -444,7 +444,7 @@ async def test_removal_deletes_data(
     hass_storage: dict[str, Any],
     now: datetime,
 ) -> None:
-    """Removing the integration leaves nothing behind."""
+    """Without any write, removing the integration leaves nothing behind."""
     await setup(hass, entry)
     await switch(hass, entry, "turn_on")
     assert DOMAIN in hass_storage
