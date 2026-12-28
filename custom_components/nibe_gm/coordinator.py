@@ -1130,8 +1130,11 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         self._async_check_conflicts()
         self._async_check_cooling_sources()
         now = dt_util.utcnow()
+        waiting = len(self._tracker.running)
         for timestamp in self._tracker.resolve_running(now):
             self._monitor.missed_defrost(timestamp, self.number(CONF_OUTDOOR))
+        if len(self._tracker.running) != waiting:
+            self._store.async_delay_save(self._stored_data, STORAGE_SAVE_DELAY)
         if self.paused_until is not None and now >= self.paused_until:
             self._clear_pause()
             self._store.async_delay_save(self._stored_data, STORAGE_SAVE_DELAY)

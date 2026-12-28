@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from unittest.mock import patch
 
 from freezegun.api import FrozenDateTimeFactory
 import pytest
@@ -238,7 +239,11 @@ async def test_missed_defrost_live(
     await hass.async_block_till_done()
     assert value(hass, entry, "starts_today") == "1"
     assert value(hass, entry, "switch_today") == "0"
-    await minutes(hass, freezer, 2)
+    store = entry.runtime_data._store
+    with patch.object(store, "async_delay_save") as save:
+        await minutes(hass, freezer, 2)
+    # Otherwise a restart soon after would lose the defrost.
+    assert save.called
     assert value(hass, entry, "switch_today") == "0"
     assert value(hass, entry, "after_defrost_today") == "1"
     assert value(hass, entry, "defrosts_today") == "1"
