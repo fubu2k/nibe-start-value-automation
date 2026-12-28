@@ -820,8 +820,7 @@ async def test_lock_does_not_follow_a_wrong_clock(
     jump: timedelta,
     again: str | None,
 ) -> None:
-    """The clock is behind after a restart or jumps, also before a reload."""
-    # This timer does not jump with the clock.
+    """Only the time in which Home Assistant ran counts, whatever the clock says."""
     timer = 1000.0
     for module in (coordinator_module, coordinator_base):
         monkeypatch.setattr(module, "monotonic", lambda: timer)
@@ -834,28 +833,102 @@ async def test_lock_does_not_follow_a_wrong_clock(
     right = dt_util.utcnow()
     lock = coordinator.settings.lock
 
+    # One hour passes, then the clock jumps while Home Assistant runs or is off.
+    timer += 3600
     if again == "restart":
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        # A new start of the computer: the timer begins again.
         hass.data.pop(LOCK_TIMER)
-        freezer.move_to(right - timedelta(days=3))
-        pump.poll()
-        coordinator = await restart(hass, entry)
-        assert evaluated(coordinator) is CheckResult.LOCKED
-        # Whatever is saved now, the real time of the write stays.
-        await coordinator.async_set_enabled(True)
-        assert hass_storage[DOMAIN]["data"]["last_attempt"] == written
-
+        timer = 5.0
     freezer.move_to(right + jump)
-    assert evaluated(coordinator) is CheckResult.LOCKED
-    if again == "reload":
+    pump.poll()
+    if again == "restart":
+        coordinator = await setup(hass, entry)
+    elif again == "reload":
         coordinator = await restart(hass, entry)
-        assert evaluated(coordinator) is CheckResult.LOCKED
-    timer += lock.total_seconds()
     assert evaluated(coordinator) is CheckResult.LOCKED
-    timer += 1
-    if not jump:
-        # The timer is over, but by the clock there is still time left.
-        assert evaluated(coordinator) is CheckResult.LOCKED
-        freezer.move_to(right + lock + timedelta(seconds=1))
+    # Whatever is saved now, the time of the write stays.
+    await coordinator.async_set_enabled(True)
+    assert hass_storage[DOMAIN]["data"]["last_attempt"] == written
+
+    timer += lock.total_seconds() - 3600
+    assert evaluated(coordinator) is CheckResult.LOCKED
+    timer += 60
+    assert evaluated(coordinator) is not CheckResult.LOCKED
+    # A clock that reaches the stored time later does not lock again.
+    freezer.move_to(right + timedelta(minutes=5))
+    assert evaluated(coordinator) is not CheckResult.LOCKED
+
+
+@pytest.mark.parametrize("passed", ["damaged", -1e6, 1e99, None])
+async def test_unusable_timer_of_the_lock(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    hass_storage: dict[str, Any],
+    passed: Any,
+) -> None:
+    """A damaged timer starts again. Older data has none, then the clock counts."""
+    await setup(hass, entry)
+    await switch(hass, entry, "turn_on")
+    await press(hass, entry)
+    pump.set("start_value", -300.0)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    hass.data.pop(LOCK_TIMER)
+    hass_storage[DOMAIN]["data"]["lock_passed"] = passed
+    freezer.tick(timedelta(hours=11))
+    coordinator = await setup(hass, entry)
+    assert evaluated(coordinator) is CheckResult.LOCKED
+    freezer.tick(timedelta(hours=2))
+    locked = evaluated(coordinator) is CheckResult.LOCKED
+    assert locked is (passed is not None)
+    freezer.tick(timedelta(hours=11))
+    assert evaluated(coordinator) is not CheckResult.LOCKED
+
+
+async def test_removal_keeps_the_lock_and_the_counter(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    hass_storage: dict[str, Any],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A new setup must not write again too early. Everything else is gone."""
+    await setup(hass, entry)
+    await switch(hass, entry, "turn_on")
+    await press(hass, entry)
+    assert pump.writes == [-220]
+    pump.set("start_value", -300.0)
+    freezer.tick(timedelta(hours=1))
+    await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    kept = hass_storage[DOMAIN]["data"]
+    assert set(kept) == {
+        "enabled",
+        "errors",
+        "writes",
+        "last_attempt",
+        "lock_passed",
+        "last_check",
+        "last_result",
+        "pause",
+    }
+    # Home Assistant was restarted before the new setup.
+    hass.data.pop(LOCK_TIMER)
+
+    again = MockConfigEntry(
+        domain=DOMAIN, data={**entry.data, "initial_writes": 0}, options=entry.options
+    )
+    again.add_to_hass(hass)
+    pump.poll()
+    coordinator = await setup(hass, again)
+    assert not coordinator.enabled
+    assert coordinator.writes == 19
+    assert evaluated(coordinator) is CheckResult.LOCKED
+    assert "damaged" not in caplog.text
+    freezer.tick(timedelta(hours=11, minutes=2))
     assert evaluated(coordinator) is not CheckResult.LOCKED
 
 

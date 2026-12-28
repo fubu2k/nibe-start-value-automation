@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 import logging
+from typing import Any
 
 from homeassistant.const import Platform
 from homeassistant.core import (
@@ -14,7 +15,7 @@ from homeassistant.core import (
     SupportsResponse,
     callback,
 )
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import (
     config_validation as cv,
     entity_registry as er,
@@ -49,7 +50,7 @@ from .const import (
     STORAGE_KEY,
     STORAGE_VERSION,
 )
-from .coordinator import NibeGmConfigEntry, NibeGmCoordinator
+from .coordinator import NibeGmConfigEntry, NibeGmCoordinator, kept_after_removal
 from .dashboard_config import async_build_dashboard
 from .sensor import COOLING_SENSORS, SCHEDULE_SENSOR, cooling_sensors
 
@@ -263,8 +264,20 @@ async def async_unload_entry(hass: HomeAssistant, entry: NibeGmConfigEntry) -> b
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: NibeGmConfigEntry) -> None:
-    """Delete the stored data and open repair issues."""
-    await Store(hass, STORAGE_VERSION, STORAGE_KEY).async_remove()
+    """Delete the stored data and open repair issues.
+
+    The lock and the counter of writes stay. The heat pump has not forgotten its
+    writes, and a new setup must not write again too early.
+    """
+    store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, STORAGE_KEY)
+    try:
+        stored = await store.async_load()
+    except HomeAssistantError, OSError:
+        stored = None
+    if isinstance(stored, dict) and stored.get("last_attempt") is not None:
+        await store.async_save(kept_after_removal(stored))
+    else:
+        await store.async_remove()
     for issue_id in (
         ISSUE_CONFLICT,
         ISSUE_COOLING_SOURCE,
