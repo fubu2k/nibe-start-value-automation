@@ -896,3 +896,21 @@ async def test_write_far_in_the_future(
     await hass.async_block_till_done()
     assert entry.state is ConfigEntryState.LOADED
     assert evaluated(entry.runtime_data) is CheckResult.LOCKED
+
+
+async def test_figures_survive_a_stop_of_home_assistant(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    hass_storage: dict[str, Any],
+) -> None:
+    """Home Assistant does not unload the integration when it stops."""
+    await setup(hass, entry)
+    await switch(hass, entry, "turn_on")
+    pump.set("priority", 20)
+    pump.set("frequency", 50)
+    await minutes(hass, pump, entry, freezer, 10)
+    await hass.async_stop(force=True)
+    day = hass_storage[DOMAIN]["data"]["monitor"]["days"]["2026-12-16"]
+    assert day["values"]["hw_runtime"] >= 9 * 60

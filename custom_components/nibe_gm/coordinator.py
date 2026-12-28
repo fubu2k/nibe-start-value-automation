@@ -20,6 +20,7 @@ from homeassistant.components.number import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
     ATTR_ENTITY_ID,
+    EVENT_HOMEASSISTANT_STOP,
     STATE_ON,
 )
 from homeassistant.core import (
@@ -234,6 +235,15 @@ class NibeGmCoordinator(MessagesCoordinator):
             async_track_time_interval(
                 self.hass, self._async_tick, UPDATE_INTERVAL, cancel_on_shutdown=True
             )
+        )
+
+        @callback
+        def stopping(_: Event) -> None:
+            """Save when Home Assistant stops. It does not unload the integration."""
+            self._store.async_delay_save(self._stored_data)
+
+        entry.async_on_unload(
+            self.hass.bus.async_listen(EVENT_HOMEASSISTANT_STOP, stopping)
         )
 
     def _listened(self) -> dict[str, list[str]]:

@@ -9,6 +9,7 @@
 - Two new sensors: *Starts for hot water today* and *Hot water soon after a run today*. You find them on the page *Details* under *Hot water*. They need the sensor for the compressor frequency.
 - Restarts after a defrost do not count. The values start with the update and appear in the overview after one day.
 - Unchanged: the integration only reads for this. It changes nothing about the hot water.
+- **Fixed: a restart of Home Assistant lost up to 15 minutes of the daily figures**, for example the runtime and the electricity for hot water. Now they are saved when Home Assistant stops.
 
 ## 1.19.0
 
