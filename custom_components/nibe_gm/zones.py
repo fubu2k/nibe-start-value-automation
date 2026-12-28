@@ -15,6 +15,7 @@ from typing import Any, Self
 from .const import (
     BUCKETS_MAX,
     CONF_ADD_HEAT,
+    CONF_ALARM_COUNT,
     CONF_COMPRESSOR_STATUS,
     CONF_DEFROST,
     CONF_DEGREE_MINUTES,
@@ -29,11 +30,14 @@ from .const import (
     CONF_ROOM,
     CONF_START_VALUE,
     DEFAULT_HIGH_OUTPUT_FROM,
+    GAP_RECENT,
     READING_LIMITS,
 )
 from .history import (
+    DEFROST_ON,
     MAX_ENERGY_STEP,
     CompressorTracker,
+    defrost_signal,
     restore_items,
     stored_number,
 )
@@ -340,6 +344,8 @@ def replay(
     ordered = sorted(events, key=lambda event: event[0])
     position = 0
     now = start
+    has_code = any(key == CONF_ALARM_COUNT for _timestamp, key, _value in ordered)
+    gap: datetime | None = None
     while now <= end:
         while position < len(ordered) and ordered[position][0] <= now:
             timestamp, key, value = ordered[position]
@@ -347,22 +353,51 @@ def replay(
             known = readings.get(key) is not None
             readings[key] = value
             if value is None:
+                gap = timestamp
                 continue
-            if key == CONF_DEFROST:
-                if tracker.update_defrost(timestamp, value) and monitor is not None:
-                    monitor.defrost(timestamp, value >= 0.5, readings.get(CONF_OUTDOOR))
+            if key in (CONF_DEFROST, CONF_ALARM_COUNT):
+                signal = defrost_signal(
+                    readings.get(CONF_DEFROST),
+                    readings.get(CONF_ALARM_COUNT),
+                    has_code=has_code,
+                )
+                if (
+                    signal is not None
+                    and tracker.update_defrost(timestamp, signal)
+                    and monitor is not None
+                ):
+                    monitor.defrost(
+                        timestamp, signal >= DEFROST_ON, readings.get(CONF_OUTDOOR)
+                    )
+            elif key == CONF_PRIORITY:
+                tracker.update_mode(timestamp, value)
             elif key == CONF_COMPRESSOR_STATUS:
                 tracker.update_status(timestamp, value)
             elif key == CONF_NUMBER_OF_STARTS:
-                tracker.update_count(timestamp, value, classify=known)
+                tracker.update_count(
+                    timestamp,
+                    value,
+                    classify=known,
+                    gapless=gap is None or timestamp - gap > GAP_RECENT,
+                )
                 for _ in range(tracker.new_cold_starts(timestamp)):
                     result.add_start(timestamp)
         result.tick(now, readings)
+        missed = tracker.resolve_running(now)
         if monitor is not None:
+            for timestamp in missed:
+                monitor.missed_defrost(timestamp, readings.get(CONF_OUTDOOR))
             monitor.tick(
                 now,
                 now.astimezone(time_zone),
-                readings,
+                {
+                    **readings,
+                    CONF_DEFROST: defrost_signal(
+                        readings.get(CONF_DEFROST),
+                        readings.get(CONF_ALARM_COUNT),
+                        has_code=has_code,
+                    ),
+                },
                 legionella_temp,
                 high_output_from,
             )

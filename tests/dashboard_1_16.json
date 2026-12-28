@@ -138,7 +138,7 @@
   {"type": "grid", "column_span": 3, "cards": [
    {"type": "heading", "heading": "Sicherheit"},
    {"type": "tile", "name": "Alarm", "entity": "binary_sensor.alarm", "grid_options": {"columns": 12}},
-   {"type": "tile", "name": "Aktive Alarme", "entity": "sensor.alarms", "grid_options": {"columns": 12}},
+   {"type": "tile", "name": "Alarmnummer", "entity": "sensor.alarms", "grid_options": {"columns": 12}},
    {"type": "tile", "name": "Sperrzeit Netzbetreiber", "entity": "binary_sensor.block", "grid_options": {"columns": 12}},
    {"type": "tile", "name": "Verbindung", "entity": "binary_sensor.wp_connectivity", "grid_options": {"columns": 12}},
    {"type": "tile", "name": "Alter der Messwerte", "entity": "sensor.nibe_startwert_automatik_alter_der_messwerte", "grid_options": {"columns": 12}},

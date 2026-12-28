@@ -289,6 +289,9 @@ DEFAULT_FLOW_MIN: Final = 7.2
 # weather frost can form well above 0 °C. All of these are our own values.
 MILD_DEFROST_FROM: Final = 7.0
 DEFAULT_MILD_DEFROST_LIMIT: Final = 10.0
+# Parameter 45001 is the number of the alarm, not how many there are. NIBE lists
+# 183 as "defrosting in progress", which is an operating state and no alarm.
+ALARM_CODE_DEFROST: Final = 183
 # A defrost that was measured this long counts as long (our own value). NIBE ends
 # a defrost of the F2040 after 8 min 20 s at the latest.
 DEFROST_LONG_MINUTES: Final = 8
@@ -425,6 +428,16 @@ ZONE_KEYS: Final = (
 LEGIONELLA_MIN_DAYS: Final = 14
 # Readings older than this are treated as missing: nothing is written.
 STALE_AFTER: Final = timedelta(minutes=30)
+# myUplink is often gone for a minute or two. The traffic light only turns red
+# after this time, but nothing is written from the first second on (our own value).
+SHORT_OUTAGE: Final = timedelta(minutes=10)
+# Readings older than this mean that myUplink left out several reports. For a while
+# after that, no defrost is concluded from the start counter (our own values).
+GAP_AFTER: Final = timedelta(minutes=5)
+GAP_RECENT: Final = timedelta(minutes=10)
+# The age of the readings is shown in steps of this size. Every single minute
+# would fill the database with changes that say nothing.
+DATA_AGE_STEP: Final = 5
 # Readings myUplink reports on every poll, used to judge the data age
 FRESH_KEYS: Final = ("outdoor_raw", "supply_actual", "degree_minutes")
 # Runs below this need more electricity and put strain on the compressor. The 10

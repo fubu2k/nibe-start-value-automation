@@ -207,7 +207,7 @@
           "hot_water_top": "Warmwasser oben (BT7)",
           "legionella": "Temperatur Legionellenschutz",
           "alarm": "Alarm der Wärmepumpe",
-          "alarm_count": "Anzahl aktiver Alarme",
+          "alarm_count": "Nummer des aktiven Alarms",
           "block": "Sperrzeit des Netzbetreibers",
           "weather": "Wetter-Entität",
           "forecast_hours": "Vorausschau"
@@ -224,7 +224,7 @@
           "hot_water_top": "Fühler BT7 oben im Speicher. Für die Anzeige und die Push-Meldung „Warmwasser zu kalt“.",
           "legionella": "Z. B. „Stopptemperatur periodische Erhöhung“. Sonst gilt der Wert unter „Überwachung“.",
           "alarm": "Solange ein Alarm aktiv ist, schreibt die Automatik nichts.",
-          "alarm_count": "Geht statt oder zusätzlich zum Alarm oben. Mehr als 0 zählt als Alarm.",
+          "alarm_count": "Geht statt oder zusätzlich zum Alarm oben. 0 heißt: kein Alarm. 183 heißt bei NIBE: Abtauung läuft, das ist normal. Jede andere Zahl zählt als Alarm.",
           "block": "Freiwillig. Manche Netzbetreiber schalten Wärmepumpen zeitweise ab. Die Integration erkennt das nicht von selbst. Hast du ein Signal dafür, wähle es hier, zum Beispiel einen Kontakt am Rundsteuerempfänger (er empfängt die Schaltbefehle). Ist es an, schreibt die Automatik nichts.",
           "weather": "Nur Entitäten mit stündlicher Prognose. Leer lassen, wenn du keine Prognose willst.",
           "forecast_hours": "So viele Stunden der Prognose werden berücksichtigt."
