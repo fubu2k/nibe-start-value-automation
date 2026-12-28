@@ -57,6 +57,30 @@ def play(*steps: Step) -> dict[str, float]:
         (((9, 0, 10, 0), (60, 40, 10, 0)), 0, 0, 0),
         # A defrost interrupts hot water
         (((9, 0, 10, 0), (30, 60, 20, 0), (5, 0, 20, 1), (30, 60, 20, 0)), 1, 1, 0),
+        # The signal is over before the compressor stops.
+        (
+            (
+                (9, 0, 10, 0),
+                (30, 60, 20, 0),
+                (6, 50, 20, 1),
+                (2, 0, 10, 0),
+                (30, 60, 20, 0),
+            ),
+            *(1, 1, 0),
+        ),
+        # The run does not go on after the defrost, hot water comes much later.
+        (
+            (
+                (9, 0, 10, 0),
+                (60, 30, 30, 0),
+                (5, 0, 30, 1),
+                (240, 0, 10, 0),
+                (30, 60, 20, 0),
+            ),
+            *(2, 1, 0),
+        ),
+        # Directly from heating to hot water, with a moment of standstill
+        (((9, 0, 10, 0), (60, 30, 30, 0), (3, 0, 20, 0), (30, 60, 20, 0)), 1, 0, 0),
         # An outage: nobody knows whether it ran in between.
         (((9, 0, 10, 0), (60, 30, 30, 0), (9, None, 30, 0), (30, 60, 20, 0)), 1, 0, 0),
         # Running from the beginning
@@ -100,6 +124,8 @@ def test_hint(soon: int, icon: str) -> None:
     assert "Menü 2.3" in rows[SOON]["hint"]
     english = checks(Values(hot_water_starts=HotWaterStarts(3.6, 1.9, soon)), ENGLISH)
     assert english[0].value == "1.9 of 3.6 a day"
+    english = checks(Values(hot_water_starts=HotWaterStarts(3.6, 1.9, 1)), ENGLISH)
+    assert english[1].value == "once"
 
 
 async def test_in_home_assistant(

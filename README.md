@@ -55,6 +55,8 @@ Moving a slider does not change anything on the heat pump right away. The automa
 
 Below the sliders you see how long a run will roughly take with each value.
 
+The overview also shows how many starts are only for hot water. The start value has no influence on them.
+
 **Not sure which value is better?** Let two values take turns, one week each. The comparison ends by itself and tells you the result ([how it works](docs/guide.md#compare-two-start-values)).
 
 ![Comparison of two start values](docs/compare-values.png)

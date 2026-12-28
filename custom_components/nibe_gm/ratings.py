@@ -948,7 +948,10 @@ def _hot_water_starts(starts: HotWaterStarts, t: Texts) -> list[Check]:
                 "Warmwasser kurz nach einem Lauf (7 Tage)",
                 "Hot water soon after a run (7 days)",
             ),
-            t(f"{starts.soon}-mal", f"{starts.soon} times"),
+            t(
+                f"{starts.soon}-mal",
+                "once" if starts.soon == 1 else f"{starts.soon} times",
+            ),
             t(
                 f"unter {HOT_WATER_SOON_OFTEN}-mal",
                 f"fewer than {HOT_WATER_SOON_OFTEN} times",

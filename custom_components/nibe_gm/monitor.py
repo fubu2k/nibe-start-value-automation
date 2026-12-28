@@ -38,6 +38,7 @@ from .const import (
     STORED_SUM_MAX,
 )
 from .history import (
+    DEFROST_FOLLOW_UP,
     DEFROST_ON,
     MAX_ENERGY_STEP,
     restore_items,
@@ -257,8 +258,10 @@ class RunWatch:
 
     running: bool | None = None
     stopped: datetime | None = None
-    # The current standstill comes from a defrost, not from the end of a run
-    defrost: bool = False
+    # When a defrost was last reported
+    defrost: datetime | None = None
+    # The heat pump did something else than hot water during the standstill
+    paused: bool = False
     started: datetime | None = None
     # Whether the start came soon after a run
     soon: bool = False
@@ -268,13 +271,15 @@ class RunWatch:
     ) -> str | None:
         """Process one tick. Return the mode of a start once it is known."""
         before, self.running = self.running, running
+        if defrost:
+            self.defrost = now
         if not running:
             if before:
-                self.stopped, self.defrost = now, False
-            self.defrost = self.defrost or defrost
+                self.stopped, self.paused = now, False
+            self.paused = self.paused or mode != HOT_WATER
             self.started = None
             return None
-        if before is False and not self.defrost:
+        if before is False and self.paused and not self._after_defrost(now):
             self.started = now
             self.soon = (
                 self.stopped is not None and now - self.stopped <= SOON_AFTER_RUN
@@ -285,6 +290,10 @@ class RunWatch:
             return None
         self.started = None
         return None if mode == IDLE else mode
+
+    def _after_defrost(self, now: datetime) -> bool:
+        """Return whether a start only continues the run before a defrost."""
+        return self.defrost is not None and now - self.defrost < DEFROST_FOLLOW_UP
 
 
 @dataclass(slots=True)
