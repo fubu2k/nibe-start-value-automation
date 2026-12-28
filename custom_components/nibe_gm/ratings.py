@@ -1226,7 +1226,7 @@ def summary(
     heating_stop: float | None,
     current: int | None,
     stages: tuple[int, int, int],
-    next_check: datetime | None,
+    next_change: datetime | None,
     rows: list[Check],
     short_outage: bool = False,
     t: Texts = GERMAN,
@@ -1301,11 +1301,21 @@ def summary(
                 f"{_when(paused_until, now, t)}.",
             )
         )
-    elif next_check is not None:
+    elif next_change is not None:
+        when = _when(next_change, now, t)
         sentences.append(
             t(
-                f"Nächste Prüfung {_when(next_check, now, t)}.",
-                f"Next check {_when(next_check, now, t)}.",
+                "Zum Wetter passt jetzt ein anderer Startwert. Die Automatik stellt "
+                f"ihn frühestens {when} ein, wenn es dabei bleibt.",
+                "Another start value fits the weather now. The automation sets it "
+                f"{when} at the earliest, if it stays that way.",
+            )
+            if next_change > now
+            else t(
+                "Zum Wetter passt jetzt ein anderer Startwert. Die Automatik stellt "
+                "ihn ein, sobald die Wärmepumpe bereit ist.",
+                "Another start value fits the weather now. The automation sets it "
+                "as soon as the heat pump is ready.",
             )
         )
 

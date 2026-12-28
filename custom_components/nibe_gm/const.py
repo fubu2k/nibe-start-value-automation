@@ -83,10 +83,9 @@ CONF_T_HIGH: Final = "t_high"
 CONF_T_LOW: Final = "t_low"
 CONF_HYSTERESIS: Final = "hysteresis"
 
-CONF_TIME_1: Final = "time_1"
-CONF_TIME_1_RETRY: Final = "time_1_retry"
-CONF_TIME_2: Final = "time_2"
-CONF_TIME_2_RETRY: Final = "time_2_retry"
+# Check times of versions before 1.18. Their entities are removed.
+OLD_TIME_KEYS: Final = ("time_1", "time_1_retry", "time_2", "time_2_retry")
+CONF_SETTLE_HOURS: Final = "settle_hours"
 CONF_LOCK_HOURS: Final = "lock_hours"
 CONF_MAX_ERRORS: Final = "max_errors"
 CONF_CONFIRM_MINUTES: Final = "confirm_minutes"
@@ -128,6 +127,15 @@ STAGE_RANGE: Final = (-600, -30, 10)
 T_HIGH_RANGE: Final = (-10.0, 20.0, 0.5)
 T_LOW_RANGE: Final = (-15.0, 15.0, 0.5)
 HYSTERESIS_RANGE: Final = (0.25, 3.0, 0.25)
+# At least 12 hours between two writes, so never more than two within 24 hours.
+LOCK_RANGE: Final = (12, 24, 1)
+# A new target has to stay the same for this long. Shorter times would lead to more
+# writes than the two fixed checks a day of version 1.
+SETTLE_RANGE: Final = (6, 24, 1)
+# Without readings for longer than this, the wait starts again.
+SETTLE_GAP: Final = timedelta(hours=1)
+# If the lock time could not be saved, the next try follows after this time.
+SAVE_RETRY: Final = timedelta(hours=1)
 ROOM_TARGET_RANGE: Final = (16.0, 26.0, 0.5)
 FLOW_MIN_RANGE: Final = (3.0, 40.0, 0.1)
 HIGH_OUTPUT_RANGE: Final = (30, 100, 1)
@@ -278,7 +286,6 @@ CONF_WEATHER: Final = "weather"
 CONF_FORECAST_HOURS: Final = "forecast_hours"
 CONF_USE_FORECAST: Final = "use_forecast"
 
-TIME_KEYS: Final = (CONF_TIME_1, CONF_TIME_1_RETRY, CONF_TIME_2, CONF_TIME_2_RETRY)
 
 # From this compressor frequency on, the output counts as high. This is our own
 # value, NIBE does not name one.
@@ -303,11 +310,8 @@ DEFAULT_OPTIONS: Final[dict[str, object]] = {
     CONF_T_HIGH: 5.0,
     CONF_T_LOW: 2.0,
     CONF_HYSTERESIS: 0.75,
-    CONF_TIME_1: "00:00:00",
-    CONF_TIME_1_RETRY: "01:00:00",
-    CONF_TIME_2: "12:00:00",
-    CONF_TIME_2_RETRY: "13:00:00",
-    CONF_LOCK_HOURS: 11,
+    CONF_SETTLE_HOURS: 6,
+    CONF_LOCK_HOURS: 12,
     CONF_MAX_ERRORS: 2,
     CONF_CONFIRM_MINUTES: 5,
     CONF_MAX_DEVIATION: 6,
@@ -401,6 +405,31 @@ STARTS_WINDOW: Final = timedelta(days=14)
 # Runtimes per start need the compressor frequency of the whole window.
 RUNTIME_KEEP: Final = timedelta(days=15)
 UPDATE_INTERVAL: Final = timedelta(minutes=1)
+# Rarely used entities. New setups create them turned off. Existing ones keep
+# theirs, and everybody can turn them on under "Devices & services".
+OFF_BY_DEFAULT: Final = frozenset(
+    {
+        "add_heat_threshold",
+        "after_defrost_per_day",
+        "after_defrost_week",
+        "cold_week",
+        "data_age",
+        "defrost_interval",
+        "defrosts_week",
+        "last_check",
+        "share_low",
+        "share_peak",
+        "starts_14_days",
+        "starts_per_day",
+        "starts_week",
+        "switch_per_day",
+        "switch_week",
+        "very_high_heating",
+        "very_high_heating_today",
+        "very_high_hot_water",
+        "very_high_hot_water_today",
+    }
+)
 # Seconds between two recalculations when many readings arrive at once
 REFRESH_COOLDOWN: Final = 1.0
 

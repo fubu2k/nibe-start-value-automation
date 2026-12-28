@@ -176,12 +176,12 @@ async def test_options(
     timing = {
         key: DEFAULT_OPTIONS[key]
         for key in (
-            *("time_1", "time_1_retry", "time_2", "time_2_retry", "lock_hours"),
+            *("settle_hours", "lock_hours"),
             *("max_errors", "confirm_minutes", "max_deviation", "supply_tolerance"),
         )
     }
     await change("stages", STAGES)
-    await change("timing", {**timing, "time_1": "05:30:00"})
+    await change("timing", {**timing, "settle_hours": 8})
     result = await change("notify", {"notify_actions": [{"action": 5, "x": 1}]})
     assert result["errors"] == {"base": "invalid_actions"}
     actions = [{"action": "notify.test", "data": {"message": "{{ nachricht_text }}"}}]
@@ -206,7 +206,7 @@ async def test_options(
     assert entry.options == {
         **DEFAULT_OPTIONS,
         **STAGES,
-        "time_1": "05:30:00",
+        "settle_hours": 8,
         "notify_actions": actions,
         "show_dashboard": False,
         "language": "en",

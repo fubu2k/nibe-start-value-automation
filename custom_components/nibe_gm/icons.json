@@ -234,20 +234,6 @@
       "forecast": {
         "default": "mdi:weather-partly-snowy"
       }
-    },
-    "time": {
-      "time_1": {
-        "default": "mdi:clock-check-outline"
-      },
-      "time_1_retry": {
-        "default": "mdi:clock-plus-outline"
-      },
-      "time_2": {
-        "default": "mdi:clock-check-outline"
-      },
-      "time_2_retry": {
-        "default": "mdi:clock-plus-outline"
-      }
     }
   },
   "services": {

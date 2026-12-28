@@ -29,7 +29,7 @@ Home Assistant Marketplace (HACS before 2026.11).
 
 | File in `custom_components/nibe_gm/` | Task |
 |---|---|
-| `coordinator.py` | Collects readings, checks on schedule, writes, sends messages. **The only place that writes.** |
+| `coordinator.py` | Collects readings, checks every minute, writes, sends messages. **The only place that writes.** |
 | `logic.py` | Decision and safety checks, no Home Assistant imports |
 | `history.py`, `zones.py`, `monitor.py` | Evaluation of readings, per start value and per month, no Home Assistant imports |
 | `cooling.py` | Detects cooling, the cooling season, cooling runs and the dew point, no Home Assistant imports. Cooling is only read, never written. |
@@ -40,7 +40,7 @@ Home Assistant Marketplace (HACS before 2026.11).
 | `dashboard_config.py`, `dashboard.py` | Builds the dashboard and shows it in the sidebar |
 | `config_flow.py`, `migration.py` | Setup, options, import from an old automation |
 | `const.py` | Keys, defaults and ranges. No magic numbers elsewhere. |
-| `sensor.py`, `number.py`, `time.py`, ... | Entities, thin, without logic |
+| `sensor.py`, `number.py`, `switch.py`, ... | Entities, thin, without logic |
 | `translations/de.json`, `translations/en.json` | Texts of forms and entity names. Every form field has a `data_description`. |
 | `quality_scale.yaml` | Our own check against the Home Assistant quality scale. Update it when a rule changes. |
 
@@ -54,8 +54,9 @@ Home Assistant Marketplace (HACS before 2026.11).
 
 A change to one of these points needs a test that fails without it, and a sentence in the pull request.
 
-- **Writes:** at most one write per check. Never write a value that is already set. The lock time (default 11 hours)
-  is saved **before** the write, so that a crash cannot cause a second one. Every write is counted.
+- **Writes:** at most one write per check. Never write a value that is already set. The lock time (at least 12
+  hours) is saved **before** the write, so that a crash cannot cause a second one. Every write is counted. A new
+  target has to stay the same for at least 6 hours, except with *Check now*. Shorter times mean more writes.
 - **Never write** during hot water, during a defrost, while the compressor starts, while an alarm is active, while
   the grid operator blocks, when the heat pump is offline, when readings are missing, old or implausible, or above
   the heating stop.

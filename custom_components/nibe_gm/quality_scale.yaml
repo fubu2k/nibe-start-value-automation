@@ -82,9 +82,7 @@ rules:
     comment: The integration has one service device.
   entity-category: done
   entity-device-class: done
-  entity-disabled-by-default:
-    status: exempt
-    comment: The built-in dashboard shows every entity. A disabled one would leave a gap there.
+  entity-disabled-by-default: done
   entity-translations: done
   exception-translations: done
   icon-translations: done

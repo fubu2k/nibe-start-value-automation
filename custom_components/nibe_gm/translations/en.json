@@ -53,7 +53,7 @@
       },
       "stages": {
         "title": "Stages and thresholds",
-        "description": "The defaults come from **one** system (VVM 320 E with F2040) and do not suit every house. Your current start value is **{current}**. Write it down so you can always go back.\n\nAfter setup the automation is **turned off**. You turn it on yourself.\n\nTaken over from your automation: {imported}. Check times, lock and wait time from there apply as well. You can change everything later in the dashboard or under Configure.",
+        "description": "The defaults come from **one** system (VVM 320 E with F2040) and do not suit every house. Your current start value is **{current}**. Write it down so you can always go back.\n\nAfter setup the automation is **turned off**. You turn it on yourself.\n\nTaken over from your automation: {imported}. The lock time and the time to wait for the confirmation apply as well, but the lock is at least 12 hours. You can change everything later in the dashboard or under Configure.",
         "data": {
           "stage_warm": "Start value above the upper threshold (mild)",
           "stage_mild": "Start value between the thresholds",
@@ -170,10 +170,7 @@
       "timing": {
         "title": "Times and safety",
         "data": {
-          "time_1": "Check 1",
-          "time_1_retry": "Retry of check 1",
-          "time_2": "Check 2",
-          "time_2_retry": "Retry of check 2",
+          "settle_hours": "Wait before a change",
           "lock_hours": "Lock time after a write attempt",
           "max_errors": "Consecutive errors until shutdown",
           "confirm_minutes": "Waiting time for confirmation",
@@ -181,11 +178,8 @@
           "supply_tolerance": "Max. deviation of supply from setpoint"
         },
         "data_description": {
-          "time_1": "Time of the first check of the day.",
-          "time_1_retry": "Second try in case nothing could be written at the first time, for example because of hot water.",
-          "time_2": "Time of the second check of the day.",
-          "time_2_retry": "Second try for the second check.",
-          "lock_hours": "Keep 11 hours for two checks a day. With 12, the second check would be blocked by seconds.",
+          "settle_hours": "The same new start value has to fit the weather for this long before it is written. That saves writes. At least 6 hours. \"Check now\" does not wait.",
+          "lock_hours": "At least 12 hours, so that there are never more than two writes within 24 hours.",
           "max_errors": "After this many writes in a row that the heat pump did not confirm, the automation turns itself off.",
           "confirm_minutes": "How long the integration waits for the heat pump to report the new value.",
           "max_deviation": "If the two averages are this far apart or more, the readings count as implausible and nothing is written.",
@@ -404,20 +398,6 @@
         "name": "Desired temperature in the reference room"
       }
     },
-    "time": {
-      "time_1": {
-        "name": "1st check"
-      },
-      "time_1_retry": {
-        "name": "Retry 1st check"
-      },
-      "time_2": {
-        "name": "2nd check"
-      },
-      "time_2_retry": {
-        "name": "Retry 2nd check"
-      }
-    },
     "binary_sensor": {
       "very_high_heating": {
         "name": "Above 75 Hz heating"
@@ -451,6 +431,7 @@
           "compressor_starting": "Starting up, will try later",
           "supply_deviation": "Heating water not at temperature yet, will try later",
           "paused": "Paused",
+          "settling": "Another value fits better, waiting to see",
           "locked": "Waiting for the next allowed change",
           "out_of_range": "Target not allowed by the heat pump",
           "waiting": "Waiting for the heat pump to confirm",
@@ -478,6 +459,7 @@
           "compressor_starting": "Starting up, will try later",
           "supply_deviation": "Heating water not at temperature yet, will try later",
           "paused": "Paused",
+          "settling": "Another value fits better, waiting to see",
           "locked": "Waiting for the next allowed change",
           "out_of_range": "Target not allowed by the heat pump",
           "waiting": "Waiting for the heat pump to confirm",
@@ -503,7 +485,7 @@
         "name": "Last check"
       },
       "next_check": {
-        "name": "Next check"
+        "name": "Next change at the earliest"
       },
       "errors": {
         "name": "Consecutive write errors",

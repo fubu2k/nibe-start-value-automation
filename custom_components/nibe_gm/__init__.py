@@ -43,6 +43,7 @@ from .const import (
     ISSUE_COOLING_SOURCE,
     ISSUE_DEW_SOURCE,
     ISSUE_SELF_DISABLED,
+    OLD_TIME_KEYS,
     SERVICE_GET_DASHBOARD,
     STORAGE_KEY,
     STORAGE_VERSION,
@@ -67,7 +68,6 @@ PLATFORMS = [
     Platform.SELECT,
     Platform.SENSOR,
     Platform.SWITCH,
-    Platform.TIME,
 ]
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -114,6 +114,8 @@ def _async_remove_unused(hass: HomeAssistant, entry: NibeGmConfigEntry) -> None:
     """Remove the entities of extras that have been switched off."""
     # Replaced in 1.6 by the cold starts per year
     unused: list[tuple[Platform, str]] = [(Platform.SENSOR, "limit_date")]
+    # Replaced in 1.18 by one continuous check
+    unused += [(Platform.TIME, key) for key in OLD_TIME_KEYS]
     if entry.runtime_data.weather is None:
         unused += [
             (Platform.SWITCH, "forecast"),

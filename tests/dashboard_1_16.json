@@ -236,13 +236,9 @@
    {"type": "markdown", "grid_options": {"columns": "full"}}
   ]},
   {"type": "grid", "column_span": 3, "cards": [
-   {"type": "heading", "heading": "Prüfzeiten und Sperrzeit"},
-   {"type": "tile", "name": "1. Prüfung", "entity": "time.nibe_startwert_automatik_1_prufung", "grid_options": {"columns": 12}},
-   {"type": "tile", "name": "2. Prüfung", "entity": "time.nibe_startwert_automatik_2_prufung", "grid_options": {"columns": 12}},
-   {"type": "tile", "name": "1. Wiederholung", "entity": "time.nibe_startwert_automatik_wiederholung_1_prufung", "grid_options": {"columns": 12}},
-   {"type": "tile", "name": "2. Wiederholung", "entity": "time.nibe_startwert_automatik_wiederholung_2_prufung", "grid_options": {"columns": 12}},
-   {"type": "tile", "name": "Nächste Prüfung", "entity": "sensor.nibe_startwert_automatik_nachste_prufung", "grid_options": {"columns": 12}},
-   {"type": "tile", "name": "Letzte Änderung", "entity": "sensor.nibe_startwert_automatik_letzte_anderung", "grid_options": {"columns": 12}},
+   {"type": "heading", "heading": "Wann wird geändert?"},
+   {"type": "tile", "name": "Nächste Änderung ab", "entity": "sensor.nibe_startwert_automatik_nachste_anderung_fruhestens", "grid_options": {"columns": 18}},
+   {"type": "tile", "name": "Letzte Änderung", "entity": "sensor.nibe_startwert_automatik_letzte_anderung", "grid_options": {"columns": 18}},
    {"type": "tile", "name": "Sperrzeit nach Schreiben", "entity": "number.nibe_startwert_automatik_sperrzeit_nach_schreiben", "grid_options": {"columns": "full"}},
    {"type": "markdown", "grid_options": {"columns": "full"}}
   ]},

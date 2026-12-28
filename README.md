@@ -51,7 +51,7 @@ You set three zones with sliders: **mild**, **transition** and **cold**. Each ha
 
 The **buffer** keeps the automation from switching back and forth all the time when the temperature is right at a threshold.
 
-Moving a slider does not change anything on the heat pump right away. The new value counts from the next check.
+Moving a slider does not change anything on the heat pump right away. The automation sets the new value within the next hours.
 
 ### 3. On, off, pause
 
@@ -59,14 +59,14 @@ Moving a slider does not change anything on the heat pump right away. The new va
 
 - **Automation** turns everything on or off.
 - **Pause** stops the automation for 1 to 30 days, for example while a technician is there. Then it carries on by itself.
-- **Check now** looks right away whether another start value fits better.
+- **Check now** sets a better fitting start value right away, if all safety checks allow it.
 - **EEPROM writes** counts how often a value was written to the heat pump.
 
-### 4. Check times: when does it change something?
+### 4. When does it change something?
 
-![Check times and lock](docs/check-times.png)
+![Next change, last change and lock](docs/check-times.png)
 
-The automation checks twice a day. It rarely changes something, and that is on purpose: the heat pump keeps the value in a memory that wears out a little with every write. NIBE does not publish a limit. The **lock** makes sure that enough time passes between two writes.
+The automation follows the weather all the time. If another start value has fitted better for 6 hours, it sets that value. This rarely happens, and that is on purpose: the heat pump keeps the value in a memory that wears out a little with every write. NIBE does not publish a limit. The **lock** makes sure that enough time passes between two writes.
 
 ### 5. Wanted temperatures: is it warm enough?
 
@@ -175,7 +175,7 @@ This starts by itself as soon as the entity for *Start cooling* (number 47374) i
 ## Is it safe for my heat pump?
 
 - It changes **one single value** and never touches anything else.
-- It checks **twice a day** and only writes if another value fits better. At least 11 hours pass between two writes (default).
+- It writes **at most twice within 24 hours**, and only if another value has fitted better for 6 hours.
 - It writes **nothing** while hot water is being made, during a defrost or when readings are missing.
 - It also writes nothing during an **alarm** if you chose the alarm sensor of your heat pump under *Sources, evaluation and weather forecast*. We recommend that. If that sensor is unavailable, nothing is written either.
 - It writes nothing if Home Assistant cannot save the lock time, for example because the disk is full.

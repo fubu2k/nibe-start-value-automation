@@ -28,7 +28,6 @@ from homeassistant.helpers.selector import (
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
-    TimeSelector,
 )
 
 from .const import (
@@ -77,6 +76,7 @@ from .const import (
     CONF_ROOM_TARGET,
     CONF_RUNTIME_GOOD,
     CONF_RUNTIME_MIN,
+    CONF_SETTLE_HOURS,
     CONF_SHOW_DASHBOARD,
     CONF_STAGE_COLD,
     CONF_STAGE_MILD,
@@ -102,6 +102,7 @@ from .const import (
     HIGH_OUTPUT_RANGE,
     HYSTERESIS_RANGE,
     LANGUAGES,
+    LOCK_RANGE,
     MILD_DEFROST_LIMIT_RANGE,
     MYUPLINK_DOMAIN,
     OPTIONAL_ENTITIES,
@@ -110,10 +111,10 @@ from .const import (
     REQUIRED_ENTITIES,
     ROOM_PLAUSIBLE,
     ROOM_TARGET_RANGE,
+    SETTLE_RANGE,
     STAGE_RANGE,
     T_HIGH_RANGE,
     T_LOW_RANGE,
-    TIME_KEYS,
     UNIT_DEGREE_MINUTES,
 )
 from .coordinator import (
@@ -122,7 +123,7 @@ from .coordinator import (
     async_heat_pump_device,
     parse_number,
 )
-from .logic import stage_errors
+from .logic import repaired, stage_errors
 from .migration import Imported, async_import_settings
 from .texts import select_texts
 
@@ -158,8 +159,8 @@ INITIAL_STAGES_SCHEMA = STAGES_SCHEMA.extend(
 )
 TIMING_SCHEMA = vol.Schema(
     {
-        **{vol.Required(key): TimeSelector() for key in TIME_KEYS},
-        vol.Required(CONF_LOCK_HOURS): _number(1, 24, 1, "h"),
+        vol.Required(CONF_SETTLE_HOURS): _number(*SETTLE_RANGE, "h"),
+        vol.Required(CONF_LOCK_HOURS): _number(*LOCK_RANGE, "h"),
         vol.Required(CONF_MAX_ERRORS): _number(1, 5, 1),
         vol.Required(CONF_CONFIRM_MINUTES): _number(1, 30, 1, "min"),
         vol.Required(CONF_MAX_DEVIATION): _number(2, 15, 1, "K"),
@@ -553,7 +554,10 @@ class NibeGmOptionsFlow(OptionsFlowWithReload):
         errors: dict[str, str] | None = None,
     ) -> ConfigFlowResult:
         """Show a form with the current settings."""
-        values = user_input or {**DEFAULT_OPTIONS, **self.config_entry.options}
+        values = user_input or {
+            **DEFAULT_OPTIONS,
+            **repaired(self.config_entry.options),
+        }
         return self.async_show_form(
             step_id=step_id,
             data_schema=self.add_suggested_values_to_schema(schema, values),
@@ -576,7 +580,7 @@ class NibeGmOptionsFlow(OptionsFlowWithReload):
     async def async_step_timing(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Change times and safety limits."""
+        """Change waiting times and safety limits."""
         if user_input is not None:
             return self._save(user_input)
         return self._show("timing", TIMING_SCHEMA, None)

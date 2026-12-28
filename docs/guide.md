@@ -8,7 +8,7 @@ This page is for everyone who wants to know exactly how it works. For a simple s
 - [Guide values in the overview](#guide-values-in-the-overview)
 - [The History page](#the-history-page)
 - [Temperature zones with sliders](#temperature-zones-with-sliders)
-- [Check times and lock time](#check-times-and-lock-time)
+- [When it changes something](#when-it-changes-something)
 - [Pause](#pause) and [weather forecast](#weather-forecast-optional)
 - [Evaluation per start value](#evaluation-per-start-value)
 - [Cooling](#cooling-optional): [figures](#figures-for-cooling), [hints](#hints-for-cooling), [recommended schedule](#recommended-cooling-schedule) and [dashboard](#cooling-on-the-dashboard)
@@ -31,12 +31,12 @@ It looks at the average outdoor temperature of the last 6 hours:
 
 - It only works **while it is cold enough to heat**. If it is warmer than the heating stop of the heat pump, it does nothing.
 - A small **buffer** at the thresholds (0.75 degrees) prevents jumping back and forth. Each change moves at most **one stage**. Only exception: if the current value is not one of your three stages, it goes straight to the matching one.
-- It writes **only when something really has to change**. With the default settings, there are at least 11 hours between two writes. Every write is counted.
+- It writes **only when something really has to change**. There are at least 12 hours between two writes. Every write is counted.
 - It **never** writes during hot water, during a defrost or while the compressor is starting. It also does not write if the heat pump is offline or the readings do not make sense.
 - After writing, it waits until the heat pump confirms the new value.
 - It **never** touches the running degree minutes. These are the minus points the heat pump counts while the heating water is too cold.
 
-> **Note for the first start:** If your current start value does not match any of the three stages, the automation writes the matching stage at the first check.
+> **Note for the first start:** If your current start value does not match any of the three stages, the automation writes the matching stage after 6 hours, or when you press *Check now*.
 
 More details:
 
@@ -144,6 +144,8 @@ All guide values are for typical houses. Yours can differ without anything being
 
 The *Details* view shows every reading, sorted by topic, with a short explanation below each one.
 
+New setups start with 19 rarely used entities turned off, for example the values per week, the shares by frequency and the age of the readings. The dashboard leaves them out. You can turn them on on the device page of the integration. After that, they appear in the dashboard. Setups from before version 1.18 keep all their entities.
+
 ![Details view with simulated values](details.png)
 
 ## The History page
@@ -162,18 +164,25 @@ Four questions, each with charts for the last 24 hours, 30 days and 12 months, a
 
 On the dashboard you set the three start values, the two thresholds and the buffer with sliders. The buffer (hysteresis) stops the value from jumping back and forth. The tile *Target value* shows the result right away.
 
-- A slider **never writes directly** to the heat pump. The change takes effect at the next check or when you press *Check now*, and only once the lock time is over.
+- A slider **never writes directly** to the heat pump. The change takes effect after 6 hours or when you press *Check now*, and only once the lock time is over.
 - If you change the start value of the zone that applies right now, this costs one write. So feel free to try things on the slider, but do not change the heat pump every day.
 - The sliders limit each other. For example, the start value for mild weather can never be higher than the one for the transition zone.
 - The sliders and the form (*Configure → Stages and thresholds*) always show the same values.
 
-## Check times and lock time
+## When it changes something
 
-You set the four check times (2 checks, each with one retry) and the lock time in the Settings view under *Check times and lock*. Tap a time to change it. The new time applies at once, without a restart.
+Every minute, the automation compares whether another start value fits the weather better. Two waiting times keep the number of writes low:
 
-**Why does it change the value so rarely?** The heat pump stores the start value permanently in a memory chip (EEPROM). Such chips wear out a little with every write. NIBE does not publish a limit. As a precaution, the automation changes the value only rarely. If the chip is worn out, the control board usually has to be replaced. With the default settings, there are at most two changes a day, about 700 a year.
+1. **Wait before a change (6 hours):** the same new value has to fit for this long. If the weather only crosses a threshold for a few hours, nothing happens. If the target changes, the wait starts again. The same applies if there are no readings for more than an hour. You can make it longer under *Configure → Times and safety*.
+2. **Lock after writing (12 hours):** at least this much time passes between two writes. So there are never more than two within 24 hours. You set it in the Settings view under *When does it change?* or in the form, up to 24 hours. A shorter time is not possible.
 
-**Tried and tested:** checks at 00:00 and 12:00, each repeated one hour later, and a lock of 11 hours. The lock should be a little shorter than the time between the two checks. Otherwise every second change is skipped.
+When both are over, the value is written at the first moment when every safety check allows it. During hot water or a defrost, the write simply waits. *Next change at the earliest* shows the time. It is empty while nothing has to change.
+
+*Check now* skips the first wait, but not the lock and not the safety checks.
+
+**Why does it change the value so rarely?** The heat pump stores the start value permanently in a memory chip (EEPROM). Such chips wear out a little with every write. NIBE does not publish a limit. As a precaution, the automation changes the value only rarely. If the chip is worn out, the control board usually has to be replaced.
+
+**Why 6 hours?** This is our own value. We compared it with the two fixed checks a day of older versions, using the outdoor temperatures of 186 heating days on the reference system: 44 writes instead of 52, with the same fit to the weather. Without the wait, there would have been 74. That is why less than 6 hours is not possible.
 
 ## Pause
 
@@ -187,6 +196,7 @@ Choose 1, 3, 7, 14 or 30 days. The automation writes nothing until the pause end
 How it works: only the **change** that is forecast for the next 12 hours counts (adjustable from 6 to 24). It is added to the reading of your own outdoor sensor. So it does not matter if the weather station always shows 1 degree less than your sensor.
 
 - The colder value decides: the 6-hour average or the forecast. The forecast can only bring a colder zone forward, never delay it.
+- A colder zone from the forecast has to stay forecast for 6 hours, like every other new target.
 - Still at most one stage per change (exception below). The lock time and all checks still apply.
 - If the forecast is missing or older than 3 hours, the 6-hour average decides alone.
 - The dashboard shows which value decides right now (*Decided by*). The push message says so too.
@@ -529,8 +539,8 @@ Raw pressure and refrigerant values, Smart Price Adaption and noise measurement.
 This project used to be a blueprint. The integration replaces it, and the blueprint is no longer maintained. An existing automation keeps running until you turn it off. The old files are still available in [version v.1.0.0](https://github.com/fubu2k/nibe-start-value-automation/tree/v.1.0.0).
 
 1. Turn the old automation **off** before you turn on the new one. Otherwise both change the heat pump. If another active automation still uses the start value, the integration warns you under *Repairs*.
-2. The setup copies the values of your running automation (the blueprint or the hand-written version it came from): stages, thresholds, hysteresis, check times, lock time, waiting time, the limits for the safety checks and the counter of write commands. The form tells you which automation they come from. Anything that cannot be read safely keeps its default value.
-3. The length of the lock is copied, but not a lock that is running right now. If the old automation has just changed something, wait 11 hours before you turn on the new one.
+2. The setup copies the values of your running automation (the blueprint or the hand-written version it came from): stages, thresholds, hysteresis, lock time, waiting time, the limits for the safety checks and the counter of write commands. The form tells you which automation they come from. Anything that cannot be read safely keeps its default value.
+3. The length of the lock is copied, but at least 12 hours apply. A lock that is running right now is not copied. If the old automation has just changed something, wait 12 hours before you turn on the new one.
 4. Enter your notification under *Configure → Notification*. Use the variables `title` and `message`. The old names `nachricht_titel` and `nachricht_text` still work.
 5. If everything runs well for a few days, you can delete the old automation, the helper package and the old dashboard.
 

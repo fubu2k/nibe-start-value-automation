@@ -31,6 +31,7 @@ from .const import (
     CONF_T_HIGH,
     CONF_T_LOW,
     HYSTERESIS_RANGE,
+    LOCK_RANGE,
     ROOM_TARGET_RANGE,
     STAGE_RANGE,
     T_HIGH_RANGE,
@@ -48,8 +49,8 @@ HIGH_MIN, HIGH_MAX, HIGH_STEP = T_HIGH_RANGE
 LOW_MIN, LOW_MAX, LOW_STEP = T_LOW_RANGE
 HYST_MIN, HYST_MAX, HYST_STEP = HYSTERESIS_RANGE
 ROOM_MIN, ROOM_MAX, ROOM_STEP = ROOM_TARGET_RANGE
-# Same limits as in the form. The default is 11 hours for checks every 12.
-LOCK_MIN, LOCK_MAX = 1, 24
+# Same limits as in the form.
+LOCK_MIN, LOCK_MAX, LOCK_STEP = LOCK_RANGE
 
 
 def _step_above(value: float, step: float) -> float:
@@ -161,7 +162,7 @@ NUMBERS: tuple[NibeGmNumberDescription, ...] = (
         key=CONF_LOCK_HOURS,
         translation_key=CONF_LOCK_HOURS,
         device_class=NumberDeviceClass.DURATION,
-        native_step=1,
+        native_step=LOCK_STEP,
         native_unit_of_measurement=UnitOfTime.HOURS,
         value_fn=lambda settings: settings.lock / timedelta(hours=1),
         min_fn=lambda settings: LOCK_MIN,
@@ -205,7 +206,7 @@ async def async_setup_entry(
 
 
 class NibeGmNumber(NibeGmEntity, NumberEntity):
-    """Changes a setting. The heat pump follows at the next check at the earliest."""
+    """Changes a setting. This alone never writes to the heat pump."""
 
     _attr_entity_category = EntityCategory.CONFIG
     _attr_mode = NumberMode.SLIDER
