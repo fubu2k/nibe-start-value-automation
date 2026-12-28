@@ -58,7 +58,6 @@ from homeassistant.helpers import (
 from homeassistant.helpers.debounce import Debouncer
 from homeassistant.helpers.event import (
     async_track_state_change_event,
-    async_track_time_change,
     async_track_time_interval,
 )
 from homeassistant.helpers.script import Script, async_validate_actions_config
@@ -154,13 +153,13 @@ from .const import (
     REFRESH_COOLDOWN,
     REQUIRED_ENTITIES,
     RUNTIME_KEEP,
+    SAVE_RETRY,
     SHORT_OUTAGE,
     STALE_AFTER,
     STARTS_WINDOW,
     STORAGE_KEY,
     STORAGE_SAVE_DELAY,
     STORAGE_VERSION,
-    TIME_KEYS,
     UPDATE_INTERVAL,
     VIEW_AUTO,
     WRITES_MAX,
@@ -208,6 +207,7 @@ from .logic import (
     CheckResult,
     Evaluation,
     Settings,
+    Settling,
     Snapshot,
     evaluate,
     expected_temperature,
@@ -524,7 +524,9 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         self.pump_type: str = entry.options.get(CONF_PUMP_TYPE, "air_water")
         self._zones = ZoneEvaluation()
         self._monitor = Monitor()
-        self._check_timers: list[CALLBACK_TYPE] = []
+        self._settling = Settling()
+        # After a failed save, nothing is tried again before this time
+        self._not_before: datetime | None = None
         # Alert name -> since when its condition holds; names already sent
         self._alert_since: dict[str, datetime] = {}
         self._alerts_sent: set[str] = set()
@@ -674,7 +676,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
 
     @callback
     def _async_start_listeners(self) -> None:
-        """Follow the readings, the clock and the check times."""
+        """Follow the readings and the clock."""
         entry = self.config_entry
         entry.async_on_unload(self._refresh.async_shutdown)
         keys = self._listened()
@@ -702,8 +704,6 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
                 self.hass, self._async_tick, UPDATE_INTERVAL, cancel_on_shutdown=True
             )
         )
-        self._async_schedule_checks()
-        entry.async_on_unload(self._async_cancel_checks)
 
     def _listened(self) -> dict[str, list[str]]:
         """Return the keys per entity whose state changes are followed.
@@ -720,28 +720,6 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         for key, entity_id in self.dew_sources.items():
             keys.setdefault(entity_id, []).append(key)
         return keys
-
-    @callback
-    def _async_schedule_checks(self) -> None:
-        """Plan the checks at the configured times, replacing earlier plans."""
-        self._async_cancel_checks()
-        self._check_timers = [
-            async_track_time_change(
-                self.hass,
-                self._async_scheduled_check,
-                check_time.hour,
-                check_time.minute,
-                check_time.second,
-            )
-            for check_time in self.settings.check_times
-        ]
-
-    @callback
-    def _async_cancel_checks(self) -> None:
-        """Cancel the planned checks."""
-        for cancel in self._check_timers:
-            cancel()
-        self._check_timers = []
 
     async def _async_setup_notifications(self) -> None:
         """Prepare the notifications. Errors here never stop the control."""
@@ -769,6 +747,11 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         self._tracker = self._restore_part(
             stored.get("tracker"), CompressorTracker.from_dict, CompressorTracker
         )
+        # This key is missing in data stored before version 1.18.
+        if "settling" in stored:
+            self._settling = self._restore_part(
+                stored["settling"], Settling.from_dict, Settling
+            )
         if "zones" in stored:
             self._zones = self._restore_part(
                 stored["zones"], ZoneEvaluation.from_dict, ZoneEvaluation
@@ -864,6 +847,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             "last_check": self.last_check.isoformat() if self.last_check else None,
             "last_result": self.last_result,
             "tracker": self._tracker.as_dict(),
+            "settling": self._settling.as_dict(),
             "pause": self.pause,
             "paused_until": (
                 self.paused_until.isoformat() if self.paused_until else None
@@ -1183,6 +1167,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             self._store.async_delay_save(self._stored_data, STORAGE_SAVE_DELAY)
         self._async_log_availability(now)
         self._async_check_alerts(now)
+        self._async_follow_target(now)
         if self._forecast_due(now):
             self.config_entry.async_create_background_task(
                 self.hass, self._async_update_forecast(), f"{DOMAIN} forecast"
@@ -1387,6 +1372,10 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             status = CheckResult.DISABLED
         elif self._is_paused(now):
             status = CheckResult.PAUSED
+        elif status is CheckResult.READY and not self._settling.over(
+            now, self.settings.settle, evaluation.target
+        ):
+            status = CheckResult.SETTLING
 
         basis = DecisionBasis.MEASURED
         if snapshot.forecast_decides:
@@ -1431,7 +1420,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             status=status,
             target=evaluation.target,
             mean=None if snapshot.mean is None else round(snapshot.mean, 2),
-            next_check=self._next_check() if self.enabled else None,
+            next_check=self._next_change(),
             last_attempt=self.last_attempt,
             last_check=self.last_check,
             last_result=self.last_result,
@@ -2000,7 +1989,11 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             heating_stop=snapshot.heating_stop,
             current=snapshot.current,
             stages=self.settings.stages,
-            next_check=self._next_check() if self.enabled else None,
+            next_change=(
+                dt_util.as_local(change)
+                if (change := self._next_change()) is not None
+                else None
+            ),
             rows=rows,
             t=self.texts,
         )
@@ -2406,24 +2399,15 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             runtime, self._tracker.count_starts(start, StartKind.COLD)
         )
 
-    def _next_check(self) -> datetime:
-        """Return the next scheduled check that is not paused."""
-        now = dt_util.now()
-        if self.paused_until is not None:
-            now = max(now, dt_util.as_local(self.paused_until))
-        return min(
-            candidate
-            for offset in (0, 1)
-            for check_time in self.settings.check_times
-            if (
-                candidate := datetime.combine(
-                    now.date() + timedelta(days=offset),
-                    check_time,
-                    tzinfo=dt_util.get_default_time_zone(),
-                )
-            )
-            > now
-        )
+    def _next_change(self) -> datetime | None:
+        """Return when a new value may be written, None if none is needed."""
+        if not self.enabled or self._settling.since is None:
+            return None
+        times = [self._settling.since + self.settings.settle]
+        if self.last_attempt is not None:
+            times.append(self.last_attempt + self.settings.lock)
+        times += [time for time in (self.paused_until, self._not_before) if time]
+        return max(times)
 
     # --- Control ------------------------------------------------------------
 
@@ -2484,31 +2468,51 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             )
         self.hass.config_entries.async_update_entry(self.config_entry, options=options)
         self.settings = Settings.from_options(options)
-        if key in TIME_KEYS:
-            self._async_schedule_checks()
         self.async_refresh_data()
         # The calculated data may be unchanged, but the limits have moved.
         self.async_update_listeners()
 
     @callback
-    def _async_scheduled_check(self, _now: datetime) -> None:
-        """Start a scheduled check."""
-        if self.enabled and not self._is_paused(dt_util.utcnow()):
-            self.async_start_check()
+    def _async_follow_target(self, now: datetime) -> None:
+        """Start a check as soon as a new target has settled and may be written.
+
+        This runs every minute. It only starts a check when every safety check
+        allows a write, so a write waits for hot water or a defrost by itself.
+        """
+        snapshot = self._snapshot(now)
+        evaluation = evaluate(snapshot, self.settings)
+        self._settling.update(now, snapshot, evaluation)
+        if (
+            self.last_result is CheckResult.NOT_SAVED
+            and evaluation.result is CheckResult.NO_CHANGE
+        ):
+            # The write that could not be saved is not needed any more.
+            self.last_result = CheckResult.NO_CHANGE
+        if (
+            self.enabled
+            and not self._is_paused(now)
+            and evaluation.result is CheckResult.READY
+            and self._settling.over(now, self.settings.settle, evaluation.target)
+            and (self._not_before is None or now >= self._not_before)
+        ):
+            self.async_start_check(by_hand=False)
 
     @callback
-    def async_start_check(self) -> bool:
-        """Check in the background. Return False if a check is already running."""
+    def async_start_check(self, *, by_hand: bool = True) -> bool:
+        """Check in the background. Return False if a check is already running.
+
+        "By hand" skips the wait for a stable target, but no safety check.
+        """
         if self._busy:
             return False
         # Set right here so that two triggers in a row cannot both get through.
         self._busy = True
         self._check_task = self.config_entry.async_create_background_task(
-            self.hass, self._async_check(), f"{DOMAIN} check"
+            self.hass, self._async_check(by_hand=by_hand), f"{DOMAIN} check"
         )
         return True
 
-    async def _async_check(self) -> None:
+    async def _async_check(self, *, by_hand: bool) -> None:
         """Run all safety checks and write if necessary."""
         try:
             if self.uses_forecast:
@@ -2523,6 +2527,11 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
                     self.last_result = CheckResult.DISABLED
                 elif self._is_paused(now):
                     self.last_result = CheckResult.PAUSED
+                elif not by_hand and not self._settling.over(
+                    now, self.settings.settle, evaluation.target
+                ):
+                    # The new forecast changed the target.
+                    self.last_result = CheckResult.SETTLING
                 else:
                     await self._async_write(snapshot, evaluation)
             _LOGGER.debug(
@@ -2564,6 +2573,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             self.last_result = CheckResult.PAUSED if paused else CheckResult.DISABLED
             if not saved:
                 self.last_result = CheckResult.NOT_SAVED
+                self._not_before = dt_util.utcnow() + SAVE_RETRY
                 self._send_not_saved()
             return
         self.async_refresh_data()

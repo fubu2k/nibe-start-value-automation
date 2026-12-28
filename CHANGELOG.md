@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.18.0
+
+**In short:** the automation no longer has fixed check times. It follows the weather all the time and writes even less often. New setups start with fewer entities.
+
+**Breaking changes**
+
+- **The four check times are gone**, together with their entities (*1st check*, *Retry 1st check*, *2nd check*, *Retry 2nd check*). They disappear with the update. If you use one of them in your own automation or dashboard, please remove it there.
+- **The lock time is now at least 12 hours.** A saved shorter time, for example the old default of 11 hours, counts as 12. So there are never more than two writes within 24 hours.
+
+**Changed**
+
+- **The automation compares every minute** whether another start value fits the weather better. Once the same new value has fitted for 6 hours, it is written. If hot water is being made or a defrost is running at that moment, the write waits until it is over. Until now, a missed check could cost half a day.
+- **Fewer writes:** the 6 hours keep out short swings around a threshold. We calculated both ways with the outdoor temperatures of 186 heating days on the reference system: 44 writes instead of 52. Other places can differ.
+- You can make the 6 hours longer under *Configure → Times and safety → Wait before a change* (6 to 24 hours). The 6 hours are our own value.
+- ***Check now* does not wait** for the 6 hours, but it still runs all safety checks and respects the lock.
+- *Next check* is now called *Next change at the earliest*. It is empty while nothing has to change. The entity ID stays the same.
+- New status: *Another value fits better, waiting to see*.
+- If the lock time cannot be saved, the next try follows after an hour.
+- With the weather forecast, a colder zone also has to stay forecast for 6 hours.
+
+**Fewer entities for new setups**
+
+- 19 rarely used entities are turned off in new setups, for example the values per week and the shares by frequency. The dashboard leaves them out. You can turn them on under *Settings → Devices & services → NIBE Start Value Automation*.
+- **Existing setups keep all their entities.** If you want fewer, turn them off yourself on the device page.
+- Unchanged: the three start values, the thresholds, the buffer and all safety checks. The only value ever written is still the compressor start value.
+
 ## 1.17.3
 
 **In short:** the lock time also holds if the clock of Home Assistant is wrong. A security review found this. It was rated low.

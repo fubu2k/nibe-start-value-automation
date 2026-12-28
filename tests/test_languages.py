@@ -217,7 +217,7 @@ def test_sentences_in_english(status: CheckResult) -> None:
                         heating_stop=11.0,
                         current=current,
                         stages=(-300, -220, -150),
-                        next_check=now.replace(day=17),
+                        next_change=now.replace(day=17),
                         rows=checks(Values(run_length=45), ENGLISH),
                         t=ENGLISH,
                     )
@@ -237,14 +237,15 @@ def test_example_sentence() -> None:
         heating_stop=11.0,
         current=-220,
         stages=(-300, -220, -150),
-        next_check=now.replace(hour=12, minute=0),
+        next_change=now.replace(hour=12, minute=0),
         rows=[],
         t=ENGLISH,
     )
     assert text == (
         "Everything is fine. The outdoor average is 4.2 °C. The stage for the "
         "transition between mild and cold is set. The heat pump waits longer "
-        "before it starts. Next check today at 12:00."
+        "before it starts. Another start value fits the weather now. The automation "
+        "sets it today at 12:00 at the earliest, if it stays that way."
     )
 
 

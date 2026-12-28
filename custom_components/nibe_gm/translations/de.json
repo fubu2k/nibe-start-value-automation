@@ -170,10 +170,7 @@
       "timing": {
         "title": "Zeiten und Sicherheit",
         "data": {
-          "time_1": "Prüfung 1",
-          "time_1_retry": "Wiederholung zu Prüfung 1",
-          "time_2": "Prüfung 2",
-          "time_2_retry": "Wiederholung zu Prüfung 2",
+          "settle_hours": "Wartezeit vor einer Änderung",
           "lock_hours": "Sperrzeit nach einem Schreibversuch",
           "max_errors": "Fehler in Folge bis zur Abschaltung",
           "confirm_minutes": "Wartezeit auf Bestätigung",
@@ -181,11 +178,8 @@
           "supply_tolerance": "Max. Abweichung Vorlauf Ist zu Soll"
         },
         "data_description": {
-          "time_1": "Uhrzeit der ersten Prüfung am Tag.",
-          "time_1_retry": "Zweiter Versuch, falls zur ersten Zeit nichts geschrieben werden durfte, zum Beispiel wegen Warmwasser.",
-          "time_2": "Uhrzeit der zweiten Prüfung am Tag.",
-          "time_2_retry": "Zweiter Versuch zur zweiten Prüfung.",
-          "lock_hours": "Bei zwei Prüfungen pro Tag 11 Stunden lassen. Mit 12 würde die zweite Prüfung um Sekunden blockiert.",
+          "settle_hours": "So lange muss derselbe neue Startwert zum Wetter passen, bevor er geschrieben wird. Das spart Schreibvorgänge. Mindestens 6 Stunden. „Jetzt prüfen“ wartet nicht.",
+          "lock_hours": "Mindestens 12 Stunden, damit es nie mehr als zwei Schreibvorgänge in 24 Stunden gibt.",
           "max_errors": "Nach so vielen Schreibversuchen in Folge, die die Wärmepumpe nicht bestätigt hat, schaltet sich die Automatik selbst ab.",
           "confirm_minutes": "So lange wartet die Integration darauf, dass die Wärmepumpe den neuen Wert meldet.",
           "max_deviation": "Liegen die beiden Mittelwerte so weit oder weiter auseinander, gelten die Messwerte als unglaubwürdig und es wird nichts geschrieben.",
@@ -404,20 +398,6 @@
         "name": "Gewünschte Temperatur im Referenzraum"
       }
     },
-    "time": {
-      "time_1": {
-        "name": "1. Prüfung"
-      },
-      "time_1_retry": {
-        "name": "Wiederholung 1. Prüfung"
-      },
-      "time_2": {
-        "name": "2. Prüfung"
-      },
-      "time_2_retry": {
-        "name": "Wiederholung 2. Prüfung"
-      }
-    },
     "binary_sensor": {
       "very_high_heating": {
         "name": "Über 75 Hz Heizung"
@@ -451,6 +431,7 @@
           "compressor_starting": "Springt gerade an, versucht es später",
           "supply_deviation": "Heizwasser noch nicht auf Temperatur, versucht es später",
           "paused": "Macht Pause",
+          "settling": "Passt ein anderer Wert besser, wartet ab",
           "locked": "Wartet bis zur nächsten erlaubten Änderung",
           "out_of_range": "Zielwert von der Wärmepumpe nicht erlaubt",
           "waiting": "Wartet auf Bestätigung der Wärmepumpe",
@@ -478,6 +459,7 @@
           "compressor_starting": "Springt gerade an, versucht es später",
           "supply_deviation": "Heizwasser noch nicht auf Temperatur, versucht es später",
           "paused": "Macht Pause",
+          "settling": "Passt ein anderer Wert besser, wartet ab",
           "locked": "Wartet bis zur nächsten erlaubten Änderung",
           "out_of_range": "Zielwert von der Wärmepumpe nicht erlaubt",
           "waiting": "Wartet auf Bestätigung der Wärmepumpe",
@@ -503,7 +485,7 @@
         "name": "Letzte Prüfung"
       },
       "next_check": {
-        "name": "Nächste Prüfung"
+        "name": "Nächste Änderung frühestens"
       },
       "errors": {
         "name": "Schreibfehler in Folge",

@@ -8,7 +8,6 @@ the defaults apply for them.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import time
 import json
 import logging
 import math
@@ -35,7 +34,6 @@ from .const import (
     STAGE_RANGE,
     T_HIGH_RANGE,
     T_LOW_RANGE,
-    TIME_KEYS,
     WRITES_MAX,
 )
 from .logic import stage_errors
@@ -82,31 +80,6 @@ def _number(value: Any) -> float | None:
     return number if math.isfinite(number) else None
 
 
-def _time(value: Any) -> str | None:
-    """Return a time as HH:MM:SS or None."""
-    try:
-        return time.fromisoformat(str(value)).isoformat()
-    except ValueError:
-        return None
-
-
-def _times(triggers: list[Any]) -> dict[str, str]:
-    """Map the time triggers to the two checks and their repetitions."""
-    found = sorted(
-        {
-            parsed
-            for trigger in triggers
-            if isinstance(trigger, dict)
-            and trigger.get("trigger", trigger.get("platform")) == "time"
-            and isinstance(trigger.get("at"), str)
-            and (parsed := _time(trigger["at"])) is not None
-        }
-    )
-    if len(found) != len(TIME_KEYS):
-        return {}
-    return dict(zip(TIME_KEYS, found, strict=True))
-
-
 def _from_inline(config: dict[str, Any]) -> dict[str, Any]:
     """Read the variables and limits of the hand-written automation."""
     options: dict[str, Any] = {}
@@ -119,7 +92,6 @@ def _from_inline(config: dict[str, Any]) -> dict[str, Any]:
         options[CONF_T_HIGH], options[CONF_T_LOW] = thresholds
     if "hyst" in variables:
         options[CONF_HYSTERESIS] = variables["hyst"]
-    options.update(_times(config.get("triggers") or config.get("trigger") or []))
     conditions = json.dumps(config.get("conditions") or config.get("condition") or [])
     for key, pattern in (
         (CONF_LOCK_HOURS, LOCK_PATTERN),
@@ -152,10 +124,6 @@ def _clean(options: dict[str, Any]) -> dict[str, Any]:
     """Keep only values in range that fit together."""
     result: dict[str, Any] = {}
     for key, value in options.items():
-        if key in TIME_KEYS:
-            if (parsed := _time(value)) is not None:
-                result[key] = parsed
-            continue
         if key not in LIMITS or (number := _number(value)) is None:
             continue
         low, high = LIMITS[key]

@@ -278,7 +278,7 @@ def describe(**values: object) -> tuple[Level, str]:
         "heating_stop": 11.0,
         "current": -220,
         "stages": STAGES,
-        "next_check": NOW.replace(hour=12, minute=0),
+        "next_change": NOW.replace(hour=12, minute=0),
         "rows": [],
     }
     return summary(**defaults | values)
@@ -291,8 +291,12 @@ def test_sentences() -> None:
     assert text == (
         "Alles in Ordnung. Draußen sind es im Schnitt 4,2 °C. Eingestellt ist die "
         "Stufe für die Übergangszeit. Die Wärmepumpe wartet dabei länger, bevor "
-        "sie anspringt. Nächste Prüfung heute um 12:00 Uhr."
+        "sie anspringt. Zum Wetter passt jetzt ein anderer Startwert. Die "
+        "Automatik stellt ihn frühestens heute um 12:00 Uhr ein, wenn es dabei bleibt."
     )
+    # The time has come, but hot water is being made.
+    assert "sobald die Wärmepumpe bereit ist" in describe(next_change=NOW)[1]
+    assert "anderer Startwert" not in describe(next_change=None)[1]
     _level, text = describe(current=-150, enabled=False)
     assert "Die Wärmepumpe springt dabei früher an" in text
     assert "Die Automatik ist aus." in text

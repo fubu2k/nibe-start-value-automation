@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import Any
 
 from homeassistant.components.sensor import ATTR_STATE_CLASS, SensorStateClass
@@ -50,10 +51,6 @@ from .const import (
     CONF_SUPPLY_CALC,
     CONF_T_HIGH,
     CONF_T_LOW,
-    CONF_TIME_1,
-    CONF_TIME_1_RETRY,
-    CONF_TIME_2,
-    CONF_TIME_2_RETRY,
     DEW_POINT_MARGIN,
     DOMAIN,
 )
@@ -576,7 +573,8 @@ Automatik ständig hin und her wechseln. Der Puffer verhindert das. Beispiel \
 zurück erst bei {{ n(high + buffer) }} °C.
 
 **Was passiert, wenn ich einen Regler schiebe?** An der Wärmepumpe erst einmal \
-nichts. Der neue Wert zählt ab der nächsten Prüfung.||\
+nichts. Die Automatik \
+stellt den neuen Wert in den nächsten Stunden ein.||\
 **What are the three zones?** Depending on how cold it is outside, a different \
 start value fits. The average of the last 6 hours counts. If the weather \
 forecast is on and colder, the forecast counts. Your settings:
@@ -601,8 +599,8 @@ automation would keep switching back and forth. The buffer prevents that. \
 Example {{ n(high) }} °C: it goes from mild to transition only at \
 {{ n(high - buffer) }} °C, and back only at {{ n(high + buffer) }} °C.
 
-**What happens when I move a slider?** Nothing on the heat pump at first. The new \
-value counts from the next check.]]"""
+**What happens when I move a slider?** Nothing on the heat pump at first. The \
+automation sets the new value within the next hours.]]"""
 
 
 def _zones_note(own: Callable[[Platform, str], str | None], settings: Settings) -> str:
@@ -623,11 +621,12 @@ def _zones_note(own: Callable[[Platform, str], str | None], settings: Settings) 
 
 
 SCHEDULE_NOTE = """\
-[[**Wann prüft die Automatik?** Zweimal am Tag schaut sie, ob ein anderer \
-Startwert besser passt. Ging es gerade nicht, zum Beispiel weil Warmwasser \
-gemacht wurde, versucht sie es zur Wiederholung noch einmal.
+[[**Wann ändert die Automatik etwas?** Sie vergleicht jede Minute, ob ein anderer \
+Startwert besser zum Wetter passt. Bleibt das {settle} Stunden lang so, stellt sie \
+ihn ein. Wird gerade Warmwasser gemacht oder taut die Wärmepumpe ab, wartet sie, \
+bis das vorbei ist.
 
-**Warum so selten?** Den Startwert speichert die Wärmepumpe dauerhaft in einem \
+**Warum nicht sofort?** Den Startwert speichert die Wärmepumpe dauerhaft in einem \
 Speicherbaustein (EEPROM). Der hält nur eine begrenzte Zahl von Schreibvorgängen \
 aus, ähnlich wie ein Radiergummi, der sich mit jedem Mal abnutzt. NIBE nennt \
 öffentlich keine Grenze. Vorsichtshalber ändert die Automatik den Wert nur \
@@ -635,31 +634,22 @@ selten. Ist der Baustein verbraucht, muss meist die Steuerplatine getauscht \
 werden.
 
 **Was macht die Sperrzeit?** Nach jedem Schreiben wartet die Automatik \
-mindestens so lange, bevor sie wieder schreiben darf. So sind es höchstens zwei \
-Änderungen am Tag, gut 700 im Jahr. Bewährt: Prüfung um \
-00:00 und 12:00, je eine Stunde später wiederholen, 11 Stunden Sperre. Die \
-Sperrzeit sollte etwas kürzer sein als der Abstand der beiden Prüfungen, sonst \
-fällt jede zweite Änderung weg.
+mindestens so lange, bevor sie wieder schreiben darf. So sind es nie mehr als \
+zwei Änderungen in 24 Stunden, meist viel weniger.||\
+**When does the automation change something?** Every minute it compares whether \
+another start value fits the weather better. If that stays the same for {settle} \
+hours, it sets the new value. While hot water is being made or a defrost is \
+running, it waits until that is over.
 
-Tippe auf eine Zeit, um sie zu ändern. Sie gilt sofort.||\
-**When does the automation check?** Twice a day it looks whether another start \
-value fits better. If that is not possible right then, for example because hot \
-water is being made, it tries once more at the retry time.
-
-**Why so rarely?** The heat pump stores the start value permanently in a memory \
-chip (EEPROM). The chip only lasts for a limited number of writes, a bit like an \
-eraser that gets smaller every time you use it. NIBE does not publish a limit. As \
-a precaution, the automation changes the value only rarely. If the chip is worn \
-out, the control board usually has to be replaced.
+**Why not right away?** The heat pump stores the start value permanently in a \
+memory chip (EEPROM). The chip only lasts for a limited number of writes, a bit \
+like an eraser that gets smaller every time you use it. NIBE does not publish a \
+limit. As a precaution, the automation changes the value only rarely. If the chip \
+is worn out, the control board usually has to be replaced.
 
 **What does the lock do?** After every write, the automation waits at least this \
-long before it may write again. With the usual settings that is at most two \
-changes a day, about 700 a year. Tried and tested: checks \
-at 00:00 and 12:00, each repeated one hour later, and a lock of 11 hours. The \
-lock should be a little shorter than the time between the two checks. Otherwise \
-every second change is skipped.
-
-Tap a time to change it. It applies at once.]]"""
+long before it may write again. So there are never more than two changes within 24 \
+hours, and usually far fewer.]]"""
 
 
 def _with_macro(entity: str | None, template: str, t: Texts) -> Card | None:
@@ -2226,32 +2216,15 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
     )
     schedule = _topic(
         _heading(
-            t("Prüfzeiten und Sperrzeit", "Check times and lock"),
+            t("Wann wird geändert?", "When does it change?"),
             "mdi:clock-check-outline",
             "title",
         ),
         _row(
             _tile(
-                own(Platform.TIME, CONF_TIME_1),
-                t("1. Prüfung", "1st check"),
-                color="indigo",
+                sensor("next_check"),
+                t("Nächste Änderung ab", "Next change from"),
             ),
-            _tile(
-                own(Platform.TIME, CONF_TIME_2),
-                t("2. Prüfung", "2nd check"),
-                color="indigo",
-            ),
-            _tile(
-                own(Platform.TIME, CONF_TIME_1_RETRY),
-                t("1. Wiederholung", "1st retry"),
-                color="grey",
-            ),
-            _tile(
-                own(Platform.TIME, CONF_TIME_2_RETRY),
-                t("2. Wiederholung", "2nd retry"),
-                color="grey",
-            ),
-            _tile(sensor("next_check"), t("Nächste Prüfung", "Next check")),
             _tile(sensor("last_attempt"), t("Letzte Änderung", "Last change")),
         ),
         _row(
@@ -2262,7 +2235,11 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 "red",
             )
         ),
-        _note(t.template(SCHEDULE_NOTE)),
+        _note(
+            t.template(
+                SCHEDULE_NOTE.format(settle=round(settings.settle / timedelta(hours=1)))
+            )
+        ),
     )
     forecast = _topic(
         _heading(

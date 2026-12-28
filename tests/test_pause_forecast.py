@@ -51,7 +51,7 @@ async def test_pause_ends_by_itself(
     await call(hass, entry, "select.select_option", "pause", option="1_day")
     assert value(hass, entry, "status") == "paused"
     assert value(hass, entry, "paused_until") == "2026-12-17T09:30:00+00:00"
-    assert value(hass, entry, "next_check") == "2026-12-17T11:00:00+00:00"
+    assert value(hass, entry, "next_check") == "unknown"
     await press(hass, entry)
     assert value(hass, entry, "last_result") == "paused"
 
@@ -65,10 +65,13 @@ async def test_pause_ends_by_itself(
     await setup(hass, entry)
     assert value(hass, entry, "status") == "paused"
 
-    for moment in ("2026-12-17T09:31:00+00:00", "2026-12-17T11:00:00+00:00"):
-        freezer.move_to(moment)
+    # Afterwards, the wait for stable weather is long over.
+    for _ in range(24 * 6):
+        freezer.tick(timedelta(minutes=10))
         async_fire_time_changed(hass)
         await hass.async_block_till_done(wait_background_tasks=True)
+        if dt_util.utcnow() < datetime(2026, 12, 17, 9, 30, tzinfo=UTC):
+            assert pump.writes == []
     pause = hass.states.get(entity_id(hass, entry, "select", "pause"))
     assert pause.state == "off"
     assert pump.writes == [-220]
@@ -82,7 +85,7 @@ async def test_pause_can_be_ended(
     await call(hass, entry, "switch.turn_on", "automation")
     await call(hass, entry, "select.select_option", "pause", option="30_days")
     await call(hass, entry, "select.select_option", "pause", option="off")
-    assert value(hass, entry, "status") == "ready"
+    assert value(hass, entry, "status") == "settling"
     assert value(hass, entry, "paused_until") == "unknown"
 
 

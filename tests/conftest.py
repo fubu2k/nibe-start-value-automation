@@ -138,6 +138,16 @@ def _no_cooldown(
 
 
 @pytest.fixture(autouse=True)
+def _all_entities(request: pytest.FixtureRequest) -> None:
+    """Turn on every entity, also the rarely used ones.
+
+    Tests of the choice for new setups have the marker "own_choice".
+    """
+    if "own_choice" not in request.keywords:
+        request.getfixturevalue("entity_registry_enabled_by_default")
+
+
+@pytest.fixture(autouse=True)
 def _german(request: pytest.FixtureRequest) -> None:
     """Run in German unless a test chooses another language."""
     if "hass" in request.fixturenames:

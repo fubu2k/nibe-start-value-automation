@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime, time, timedelta
+from datetime import datetime, timedelta
 from enum import StrEnum
 import math
 from typing import Any, Self
@@ -39,6 +39,7 @@ from .const import (
     CONF_ROOM_TARGET,
     CONF_RUNTIME_GOOD,
     CONF_RUNTIME_MIN,
+    CONF_SETTLE_HOURS,
     CONF_STAGE_COLD,
     CONF_STAGE_MILD,
     CONF_STAGE_WARM,
@@ -47,8 +48,10 @@ from .const import (
     CONF_T_LOW,
     DEFAULT_OPTIONS,
     DEFAULT_READING_LIMITS,
+    LOCK_RANGE,
     READING_LIMITS,
-    TIME_KEYS,
+    SETTLE_GAP,
+    SETTLE_RANGE,
 )
 
 # A bigger change within a day points to broken data.
@@ -61,6 +64,7 @@ class CheckResult(StrEnum):
     READY = "ready"
     DISABLED = "disabled"
     PAUSED = "paused"
+    SETTLING = "settling"
     NO_CHANGE = "no_change"
     OFFLINE = "offline"
     STALE = "stale"
@@ -89,7 +93,7 @@ class Settings:
     stages: tuple[int, int, int]
     thresholds: tuple[float, float]
     hysteresis: float
-    check_times: tuple[time, ...]
+    settle: timedelta
     lock: timedelta
     max_errors: int
     confirm_timeout: timedelta
@@ -133,9 +137,7 @@ class Settings:
             ),
             thresholds=(float(values[CONF_T_HIGH]), float(values[CONF_T_LOW])),
             hysteresis=float(values[CONF_HYSTERESIS]),
-            check_times=tuple(
-                sorted({time.fromisoformat(values[key]) for key in TIME_KEYS})
-            ),
+            settle=timedelta(hours=float(values[CONF_SETTLE_HOURS])),
             lock=timedelta(hours=float(values[CONF_LOCK_HOURS])),
             max_errors=int(values[CONF_MAX_ERRORS]),
             confirm_timeout=timedelta(minutes=float(values[CONF_CONFIRM_MINUTES])),
@@ -188,6 +190,13 @@ def repaired(options: Mapping[str, Any]) -> dict[str, Any]:
             *(float(values[key]) for key in keys)
         ):
             result.update({key: DEFAULT_OPTIONS[key] for key in keys})
+    # Shorter times from before version 1.18 would allow more writes.
+    for key, (low, high, _step) in (
+        (CONF_LOCK_HOURS, LOCK_RANGE),
+        (CONF_SETTLE_HOURS, SETTLE_RANGE),
+    ):
+        if key in result:
+            result[key] = min(max(result[key], low), high)
     return result
 
 
@@ -242,6 +251,67 @@ def compute_target(temperature: float, current: int, settings: Settings) -> int:
     coldest_max = sum(limit > temperature - settings.hysteresis for limit in thresholds)
     new = min(max(index, coldest_min), coldest_max)
     return stages[min(max(new, index - 1), index + 1)]
+
+
+@dataclass(slots=True)
+class Settling:
+    """Watches how long a new target has stayed the same.
+
+    The temperature often crosses a threshold for a few hours only. Waiting saves
+    writes, and the heat pump gets the value that really fits the weather.
+    """
+
+    target: int | None = None
+    since: datetime | None = None
+    seen: datetime | None = None
+
+    def update(self, now: datetime, snap: Snapshot, evaluation: Evaluation) -> None:
+        """Process the latest evaluation, at least once a minute."""
+        target = evaluation.target
+        if target is None:
+            # Readings are missing. A short gap does not start the wait again.
+            return
+        if (
+            target == snap.current
+            or evaluation.result is CheckResult.ABOVE_HEATING_STOP
+        ):
+            self.target = self.since = self.seen = None
+            return
+        if (
+            target != self.target
+            or self.seen is None
+            or not timedelta(0) <= now - self.seen <= SETTLE_GAP
+        ):
+            self.target, self.since = target, now
+        self.seen = now
+
+    def over(self, now: datetime, wait: timedelta, target: int | None) -> bool:
+        """Return whether this target has been the same for long enough."""
+        return (
+            target is not None
+            and target == self.target
+            and self.since is not None
+            and now - self.since >= wait
+        )
+
+    def as_dict(self) -> dict[str, Any]:
+        """Return a JSON-serializable representation."""
+        return {
+            "target": self.target,
+            "since": self.since.isoformat() if self.since else None,
+            "seen": self.seen.isoformat() if self.seen else None,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> Self:
+        """Restore from the storage. Anything unusable starts the wait again."""
+        target, since, seen = data["target"], data["since"], data["seen"]
+        if target is None or since is None or seen is None:
+            return cls()
+        moments = [datetime.fromisoformat(value) for value in (since, seen)]
+        if any(moment.tzinfo is None for moment in moments) or moments[0] > moments[1]:
+            raise ValueError("Not a usable wait")
+        return cls(int(target), *moments)
 
 
 def _value_at(points: Sequence[tuple[datetime, float]], now: datetime) -> float | None:

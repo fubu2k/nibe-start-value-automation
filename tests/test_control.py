@@ -129,7 +129,7 @@ async def test_successful_write(
     """One write, counted, confirmed and followed by the lock time."""
     await setup(hass, entry)
     await switch(hass, entry, "turn_on")
-    assert value(hass, entry, "status") == "ready"
+    assert value(hass, entry, "status") == "settling"
     await press(hass, entry)
     assert pump.writes == [-220]
     assert value(hass, entry, "last_result") == "changed"
@@ -141,35 +141,6 @@ async def test_successful_write(
     await press(hass, entry)
     assert pump.writes == [-220]
     assert value(hass, entry, "last_result") == "locked"
-
-
-async def test_schedule(
-    hass: HomeAssistant,
-    pump: HeatPump,
-    entry: MockConfigEntry,
-    freezer: FrozenDateTimeFactory,
-) -> None:
-    """Checks run at noon local time, the retry one hour later."""
-    await setup(hass, entry)
-    await switch(hass, entry, "turn_on")
-    assert value(hass, entry, "next_check") == "2026-12-16T11:00:00+00:00"
-    pump.set("priority", 20)
-
-    freezer.move_to("2026-12-16T11:00:00+00:00")
-    pump.poll()
-    async_fire_time_changed(hass)
-    await hass.async_block_till_done(wait_background_tasks=True)
-    assert pump.writes == []
-    assert value(hass, entry, "last_result") == "hot_water"
-
-    pump.set("priority", 30)
-    freezer.move_to("2026-12-16T12:00:00+00:00")
-    # The poll of myUplink must not come after the check by chance.
-    pump.poll()
-    async_fire_time_changed(hass)
-    await hass.async_block_till_done(wait_background_tasks=True)
-    assert pump.writes == [-220]
-    assert value(hass, entry, "next_check") == "2026-12-16T23:00:00+00:00"
 
 
 @pytest.mark.parametrize(
@@ -192,7 +163,8 @@ async def test_self_shutdown(
     assert value(hass, entry, "last_result") == "not_confirmed"
     assert value(hass, entry, "errors") == "1"
 
-    freezer.tick(timedelta(hours=11, seconds=1))
+    freezer.tick(timedelta(hours=12, seconds=1))
+    pump.poll()
     await fail_check(hass, entry, freezer)
     assert len(pump.writes) == 2
     assert value(hass, entry, "last_result") == "self_disabled"

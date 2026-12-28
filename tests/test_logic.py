@@ -119,9 +119,9 @@ def test_same_target_as_original(hass: HomeAssistant, t_low: float) -> None:
             CheckResult.SUPPLY_DEVIATION,
         ),
         ({"compressor_status": 20.0, "supply": None}, CheckResult.READY),
-        ({"last_attempt": NOW - timedelta(hours=11)}, CheckResult.LOCKED),
+        ({"last_attempt": NOW - timedelta(hours=12)}, CheckResult.LOCKED),
         (
-            {"last_attempt": NOW - timedelta(hours=11, seconds=1)},
+            {"last_attempt": NOW - timedelta(hours=12, seconds=1)},
             CheckResult.READY,
         ),
         ({"minimum": -200.0}, CheckResult.OUT_OF_RANGE),

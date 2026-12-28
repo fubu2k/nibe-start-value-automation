@@ -6,7 +6,7 @@ from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity import EntityDescription
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN
+from .const import DOMAIN, OFF_BY_DEFAULT
 from .coordinator import NibeGmCoordinator
 
 
@@ -21,6 +21,9 @@ class NibeGmEntity(CoordinatorEntity[NibeGmCoordinator]):
         """Initialize the entity."""
         super().__init__(coordinator)
         self.entity_description = description
+        self._attr_entity_registry_enabled_default = (
+            description.key not in OFF_BY_DEFAULT
+        )
         entry = coordinator.config_entry
         self._attr_unique_id = f"{entry.entry_id}_{description.key}"
         self._attr_device_info = DeviceInfo(
