@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.20.0
+
+**In short:** you now see how often the compressor starts only for hot water, and which of these starts could be avoided.
+
+- **New: starts for hot water.** The overview shows how many starts a day are only for hot water, as an average of 7 days. The start value has no influence on them.
+- **New: hot water soon after a run.** If the compressor starts for hot water at most 30 minutes after the end of a run, the hot water would have fitted into that run. From 3 times in 7 days on, the overview gives a hint with the menu numbers of the VVM 320 (2.3 for the schedule, 2.2 for the comfort mode). The hint does not change the traffic light. The 30 minutes and the 3 times are our own values.
+- Two new sensors: *Starts for hot water today* and *Hot water soon after a run today*. You find them on the page *Details* under *Hot water*. They need the sensor for the compressor frequency.
+- Restarts after a defrost do not count. The values start with the update and appear in the overview after one day.
+- Unchanged: the integration only reads for this. It changes nothing about the hot water.
+
 ## 1.19.0
 
 **In short:** you can now find out which start value suits your house better, and the sliders show how long a run will roughly take.

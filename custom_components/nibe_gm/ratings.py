@@ -45,6 +45,7 @@ from .const import (
     LEGIONELLA_MIN_DAYS,
 )
 from .logic import CheckResult
+from .monitor import HotWaterStarts
 from .texts import GERMAN, Texts
 
 
@@ -84,6 +85,8 @@ DAYS_PER_YEAR = 365
 # Runs below 10 minutes need more electricity and put strain on the compressor. The
 # 10 minutes are our own target.
 RUNTIME_HARMFUL = 10
+# Hot water this often soon after a run within 7 days gives a hint (our own value).
+HOT_WATER_SOON_OFTEN = 3
 # Our own values for defrosts in mild weather: still fine on one day, and unusual
 # within 14 days if it is even warmer than the limit from the settings.
 MILD_DEFROSTS_PER_DAY = 3
@@ -255,6 +258,7 @@ class Values:
     # Full days with readings of BT6, the sensor that shows the heat-up
     legionella_recorded_days: int = 0
     hot_water_share: float | None = None
+    hot_water_starts: HotWaterStarts | None = None
     kwh_per_kd: float | None = None
     kwh_per_kd_previous: float | None = None
     alarm: bool | None = None
@@ -922,6 +926,54 @@ def _circuit(values: Values, t: Texts) -> list[Check]:
     return rows
 
 
+def _hot_water_starts(starts: HotWaterStarts, t: Texts) -> list[Check]:
+    """Show how many starts were for hot water, and which could be avoided."""
+    often = starts.soon >= HOT_WATER_SOON_OFTEN
+    return [
+        Check(
+            t(
+                "Starts nur für Warmwasser (Ø 7 Tage)",
+                "Starts for hot water (Ø 7 days)",
+            ),
+            t(
+                f"{t.number(starts.hot_water)} von {t.number(starts.all)} am Tag",
+                f"{t.number(starts.hot_water)} of {t.number(starts.all)} a day",
+            ),
+            t("je nach Verbrauch", "depends on use"),
+            None,
+            "",
+        ),
+        Check(
+            t(
+                "Warmwasser kurz nach einem Lauf (7 Tage)",
+                "Hot water soon after a run (7 days)",
+            ),
+            t(
+                f"{starts.soon}-mal",
+                "once" if starts.soon == 1 else f"{starts.soon} times",
+            ),
+            t(
+                f"unter {HOT_WATER_SOON_OFTEN}-mal",
+                f"fewer than {HOT_WATER_SOON_OFTEN} times",
+            ),
+            Level.NOTICE if often else None,
+            t(
+                "Der Verdichter sprang mehrmals für Warmwasser an, obwohl er kurz "
+                "vorher noch gelaufen war. Jedes Mal ist das ein Start mehr. Mit dem "
+                "Zeitprogramm für Warmwasser (VVM 320: Menü 2.3) kannst du das Laden "
+                "auf eine andere Zeit legen. Reicht dir weniger Warmwasser, hilft "
+                "auch ein sparsamerer Komfortmodus (Menü 2.2).",
+                "The compressor started for hot water several times although it had "
+                "been running just before. Each time, that is one more start. With "
+                "the schedule for hot water (VVM 320: menu 2.3) you can move the "
+                "charging to another time. If less hot water is enough for you, a "
+                "more economical comfort mode helps too (menu 2.2).",
+            ),
+            comfort=True,
+        ),
+    ]
+
+
 def _hot_water(values: Values, t: Texts) -> list[Check]:
     """Rate the hot water temperature and the legionella protection."""
     rows = []
@@ -998,6 +1050,8 @@ def _hot_water(values: Values, t: Texts) -> list[Check]:
                 comfort=True,
             )
         )
+    if (starts := values.hot_water_starts) is not None:
+        rows += _hot_water_starts(starts, t)
     if values.hot_water_share is not None:
         rows.append(
             Check(

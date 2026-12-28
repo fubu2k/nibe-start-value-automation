@@ -74,6 +74,8 @@ The **Status** sensor shows what is stopping a write right now, for example "Hea
 | Supply minus return at high output (from 50 Hz) | 5 to 7 K ✅, 3 to 8 K ℹ️ without a warning, outside ⚠️. Only rated after 30 minutes of readings on that day | 5 to 7 K: German Heat Pump Association (BWP), *Leitfaden Hydraulik*. 3 and 8 K, 30 minutes and 50 Hz: our own values. The 50 Hz are adjustable |
 | Water flow while heating | at least 7.2 l/min ✅ (adjustable), below that ⚠️. Only rated after 30 minutes of heating on that day | NIBE, F2040 installer manual (IHB 231846-8), value of the F2040-8. 30 minutes: our own value |
 | Hot water at the top of the tank (BT7) | at least 38 °C (adjustable) | our own target |
+| Starts for hot water (average of 7 days) | for information only, depends on how much hot water you use | |
+| Hot water soon after a run (7 days) | ⚠️ from 3 times on. Counts starts for hot water at most 30 minutes after the end of a run. Restarts after a defrost do not count. Does not change the traffic light. A schedule for hot water (VVM 320: menu 2.3) or a more economical comfort mode (menu 2.2) can help | our own values, fixed |
 | Legionella protection | at least every 14 days (adjustable). ⚠️ *not detected yet* if no heat-up was found although there are readings of BT6 for more than 14 full days, or more than your interval if it is longer. Then check menu 2.9.1 and the selected sensor. Does not change the traffic light | our own targets |
 | Additional heat | 0 hours | our own target, fixed |
 

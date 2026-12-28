@@ -459,6 +459,18 @@ MONITORING_SENSORS: tuple[NibeGmSensorDescription, ...] = (
         state_class=SensorStateClass.TOTAL_INCREASING,
     ),
     _monitored(
+        "hot_water_starts_today",
+        lambda data: data.hw_starts_today,
+        CONF_FREQUENCY,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+    ),
+    _monitored(
+        "hot_water_soon_today",
+        lambda data: data.hw_soon_today,
+        CONF_FREQUENCY,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+    ),
+    _monitored(
         "hot_water_runtime_today",
         lambda data: data.hw_runtime_today,
         CONF_FREQUENCY,

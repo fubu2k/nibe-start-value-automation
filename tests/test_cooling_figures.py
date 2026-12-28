@@ -345,7 +345,10 @@ def test_same_values_without_cooling() -> None:
     summer_day(monitor, cooling=False)
     (day,) = monitor.days.values()
     # These numbers come from the code of version 1.16.0 with the same readings.
-    assert day.values == pytest.approx(EXPECTED_1_16)
+    # Added in 1.20: the time in which starts are followed
+    new = {"run_s", "run_starts", "hw_starts", "hw_soon"}
+    before = {key: item for key, item in day.values.items() if key not in new}
+    assert before == pytest.approx(EXPECTED_1_16)
     assert set(monitor.cop) == set(EXPECTED_COP_1_16)
     for key, sums in EXPECTED_COP_1_16.items():
         assert monitor.cop[key] == pytest.approx(sums)
