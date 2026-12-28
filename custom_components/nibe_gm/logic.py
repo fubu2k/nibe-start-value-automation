@@ -310,13 +310,15 @@ class Settling:
         }
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> Self:
+    def from_dict(cls, data: dict[str, Any], now: datetime) -> Self:
         """Restore from the storage. Anything unusable starts the wait again."""
         target, since, seen = data["target"], data["since"], data["seen"]
         if target is None or since is None or seen is None:
             return cls()
         moments = [datetime.fromisoformat(value) for value in (since, seen)]
-        if any(moment.tzinfo is None for moment in moments) or moments[0] > moments[1]:
+        if any(moment.tzinfo is None for moment in moments) or not (
+            moments[0] <= moments[1] <= now
+        ):
             raise ValueError("Not a usable wait")
         return cls(int(target), *moments)
 

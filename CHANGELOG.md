@@ -19,6 +19,7 @@
 - New status: *Another value fits better, waiting to see*.
 - If the lock time cannot be saved, the next try follows after an hour.
 - With the weather forecast, a colder zone also has to stay forecast for 6 hours.
+- If the stored time of the wait is damaged or lies in the future, only the 6 hours start again.
 
 **Fewer entities for new setups**
 

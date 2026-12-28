@@ -752,7 +752,9 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         # This key is missing in data stored before version 1.18.
         if "settling" in stored:
             self._settling = self._restore_part(
-                stored["settling"], Settling.from_dict, Settling
+                stored["settling"],
+                partial(Settling.from_dict, now=dt_util.utcnow()),
+                Settling,
             )
         if "zones" in stored:
             self._zones = self._restore_part(
@@ -2408,8 +2410,8 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         if not self.enabled or self._settling.since is None:
             return None
         times = [self._settling.since + self.settings.settle]
-        if self.last_attempt is not None:
-            times.append(self.last_attempt + self.settings.lock)
+        if (lock_end := self._lock_end(dt_util.utcnow())) is not None:
+            times.append(lock_end)
         times += [time for time in (self.paused_until, self._not_before) if time]
         return max(times)
 

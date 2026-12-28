@@ -11,6 +11,7 @@ from freezegun.api import FrozenDateTimeFactory
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import (
     HomeAssistant,
     ServiceCall,
@@ -22,6 +23,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from homeassistant.util.json import JsonValueType
 
+from custom_components.nibe_gm import coordinator as coordinator_module
 from custom_components.nibe_gm.const import (
     DEFAULT_OPTIONS,
     DOMAIN,
@@ -231,14 +233,14 @@ def test_old_readings_do_not_count(result: CheckResult) -> None:
 def test_settling_survives_a_restart() -> None:
     """The stored wait goes on. Anything unusable starts it again."""
     settling = Settling()
-    assert Settling.from_dict(settling.as_dict()) == settling
+    assert Settling.from_dict(settling.as_dict(), T0 + WAIT) == settling
     follow(settling, 0, -220)
     follow(settling, 1, -220)
-    assert Settling.from_dict(settling.as_dict()) == settling
+    assert Settling.from_dict(settling.as_dict(), T0 + WAIT) == settling
     data = settling.as_dict()
     for broken in ({"seen": "2026-12-01T00:00:00"}, {"since": data["seen"][:-6]}):
         with pytest.raises(ValueError, match="wait"):
-            Settling.from_dict({**data, **broken})
+            Settling.from_dict({**data, **broken}, T0 + WAIT)
 
 
 async def test_reload_keeps_the_wait(
@@ -319,7 +321,7 @@ def test_short_swings_cost_no_write() -> None:
 async def test_old_time_entities_are_removed(
     hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
 ) -> None:
-    """The four check times of version 1 disappear."""
+    """The four check times of older versions disappear."""
     registry = er.async_get(hass)
     for key in OLD_TIME_KEYS:
         registry.async_get_or_create(
@@ -390,3 +392,57 @@ async def test_reload_keeps_the_wait_with_forecast(
     await setup(hass, entry)
     await pass_time(hass, freezer, 0.5)
     assert value(hass, entry, "next_check") == planned
+
+
+async def test_start_with_a_wait_from_the_future(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    hass_storage: dict[str, Any],
+) -> None:
+    """A damaged time starts the wait again instead of stopping the setup."""
+    await setup(hass, entry)
+    await switch(hass, entry, "turn_on")
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    far = "9999-12-31T23:00:00+00:00"
+    hass_storage[DOMAIN]["data"]["settling"] = {
+        "target": -220,
+        "since": far,
+        "seen": far,
+    }
+    coordinator = await setup(hass, entry)
+    assert entry.state is ConfigEntryState.LOADED
+    assert coordinator.enabled
+    assert coordinator._settling.since != dt_util.parse_datetime(far)
+    assert pump.writes == []
+
+
+async def test_next_change_with_a_wrong_clock(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The next change follows a jump of the clock, but not a small drift."""
+    timer = 1000.0
+    monkeypatch.setattr(coordinator_module, "monotonic", lambda: timer)
+    coordinator = await setup(hass, entry)
+    await switch(hass, entry, "turn_on")
+    await press(hass, entry)
+    assert pump.writes == [-220]
+    written = coordinator.last_attempt
+    assert written is not None
+    coordinator._settling = Settling(-150, T0, T0)
+    lock = coordinator.settings.lock
+
+    for minute in range(1, 6):
+        # The timer is a little slower than the clock.
+        freezer.move_to(written + timedelta(minutes=minute))
+        timer = 1000.0 + minute * 59
+        assert coordinator._next_change() == written + lock
+
+    timer = 1000.0 + 3600
+    freezer.move_to(written + timedelta(days=2))
+    left = timedelta(hours=11)
+    assert coordinator._next_change() == written + timedelta(days=2) + left
