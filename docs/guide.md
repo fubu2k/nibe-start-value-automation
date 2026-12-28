@@ -445,6 +445,10 @@ Readings that cannot be real count as missing, for example an outdoor temperatur
 
 If the stored data about the last write is damaged, the automation turns itself off and the lock time starts again. The log names the damaged part.
 
+The clock of Home Assistant can be wrong, for example right after a start. That is why a second timer runs along that does not follow the clock. If the last write seems to be in the future, the whole lock time starts again. While Home Assistant keeps running, a clock that jumps cannot end the lock too early. One gap remains: a restart of Home Assistant ends this timer. If the clock is wrong at the write or is ahead after the restart, the lock can still end early.
+
+**If you remove the integration, its stored data is deleted too:** the lock time, the counter of writes and all evaluations. If you set it up again right away, wait 12 hours after the last change before you turn the automation on or press *Check now*. Otherwise the heat pump could get two writes shortly after each other. To keep your data, turn the integration off instead of removing it.
+
 The target value stays visible. The traffic light in the overview shows the reason. If the connection to the heat pump is gone, the light only turns red after **10 minutes** (our own value), because short interruptions are common. Nothing is written from the first second on.
 
 The alarm number **183** is no alarm. It means that a defrost is running. Nothing is written then either.
