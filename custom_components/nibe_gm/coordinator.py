@@ -10,6 +10,7 @@ from enum import StrEnum
 from functools import partial
 import logging
 import math
+from operator import itemgetter
 from typing import Any, override
 
 import probatio as vol
@@ -132,6 +133,8 @@ from .const import (
     FREQUENCY_VERY_HIGH,
     FREQUENCY_WINDOW,
     FRESH_KEYS,
+    GAP_AFTER,
+    GAP_RECENT,
     ISSUE_CONFLICT,
     ISSUE_COOLING_SOURCE,
     ISSUE_DEW_SOURCE,
@@ -521,6 +524,8 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         self._alerts_sent: set[str] = set()
         # Since when the heat pump is offline or still reports incomplete readings
         self._outage_since: datetime | None = None
+        # When readings were last missing, also if myUplink reports "connected"
+        self._gap_seen: datetime | None = None
         # Whether the heat pump delivered readings at the last look, for the log
         self._reachable = True
         self._zones_saved = dt_util.utcnow()
@@ -899,7 +904,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         Defrost and compressor status are replayed in time order, so every
         recorded start gets its kind just like a live one.
         """
-        events: list[tuple[datetime, int, str, float]] = []
+        events: list[tuple[datetime, int, str, float | None]] = []
         for order, key in enumerate(
             (
                 CONF_DEFROST,
@@ -910,18 +915,23 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             )
         ):
             events.extend(
-                (state.last_updated, order, key, value)
+                (state.last_updated, order, key, self._reading(key, state))
                 for state in await self._async_recorded(key, STARTS_WINDOW)
-                if (value := self._reading(key, state)) is not None
             )
         tracker = CompressorTracker()
-        signals: dict[str, float] = {}
-        for timestamp, _order, key, value in sorted(events):
+        signals: dict[str, float | None] = {}
+        gap: datetime | None = None
+        for timestamp, _order, key, value in sorted(events, key=itemgetter(0, 1)):
             tracker.resolve_running(timestamp)
-            if key in (CONF_DEFROST, CONF_ALARM_COUNT):
-                signals[key] = value
+            known = signals.get(key) is not None or key not in signals
+            signals[key] = value
+            if value is None:
+                gap = timestamp
+            elif key in (CONF_DEFROST, CONF_ALARM_COUNT):
                 signal = defrost_signal(
-                    signals.get(CONF_DEFROST), signals.get(CONF_ALARM_COUNT)
+                    signals.get(CONF_DEFROST),
+                    signals.get(CONF_ALARM_COUNT),
+                    has_code=CONF_ALARM_COUNT in self.entities,
                 )
                 if signal is not None:
                     tracker.update_defrost(timestamp, signal)
@@ -930,7 +940,12 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             elif key == CONF_COMPRESSOR_STATUS:
                 tracker.update_status(timestamp, value)
             else:
-                tracker.update_count(timestamp, value, classify=True)
+                tracker.update_count(
+                    timestamp,
+                    value,
+                    classify=known,
+                    gapless=gap is None or timestamp - gap > GAP_RECENT,
+                )
         tracker.resolve_running(dt_util.utcnow())
         if tracker.classified_since is None:
             # Nothing recorded: classification starts with the first reading.
@@ -1069,7 +1084,11 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         """Return the current numeric value of a source entity."""
         value = self._plausible(key, self._state(key))
         if key == CONF_DEFROST:
-            return defrost_signal(value, self.number(CONF_ALARM_COUNT))
+            return defrost_signal(
+                value,
+                self.number(CONF_ALARM_COUNT),
+                has_code=CONF_ALARM_COUNT in self.entities,
+            )
         return value
 
     @callback
@@ -1099,6 +1118,9 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
                 # After an outage the kind of the missed starts is unknown.
                 classify=self._plausible(key, old) is not None,
                 cooling=self._cooling_hint(),
+                gapless=(
+                    self._gap_seen is None or timestamp - self._gap_seen > GAP_RECENT
+                ),
             )
             if changed and self.evaluates_zones:
                 for _ in range(self._tracker.new_cold_starts(timestamp)):
@@ -1130,6 +1152,8 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         self._async_check_conflicts()
         self._async_check_cooling_sources()
         now = dt_util.utcnow()
+        if not self._is_on(CONF_CONNECTIVITY) or self._data_age(now) > GAP_AFTER:
+            self._gap_seen = now
         waiting = len(self._tracker.running)
         for timestamp in self._tracker.resolve_running(now):
             self._monitor.missed_defrost(timestamp, self.number(CONF_OUTDOOR))
@@ -1269,6 +1293,17 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             self._forecast, self.number(CONF_OUTDOOR), now, self.settings.forecast
         )
 
+    def _defrost_for_check(self) -> float | None:
+        """Return the defrost signal for a decision.
+
+        Without a reading of the alarm number, the other sensor is shown alone, so
+        that the target stays visible. "protection_known" forbids the write then.
+        """
+        signal = self.number(CONF_DEFROST)
+        if signal is None:
+            return self._plausible(CONF_DEFROST, self._state(CONF_DEFROST))
+        return signal
+
     def _snapshot(self, now: datetime) -> Snapshot:
         """Collect all readings for a decision."""
         start_state = self._state(CONF_START_VALUE)
@@ -1284,7 +1319,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             nibe_avg=self.number(CONF_NIBE_AVG),
             priority=self.number(CONF_PRIORITY),
             compressor_status=self.number(CONF_COMPRESSOR_STATUS),
-            defrost=self.number(CONF_DEFROST),
+            defrost=self._defrost_for_check(),
             supply=self.number(CONF_SUPPLY),
             supply_calc=self.number(CONF_SUPPLY_CALC),
             last_attempt=self.last_attempt,

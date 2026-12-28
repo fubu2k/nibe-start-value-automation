@@ -154,13 +154,19 @@ class StepHistory:
 DEFROST_ON = 0.5
 
 
-def defrost_signal(flag: float | None, alarm_code: float | None) -> float | None:
+def defrost_signal(
+    flag: float | None, alarm_code: float | None, *, has_code: bool
+) -> float | None:
     """Combine the two ways in which the heat pump reports a defrost.
 
     Parameter 44703 misses some defrosts. The alarm number 183 shows them too.
+    If there is a sensor for the number, but no reading, "no defrost" is not
+    certain. Otherwise a short outage would split one defrost into two.
     """
     if alarm_code is not None and round(alarm_code) == ALARM_CODE_DEFROST:
         return 1.0
+    if has_code and alarm_code is None and flag is not None and flag < DEFROST_ON:
+        return None
     return flag
 
 
@@ -313,8 +319,8 @@ class CompressorTracker:
     def update_mode(self, timestamp: datetime, value: float) -> None:
         """Process the operating mode (priority) of the heat pump."""
         if (mode := round(value)) != self.mode:
-            if self.mode is not None:
-                self.mode_changed = timestamp
+            # The first reading may follow a change that nobody saw.
+            self.mode_changed = timestamp
             self.mode = mode
 
     def update_count(
@@ -324,8 +330,12 @@ class CompressorTracker:
         *,
         classify: bool,
         cooling: bool | None = None,
+        gapless: bool = True,
     ) -> bool:
         """Process the start counter. Return True if it changed.
+
+        "gapless" is False if readings were missing a moment ago. Then a start
+        in the middle of a run says nothing about a defrost.
 
         "cooling" only matters while cooling is evaluated. True: the heat pump
         is cooling, so a cold start is a cooling start. False: it could start to
@@ -352,6 +362,8 @@ class CompressorTracker:
                     self.pending.append(timestamp)
                 elif (
                     kind is StartKind.MODE_SWITCH
+                    and increment == 1
+                    and gapless
                     and not cooling
                     and self.mode is not None
                 ):
@@ -402,7 +414,13 @@ class CompressorTracker:
                 kinds[timestamp] = StartKind.MODE_SWITCH
             else:
                 kinds[timestamp] = StartKind.AFTER_DEFROST
-                missed.append(timestamp)
+                # Another start right after it belongs to the same defrost.
+                if (
+                    self.defrost_ended is None
+                    or timestamp - self.defrost_ended >= DEFROST_FOLLOW_UP
+                ):
+                    missed.append(timestamp)
+                    self.defrost_ended = timestamp
         self.running = waiting
         self._sort(kinds)
         self.defrosts = sorted([*self.defrosts, *missed])

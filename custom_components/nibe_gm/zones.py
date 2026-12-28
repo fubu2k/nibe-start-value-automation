@@ -30,6 +30,7 @@ from .const import (
     CONF_ROOM,
     CONF_START_VALUE,
     DEFAULT_HIGH_OUTPUT_FROM,
+    GAP_RECENT,
     READING_LIMITS,
 )
 from .history import (
@@ -343,6 +344,8 @@ def replay(
     ordered = sorted(events, key=lambda event: event[0])
     position = 0
     now = start
+    has_code = any(key == CONF_ALARM_COUNT for _timestamp, key, _value in ordered)
+    gap: datetime | None = None
     while now <= end:
         while position < len(ordered) and ordered[position][0] <= now:
             timestamp, key, value = ordered[position]
@@ -350,10 +353,13 @@ def replay(
             known = readings.get(key) is not None
             readings[key] = value
             if value is None:
+                gap = timestamp
                 continue
             if key in (CONF_DEFROST, CONF_ALARM_COUNT):
                 signal = defrost_signal(
-                    readings.get(CONF_DEFROST), readings.get(CONF_ALARM_COUNT)
+                    readings.get(CONF_DEFROST),
+                    readings.get(CONF_ALARM_COUNT),
+                    has_code=has_code,
                 )
                 if (
                     signal is not None
@@ -368,7 +374,12 @@ def replay(
             elif key == CONF_COMPRESSOR_STATUS:
                 tracker.update_status(timestamp, value)
             elif key == CONF_NUMBER_OF_STARTS:
-                tracker.update_count(timestamp, value, classify=known)
+                tracker.update_count(
+                    timestamp,
+                    value,
+                    classify=known,
+                    gapless=gap is None or timestamp - gap > GAP_RECENT,
+                )
                 for _ in range(tracker.new_cold_starts(timestamp)):
                     result.add_start(timestamp)
         result.tick(now, readings)
@@ -382,7 +393,9 @@ def replay(
                 {
                     **readings,
                     CONF_DEFROST: defrost_signal(
-                        readings.get(CONF_DEFROST), readings.get(CONF_ALARM_COUNT)
+                        readings.get(CONF_DEFROST),
+                        readings.get(CONF_ALARM_COUNT),
+                        has_code=has_code,
                     ),
                 },
                 legionella_temp,

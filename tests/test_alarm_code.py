@@ -14,6 +14,7 @@ from pytest_homeassistant.components.recorder.common import (
 
 from homeassistant.components.recorder import Recorder
 from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.util import dt as dt_util
 
 from custom_components.nibe_gm.const import (
     CONF_ALARM_COUNT,
@@ -123,13 +124,15 @@ async def test_alarm_wins_over_code_183(
 
 
 def test_defrost_signal() -> None:
-    """Either source is enough. Without any reading, nothing is known."""
-    assert defrost_signal(0.0, 183.0) == 1.0
-    assert defrost_signal(None, 183.0) == 1.0
-    assert defrost_signal(1.0, 0.0) == 1.0
-    assert defrost_signal(0.0, 5.0) == 0.0
-    assert defrost_signal(0.0, None) == 0.0
-    assert defrost_signal(None, 0.0) is None
+    """Either source is enough. Without a full reading, nothing is certain."""
+    assert defrost_signal(0.0, 183.0, has_code=True) == 1.0
+    assert defrost_signal(None, 183.0, has_code=True) == 1.0
+    assert defrost_signal(1.0, 0.0, has_code=True) == 1.0
+    assert defrost_signal(1.0, None, has_code=True) == 1.0
+    assert defrost_signal(0.0, 5.0, has_code=True) == 0.0
+    assert defrost_signal(0.0, None, has_code=True) is None
+    assert defrost_signal(0.0, None, has_code=False) == 0.0
+    assert defrost_signal(None, 0.0, has_code=True) is None
 
 
 def running(mode: int = 30) -> CompressorTracker:
@@ -341,3 +344,113 @@ async def test_age_of_the_readings_is_calm(
     entry.runtime_data.async_refresh_data()
     await hass.async_block_till_done()
     assert value(hass, entry, "data_age") == "10"
+
+
+async def test_outage_does_not_split_a_defrost(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """The sensors come back one after the other. It is still one defrost."""
+    await start(hass, entry)
+    hass.states.async_set(CODE, "183")
+    await minutes(hass, freezer, 2)
+    pump.set("defrost", "unavailable")
+    hass.states.async_set(CODE, "unavailable")
+    await minutes(hass, freezer, 1)
+    pump.set("defrost", 0)
+    await hass.async_block_till_done()
+    await press(hass, entry)
+    assert pump.writes == []
+    hass.states.async_set(CODE, "183")
+    await minutes(hass, freezer, 1)
+    assert value(hass, entry, "defrosts_today") == "1"
+    assert len(entry.runtime_data._monitor.defrosts) == 1
+
+
+@pytest.mark.parametrize("silent", [False, True])
+async def test_start_after_an_outage_is_no_defrost(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    silent: bool,
+) -> None:
+    """Nobody knows what happened while no readings came."""
+    await start(hass, entry)
+    pump.set("priority", 30)
+    pump.set("compressor_status", 60)
+    await minutes(hass, freezer, 30)
+    if silent:
+        # myUplink still says "connected", but delivers nothing.
+        with patch.object(pump, "poll"):
+            for _ in range(8):
+                freezer.tick(60)
+                entry.runtime_data._async_tick(dt_util.utcnow())
+    else:
+        pump.set("connectivity", "off")
+        await minutes(hass, freezer, 3)
+        pump.set("connectivity", "on")
+    pump.set("number_of_starts", 21946)
+    await minutes(hass, freezer, 3)
+    assert value(hass, entry, "starts_today") == "1"
+    assert value(hass, entry, "defrosts_today") == "0"
+
+
+def test_several_starts_at_once_are_no_defrost() -> None:
+    """A bigger step of the counter means that readings were missing."""
+    tracker = running()
+    tracker.update_count(at(60), 103, classify=True)
+    assert tracker.resolve_running(at(62)) == []
+    assert tracker.count_defrosts(at(0)) == 0
+
+
+def test_second_start_belongs_to_the_same_defrost() -> None:
+    """Two starts within a few minutes are one defrost, not two."""
+    tracker = running()
+    for minute, count in ((60, 101), (65, 102)):
+        tracker.update_count(at(minute), count, classify=True)
+        tracker.resolve_running(at(minute + 2))
+    assert tracker.count_defrosts(at(0)) == 1
+    assert tracker.count_starts(at(0), StartKind.AFTER_DEFROST) == 2
+
+
+def test_mode_change_just_before_the_first_reading() -> None:
+    """After a reload, a recent change of the mode still counts."""
+    tracker = CompressorTracker()
+    tracker.update_count(at(0), 100, classify=True)
+    tracker.update_status(at(0), 60)
+    # The coordinator passes the time of the last change.
+    tracker.update_mode(at(28), 30)
+    tracker.update_count(at(31), 101, classify=True)
+    assert tracker.resolve_running(at(33)) == []
+    assert tracker.starts[-1][2] is StartKind.MODE_SWITCH
+
+
+async def test_recorded_outage_is_no_defrost(
+    recorder_mock: Recorder,
+    hass: HomeAssistant,
+    now: datetime,
+    freezer: FrozenDateTimeFactory,
+    entry: MockConfigEntry,
+) -> None:
+    """The first setup does not find defrosts in a recorded outage."""
+    begin = now - timedelta(days=1)
+    freezer.move_to(begin)
+    pump = HeatPump(hass)
+    for minute, key, reading in (
+        (10, "priority", 30),
+        (11, "compressor_status", 60),
+        (60, "number_of_starts", "unavailable"),
+        (120, "number_of_starts", 21946),
+    ):
+        freezer.move_to(begin + timedelta(minutes=minute))
+        pump.set(key, reading)
+        await hass.async_block_till_done()
+    await async_wait_recording_done(hass)
+    freezer.move_to(now)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.runtime_data._tracker.count_defrosts(begin) == 0
+    assert entry.runtime_data._monitor.defrosts == []

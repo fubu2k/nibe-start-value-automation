@@ -99,7 +99,7 @@ The +7 °C, the 3 defrosts per day, the 2 defrosts and the 14 days are our own v
 
 1. The defrost sensor (parameter 44703) is on.
 2. The alarm number (parameter 45001) is 183. NIBE lists it as "defrosting in progress", an operating state and no alarm. This needs the sensor for the alarm number under *Sources, evaluation and weather forecast*.
-3. The start counter goes up in the middle of a run, although the heat pump neither switched between heating and hot water in the 10 minutes before nor right after. The compressor then stopped and started again between two reports of myUplink. The length of such a defrost is unknown, so it only counts, without a length. The 10 minutes are our own value.
+3. The start counter goes up in the middle of a run, although the heat pump neither switched between heating and hot water in the 10 minutes before nor right after. The compressor then stopped and started again between two reports of myUplink. The length of such a defrost is unknown, so it only counts, without a length. This does not apply for 10 minutes after readings were missing, because nobody knows what happened in between. The 10 minutes are our own value.
 
 **What NIBE says about the F2040** (technical manual): it usually defrosts after 37 minutes of running at the earliest and stops after 8 minutes 20 seconds at the latest.
 
