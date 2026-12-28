@@ -22,6 +22,6 @@ Fünf Bilder auf Deutsch, die zeigen, was die Integration macht. Die Ansichten s
 
 ## 5. Sicherheit und Voraussetzungen
 
-![Die Automatik schreibt nur einen Wert, prüft zweimal am Tag und wartet im falschen Moment. Nötig sind Home Assistant 2026.12, die Integration myUplink und myUplink Premium](de/5-sicherheit.png)
+![Die Automatik schreibt nur einen Wert, ändert ihn höchstens zweimal am Tag und wartet im falschen Moment. Nötig sind Home Assistant 2026.12, die Integration myUplink und myUplink Premium](de/5-sicherheit.png)
 
 > ⚠️ **Nutzung auf eigenes Risiko.** Die Standardwerte stammen von einer einzigen Anlage (VVM 320 E mit F2040 und Fußbodenheizung) und passen nicht zu jedem Haus. Das Projekt gehört nicht zu NIBE oder myUplink. Bitte lies den [Haftungsausschluss](../DISCLAIMER.md#deutsch).
