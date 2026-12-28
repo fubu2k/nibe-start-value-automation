@@ -9,11 +9,8 @@ from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.core import HomeAssistant
 
 from .const import CONF_NOTIFY_ACTIONS, CONF_START_VALUE, CONF_WEATHER
-from .coordinator import (
-    NibeGmConfigEntry,
-    async_cooling_permitted,
-    async_heat_pump_device,
-)
+from .coordinator import NibeGmConfigEntry
+from .coordinator_cooling import async_cooling_permitted, async_heat_pump_device
 
 # The actions may contain device names, phone numbers or tokens. Weather entities
 # are often named after the place they are for.

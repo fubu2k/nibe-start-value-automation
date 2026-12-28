@@ -625,8 +625,11 @@ def test_only_the_start_value_can_be_written() -> None:
                 for alias in node.names
             }
             assert not {name for name in imported if "homeassistant" in str(name)}
-    # The weather forecast and the start value, both in the coordinator
-    assert calls == {"coordinator.py": 2}
+    # The start value in the coordinator, the weather forecast with the readings
+    assert calls == {"coordinator.py": 1, "coordinator_base.py": 1}
+    base = (COMPONENT / "coordinator_base.py").read_text(encoding="utf-8")
+    assert "SERVICE_SET_VALUE" not in base
+    assert "SERVICE_GET_FORECASTS" in base
 
 
 async def test_cooling_sources_keep_the_evaluation_per_start_value(

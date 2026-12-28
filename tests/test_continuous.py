@@ -23,7 +23,10 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from homeassistant.util.json import JsonValueType
 
-from custom_components.nibe_gm import coordinator as coordinator_module
+from custom_components.nibe_gm import (
+    coordinator as coordinator_module,
+    coordinator_base,
+)
 from custom_components.nibe_gm.const import (
     DEFAULT_OPTIONS,
     DOMAIN,
@@ -426,7 +429,8 @@ async def test_next_change_with_a_wrong_clock(
 ) -> None:
     """The next change follows a jump of the clock, but not a small drift."""
     timer = 1000.0
-    monkeypatch.setattr(coordinator_module, "monotonic", lambda: timer)
+    for module in (coordinator_module, coordinator_base):
+        monkeypatch.setattr(module, "monotonic", lambda: timer)
     coordinator = await setup(hass, entry)
     await switch(hass, entry, "turn_on")
     await press(hass, entry)

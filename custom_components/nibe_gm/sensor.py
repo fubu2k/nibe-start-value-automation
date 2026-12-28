@@ -40,13 +40,8 @@ from .const import (
     UNIT_DEGREE_MINUTES,
 )
 from .cooling import CoolingFigures
-from .coordinator import (
-    DecisionBasis,
-    Monitoring,
-    NibeGmConfigEntry,
-    NibeGmCoordinator,
-    NibeGmData,
-)
+from .coordinator import NibeGmConfigEntry, NibeGmCoordinator
+from .coordinator_data import DecisionBasis, Monitoring, NibeGmData
 from .entity import NibeGmEntity
 from .logic import CheckResult, Settings
 from .ratings import PUMP_TYPES, CurveAdvice

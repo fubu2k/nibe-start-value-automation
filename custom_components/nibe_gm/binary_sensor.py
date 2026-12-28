@@ -15,7 +15,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import CONF_COOLING_START, CONF_FREQUENCY
-from .coordinator import NibeGmConfigEntry, NibeGmData
+from .coordinator import NibeGmConfigEntry
+from .coordinator_data import NibeGmData
 from .entity import NibeGmEntity
 
 PARALLEL_UPDATES = 0
