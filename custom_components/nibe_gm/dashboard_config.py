@@ -18,6 +18,7 @@ from .const import (
     CONF_ALARM,
     CONF_ALARM_COUNT,
     CONF_BLOCK,
+    CONF_COMPARE_VALUE,
     CONF_CONNECTIVITY,
     CONF_COOLING_ACTIVE_START,
     CONF_COOLING_HOURS,
@@ -549,13 +550,23 @@ icon → “Sources, evaluation and weather forecast”.]]
 ZONES_NOTE = """\
 {%- macro n(x) -%}{{ x | round(2) | string | regex_replace('[.]0$', '') \
 | replace('.', '[[,||.]]') | replace('-', '−') }}{%- endmacro -%}
+{%- macro run(x) -%}{%- if above %}, [[geschätzt||estimated]] \
+{{ (x | abs / above / 5) | round(0) | int * 5 }} [[Minuten pro Lauf||minutes per run]]\
+{%- endif -%}{%- endmacro -%}
 [[**Was sind die drei Zonen?** Je nachdem, wie kalt es draußen ist, passt ein \
 anderer Startwert. Es zählt der Schnitt der letzten 6 Stunden. Ist die \
 Wetterprognose an und kälter, zählt sie. Bei dir gilt:
 
-- **Mild** (über {{ n(high) }} °C): Startwert {{ n(warm) }}
-- **Übergang** (dazwischen, weder mild noch kalt): Startwert {{ n(mild) }}
-- **Kalt** (unter {{ n(low) }} °C): Startwert {{ n(cold) }}
+- **Mild** (über {{ n(high) }} °C): Startwert {{ n(warm) }}{{ run(warm) }}
+- **Übergang** (dazwischen, weder mild noch kalt): Startwert {{ n(mild) }}\
+{{ run(mild) }}
+- **Kalt** (unter {{ n(low) }} °C): Startwert {{ n(cold) }}{{ run(cold) }}
+{% if above %}
+**Woher kommt die Laufzeit?** Das ist eine grobe Schätzung für das Wetter der \
+letzten 7 Tage und nur fürs Heizen, ohne Warmwasser. Beim Heizen ist das Wasser \
+im Schnitt {{ n(above) }} Grad wärmer als nötig. So lange dauert es, bis die \
+Minuspunkte wieder auf null sind. Bei Kälte laufen alle drei Werte länger.
+{% endif %}
 
 **Was ist der Startwert?** Die Wärmepumpe rechnet aus, wie warm das Heizwasser \
 sein soll. Ist es kälter, zählt sie jede Minute Minuspunkte, die Gradminuten. Ist \
@@ -579,9 +590,16 @@ stellt den neuen Wert in den nächsten Stunden ein.||\
 start value fits. The average of the last 6 hours counts. If the weather \
 forecast is on and colder, the forecast counts. Your settings:
 
-- **Mild** (above {{ n(high) }} °C): start value {{ n(warm) }}
-- **Transition** (in between, neither mild nor cold): start value {{ n(mild) }}
-- **Cold** (below {{ n(low) }} °C): start value {{ n(cold) }}
+- **Mild** (above {{ n(high) }} °C): start value {{ n(warm) }}{{ run(warm) }}
+- **Transition** (in between, neither mild nor cold): start value {{ n(mild) }}\
+{{ run(mild) }}
+- **Cold** (below {{ n(low) }} °C): start value {{ n(cold) }}{{ run(cold) }}
+{% if above %}
+**Where does the runtime come from?** It is a rough estimate for the weather of the \
+last 7 days and only for heating, without hot water. While heating, the water is \
+{{ n(above) }} degrees warmer than needed on average. That is how long it takes until \
+the minus points are back at zero. In cold weather, all three values run longer.
+{% endif %}
 
 **What is the start value?** The heat pump works out how warm the heating water \
 should be. If the water is colder, it counts minus points every minute, the \
@@ -617,8 +635,39 @@ def _zones_note(own: Callable[[Platform, str], str | None], settings: Settings) 
         f"{{%- set {name} = states('{own(Platform.NUMBER, key)}') | float({now}) -%}}"
         for name, (key, now) in values.items()
     ]
+    target = own(Platform.SENSOR, "target")
+    lines.append(f"{{%- set above = state_attr('{target}', 'supply_above_target') -%}}")
     return "\n".join(lines) + ZONES_NOTE
 
+
+COMPARE_NOTE = """\
+{% set text = state_attr(entity, 'test') %}
+{% if text %}{{ text }}
+
+{% endif %}
+[[**Wozu ein Vergleich?** Du willst wissen, ob ein anderer Startwert besser zu \
+deinem Haus passt. Dafür müssen beide Werte beim selben Wetter laufen. Hier \
+wechseln sie sich jede Woche ab, der Vergleichswert ist zuerst dran.
+
+**So geht es:** Stell den Vergleichswert ein. Wähle dann oben, welche Zone du \
+testen willst, am besten die, die gerade gilt. Der Vergleichswert muss zwischen \
+die Startwerte der Nachbarzonen passen. Die Automatik muss eingeschaltet sein.
+
+**Was kostet das?** Höchstens einen zusätzlichen Schreibvorgang pro Woche und \
+einen am Ende. Der Vergleich endet von selbst, spätestens nach 8 Wochen. Danach \
+gilt wieder dein normaler Startwert. Alle Sicherheitsprüfungen gelten weiter.||\
+**Why compare?** You want to know whether another start value suits your house \
+better. For that, both values have to run in the same weather. Here they take \
+turns every week, the second value goes first.
+
+**How it works:** Set the second value. Then choose above which zone you want to \
+test, best the one that applies now. The second value has to fit between the start \
+values of the neighboring zones. The automation has to be on.
+
+**What does it cost?** At most one additional write per week and one at the end. \
+The comparison ends by itself, after 8 weeks at the latest. Then your normal start \
+value applies again. All safety checks still apply.]]
+"""
 
 SCHEDULE_NOTE = """\
 [[**Wann ändert die Automatik etwas?** Sie vergleicht jede Minute, ob ein anderer \
@@ -2190,6 +2239,29 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
         ),
         _note(t.template(_zones_note(own, settings))),
     )
+    comparison = _topic(
+        _heading(
+            t("Zwei Startwerte vergleichen", "Compare two start values"),
+            "mdi:scale-balance",
+            "title",
+        ),
+        _row(
+            _tile(
+                own(Platform.SELECT, "compare"),
+                t("Vergleich", "Comparison"),
+                color="indigo",
+                features=[{"type": "select-options"}],
+            ),
+            slider(
+                CONF_COMPARE_VALUE,
+                t("Vergleichswert", "Second value"),
+                "mdi:scale-balance",
+                "indigo",
+            ),
+            per_row=3,
+        ),
+        [_template(sensor("zone_evaluation"), COMPARE_NOTE, t)],
+    )
     room_targets = [
         slider(
             CONF_ROOM_TARGET, t("Im Haus", "In the house"), "mdi:home", "deep-orange"
@@ -2996,6 +3068,7 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                     t,
                 ),
                 zones,
+                comparison,
                 schedule,
                 rooms,
                 forecast,

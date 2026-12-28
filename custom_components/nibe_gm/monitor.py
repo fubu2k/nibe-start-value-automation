@@ -27,6 +27,7 @@ from .const import (
     CONF_ROOM,
     CONF_START_VALUE,
     CONF_SUPPLY,
+    CONF_SUPPLY_CALC,
     COOLING_DEGREE_BASE,
     COOLING_DEGREE_FROM,
     DEFAULT_HIGH_OUTPUT_FROM,
@@ -65,6 +66,10 @@ MAX_DEFROST_GAP = timedelta(hours=12)
 MAX_DEFROST_SECONDS = 15 * 60
 # A defrost that myUplink missed. Only the start counter shows that it happened.
 UNKNOWN_LENGTH = 0.0
+# The estimate of the runtime needs this much heating within 7 days and the supply
+# at least this far above its target (our own values).
+MIN_ABOVE_SECONDS = 3 * 3600
+MIN_ABOVE = 0.5
 # Supply and return need this long to settle after a compressor start, a defrost
 # or hot water. Until then, the spread says nothing (our own value).
 SETTLING_TIME = timedelta(minutes=15)
@@ -93,6 +98,10 @@ DAY_FIELDS = (
     "hw_charges",
     # Time with a reading of BT6, since 1.15.1
     "charging_s",
+    # Supply above its target while heating, in runs that began with heating,
+    # since 1.19. The estimate of the runtime needs it.
+    "above",
+    "above_s",
     # Cooling, since 1.17 and only while cooling is evaluated: compressor
     # runtime, electricity and cooling energy, means while the compressor
     # cools, and the runs that were seen to start, to end and to end at the
@@ -236,6 +245,8 @@ class Monitor:
     energy_kind: str | None = None
     # Since when the compressor heats without a break, None if it does not
     heating_since: datetime | None = None
+    # Whether the current run began with heating, None while it is unknown
+    pure_heating: bool | None = None
     # The same for cooling
     cooling_since: datetime | None = None
     last_cold: float | None = None
@@ -279,6 +290,7 @@ class Monitor:
                 power * seconds / 3600 if power is not None and power >= 0 else None
             )
 
+        self._add_above(day, seconds, readings, mode=mode, running=running)
         self._add_day(
             day, local, seconds, readings, energy=energy, mode=mode, running=running
         )
@@ -351,6 +363,43 @@ class Monitor:
         if mode == HOT_WATER and self.last_mode not in (HOT_WATER, None):
             day.add("hw_charges", 1)
         self.last_mode = mode
+
+    def _add_above(
+        self,
+        day: Day,
+        seconds: float,
+        readings: dict[str, float | None],
+        *,
+        mode: str,
+        running: bool,
+    ) -> None:
+        """Add how far the supply is above its target while heating.
+
+        After hot water, the supply is still hot. Such runs are left out.
+        """
+        if not running:
+            self.pure_heating = None
+            return
+        if self.pure_heating is None:
+            # Right after a start, the mode may not be reported yet.
+            if mode != IDLE:
+                self.pure_heating = mode == HEATING
+        elif mode != HEATING:
+            self.pure_heating = False
+        supply, target = readings.get(CONF_SUPPLY), readings.get(CONF_SUPPLY_CALC)
+        if self.pure_heating and supply is not None and target is not None:
+            day.add("above", (supply - target) * seconds)
+            day.add("above_s", seconds)
+
+    def supply_above_target(self, today: date) -> float | None:
+        """Return the mean of the last 7 days in K, None without enough heating."""
+        days = [*self.recent(today, 7), self.days.get(today.isoformat(), Day())]
+        seconds = sum(day.get("above_s") for day in days)
+        if seconds < MIN_ABOVE_SECONDS:
+            return None
+        mean = sum(day.get("above") for day in days) / seconds
+        # Below this, the estimate would be endless or wrong.
+        return round(mean, 2) if mean >= MIN_ABOVE else None
 
     def _add_spread(
         self,

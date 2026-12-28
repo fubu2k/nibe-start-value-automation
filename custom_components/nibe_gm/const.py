@@ -82,6 +82,8 @@ CONF_STAGE_COLD: Final = "stage_cold"
 CONF_T_HIGH: Final = "t_high"
 CONF_T_LOW: Final = "t_low"
 CONF_HYSTERESIS: Final = "hysteresis"
+# Second start value for the guided comparison
+CONF_COMPARE_VALUE: Final = "compare_value"
 
 # Check times of versions before 1.18. Their entities are removed.
 OLD_TIME_KEYS: Final = ("time_1", "time_1_retry", "time_2", "time_2_retry")
@@ -310,6 +312,7 @@ DEFAULT_OPTIONS: Final[dict[str, object]] = {
     CONF_T_HIGH: 5.0,
     CONF_T_LOW: 2.0,
     CONF_HYSTERESIS: 0.75,
+    CONF_COMPARE_VALUE: -250,
     CONF_SETTLE_HOURS: 6,
     CONF_LOCK_HOURS: 12,
     CONF_MAX_ERRORS: 2,

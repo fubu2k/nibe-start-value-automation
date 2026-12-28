@@ -53,6 +53,12 @@ The **buffer** keeps the automation from switching back and forth all the time w
 
 Moving a slider does not change anything on the heat pump right away. The automation sets the new value within the next hours.
 
+Below the sliders you see how long a run will roughly take with each value.
+
+**Not sure which value is better?** Let two values take turns, one week each. The comparison ends by itself and tells you the result ([how it works](docs/guide.md#compare-two-start-values)).
+
+![Comparison of two start values](docs/compare-values.png)
+
 ### 3. On, off, pause
 
 ![Switch, pause and check now](docs/automation.png)

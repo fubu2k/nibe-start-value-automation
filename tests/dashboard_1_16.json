@@ -236,6 +236,12 @@
    {"type": "markdown", "grid_options": {"columns": "full"}}
   ]},
   {"type": "grid", "column_span": 3, "cards": [
+   {"type": "heading", "heading": "Zwei Startwerte vergleichen"},
+   {"type": "tile", "name": "Vergleich", "entity": "select.nibe_startwert_automatik_startwerte_vergleichen", "grid_options": {"columns": 24}},
+   {"type": "tile", "name": "Vergleichswert", "entity": "number.nibe_startwert_automatik_vergleichswert", "grid_options": {"columns": 12}},
+   {"type": "markdown", "grid_options": {"columns": "full"}}
+  ]},
+  {"type": "grid", "column_span": 3, "cards": [
    {"type": "heading", "heading": "Wann wird geändert?"},
    {"type": "tile", "name": "Nächste Änderung ab", "entity": "sensor.nibe_startwert_automatik_nachste_anderung_fruhestens", "grid_options": {"columns": 18}},
    {"type": "tile", "name": "Letzte Änderung", "entity": "sensor.nibe_startwert_automatik_letzte_anderung", "grid_options": {"columns": 18}},

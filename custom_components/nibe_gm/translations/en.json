@@ -359,6 +359,15 @@
           "heating": "Heating",
           "cooling": "Cooling"
         }
+      },
+      "compare": {
+        "name": "Compare start values",
+        "state": {
+          "off": "No comparison",
+          "mild": "Zone mild",
+          "transition": "Zone transition",
+          "cold": "Zone cold"
+        }
       }
     },
     "button": {
@@ -396,6 +405,9 @@
       },
       "reference_room_target": {
         "name": "Desired temperature in the reference room"
+      },
+      "compare_value": {
+        "name": "Second value for the comparison"
       }
     },
     "binary_sensor": {
@@ -766,6 +778,9 @@
     },
     "not_loaded": {
       "message": "The NIBE start value automation is not loaded. Check it under \"Devices & services\"."
+    },
+    "compare_value_unfit": {
+      "message": "The second value does not fit. It has to be between the start values of the neighboring zones and different from the normal start value."
     }
   },
   "issues": {

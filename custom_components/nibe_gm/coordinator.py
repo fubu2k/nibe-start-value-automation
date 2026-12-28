@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable, Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from enum import StrEnum
 from functools import partial
@@ -71,6 +71,13 @@ from homeassistant.util.unit_conversion import (
     TemperatureConverter,
 )
 
+from .compare import (
+    CompareZone,
+    Comparison,
+    compare,
+    describe,
+    fits,
+)
 from .const import (
     ALARM_CODE_DEFROST,
     CHANGE_LOG_SIZE,
@@ -78,6 +85,7 @@ from .const import (
     CONF_ALARM,
     CONF_ALARM_COUNT,
     CONF_BLOCK,
+    CONF_COMPARE_VALUE,
     CONF_COMPRESSOR_STATUS,
     CONF_CONNECTIVITY,
     CONF_COOLING,
@@ -107,6 +115,9 @@ from .const import (
     CONF_REFERENCE_ROOM,
     CONF_RETURN,
     CONF_ROOM,
+    CONF_STAGE_COLD,
+    CONF_STAGE_MILD,
+    CONF_STAGE_WARM,
     CONF_START_VALUE,
     CONF_SUPPLY,
     CONF_SUPPLY_CALC,
@@ -247,6 +258,12 @@ ALERT_DELAYS: dict[str, timedelta] = {
     "hot_water_cold": timedelta(hours=2),
     "dew_point": timedelta(minutes=10),
 }
+COMPARED_KEYS = (
+    CONF_STAGE_WARM,
+    CONF_STAGE_MILD,
+    CONF_STAGE_COLD,
+    CONF_COMPARE_VALUE,
+)
 _LOGGER = logging.getLogger(__name__)
 
 type NibeGmConfigEntry = ConfigEntry[NibeGmCoordinator]
@@ -351,6 +368,10 @@ class NibeGmData:
     zone_days: float
     zones: list[dict[str, Any]]
     zone_comparison: list[dict[str, Any]]
+    compare_zone: str
+    compare_text: str
+    # Mean supply above its target while heating, for the estimated runtime
+    supply_above_target: float | None
     energy_today: float | None
     add_heat_today: float | None
     add_heat_energy_today: float | None
@@ -527,6 +548,9 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         self._zones = ZoneEvaluation()
         self._monitor = Monitor()
         self._settling = Settling()
+        # Guided comparison of two start values, and the last one that ended
+        self._comparison: Comparison | None = None
+        self._compared: Comparison | None = None
         # After a failed save, nothing is tried again before this time
         self._not_before: datetime | None = None
         # Alert name -> since when its condition holds; names already sent
@@ -749,6 +773,14 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         self._tracker = self._restore_part(
             stored.get("tracker"), CompressorTracker.from_dict, CompressorTracker
         )
+        # These keys are missing in data stored before version 1.19.
+        self._comparison = self._restore_part(
+            stored.get("comparison", {}), Comparison.from_dict, lambda: None
+        )
+        self._compared = self._restore_part(
+            stored.get("compared", {}), Comparison.from_dict, lambda: None
+        )
+        self._drop_unfit_comparison()
         # This key is missing in data stored before version 1.18.
         if "settling" in stored:
             self._settling = self._restore_part(
@@ -852,6 +884,8 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             "last_result": self.last_result,
             "tracker": self._tracker.as_dict(),
             "settling": self._settling.as_dict(),
+            "comparison": self._comparison.as_dict() if self._comparison else {},
+            "compared": self._compared.as_dict() if self._compared else {},
             "pause": self.pause,
             "paused_until": (
                 self.paused_until.isoformat() if self.paused_until else None
@@ -1171,6 +1205,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             self._store.async_delay_save(self._stored_data, STORAGE_SAVE_DELAY)
         self._async_log_availability(now)
         self._async_check_alerts(now)
+        self._async_follow_comparison(now)
         self._async_follow_target(now)
         if self._forecast_due(now):
             self.config_entry.async_create_background_task(
@@ -1369,7 +1404,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         snapshot = self._snapshot(now)
         # First of all, because it sorts the starts that wait for their kind.
         cooling_active, cooling_season = self._cooling(now, snapshot)
-        evaluation = evaluate(snapshot, self.settings)
+        evaluation = evaluate(snapshot, self._active_settings(now))
         status = evaluation.result
         self._follow_outage(now, status)
         if self._busy:
@@ -1472,6 +1507,11 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             zone_days=self._zones.days,
             zones=self._zones.by_start_value(),
             zone_comparison=self._zones.comparison(),
+            compare_zone=(
+                self._comparison.zone if self._comparison else CompareZone.OFF
+            ),
+            compare_text=self._compare_text(now),
+            supply_above_target=self._monitor.supply_above_target(today.date()),
             energy_today=None if energy is None else round(energy, 2),
             add_heat_today=add_heat,
             add_heat_energy_today=(
@@ -1994,7 +2034,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             mean=snapshot.mean,
             heating_stop=snapshot.heating_stop,
             current=snapshot.current,
-            stages=self.settings.stages,
+            stages=self._active_settings(snapshot.now).stages,
             next_change=(
                 dt_util.as_local(change)
                 if (change := self._next_change()) is not None
@@ -2453,6 +2493,97 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
         if enabled:
             await self._async_update_forecast()
 
+    # --- Guided comparison of two start values ------------------------------
+
+    def _active_settings(self, now: datetime) -> Settings:
+        """Return the settings with the start value that has its turn this week."""
+        if self._comparison is None:
+            return self.settings
+        index = self._comparison.zone.position
+        active = self._comparison.value(now)
+        resting = (
+            self._comparison.second
+            if active == self._comparison.normal
+            else self._comparison.normal
+        )
+        warm, mild, cold = (
+            active if position == index else value
+            for position, value in enumerate(self.settings.stages)
+        )
+        return replace(
+            self.settings, stages=(warm, mild, cold), resting=(resting, index)
+        )
+
+    def _drop_unfit_comparison(self) -> None:
+        """Forget a comparison that does not fit the settings any more."""
+        item = self._comparison
+        if item is not None and (
+            not self.evaluates_zones
+            or self.settings.stages[item.zone.position] != item.normal
+            or not fits(item.zone, item.second, self.settings.stages)
+            or not item.plausible(dt_util.utcnow())
+        ):
+            self._comparison = None
+
+    async def async_set_comparison(self, option: str) -> None:
+        """Start or end a comparison. This alone never writes to the heat pump."""
+        zone = CompareZone(option)
+        second = self.settings.compare_value
+        if zone is not CompareZone.OFF and not fits(zone, second, self.settings.stages):
+            # A comparison that is already running goes on.
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="compare_value_unfit"
+            )
+        self._end_comparison(finished=False)
+        if zone is not CompareZone.OFF:
+            self._comparison = Comparison(
+                zone,
+                self.settings.stages[zone.position],
+                second,
+                dt_util.utcnow().replace(microsecond=0),
+            )
+        await self._store.async_save(self._stored_data())
+        self.async_refresh_data()
+
+    @callback
+    def _end_comparison(self, *, finished: bool) -> None:
+        """End a comparison. The normal start value counts again."""
+        if (item := self._comparison) is None:
+            return
+        self._comparison, self._compared = None, item
+        self._store.async_delay_save(self._stored_data, STORAGE_SAVE_DELAY)
+        if finished:
+            self._send(
+                self.texts(
+                    "Nibe: Vergleich der Startwerte fertig",
+                    "Nibe: comparison of the start values finished",
+                ),
+                self._compare_text(dt_util.utcnow()).replace("**", ""),
+            )
+
+    @callback
+    def _async_follow_comparison(self, now: datetime) -> None:
+        """End the comparison once there is enough data or its time is over."""
+        if (item := self._comparison) is None:
+            return
+        if not item.plausible(now):
+            self._end_comparison(finished=False)
+        elif item.over(now, compare(self._zones.buckets, item.normal, item.second)):
+            self._end_comparison(finished=True)
+
+    def _compare_text(self, now: datetime) -> str:
+        """Describe the running or the last comparison in simple sentences."""
+        item = self._comparison or self._compared
+        if item is None:
+            return ""
+        return describe(
+            item,
+            compare(self._zones.buckets, item.normal, item.second),
+            dt_util.as_local(now),
+            running=self._comparison is not None,
+            t=self.texts,
+        )
+
     async def async_reset_zones(self) -> None:
         """Start the evaluation per start value from scratch."""
         self._zones = ZoneEvaluation(
@@ -2474,6 +2605,9 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             )
         self.hass.config_entries.async_update_entry(self.config_entry, options=options)
         self.settings = Settings.from_options(options)
+        if key in COMPARED_KEYS:
+            # The comparison was about other values.
+            self._end_comparison(finished=False)
         self.async_refresh_data()
         # The calculated data may be unchanged, but the limits have moved.
         self.async_update_listeners()
@@ -2489,7 +2623,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
             # Right after a start, the target could look different for a moment.
             return
         snapshot = self._snapshot(now)
-        evaluation = evaluate(snapshot, self.settings)
+        evaluation = evaluate(snapshot, self._active_settings(now))
         self._settling.update(now, snapshot, evaluation)
         if (
             self.last_result is CheckResult.NOT_SAVED
@@ -2529,7 +2663,7 @@ class NibeGmCoordinator(DataUpdateCoordinator[NibeGmData]):
                 await self._async_update_forecast()
             now = dt_util.utcnow()
             snapshot = self._snapshot(now)
-            evaluation = evaluate(snapshot, self.settings)
+            evaluation = evaluate(snapshot, self._active_settings(now))
             self.last_check = now
             self.last_result = evaluation.result
             if evaluation.result is CheckResult.READY:

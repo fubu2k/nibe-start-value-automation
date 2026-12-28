@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.19.0
+
+**In short:** you can now find out which start value suits your house better, and the sliders show how long a run will roughly take.
+
+- **New: compare two start values.** Until now, the fair comparison stayed empty, because every start value belongs to its own weather. Now two values can take turns in the same zone, one week each. Under *Settings → Compare two start values* you set a second value and choose the zone.
+  - It ends by itself: when there are 7 days of both values in the same weather (after two weeks at the earliest), or after 8 weeks. Then your normal start value applies again, and you get a message with the result.
+  - The result shows starts per day, runtime, electricity and room temperature for both values, only for the same outdoor temperatures.
+  - **It costs at most one additional write per week and one at the end.** All safety checks, the 6 hours of waiting and the lock apply as always. Nothing happens unless you start it.
+  - The second value has to fit between the start values of the neighboring zones. If you change a start value or the second value, the comparison ends.
+  - The 7 days, the 2 and 8 weeks and the change every week are our own values.
+- **New: estimated runtime for each zone.** The explanation below the sliders shows how many minutes a run will roughly take with each start value. It is the start value divided by how much warmer the heating water is than needed. On the reference system, runs from −300 took 86 to 106 minutes, and the estimate was at most about 15 minutes off. It is for the weather of the last 7 days and for heating only. It appears after 3 hours of heating.
+- New entities: *Compare start values* and *Second value for the comparison*. They only exist if the evaluation per start value is on.
+- Unchanged: without a comparison, the automation works exactly as in 1.18.0.
+
 ## 1.18.0
 
 **In short:** the automation no longer has fixed check times. It follows the weather all the time and writes even less often. New setups start with fewer entities.
