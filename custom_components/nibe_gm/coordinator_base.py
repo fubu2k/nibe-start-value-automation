@@ -165,6 +165,8 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         )
         # Factor to kWh (meter) or kW (power), set up once the states are known
         self._factors: dict[str, float] = {}
+        # Sources with a reading, but without a unit that fits
+        self._without_unit: set[str] = set()
         self.energy_kind: str | None = None
         self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, STORAGE_KEY)
         self._script: Script | None = None
@@ -304,9 +306,15 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         converted = value * factor
         return converted if low <= converted <= high else None
 
-    def _setup_units(self) -> None:
-        """Find out the units of the energy and power sources."""
-        for key in (CONF_ENERGY, CONF_ADD_HEAT, CONF_HEAT_OUTPUT):
+    def _learn_units(self) -> list[str]:
+        """Find out the units that are still unknown. Return the new sources.
+
+        Right after a start of Home Assistant, a source may not be ready yet.
+        """
+        learned: list[str] = []
+        for key in CONVERTED_KEYS:
+            if key in self._factors or key not in self.entities:
+                continue
             state = self._state(key)
             unit = unit_of(state)
             if key == CONF_ENERGY and unit in EnergyConverter.VALID_UNITS:
@@ -320,10 +328,31 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
                 self._factors[key] = PowerConverter.convert(
                     1, unit, UnitOfPower.KILO_WATT
                 )
-            elif key in self.entities:
-                _LOGGER.warning(
-                    "%s has no energy or power unit and is ignored", self.entities[key]
-                )
+            else:
+                self._warn_about_unit(key, state)
+                continue
+            learned.append(key)
+        return learned
+
+    def _warn_about_unit(self, key: str, state: State | None) -> None:
+        """Log once that a source has a reading, but no unit that fits."""
+        if key in self._without_unit or parse_number(state) is None:
+            return
+        self._without_unit.add(key)
+        _LOGGER.warning(
+            "%s has no energy or power unit and is ignored", self.entities[key]
+        )
+
+    async def _async_fill_histories(self, keys: list[str]) -> None:
+        """Read the recorded values of sources whose unit was unknown before."""
+        for key in keys:
+            target, keep = self._histories[key]
+            if states := await self._async_recorded(key, keep):
+                target.clear()
+                for state in states:
+                    target.add(state.last_updated, self._reading(key, state))
+            target.add(dt_util.utcnow(), self.value(key))
+        self.async_refresh_data()
 
     def _is_on(self, key: str) -> bool:
         """Return True if a binary source is on."""

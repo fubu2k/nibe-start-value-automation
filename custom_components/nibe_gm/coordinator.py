@@ -204,7 +204,7 @@ class NibeGmCoordinator(MessagesCoordinator):
             )
 
         await self._async_setup_notifications()
-        self._setup_units()
+        self._learn_units()
 
         for key, (target, keep) in self._histories.items():
             for state in await self._async_recorded(key, keep):
@@ -533,6 +533,7 @@ class NibeGmCoordinator(MessagesCoordinator):
         """Recalculate time-dependent values every minute."""
         self._async_check_conflicts()
         self._async_check_cooling_sources()
+        self._async_follow_units()
         now = dt_util.utcnow()
         if not self._is_on(CONF_CONNECTIVITY) or self._data_age(now) > GAP_AFTER:
             self._gap_seen = now
@@ -568,6 +569,17 @@ class NibeGmCoordinator(MessagesCoordinator):
                 self.hass, self._async_update_forecast(), f"{DOMAIN} forecast"
             )
         self.async_refresh_data()
+
+    @callback
+    def _async_follow_units(self) -> None:
+        """Use sources that were not ready when Home Assistant started."""
+        if not (learned := self._learn_units()):
+            return
+        self._zones.energy_kind = self.energy_kind
+        self._monitor.energy_kind = self.energy_kind
+        self.config_entry.async_create_background_task(
+            self.hass, self._async_fill_histories(learned), f"{DOMAIN} histories"
+        )
 
     @callback
     def _async_log_availability(self, now: datetime) -> None:
