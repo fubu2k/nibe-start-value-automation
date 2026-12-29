@@ -10,6 +10,8 @@ from operator import itemgetter
 from time import monotonic
 from typing import TYPE_CHECKING, Any
 
+from sqlalchemy.exc import SQLAlchemyError
+
 from homeassistant.components.number import (
     ATTR_MAX,
     ATTR_MIN,
@@ -143,6 +145,9 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
     """Knows every source and turns its states into readings."""
 
     config_entry: NibeGmConfigEntry
+    # Whether late sources are being loaded, and whether that failed before
+    _late_loading: bool = False
+    _late_failed: bool = False
 
     def __init__(self, hass: HomeAssistant, entry: NibeGmConfigEntry) -> None:
         """Initialize the coordinator."""
@@ -165,6 +170,8 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         )
         # Factor to kWh (meter) or kW (power), set up once the states are known
         self._factors: dict[str, float] = {}
+        # Sources with a reading, but without a unit that fits
+        self._without_unit: set[str] = set()
         self.energy_kind: str | None = None
         self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, STORAGE_KEY)
         self._script: Script | None = None
@@ -304,26 +311,82 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         converted = value * factor
         return converted if low <= converted <= high else None
 
-    def _setup_units(self) -> None:
-        """Find out the units of the energy and power sources."""
-        for key in (CONF_ENERGY, CONF_ADD_HEAT, CONF_HEAT_OUTPUT):
-            state = self._state(key)
-            unit = unit_of(state)
-            if key == CONF_ENERGY and unit in EnergyConverter.VALID_UNITS:
-                self.energy_kind = "energy"
-                self._factors[key] = EnergyConverter.convert(
-                    1, unit, UnitOfEnergy.KILO_WATT_HOUR
-                )
-            elif unit in PowerConverter.VALID_UNITS:
-                if key == CONF_ENERGY:
-                    self.energy_kind = "power"
-                self._factors[key] = PowerConverter.convert(
-                    1, unit, UnitOfPower.KILO_WATT
-                )
-            elif key in self.entities:
+    def _unit(self, key: str) -> tuple[float, str] | None:
+        """Return the factor to kWh or kW and the kind, None if no unit fits."""
+        unit = unit_of(self._state(key))
+        if key == CONF_ENERGY and unit in EnergyConverter.VALID_UNITS:
+            factor = EnergyConverter.convert(1, unit, UnitOfEnergy.KILO_WATT_HOUR)
+            return factor, "energy"
+        if unit in PowerConverter.VALID_UNITS:
+            return PowerConverter.convert(1, unit, UnitOfPower.KILO_WATT), "power"
+        return None
+
+    def _new_units(self) -> dict[str, tuple[float, str]]:
+        """Return the units of sources whose unit was unknown until now.
+
+        Right after a start of Home Assistant, a source may not be ready yet.
+        """
+        found: dict[str, tuple[float, str]] = {}
+        for key in CONVERTED_KEYS:
+            if key in self._factors or key not in self.entities:
+                continue
+            if (unit := self._unit(key)) is not None:
+                found[key] = unit
+            elif key not in self._without_unit and self._has_number(key):
+                self._without_unit.add(key)
                 _LOGGER.warning(
                     "%s has no energy or power unit and is ignored", self.entities[key]
                 )
+        return found
+
+    def _has_number(self, key: str) -> bool:
+        """Return True if a source shows a number."""
+        return parse_number(self._state(key)) is not None
+
+    def _use_units(self, units: dict[str, tuple[float, str]]) -> None:
+        """Use these sources from now on."""
+        for key, (factor, kind) in units.items():
+            self._factors[key] = factor
+            if key == CONF_ENERGY:
+                self.energy_kind = kind
+
+    async def _async_add_late_sources(
+        self, units: dict[str, tuple[float, str]]
+    ) -> None:
+        """Use sources that were not ready at the start, with their earlier readings.
+
+        Until everything is loaded, their figures stay unknown. A 0 in between
+        would look like a new day to the long-term statistics.
+        """
+        try:
+            recorded = {
+                key: await self._async_recorded(key, self._histories[key][1])
+                for key in units
+            }
+        except SQLAlchemyError as err:
+            # The next check tries again.
+            if not self._late_failed:
+                self._late_failed = True
+                _LOGGER.warning(
+                    "Could not read the recorded values: %s", type(err).__name__
+                )
+            return
+        finally:
+            self._late_loading = False
+        # No "await" from here on, so nobody sees half of the values.
+        self._late_failed = False
+        self._use_units(units)
+        self._zones.energy_kind = self.energy_kind
+        self._monitor.energy_kind = self.energy_kind
+        now = dt_util.utcnow()
+        for key, states in recorded.items():
+            target = self._histories[key][0]
+            if states:
+                target.clear()
+            for state in states:
+                target.add(state.last_updated, self._reading(key, state))
+            target.add(now, self.value(key))
+        self.async_refresh_data()
 
     def _is_on(self, key: str) -> bool:
         """Return True if a binary source is on."""

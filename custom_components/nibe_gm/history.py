@@ -93,6 +93,10 @@ class StepHistory:
         self._spacing = keep / SAMPLES_MAX
         self._samples: deque[tuple[datetime, float | None]] = deque()
 
+    def clear(self) -> None:
+        """Forget all readings."""
+        self._samples.clear()
+
     def add(self, timestamp: datetime, value: float | None) -> None:
         """Append a reading. Older and unchanged readings are ignored."""
         if self._samples:
