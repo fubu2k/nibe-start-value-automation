@@ -14,7 +14,7 @@ from pytest_homeassistant.components.recorder.common import (
 from sqlalchemy.exc import OperationalError
 
 from homeassistant.components.recorder import Recorder
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, State
 from homeassistant.util import dt as dt_util
 
 from custom_components.nibe_gm.coordinator import NibeGmCoordinator
@@ -183,3 +183,26 @@ async def test_late_sources_are_tried_again(
         await minute()
     assert late_figures(coordinator) == (1.0, None, 1.0, 3.0)
     assert not pump.writes
+
+
+async def test_meter_disappears_while_it_is_loaded(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """A meter stays a meter, also if it is gone again after the loading."""
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "energy": METER}
+    )
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator = entry.runtime_data
+    hass.states.async_set(METER, "100", KWH)
+
+    async def recorded(*_: object) -> list[State]:
+        hass.states.async_remove(METER)
+        return []
+
+    with patch.object(coordinator, "_async_recorded", side_effect=recorded):
+        coordinator._async_tick(dt_util.utcnow())
+        await hass.async_block_till_done(wait_background_tasks=True)
+    assert coordinator.energy_kind == "energy"
+    assert coordinator.value("energy") is None

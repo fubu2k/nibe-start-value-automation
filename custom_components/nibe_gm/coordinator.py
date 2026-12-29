@@ -573,11 +573,11 @@ class NibeGmCoordinator(MessagesCoordinator):
     @callback
     def _async_follow_units(self) -> None:
         """Look for sources that were not ready when Home Assistant started."""
-        if self._late_loading or not (factors := self._new_units()):
+        if self._late_loading or not (units := self._new_units()):
             return
         self._late_loading = True
         self.config_entry.async_create_background_task(
-            self.hass, self._async_add_late_sources(factors), f"{DOMAIN} late sources"
+            self.hass, self._async_add_late_sources(units), f"{DOMAIN} late sources"
         )
 
     @callback

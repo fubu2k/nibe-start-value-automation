@@ -311,26 +311,27 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         converted = value * factor
         return converted if low <= converted <= high else None
 
-    def _factor(self, key: str) -> float | None:
-        """Return the factor to kWh or kW, None if the unit does not fit."""
+    def _unit(self, key: str) -> tuple[float, str] | None:
+        """Return the factor to kWh or kW and the kind, None if no unit fits."""
         unit = unit_of(self._state(key))
         if key == CONF_ENERGY and unit in EnergyConverter.VALID_UNITS:
-            return EnergyConverter.convert(1, unit, UnitOfEnergy.KILO_WATT_HOUR)
+            factor = EnergyConverter.convert(1, unit, UnitOfEnergy.KILO_WATT_HOUR)
+            return factor, "energy"
         if unit in PowerConverter.VALID_UNITS:
-            return PowerConverter.convert(1, unit, UnitOfPower.KILO_WATT)
+            return PowerConverter.convert(1, unit, UnitOfPower.KILO_WATT), "power"
         return None
 
-    def _new_units(self) -> dict[str, float]:
-        """Return the factors of sources whose unit was unknown until now.
+    def _new_units(self) -> dict[str, tuple[float, str]]:
+        """Return the units of sources whose unit was unknown until now.
 
         Right after a start of Home Assistant, a source may not be ready yet.
         """
-        found: dict[str, float] = {}
+        found: dict[str, tuple[float, str]] = {}
         for key in CONVERTED_KEYS:
             if key in self._factors or key not in self.entities:
                 continue
-            if (factor := self._factor(key)) is not None:
-                found[key] = factor
+            if (unit := self._unit(key)) is not None:
+                found[key] = unit
             elif key not in self._without_unit and self._has_number(key):
                 self._without_unit.add(key)
                 _LOGGER.warning(
@@ -342,14 +343,16 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         """Return True if a source shows a number."""
         return parse_number(self._state(key)) is not None
 
-    def _use_units(self, factors: dict[str, float]) -> None:
+    def _use_units(self, units: dict[str, tuple[float, str]]) -> None:
         """Use these sources from now on."""
-        self._factors.update(factors)
-        if CONF_ENERGY in factors:
-            metered = unit_of(self._state(CONF_ENERGY)) in EnergyConverter.VALID_UNITS
-            self.energy_kind = "energy" if metered else "power"
+        for key, (factor, kind) in units.items():
+            self._factors[key] = factor
+            if key == CONF_ENERGY:
+                self.energy_kind = kind
 
-    async def _async_add_late_sources(self, factors: dict[str, float]) -> None:
+    async def _async_add_late_sources(
+        self, units: dict[str, tuple[float, str]]
+    ) -> None:
         """Use sources that were not ready at the start, with their earlier readings.
 
         Until everything is loaded, their figures stay unknown. A 0 in between
@@ -358,19 +361,21 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         try:
             recorded = {
                 key: await self._async_recorded(key, self._histories[key][1])
-                for key in factors
+                for key in units
             }
         except SQLAlchemyError as err:
             # The next check tries again.
             if not self._late_failed:
                 self._late_failed = True
-                _LOGGER.warning("Could not read the recorded values: %s", err)
+                _LOGGER.warning(
+                    "Could not read the recorded values: %s", type(err).__name__
+                )
             return
         finally:
             self._late_loading = False
         # No "await" from here on, so nobody sees half of the values.
         self._late_failed = False
-        self._use_units(factors)
+        self._use_units(units)
         self._zones.energy_kind = self.energy_kind
         self._monitor.energy_kind = self.energy_kind
         now = dt_util.utcnow()
