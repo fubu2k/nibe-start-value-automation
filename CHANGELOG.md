@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.20.1
+
+**In short:** a short connection problem no longer adds a hot water charge that did not happen.
+
+- **Fixed: hot water charges counted twice.** If myUplink could not be reached for a moment while the heat pump made hot water, the same charge was counted again afterwards. Now it counts once. Charges that were already counted twice stay in the figures.
+
 ## 1.20.0
 
 **In short:** you now see how often the compressor starts only for hot water, and which of these starts could be avoided.
