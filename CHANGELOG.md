@@ -4,7 +4,7 @@
 
 **In short:** electricity, heat and the additional heat no longer stay empty if myUplink needs a little longer after a restart.
 
-- **Fixed: missing figures after a restart.** If the sensors for electricity, heat output or additional heat were not ready when the integration started, it ignored them until the next restart. The performance factor of the day was then unknown. Now it looks again every minute and also takes over the earlier readings of the day.
+- **Fixed: missing figures after a restart.** If the sensors for electricity, heat output or additional heat were not ready when the integration started, it ignored them until the next restart. The performance factor of the day was then unknown. Now it looks again every minute and also takes over the earlier readings of the day. Until they are loaded, the figures stay unknown.
 - **Fewer warnings.** The log only says that a sensor has no suitable unit if the sensor really shows a number.
 
 ## 1.20.1

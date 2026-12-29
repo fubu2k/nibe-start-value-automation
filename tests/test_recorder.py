@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from unittest.mock import patch
 
 from freezegun.api import FrozenDateTimeFactory
 import pytest
@@ -10,10 +11,13 @@ from pytest_homeassistant.common import MockConfigEntry
 from pytest_homeassistant.components.recorder.common import (
     async_wait_recording_done,
 )
+from sqlalchemy.exc import OperationalError
 
 from homeassistant.components.recorder import Recorder
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
+
+from custom_components.nibe_gm.coordinator import NibeGmCoordinator
 
 from .conftest import HeatPump
 from .test_efficiency import ADD_HEAT, HEAT, METER, POWER
@@ -53,6 +57,17 @@ KWH = {"unit_of_measurement": "kWh"}
 KW = {"unit_of_measurement": "kW"}
 
 
+def late_figures(coordinator: NibeGmCoordinator) -> tuple[float | None, ...]:
+    """Return the figures that need electricity, heat or additional heat."""
+    data = coordinator.data
+    return (
+        data.energy_today,
+        data.cop_today,
+        data.add_heat_today,
+        data.add_heat_energy_today,
+    )
+
+
 @pytest.mark.parametrize("late", [None, "unavailable", "unknown"])
 async def test_sources_that_are_late_after_a_restart(
     recorder_mock: Recorder,
@@ -86,6 +101,8 @@ async def test_sources_that_are_late_after_a_restart(
     coordinator = entry.runtime_data
     assert coordinator.data.cop_today is None
     assert coordinator.data.add_heat_today is None
+    shown: list[tuple[float | None, ...]] = []
+    coordinator.async_add_listener(lambda: shown.append(late_figures(coordinator)))
 
     freezer.tick(60)
     pump.poll()
@@ -95,11 +112,9 @@ async def test_sources_that_are_late_after_a_restart(
     await async_wait_recording_done(hass)
     coordinator._async_tick(now)
     await hass.async_block_till_done(wait_background_tasks=True)
-    data = coordinator.data
-    assert data.energy_today == 4
-    assert data.cop_today == 3.0
-    assert data.add_heat_today == 2.0
-    assert data.add_heat_energy_today == 4.0
+    # Never a 0 or a part in between: the statistics would count twice.
+    assert set(shown) == {(None,) * 4, (4.0, 3.0, 2.0, 4.0)}
+    assert late_figures(coordinator) == (4.0, 3.0, 2.0, 4.0)
     assert coordinator._monitor.energy_kind == "energy"
     assert coordinator._zones.energy_kind == "energy"
     assert "has no energy or power unit" not in caplog.text
@@ -129,4 +144,42 @@ async def test_late_source_without_recorder(
     assert coordinator.energy_kind == "power"
     assert coordinator.value("energy") == 1.0
     assert caplog.text.count("has no energy or power unit") == 1
+    assert not pump.writes
+
+
+async def test_late_sources_are_tried_again(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    freezer: FrozenDateTimeFactory,
+    entry: MockConfigEntry,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """An error of the database is reported once, and the next minute tries again."""
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "energy": POWER, "add_heat": ADD_HEAT}
+    )
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator = entry.runtime_data
+    hass.states.async_set(POWER, "1", KW)
+    hass.states.async_set(ADD_HEAT, "3", KW)
+
+    async def minute() -> None:
+        freezer.tick(60)
+        pump.poll()
+        coordinator._async_tick(dt_util.utcnow())
+        await hass.async_block_till_done(wait_background_tasks=True)
+
+    error = OperationalError("select", {}, Exception("locked"))
+    with patch.object(NibeGmCoordinator, "_async_recorded", side_effect=error):
+        await minute()
+        await minute()
+    assert late_figures(coordinator) == (None,) * 4
+    assert caplog.text.count("Could not read the recorded values") == 1
+
+    await minute()
+    assert coordinator.value("energy") == 1.0
+    for _ in range(60):
+        await minute()
+    assert late_figures(coordinator) == (1.0, None, 1.0, 3.0)
     assert not pump.writes

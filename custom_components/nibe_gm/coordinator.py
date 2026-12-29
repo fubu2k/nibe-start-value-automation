@@ -204,7 +204,7 @@ class NibeGmCoordinator(MessagesCoordinator):
             )
 
         await self._async_setup_notifications()
-        self._learn_units()
+        self._use_units(self._new_units())
 
         for key, (target, keep) in self._histories.items():
             for state in await self._async_recorded(key, keep):
@@ -572,13 +572,12 @@ class NibeGmCoordinator(MessagesCoordinator):
 
     @callback
     def _async_follow_units(self) -> None:
-        """Use sources that were not ready when Home Assistant started."""
-        if not (learned := self._learn_units()):
+        """Look for sources that were not ready when Home Assistant started."""
+        if self._late_loading or not (factors := self._new_units()):
             return
-        self._zones.energy_kind = self.energy_kind
-        self._monitor.energy_kind = self.energy_kind
+        self._late_loading = True
         self.config_entry.async_create_background_task(
-            self.hass, self._async_fill_histories(learned), f"{DOMAIN} histories"
+            self.hass, self._async_add_late_sources(factors), f"{DOMAIN} late sources"
         )
 
     @callback
