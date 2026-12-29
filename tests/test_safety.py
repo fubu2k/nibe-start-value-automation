@@ -241,6 +241,35 @@ async def test_change_log(
     assert change["forecast"] is False
 
 
+@pytest.mark.parametrize(
+    ("priorities", "charges"),
+    [
+        # An outage during a charge: still the same charge
+        ([30, 20, 20, None, None, 20, 20], 1),
+        # The charge began during the outage
+        ([30, 30, None, 20, 20], 1),
+        # The charge ended during the outage, a new one follows later
+        ([30, 20, None, 30, 20], 2),
+        # A real break between two charges, without an outage
+        ([30, 20, 10, 20], 2),
+        # Unknown since the start: nobody knows when this charge began
+        ([None, None, 20, 20], 0),
+    ],
+)
+def test_hot_water_charges_with_outage(
+    priorities: list[int | None], charges: int
+) -> None:
+    """A charge that goes on after an outage counts only once."""
+    monitor = Monitor()
+    start = datetime(2026, 12, 1, 6, tzinfo=UTC)
+    # The first tick only sets the time.
+    for minute, priority in enumerate([priorities[0], *priorities]):
+        now = start + timedelta(minutes=minute)
+        frequency = None if priority is None else 40
+        monitor.tick(now, now, {"priority": priority, "frequency": frequency}, 55.0)
+    assert monitor.days["2026-12-01"].get("hw_charges") == charges
+
+
 def test_monitor_days_and_months() -> None:
     """Degree days, performance per mode and band, spread and hot water."""
     monitor = Monitor(energy_kind="energy")

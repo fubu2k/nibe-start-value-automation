@@ -432,6 +432,16 @@ class Monitor:
             day.add("hw_energy", energy)
         if mode == COOLING and energy is not None:
             day.add("cool_energy", energy)
+        self._add_charge(day, readings, mode)
+
+    def _add_charge(
+        self, day: Day, readings: dict[str, float | None], mode: str
+    ) -> None:
+        """Count a hot water charge when it begins."""
+        if readings.get(CONF_PRIORITY) is None and mode != COOLING:
+            # During an outage the mode is unknown. The last known one stays, so
+            # that a charge that goes on afterwards is not counted twice.
+            return
         if mode == HOT_WATER and self.last_mode not in (HOT_WATER, None):
             day.add("hw_charges", 1)
         self.last_mode = mode
