@@ -212,8 +212,7 @@ class NibeGmCoordinator(MessagesCoordinator):
         self._use_units(self._new_units())
 
         for key, (target, keep) in self._histories.items():
-            for state in await self._async_recorded(key, keep):
-                target.add(state.last_updated, self._reading(key, state))
+            self._fill(key, target, await self._async_recorded(key, keep))
         if stored is None or self._tracker.classified_since is None:
             # Data of version 1.4 and older has no kinds for recorded starts.
             await self._async_seed_tracker()
@@ -319,6 +318,12 @@ class NibeGmCoordinator(MessagesCoordinator):
         """Take over stored data. Damaged parts never lead to a write."""
         self._restore_control(stored)
         self._restore_lock_timer(stored)
+        self._down_since = self._restore_part(
+            # This key is missing in data stored before version 1.21.
+            stored.get("saved"),
+            self._stopped_at,
+            lambda: None,
+        )
         # Without a tracker, the starts are counted again from the recorder.
         if "tracker" in stored:
             self._tracker = self._restore_part(
@@ -355,6 +360,14 @@ class NibeGmCoordinator(MessagesCoordinator):
             self._season = CoolingSeason.from_dict(cooling.get("season"))
             self.view = valid_view(cooling.get("view"))
             self._schedule = CoolingSchedule.from_dict(cooling.get("schedule"))
+
+    @staticmethod
+    def _stopped_at(saved: Any) -> datetime | None:
+        """Return when the data was saved last, if that is longer ago."""
+        if saved is None:
+            return None
+        moment = stored_time(saved)
+        return moment if dt_util.utcnow() - moment > GAP_AFTER else None
 
     @staticmethod
     def _restore_part[T](
@@ -456,6 +469,7 @@ class NibeGmCoordinator(MessagesCoordinator):
             "last_result": self.last_result,
             "tracker": self._tracker.as_dict(),
             "settling": self._settling.as_dict(),
+            "saved": dt_util.utcnow().isoformat(),
             "comparison": self._comparison.as_dict() if self._comparison else {},
             "compared": self._compared.as_dict() if self._compared else {},
             "alerts": self._alerts_as_dict(),
@@ -919,6 +933,10 @@ class NibeGmCoordinator(MessagesCoordinator):
             return round(day.get(key) / day.get(f"{key}_s"), 1)
 
         hw_energy = day.get("hw_energy") if day else None
+        if day is not None and energy is not None:
+            # The day can know more than the readings since midnight: electricity
+            # of an outage is added to it afterwards.
+            energy = max(energy, day.get("energy"))
         share = (
             round(hw_energy / energy, 2)
             if hw_energy is not None and energy and energy >= 1

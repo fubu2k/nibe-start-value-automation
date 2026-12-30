@@ -386,11 +386,15 @@ def _view_selection(entity: str | None, t: Texts) -> Card | None:
                 "Auto wählt in der Kühlsaison Kühlen, sonst Heizen. Der Sensor "
                 "„Kühl-Ansicht aktiv“ zeigt, was gerade gilt. Davon hängt ab, welche "
                 "Grafiken die Seite „Verlauf“ zeigt und ob die Übersicht Werte zur "
-                "Kühlung hat. Die Auswahl ändert nichts an der Wärmepumpe.",
+                "Kühlung hat. Auch der Block „Kühlung“ auf der Seite „Details“ "
+                "erscheint nur in der Kühl-Ansicht. Die Auswahl ändert nichts an "
+                "der Wärmepumpe.",
                 "Auto picks cooling in the cooling season, otherwise heating. The "
                 "sensor “Cooling view active” shows what applies right now. It decides "
                 "which charts the page “History” shows and whether the overview has "
-                "figures for cooling. The selection changes nothing on the heat pump.",
+                "figures for cooling. The topic “Cooling” on the page “Details” "
+                "also only appears in the cooling view. The selection changes "
+                "nothing on the heat pump.",
             )
         ),
     )

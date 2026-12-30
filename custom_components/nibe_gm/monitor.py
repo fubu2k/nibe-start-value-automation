@@ -167,6 +167,22 @@ def _ratio(part: float, whole: float, digits: int = 1) -> float | None:
     return round(part / whole, digits) if whole > 0 else None
 
 
+@dataclass(frozen=True, slots=True)
+class MeterStep:
+    """Electricity between two readings of a meter."""
+
+    energy: float | None = None
+    # Time between the two readings
+    seconds: float = 0.0
+    # What the heat pump did at the reading before
+    before: str | None = None
+
+    @property
+    def missed(self) -> bool:
+        """Return whether the step covers more than the time between two looks."""
+        return self.seconds > MAX_GAP.total_seconds()
+
+
 @dataclass(slots=True)
 class Day:
     """Sums of one local day."""
@@ -371,11 +387,15 @@ class Monitor:
         counted as before version 1.17.
         """
         previous, self.last_tick = self.last_tick, now
-        energy, missed, before = self._energy_step(now, readings)
+        mode = mode_of(readings.get(CONF_PRIORITY))
+        if cooling is not None and cooling.active:
+            mode = COOLING
+        step = self._energy_step(now, mode, readings)
+        energy = step.energy
         gap = previous is None or not timedelta(0) < now - previous <= MAX_GAP
-        if missed or gap:
-            # Not the electricity of this minute, so it gets no time and no mode.
-            self._add_missed(local, energy, before=before)
+        if step.missed or gap:
+            # Not the electricity of this minute, so it gets no mode of its own.
+            self._add_missed(local, step)
             energy = None
         cold = self._cold_step(cooling)
         if previous is None or gap:
@@ -387,9 +407,6 @@ class Monitor:
             return
         seconds = (now - previous).total_seconds()
         day = self.days.setdefault(local.date().isoformat(), Day())
-        mode = mode_of(readings.get(CONF_PRIORITY))
-        if cooling is not None and cooling.active:
-            mode = COOLING
         frequency = readings.get(CONF_FREQUENCY)
         running = frequency is not None and frequency > 0
         if self.energy_kind == "power":
@@ -712,31 +729,31 @@ class Monitor:
         return total
 
     def _energy_step(
-        self, now: datetime, readings: dict[str, float | None]
-    ) -> tuple[float | None, bool, str | None]:
+        self, now: datetime, mode: str, readings: dict[str, float | None]
+    ) -> MeterStep:
         """Return the electricity since the last reading of a meter in kWh.
 
         The last reading stays during an outage and a restart. So what the heat
-        pump used in between is not lost, unless that was too long ago. The second
-        value is True if the step covers such a gap, the third is what the heat
-        pump did at the reading before.
+        pump used in between is not lost, unless that was too long ago.
         """
         meter = readings.get(CONF_ENERGY) if self.energy_kind == "energy" else None
         if meter is None:
-            return None, False, None
+            return MeterStep()
         previous, self.last_energy = self.last_energy, meter
         since, self.last_energy_at = self.last_energy_at, now
-        mode = mode_of(readings.get(CONF_PRIORITY))
         before, self.last_energy_mode = self.last_energy_mode, mode
         if (
             previous is None
             or since is None
             or not (timedelta(0) < now - since <= MISSED_ENERGY_GAP)
         ):
-            return None, False, None
+            return MeterStep()
         step = meter - previous
-        missed = now - since > MAX_GAP
-        return (step if 0 <= step <= MAX_ENERGY_STEP else None), missed, before
+        return MeterStep(
+            step if 0 <= step <= MAX_ENERGY_STEP else None,
+            (now - since).total_seconds(),
+            before,
+        )
 
     def set_energy_source(self, source: str | None) -> None:
         """Forget the last reading of the meter if another meter was chosen.
@@ -747,20 +764,28 @@ class Monitor:
             self.last_energy = self.last_energy_at = self.last_energy_mode = None
             self.energy_source = source
 
-    def _add_missed(
-        self, local: datetime, energy: float | None, *, before: str | None
-    ) -> None:
-        """Add the electricity of an outage or a restart to the day.
+    def _add_missed(self, local: datetime, step: MeterStep) -> None:
+        """Add the electricity of an outage or a restart, with its time.
 
-        It counts as hot water if the heat pump made hot water at the reading of
-        the meter before and at this one.
+        It counts as hot water or cooling if the heat pump did that at the reading
+        of the meter before and at this one. A gap over midnight is shared between
+        the two days by its time.
         """
-        if energy is None:
+        if step.energy is None or step.seconds <= 0:
             return
-        day = self.days.setdefault(local.date().isoformat(), Day())
-        day.add("energy", energy)
-        if HOT_WATER == before == self.last_energy_mode:
-            day.add("hw_energy", energy)
+        midnight = local.replace(hour=0, minute=0, second=0, microsecond=0)
+        today = min((local - midnight).total_seconds(), step.seconds) / step.seconds
+        kind = step.before if step.before == self.last_energy_mode else None
+        extra = {HOT_WATER: "hw_energy", COOLING: "cool_energy"}.get(kind or "")
+        yesterday = (midnight - timedelta(hours=12)).date()
+        for date_, share in ((local.date(), today), (yesterday, 1 - today)):
+            if share <= 0:
+                continue
+            day = self.days.setdefault(date_.isoformat(), Day())
+            day.add("energy", step.energy * share)
+            day.add("energy_s", step.seconds * share)
+            if extra is not None:
+                day.add(extra, step.energy * share)
 
     def defrost(
         self,

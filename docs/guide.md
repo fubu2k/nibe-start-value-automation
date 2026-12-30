@@ -42,6 +42,9 @@ More details:
 
 - The lock time is saved **before** writing. Even a crash does not cause a second write.
 - The supply temperature (the water that flows to the heating) may be at most 5 K (degrees) away from its target while the compressor runs. The 6-hour average has to be less than 6 K away from the NIBE average. Otherwise nothing is written.
+- The lock is saved before the write, and that takes a moment. **Right before the command, all checks run once more.** If a defrost or hot water has begun in between, nothing is sent and nothing is counted.
+- Readings are old if the heat pump has reported nothing for 30 minutes. Only sources of the same integration as the start value count for this. An outdoor sensor of another integration cannot hide a stuck myUplink.
+- Temperatures that Home Assistant reports in °F are converted to °C.
 - The 6-hour average needs at least **3 hours of real readings**. After a longer outage, nothing is written.
 - It only writes values that the heat pump allows (minimum and maximum of the number entity).
 - *Check now* runs **all** checks. This is different from running the actions of an automation by hand.
@@ -94,7 +97,7 @@ A run goes from a cold start to the next cold start, without the time in which t
 - **Heating:** the degree minutes reached the start value. Only these runs depend on the start value, so only they are rated.
 - **Hot water:** the tank was too cold. These runs are shown for information only.
 
-A run counts as hot water if the heat pump made hot water within 3 minutes after the start. myUplink often reports this a little late. A start is matched to a run if it was reported at most 10 minutes after the compressor began to turn. If readings are missing for more than 5 minutes during a run, its length is unknown and it is left out of the average. The same applies to a run that began during an outage or a restart of Home Assistant: it counts as a start, but nobody knows when it really began. The 3, 10 and 5 minutes are our own values. The name of each row says how many days the average is based on.
+A run counts as hot water if the heat pump made hot water within 3 minutes after the start. myUplink often reports this a little late. A start is matched to a run if it was reported at most 10 minutes after the compressor began to turn. If readings are missing for more than 5 minutes during a run, its length is unknown and it is left out of the average. That also applies while Home Assistant was off for more than 5 minutes. The same applies to a run that began during an outage or a restart of Home Assistant: it counts as a start, but nobody knows when it really began. The 3, 10 and 5 minutes are our own values. The name of each row says how many days the average is based on.
 
 You can change the guide values for the runtime, the minimum water flow, the limit between low and high output and the temperature above which defrosts are rare under *Configure → Dashboard, language and guide values*.
 
@@ -241,6 +244,8 @@ Comparisons that were started before version 1.21.0 keep their order and began w
 
 **It ends by itself** when both values have run for 7 days in the same temperature ranges, but not before each had one turn (two weeks). It ends after 8 weeks at the latest. After that, your normal start value applies again. If you change a start value or the second value, or choose *No comparison*, it ends right away. It makes no difference whether you change them with a slider or in the form.
 
+If it ends while the second value is set, that value still belongs to its zone. The automation then goes back to the normal value like from any stage, with the buffer and after the usual wait. A comparison that you end before its weeks began leaves no result.
+
 **What is compared:** only temperature ranges (3 degrees wide) in which both values ran for at least one day. Every range has the same weight for both values. The runtime per start is worked out the same way. Days from before the comparison count too.
 
 **What it costs:** at most one additional write per week and one at the end. The lock and all safety checks apply. If the weather changes to another zone, the start value of that zone applies as usual.
@@ -287,7 +292,7 @@ If you remove a source, the sensors that need it are removed with the next start
 - A good start value uses **less electricity**, keeps or improves the **performance factor**, keeps the **room temperature** and leaves the **additional heat at zero**. Fewer starts alone are not enough.
 - The performance factor is rough. The electricity includes fans and controls, and the heat output is an estimate by the heat pump. It is still good enough to compare start values with each other.
 - The electricity also includes hot water. In the fair comparison this evens out over several days.
-- **Electricity per month** comes from the long-term statistics of Home Assistant for your meter in kWh. It also covers the time before the integration was set up and includes heating, hot water and standstill. "Days" says how many days of the month the statistics know. It is read again once an hour. Without a meter in kWh, the table is left out.
+- **Electricity per month** comes from the long-term statistics of Home Assistant for your meter in kWh. It also covers the time before the integration was set up and includes everything the meter counts: heating, hot water, standstill and cooling. "Days" says how many days of the month the statistics know. It is read again once an hour. Without a meter in kWh, the table is left out.
 - In *Performance factor per month*, "total" also counts the electricity at standstill. That is why it can be lower than the values for heating and for hot water.
 
 ## Cooling (optional)
@@ -484,7 +489,7 @@ While *Cooling view active* is on:
 - **Overview:** the block *Cooling* appears with the main figures and their targets.
 - **History:** the four questions show their charts for cooling. Otherwise they show the charts for heating. Below them is the [recommended cooling schedule](#recommended-cooling-schedule).
 
-It switches at once, without reloading the page. If the sensor has no state, the charts for heating show. The page *Details* has the topic *Cooling* with every reading all year round. If you turn the sensor *Cooling view active* off, the charts for heating stay and the selection *View* disappears. If cooling is not evaluated, the dashboard looks exactly as in 1.16.0.
+It switches at once, without reloading the page. If the sensor has no state, the charts for heating show. The page *Details* shows the topic *Cooling* with every reading while the cooling view applies. If you turn the sensor *Cooling view active* off, the charts for heating stay and the selection *View* disappears. If cooling is not evaluated, the dashboard looks exactly as in 1.16.0.
 
 ![Charts for cooling with simulated values](cooling-history.png)
 
@@ -562,7 +567,7 @@ With the sensors BT6 (charging) and BT7 (top), the integration shows how often a
 
 - **Heating electricity per degree day:** Degree days measure how cold a month was (20 °C inside, heating below 15 °C outside, VDI 3807). Dividing the heating electricity by them makes months with different weather comparable. Lower is better. Only complete days count. The electricity for hot water is left out, because it hardly depends on the weather. In a well-insulated house it would otherwise make up a large part of the value. Everything the heat pump uses while it makes hot water counts as hot water, also the immersion heater. Standby electricity counts as heating. Your electricity meter should report a new value at least every 15 minutes, better every 5. The integration counts each step for what the heat pump is doing at that moment, so with a meter that only reports once an hour, part of the hot water can end up under heating. A sensor for the power in kW does not have this problem if it reports often. Until version 1.15.1, hot water was included, so the values were higher. Days from that time are corrected if a sensor for the compressor frequency was selected. Only hot water made by the immersion heater alone is still included for these days. Without a sensor for the frequency, they still include all hot water.
 - **Performance factor per month**, separate for heating and hot water, plus a table by outdoor temperature (in steps of 3 degrees). This is an **estimate to show trends**. Only the current month is rated, against earlier months in the same temperature range.
-- **Electricity during an outage:** if myUplink cannot be reached or Home Assistant restarts, the meter goes on counting. When it is back, the integration adds the difference to the day, but only up to 6 hours later. After that, nobody knows on which day the electricity was used. It counts as hot water if the heat pump made hot water before and after. It does not go into the performance factor, because the heat of that time is unknown. If you choose another meter, the count starts again with it. This needs a meter in kWh. The 6 hours are our own value.
+- **Electricity during an outage:** if myUplink cannot be reached or Home Assistant restarts, the meter goes on counting. When it is back, the integration adds the difference to the day, but only up to 6 hours later. After that, nobody knows on which day the electricity was used. It counts as hot water or cooling if the heat pump did that before and after. An outage over midnight is shared between the two days by its time. It does not go into the performance factor, because the heat of that time is unknown. If you choose another meter, the count starts again with it. This needs a meter in kWh. The 6 hours are our own value.
 - On its first start, the integration fills the tables with the last 10 days from the history. After that it keeps days for a little over a year and months for two years.
 
 ### Heating curve

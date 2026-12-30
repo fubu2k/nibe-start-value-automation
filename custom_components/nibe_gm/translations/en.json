@@ -75,7 +75,7 @@
       },
       "reconfigure": {
         "title": "Control entities",
-        "description": "Entities detected from myUplink are already filled in. These matching entities are still disabled. Enable them in myUplink first if they are missing here:\n\n{disabled}",
+        "description": "This shows what you have chosen so far. Empty fields stay empty. These matching entities are still disabled. Enable them in myUplink first if you want to choose them:\n\n{disabled}",
         "data": {
           "start_value": "Compressor start value (menu 4.9.3)",
           "heating_stop": "Stop heating",
@@ -103,7 +103,7 @@
       },
       "reconfigure_statistics": {
         "title": "Entities for statistics and dashboard",
-        "description": "All fields are optional. Whatever is missing does not show up on the dashboard.\n\nEntities detected from myUplink are already filled in. These matching entities are still disabled. Enable them in myUplink first if they are missing here:\n\n{disabled}",
+        "description": "All fields are optional. Whatever is missing does not show up on the dashboard.\n\nThis shows what you have chosen so far. Empty fields stay empty. These matching entities are still disabled. Enable them in myUplink first if you want to choose them:\n\n{disabled}",
         "data": {
           "degree_minutes": "Degree minutes",
           "frequency": "Current compressor frequency",

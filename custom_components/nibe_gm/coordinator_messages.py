@@ -153,7 +153,7 @@ class MessagesCoordinator(CoolingCoordinator):
                 # Only while the heat pump cools. A cold floor in winter is no
                 # risk, the air is dry then.
                 None
-                if cooling and margin is None
+                if self._cooling_unknown or (cooling and margin is None)
                 else cooling and margin is not None and margin < DEW_POINT_MARGIN,
                 self.texts("💧 Nibe: Taupunkt zu nah", "💧 Nibe: dew point too close"),
                 self.texts(
@@ -206,10 +206,10 @@ class MessagesCoordinator(CoolingCoordinator):
                 ),
             ),
             "add_heat": (
-                known(
-                    add_heat is not None and add_heat > ADD_HEAT_ON and not legionella,
-                    CONF_ADD_HEAT,
-                ),
+                # Priority and BT6 decide whether it is the legionella protection.
+                None
+                if self._unknown(CONF_ADD_HEAT, CONF_PRIORITY, CONF_HOT_WATER_CHARGING)
+                else add_heat is not None and add_heat > ADD_HEAT_ON and not legionella,
                 self.texts(
                     "⚠️ Nibe: Heizstab läuft", "⚠️ Nibe: additional heat is running"
                 ),

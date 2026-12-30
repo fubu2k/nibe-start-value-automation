@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import deque
-from collections.abc import Callable, Collection, Iterable, Iterator
+from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import StrEnum
@@ -342,6 +342,44 @@ def _within(
     )
 
 
+def _run_limits(
+    blocks: Sequence[tuple[datetime, datetime]],
+    starts: Iterable[tuple[datetime, int, StartKind | None]],
+    unseen: Collection[datetime],
+    waiting: Collection[datetime],
+) -> list[tuple[datetime, int, StartKind | None, bool]]:
+    """Return the starts that begin a run, with the moment the compressor started."""
+
+    def begin(moment: datetime) -> datetime:
+        """Return when the compressor really started.
+
+        A very short run can be over before its start is counted.
+        """
+        return next(
+            (
+                first
+                for first, last in reversed(blocks)
+                if first <= moment <= last + START_MODE_AFTER
+                and moment - first <= START_LATE
+            ),
+            moment,
+        )
+
+    limits: list[tuple[datetime, int, StartKind | None, bool]] = []
+    for moment, count, kind in starts:
+        if moment in waiting or kind in (
+            StartKind.AFTER_DEFROST,
+            StartKind.MODE_SWITCH,
+        ):
+            continue
+        began = begin(moment)
+        if limits and began <= limits[-1][0]:
+            # That block already belongs to the start before.
+            began = moment
+        limits.append((began, count, kind, moment in unseen))
+    return limits
+
+
 def split_runs(
     frequency: StepHistory,
     mode: StepHistory,
@@ -350,6 +388,7 @@ def split_runs(
     end: datetime,
     *,
     unseen: Collection[datetime] = (),
+    waiting: Collection[datetime] = (),
 ) -> RunSplit | None:
     """Sort the runs by what they began with. None before one full day.
 
@@ -357,6 +396,8 @@ def split_runs(
     compressor stood still. So a defrost does not end it. A run that is still
     going on, or whose beginning is unknown, has no length. "unseen" are starts
     that fell into an outage or a restart: nobody knows when they really began.
+    "waiting" are starts of a running compressor whose kind is not known yet. They
+    come from a defrost or a mode switch, so they do not end a run either.
     """
     known = [item for item in (frequency.first, mode.first) if item is not None]
     if len(known) < 2:
@@ -369,23 +410,9 @@ def split_runs(
     blocks = _joined((first, last) for first, last, value in segments if value > 0)
     covered = _joined((first, last) for first, last, _value in segments)
 
-    def begin(moment: datetime) -> datetime:
-        """Return when the compressor really started."""
-        return next(
-            (
-                first
-                for first, last in blocks
-                if first <= moment <= last and moment - first <= START_LATE
-            ),
-            moment,
-        )
-
-    limits = [
-        (begin(moment), count, kind, moment in unseen)
-        for moment, count, kind in starts
-        if moment >= start
-        and kind not in (StartKind.AFTER_DEFROST, StartKind.MODE_SWITCH)
-    ]
+    limits = _run_limits(
+        blocks, [item for item in starts if item[0] >= start], unseen, waiting
+    )
     counts = {MODE_HEATING: 0, MODE_HOT_WATER: 0}
     lengths: dict[int, list[float]] = {MODE_HEATING: [], MODE_HOT_WATER: []}
     for index, (moment, count, kind, late) in enumerate(limits):

@@ -136,8 +136,8 @@ def test_electricity_of_an_outage_is_added() -> None:
     assert round(day.get("energy"), 3) == 1.0
     # Hot water before and after, so it counts as hot water.
     assert round(day.get("hw_energy"), 3) == 1.0
-    # Only the electricity is added, not the time.
-    assert day.get("energy_s") == 60
+    # The time between the two readings of the meter is added with it.
+    assert day.get("energy_s") == 60 + 39 * 60
     tick(monitor, 41, reading(101.1, 20))
     assert round(day.get("energy"), 3) == 1.1
 

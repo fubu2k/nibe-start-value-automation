@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Sequence
 from datetime import datetime, timedelta
 from functools import partial
 import logging
@@ -161,6 +162,8 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
     _closed: bool = False
     # When the statistics about the electricity per month were last read
     _meter_read: datetime | None = None
+    # Since when Home Assistant was off before this start, None after a short stop
+    _down_since: datetime | None = None
 
     def __init__(self, hass: HomeAssistant, entry: NibeGmConfigEntry) -> None:
         """Initialize the coordinator."""
@@ -480,6 +483,8 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         # No "await" from here on, so nobody sees half of the values.
         self._late_failed = False
         self._use_units(units)
+        # The electricity per month could not be read without the unit.
+        self._meter_read = None
         self._zones.energy_kind = self.energy_kind
         self._monitor.energy_kind = self.energy_kind
         now = dt_util.utcnow()
@@ -491,6 +496,21 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
                 target.add(state.last_updated, self._reading(key, state))
             target.add(now, self.value(key))
         self.async_refresh_data()
+
+    def _fill(self, key: str, target: StepHistory, states: Sequence[State]) -> None:
+        """Fill a history from the recorder.
+
+        Nothing is recorded while Home Assistant is off. Without a mark, the last
+        reading before would count for all of that time.
+        """
+        down = self._down_since
+        for state in states:
+            if down is not None and state.last_updated > down:
+                target.add(down, None)
+                down = None
+            target.add(state.last_updated, self._reading(key, state))
+        if down is not None and states:
+            target.add(down, None)
 
     def _is_on(self, key: str) -> bool:
         """Return True if a binary source is on."""

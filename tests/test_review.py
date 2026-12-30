@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+import json
+from pathlib import Path
 
 from freezegun.api import FrozenDateTimeFactory
 import pytest
@@ -12,11 +14,19 @@ from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
+from custom_components.nibe_gm import const
 from custom_components.nibe_gm.compare import CompareZone, Comparison
 from custom_components.nibe_gm.const import STALE_AFTER
 from custom_components.nibe_gm.coordinator import NibeGmCoordinator
-from custom_components.nibe_gm.history import StepHistory
+from custom_components.nibe_gm.dashboard_texts import METER_MONTHS_TABLE
+from custom_components.nibe_gm.history import (
+    StartKind,
+    StepHistory,
+    split_runs,
+    stored_time,
+)
 from custom_components.nibe_gm.logic import CheckResult, compute_target
+from custom_components.nibe_gm.monitor import CoolingTick, Monitor
 
 from .conftest import ENTITIES, HeatPump
 from .test_control import press, setup, switch, value
@@ -164,3 +174,173 @@ def test_readings_count_again_after_a_clock_that_was_ahead() -> None:
     history.add(now, -11.0)
     history.add(now - timedelta(minutes=2), 3.0)
     assert history.last_valid(now) == -11.0
+
+
+def reading(meter: float | None, priority: int = 30) -> dict[str, float | None]:
+    """Return the readings of one look."""
+    return {"energy": meter, "priority": priority, "frequency": 40}
+
+
+def look(
+    monitor: Monitor,
+    minute: float,
+    readings: dict[str, float | None],
+    cooling: CoolingTick | None = None,
+) -> None:
+    """Let the monitor look at the readings. The day begins at 00:00 UTC."""
+    now = T0 + timedelta(minutes=minute)
+    monitor.tick(now, now, readings, 60.0, cooling=cooling)
+
+
+def test_outage_over_midnight_is_shared_between_the_days() -> None:
+    """Each day gets its part of the electricity and of the time."""
+    monitor = Monitor(energy_kind="energy")
+    look(monitor, -111, reading(100.0, 20))
+    look(monitor, -110, reading(100.1, 20))
+    # The meter is back at 01:30, after 200 minutes. 90 of them are today.
+    look(monitor, 90, reading(102.1, 20))
+    before, today = (monitor.days[key] for key in sorted(monitor.days))
+    assert today.get("energy") == pytest.approx(2.0 * 90 / 200)
+    assert today.get("hw_energy") == pytest.approx(2.0 * 90 / 200)
+    assert today.get("energy_s") == pytest.approx(90 * 60)
+    assert before.get("energy") == pytest.approx(0.1 + 2.0 * 110 / 200)
+    assert before.get("energy_s") == pytest.approx(60 + 110 * 60)
+    # So a whole day worked out from it does not count the outage twice.
+    assert today.get("hw_energy") <= today.get("energy")
+
+
+def test_outage_while_cooling_counts_as_cooling() -> None:
+    """Electricity for cooling is no heating electricity."""
+    cooling = CoolingTick(active=True, running=True)
+    monitor = Monitor(energy_kind="energy")
+    look(monitor, 0, reading(100.0, 10), cooling)
+    look(monitor, 1, reading(100.1, 10), cooling)
+    look(monitor, 61, reading(101.1, 10), cooling)
+    day = next(iter(monitor.days.values()))
+    assert day.get("cool_energy") == pytest.approx(1.1)
+    assert day.get("energy") == pytest.approx(1.1)
+
+
+def test_runs_with_starts_that_wait_or_come_late() -> None:
+    """Neither a start that waits for its kind nor a late one cuts a run."""
+
+    def history(*readings: tuple[float, float | None]) -> StepHistory:
+        result = StepHistory(timedelta(days=15))
+        for hours, item in readings:
+            result.add(T0 + timedelta(hours=hours), item)
+        return result
+
+    def at(hours: float) -> datetime:
+        return T0 + timedelta(hours=hours)
+
+    mode = history((0, 30))
+    # The compressor has been running for an hour when the counter moves.
+    frequency = history((0, 0), (6, 40), (8, 0))
+    starts = [(at(6), 1, StartKind.COLD), (at(7), 1, None)]
+    cut = split_runs(frequency, mode, starts, T0, at(24))
+    assert cut is not None
+    assert cut.heating.minutes == 60
+    whole = split_runs(frequency, mode, starts, T0, at(24), waiting=[at(7)])
+    assert whole is not None
+    assert whole.heating.minutes == 120
+    # A run of 4 minutes whose start is counted a minute after its end.
+    frequency = history((0, 0), (6, 40), (6 + 4 / 60, 0), (9, 40), (10, 0))
+    starts = [(at(6 + 5 / 60), 1, StartKind.COLD), (at(9), 1, StartKind.COLD)]
+    short = split_runs(frequency, mode, starts, T0, at(24))
+    assert short is not None
+    assert short.heating.minutes == round((4 + 60) / 2)
+    # Two starts never share the beginning of one block.
+    starts = [(at(6), 1, StartKind.COLD), (at(6 + 5 / 60), 1, StartKind.COLD)]
+    two = split_runs(frequency, mode, starts, T0, at(7))
+    assert two is None or two.heating.per_day >= 0
+
+
+async def test_readings_are_unknown_while_home_assistant_was_off(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """The last reading before a stop does not count for the time after it."""
+    await setup(hass, entry)
+    coordinator = entry.runtime_data
+    now = dt_util.utcnow()
+    assert coordinator._stopped_at(None) is None
+    assert coordinator._stopped_at((now - timedelta(minutes=2)).isoformat()) is None
+    down = now - timedelta(hours=3)
+    assert coordinator._stopped_at(down.isoformat()) == down
+    assert stored_time(coordinator._stored_data()["saved"]) == now
+    coordinator._down_since = down
+    states = [
+        State(ENTITIES["frequency"], "45", last_updated=now - timedelta(hours=4)),
+        State(ENTITIES["frequency"], "0", last_updated=now - timedelta(minutes=1)),
+    ]
+    target = StepHistory(timedelta(days=1))
+    coordinator._fill("frequency", target, states)
+    assert target.last_valid(down - timedelta(minutes=1)) == 45
+    running = [
+        (last - first) / timedelta(minutes=1)
+        for first, last, item in target.segments(now - timedelta(hours=5), now)
+        if item > 0
+    ]
+    # One hour until the stop, not four until the next reading.
+    assert running == [60]
+    # A stop after the last reading is marked too.
+    target = StepHistory(timedelta(days=1))
+    coordinator._fill("frequency", target, states[:1])
+    assert list(target.segments(down, now)) == []
+    # Damaged data is like no data.
+    coordinator._restore({**coordinator._stored_data(), "saved": 5})
+    assert coordinator._down_since is None
+
+
+async def test_messages_wait_while_a_source_says_nothing(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """Nobody knows then whether the heater helps the legionella protection."""
+    heater, charging = "sensor.wp_add_heat", "sensor.wp_bt6"
+    hass.states.async_set(heater, "3", {"unit_of_measurement": "kW"})
+    hass.states.async_set(charging, "58", {"unit_of_measurement": "°C"})
+    hass.config_entries.async_update_entry(
+        entry,
+        options={**entry.options, "add_heat": heater, "hot_water_charging": charging},
+    )
+    await setup(hass, entry)
+    coordinator = entry.runtime_data
+
+    def condition(name: str) -> bool | None:
+        return coordinator._alert_conditions(dt_util.utcnow())[name][0]
+
+    pump.set("priority", 30)
+    assert condition("add_heat") is True
+    pump.set("priority", 20)
+    assert condition("add_heat") is False
+    pump.set("priority", "unavailable")
+    assert condition("add_heat") is None
+    pump.set("priority", 20)
+    hass.states.async_set(charging, "unavailable")
+    assert condition("add_heat") is None
+    # The same for the dew point while nobody knows whether the heat pump cools.
+    assert condition("dew_point") is False
+    coordinator._cooling_unknown = True
+    assert condition("dew_point") is None
+
+
+async def test_small_things_from_the_review(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """Late units, a removed start counter and three texts."""
+    await setup(hass, entry)
+    coordinator = entry.runtime_data
+    coordinator._meter_read = dt_util.utcnow()
+    await coordinator._async_add_late_sources({})
+    assert coordinator._meter_read is None
+    # Without the start counter, runs are not sorted with old starts.
+    coordinator._tracker.classified_since = dt_util.utcnow() - timedelta(days=3)
+    del coordinator.entities["number_of_starts"]
+    assert coordinator._run_split(dt_util.utcnow()) is None
+    assert "alles, was der Zähler misst" in METER_MONTHS_TABLE
+    for language in ("de", "en"):
+        path = Path(const.__file__).parent / "translations" / f"{language}.json"
+        steps = json.loads(path.read_text(encoding="utf-8"))["config"]["step"]
+        for step in ("reconfigure", "reconfigure_statistics"):
+            text = steps[step]["description"]
+            assert "schon eingetragen" not in text
+            assert "already filled in" not in text
