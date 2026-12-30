@@ -158,6 +158,22 @@ def test_electricity_of_an_outage_while_home_assistant_runs() -> None:
     assert all(electricity < 1 for _heat, electricity in monitor.cop.values())
 
 
+def test_only_the_meter_is_gone() -> None:
+    """The mode at the last reading of the meter counts, not the one a minute ago."""
+    monitor = Monitor(energy_kind="energy")
+    tick(monitor, 0, reading(100.0))
+    tick(monitor, 1, reading(100.1))
+    for minute in range(2, 175):
+        tick(monitor, minute, reading(None))
+    # Hot water begins five minutes before the meter is back.
+    for minute in range(175, 180):
+        tick(monitor, minute, reading(None, 20))
+    tick(monitor, 180, reading(106.0, 20))
+    day = next(iter(monitor.days.values()))
+    assert round(day.get("energy"), 3) == 6.0
+    assert day.get("hw_energy") == 0
+
+
 def test_another_meter_starts_again() -> None:
     """The difference between two meters is no electricity."""
     monitor = Monitor(energy_kind="energy")
@@ -206,7 +222,7 @@ def test_electricity_of_a_restart_is_added() -> None:
     # Damaged or old data starts without a last reading.
     for meter in (None, "x", [1], ["x", "y"], [100.0, "2026-12-01T08:00:00"]):
         assert Monitor.from_dict({**stored, "last_energy": meter}).last_energy is None
-    assert Monitor.from_dict({**stored, "last_mode": 5}).last_mode is None
+    assert Monitor.from_dict({**stored, "last_mode": 5}).last_energy_mode is None
 
 
 async def test_entities_of_removed_sources_are_removed(

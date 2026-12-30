@@ -337,6 +337,8 @@ class Monitor:
     last_energy_at: datetime | None = None
     # Entity of the meter that the last reading belongs to
     energy_source: str | None = None
+    # What the heat pump did at the last reading of the meter
+    last_energy_mode: str | None = None
     energy_kind: str | None = None
     # Since when the compressor heats without a break, None if it does not
     heating_since: datetime | None = None
@@ -369,11 +371,11 @@ class Monitor:
         counted as before version 1.17.
         """
         previous, self.last_tick = self.last_tick, now
-        energy, missed = self._energy_step(now, readings)
+        energy, missed, before = self._energy_step(now, readings)
         gap = previous is None or not timedelta(0) < now - previous <= MAX_GAP
         if missed or gap:
             # Not the electricity of this minute, so it gets no time and no mode.
-            self._add_missed(local, energy, readings)
+            self._add_missed(local, energy, before=before)
             energy = None
         cold = self._cold_step(cooling)
         if previous is None or gap:
@@ -711,26 +713,30 @@ class Monitor:
 
     def _energy_step(
         self, now: datetime, readings: dict[str, float | None]
-    ) -> tuple[float | None, bool]:
+    ) -> tuple[float | None, bool, str | None]:
         """Return the electricity since the last reading of a meter in kWh.
 
         The last reading stays during an outage and a restart. So what the heat
         pump used in between is not lost, unless that was too long ago. The second
-        value is True if the step covers such a gap.
+        value is True if the step covers such a gap, the third is what the heat
+        pump did at the reading before.
         """
         meter = readings.get(CONF_ENERGY) if self.energy_kind == "energy" else None
         if meter is None:
-            return None, False
+            return None, False, None
         previous, self.last_energy = self.last_energy, meter
         since, self.last_energy_at = self.last_energy_at, now
+        mode = mode_of(readings.get(CONF_PRIORITY))
+        before, self.last_energy_mode = self.last_energy_mode, mode
         if (
             previous is None
             or since is None
             or not (timedelta(0) < now - since <= MISSED_ENERGY_GAP)
         ):
-            return None, False
+            return None, False, None
         step = meter - previous
-        return (step if 0 <= step <= MAX_ENERGY_STEP else None), now - since > MAX_GAP
+        missed = now - since > MAX_GAP
+        return (step if 0 <= step <= MAX_ENERGY_STEP else None), missed, before
 
     def set_energy_source(self, source: str | None) -> None:
         """Forget the last reading of the meter if another meter was chosen.
@@ -738,21 +744,22 @@ class Monitor:
         Otherwise the difference between two meters would count as electricity.
         """
         if source != self.energy_source:
-            self.last_energy = self.last_energy_at = None
+            self.last_energy = self.last_energy_at = self.last_energy_mode = None
             self.energy_source = source
 
     def _add_missed(
-        self, local: datetime, energy: float | None, readings: dict[str, float | None]
+        self, local: datetime, energy: float | None, *, before: str | None
     ) -> None:
         """Add the electricity of an outage or a restart to the day.
 
-        It counts as hot water if the heat pump made hot water before and after.
+        It counts as hot water if the heat pump made hot water at the reading of
+        the meter before and at this one.
         """
         if energy is None:
             return
         day = self.days.setdefault(local.date().isoformat(), Day())
         day.add("energy", energy)
-        if HOT_WATER == self.last_mode == mode_of(readings.get(CONF_PRIORITY)):
+        if HOT_WATER == before == self.last_energy_mode:
             day.add("hw_energy", energy)
 
     def defrost(
@@ -1042,7 +1049,7 @@ class Monitor:
                 else None
             ),
             "energy_source": self.energy_source,
-            "last_mode": self.last_mode,
+            "last_mode": self.last_energy_mode,
         }
 
     @classmethod
@@ -1082,7 +1089,7 @@ def _restore_meter(meter: Any, mode: Any) -> dict[str, Any]:
     """Return the last reading of the meter and the mode, if they are usable."""
     result: dict[str, Any] = {}
     if mode in (HEATING, HOT_WATER, IDLE, COOLING):
-        result["last_mode"] = mode
+        result["last_energy_mode"] = mode
     try:
         value, moment = meter
         result |= {
