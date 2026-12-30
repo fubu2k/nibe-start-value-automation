@@ -27,6 +27,7 @@ from .cooling_hints import (
 from .cooling_schedule import ScheduleView
 from .history import (
     CompressorDay,
+    RunSplit,
 )
 from .logic import (
     CheckResult,
@@ -79,6 +80,7 @@ class Monitoring:
     defrost_interval: float | None = None
     defrost_bands: list[dict[str, Any]] = field(default_factory=list)
     months: list[dict[str, Any]] = field(default_factory=list)
+    meter_months: list[dict[str, Any]] = field(default_factory=list)
     cop_bands: list[dict[str, Any]] = field(default_factory=list)
     cop_month: float | None = None
     cop_earlier: float | None = None
@@ -134,6 +136,8 @@ class NibeGmData:
     # Average length of a run: compressor runtime per cold start, in minutes
     runtime_per_start: float | None
     runtime_per_start_today: float | None
+    # The same, sorted by what a run began with
+    run_split: RunSplit | None
     pause: str
     paused_until: datetime | None
     forecast: float | None

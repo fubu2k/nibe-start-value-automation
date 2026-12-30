@@ -31,6 +31,7 @@ from homeassistant.helpers.selector import (
 )
 
 from .const import (
+    ADD_HEAT_DIFF_RANGE,
     ALERTS,
     CONF_ADD_HEAT,
     CONF_ADD_HEAT_DIFF,
@@ -223,7 +224,9 @@ EXTRAS_SCHEMA = vol.Schema(
 )
 MONITORING_SCHEMA = vol.Schema(
     {
-        vol.Required(CONF_ADD_HEAT_DIFF): _number(100, 3000, 10, UNIT_DEGREE_MINUTES),
+        vol.Required(CONF_ADD_HEAT_DIFF): _number(
+            *ADD_HEAT_DIFF_RANGE, UNIT_DEGREE_MINUTES
+        ),
         vol.Required(CONF_ROOM_TARGET): _number(*ROOM_TARGET_RANGE, "°C"),
         vol.Required(CONF_REFERENCE_ROOM_TARGET): _number(*ROOM_TARGET_RANGE, "°C"),
         vol.Required(CONF_HOT_WATER_MIN): _number(30, 55, 1, "°C"),
@@ -387,13 +390,19 @@ class NibeGmConfigFlow(ConfigFlow, domain=DOMAIN):
         schema: vol.Schema,
         values: Mapping[str, Any],
         errors: dict[str, str] | None = None,
+        *,
+        suggest: bool = True,
     ) -> ConfigFlowResult:
-        """Show an entity form, prefilled with detected entities."""
+        """Show an entity form, prefilled with detected entities.
+
+        Without "suggest", only the given values are filled in. A field that the
+        user cleared earlier then stays empty.
+        """
         found, disabled = async_detect_entities(self.hass)
         return self.async_show_form(
             step_id=step_id,
             data_schema=self.add_suggested_values_to_schema(
-                schema, {**found, **values}
+                schema, {**found, **values} if suggest else values
             ),
             errors=errors,
             description_placeholders={
@@ -494,6 +503,7 @@ class NibeGmConfigFlow(ConfigFlow, domain=DOMAIN):
             REQUIRED_SCHEMA,
             user_input or self._get_reconfigure_entry().data,
             errors,
+            suggest=False,
         )
 
     async def async_step_reconfigure_statistics(
@@ -517,6 +527,7 @@ class NibeGmConfigFlow(ConfigFlow, domain=DOMAIN):
             OPTIONAL_SCHEMA,
             user_input or entry.data,
             errors,
+            suggest=False,
         )
 
 

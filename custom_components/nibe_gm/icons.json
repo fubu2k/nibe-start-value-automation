@@ -237,6 +237,12 @@
       },
       "hot_water_soon_today": {
         "default": "mdi:water-sync"
+      },
+      "runtime_heating": {
+        "default": "mdi:timer-outline"
+      },
+      "runtime_hot_water": {
+        "default": "mdi:timer-outline"
       }
     },
     "switch": {

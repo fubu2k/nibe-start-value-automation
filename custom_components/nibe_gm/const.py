@@ -235,6 +235,10 @@ COOLING_PARAMETER_IDS: Final[dict[str, str]] = {
     CONF_COOLING_OFFSET: "48739",
     CONF_COOLING_SWITCH_TIME: "47335",
 }
+# Start difference of the additional heat (menu 4.9.3). If the entity is turned on
+# in myUplink, its value counts instead of the setting. It is only read.
+ADD_HEAT_DIFF_PARAMETER_ID: Final = "48072"
+ADD_HEAT_DIFF_RANGE: Final = (100, 3000, 10)
 # "Cooling permitted". It is unclear what it shows, so it is no source and no
 # condition. It only appears in the diagnostics.
 COOLING_PERMITTED_PARAMETER_ID: Final = "48241"
@@ -379,6 +383,13 @@ READING_LIMITS: Final[dict[str, tuple[float, float]]] = {
     CONF_COOLING_SUPPLY_CALC: _TEMPERATURE_LIMITS,
     CONF_DEW_ROOM: _TEMPERATURE_LIMITS,
 }
+# Temperatures that are converted if Home Assistant reports them in °F. The room
+# for the dew point is converted where it is read.
+FAHRENHEIT_KEYS: Final = frozenset(
+    key
+    for key, limits in READING_LIMITS.items()
+    if limits is _TEMPERATURE_LIMITS and key != CONF_DEW_ROOM
+)
 # For every other source, for example counters
 DEFAULT_READING_LIMITS: Final = (-1e9, 1e9)
 # Energy and power have many units, so these apply after the conversion.
@@ -407,6 +418,8 @@ REFERENCE_ROOM_COVERAGE: Final = timedelta(hours=12)
 STARTS_WINDOW: Final = timedelta(days=14)
 # Runtimes per start need the compressor frequency of the whole window.
 RUNTIME_KEEP: Final = timedelta(days=15)
+# Times in which Home Assistant was off that are remembered at most
+DOWNTIMES_MAX: Final = 50
 UPDATE_INTERVAL: Final = timedelta(minutes=1)
 # Rarely used entities. New setups create them turned off. Existing ones keep
 # theirs, and everybody can turn them on under "Devices & services".
@@ -441,6 +454,9 @@ FREQUENCY_PEAK: Final = 50.0
 FREQUENCY_VERY_HIGH: Final = 75.0
 
 ZONES_BACKFILL: Final = timedelta(days=10)
+# The electricity per month comes from the long-term statistics of Home Assistant.
+METER_MONTHS: Final = 13
+METER_REFRESH: Final = timedelta(hours=1)
 ZONES_SAVE_INTERVAL: Final = timedelta(minutes=15)
 # Everything the evaluation per start value needs
 ZONE_KEYS: Final = (

@@ -181,7 +181,11 @@ class ZoneEvaluation:
         ):
             self.pending.clear()
             return
-        if previous is None or not timedelta(0) < now - previous <= MAX_GAP:
+        if previous is None:
+            # Right after a start of Home Assistant. A start of the compressor that
+            # was found just now still counts.
+            return
+        if not timedelta(0) < now - previous <= MAX_GAP:
             self.pending.clear()
             return
 

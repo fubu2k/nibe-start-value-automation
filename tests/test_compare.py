@@ -6,6 +6,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from itertools import pairwise
 from typing import Any
+from unittest.mock import PropertyMock, patch
 
 from freezegun.api import FrozenDateTimeFactory
 import pytest
@@ -81,10 +82,10 @@ def test_second_value_has_to_fit(zone: CompareZone, second: int, result: bool) -
 
 
 def test_values_take_turns() -> None:
-    """The second value goes first, one week each."""
+    """The normal value goes first, one week each."""
     item = Comparison(CompareZone.MILD, -300, -250, T0)
     values = [item.value(T0 + PHASE * week) for week in range(4)]
-    assert values == [-250, -300, -250, -300]
+    assert values == [-300, -250, -300, -250]
     # Also if nobody ended it in time, for example while Home Assistant was off
     assert item.value(T0 + PHASE * 8) == -300
     assert not item.over(T0 + PHASE * 7, None)
@@ -94,11 +95,49 @@ def test_values_take_turns() -> None:
     assert item.over(T0 + PHASE * 2, enough)
     assert item.plausible(T0)
     assert not item.plausible(T0 - timedelta(days=1))
-    assert item.value(T0 - timedelta(hours=1)) == -250
+    assert item.value(T0 - timedelta(hours=1)) == -300
     assert item.next_change(T0 + timedelta(days=8)) == T0 + PHASE * 2
     assert item.latest_end == T0 + timedelta(weeks=8)
     assert Comparison.from_dict(item.as_dict()) == item
     assert Comparison.from_dict({}) is None
+
+
+def test_running_comparison_keeps_its_order_after_the_update() -> None:
+    """Up to version 1.20 the second value went first."""
+    stored = Comparison(CompareZone.MILD, -300, -250, T0).as_dict()
+    del stored["second_first"]
+    old = Comparison.from_dict(stored)
+    assert old is not None
+    assert [old.value(T0 + PHASE * week) for week in (0, 1, 8)] == [-250, -300, -300]
+    assert Comparison.from_dict(old.as_dict()) == old
+
+
+def test_stored_start_values() -> None:
+    """The start values of the beginning are kept, old data has none."""
+    item = Comparison(CompareZone.MILD, -300, -250, None, stages=(-300, -220, -150))
+    assert Comparison.from_dict(item.as_dict()) == item
+    old = {key: part for key, part in item.as_dict().items() if key != "stages"}
+    restored = Comparison.from_dict(old)
+    assert restored is not None
+    assert restored.stages is None
+    for damaged in ([-300, -220], [-300, -220, 5], "abc"):
+        with pytest.raises((TypeError, ValueError)):
+            Comparison.from_dict({**item.as_dict(), "stages": damaged})
+
+
+def test_waiting_for_the_weather() -> None:
+    """Without a beginning, the normal value stays and no week passes."""
+    item = Comparison(CompareZone.TRANSITION, -220, -290, None)
+    assert item.value(T0) == -220
+    assert item.next_change(T0) is None
+    assert item.latest_end is None
+    assert item.plausible(T0)
+    assert not item.over(T0, CompareResult({}, {}, ENOUGH_DAYS))
+    assert Comparison.from_dict(item.as_dict()) == item
+    text = describe(item, None, T0, running=True, t=GERMAN)
+    assert "Er beginnt von selbst, sobald das Wetter zur Zone passt" in text
+    assert "-220 GM eingestellt" in text
+    assert "goes first" in describe(item, None, T0, running=True, t=ENGLISH)
 
 
 @pytest.mark.parametrize(
@@ -181,13 +220,13 @@ def test_sentences() -> None:
     text = describe(item, None, now, running=True, t=GERMAN)
     assert text == (
         "Verglichen werden die Startwerte -300 und -250 GM bei mildem Wetter. "
-        "Diese Woche ist -250 dran, ab 08.12. -300. Bei gleichem Wetter gibt es "
+        "Diese Woche ist -300 dran, ab 08.12. -250. Bei gleichem Wetter gibt es "
         "bisher von beiden 0,0 Tage. Der Vergleich endet nach 7 solchen Tagen, "
         "frühestens nach zwei Wochen, oder spätestens am 26.01. von selbst."
     )
     end = T0 + timedelta(days=55)
     text = describe(item, None, end, running=True, t=GERMAN)
-    assert "Das ist die letzte Woche, -300 ist dran." in text
+    assert "Das ist die letzte Woche, -250 ist dran." in text
     assert "ab 26.01." not in text
     text = describe(item, None, now, running=False, t=ENGLISH)
     assert "too few days with the same weather" in text
@@ -235,8 +274,7 @@ async def test_comparison_in_home_assistant(
         await pass_time(hass, freezer, 1, step=20)
         if len(pump.writes) > before:
             times.append(dt_util.utcnow())
-    # Seven turns and, after 8 weeks, back to the normal value: it had its turn
-    # in the last week already.
+    # Seven turns and, after 8 weeks, back to the normal value.
     assert pump.writes == [-190, -220, -190, -220, -190, -220, -190, -220]
     assert all(b - a >= timedelta(days=6, hours=23) for a, b in pairwise(times))
     state = hass.states.get(entity_id(hass, entry, "select", "compare"))
@@ -258,7 +296,10 @@ async def test_enough_days_end_the_comparison(
     await switch(hass, entry, "turn_on")
     entry.runtime_data.async_change_setting("compare_value", -190.0)
     await choose(hass, entry, "transition")
+    # The normal value goes first, so the beginning costs no write.
     await press(hass, entry)
+    assert pump.writes == []
+    await pass_time(hass, freezer, 7.5 * 24, step=20)
     assert pump.writes == [-190]
     assert "Stufe für die Übergangszeit" in entry.runtime_data.data.summary_text
     days = ENOUGH_DAYS + 0.1
@@ -266,12 +307,75 @@ async def test_enough_days_end_the_comparison(
         {(-220, 0): bucket(days, starts=20), (-190, 0): bucket(days, starts=30)}
     )
     # Both had a turn, although there was enough data from the beginning.
-    await pass_time(hass, freezer, 13.9 * 24, step=20)
+    await pass_time(hass, freezer, 6.4 * 24, step=20)
     assert entry.runtime_data.data.compare_zone == "transition"
     await pass_time(hass, freezer, 24, step=20)
     assert entry.runtime_data.data.compare_zone == "off"
     assert pump.writes == [-190, -220]
     assert "Verglichen wurden" in entry.runtime_data.data.compare_text
+
+
+async def test_comparison_waits_for_the_zone(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """In mild weather, a comparison of the transition zone waits without a write."""
+    pump.set("outdoor_raw", 9.0)
+    pump.set("nibe_avg", 9.0)
+    await setup(hass, entry)
+    await choose(hass, entry, "transition")
+    await switch(hass, entry, "turn_on")
+    await pass_time(hass, freezer, 24 * 9, step=60)
+    assert pump.writes == []
+    assert entry.runtime_data._comparison.start is None
+    assert "wartet noch" in entry.runtime_data.data.compare_text
+    # Colder: first the normal value of the zone, then the weeks begin.
+    pump.set("outdoor_raw", 1.0)
+    pump.set("nibe_avg", 4.0)
+    await pass_time(hass, freezer, 24, step=20)
+    assert pump.writes == [-220]
+    begin = entry.runtime_data._comparison.start
+    assert begin is not None
+    assert "Diese Woche ist -220 dran" in entry.runtime_data.data.compare_text
+    await pass_time(hass, freezer, 24 * 7, step=20)
+    assert pump.writes == [-220, -250]
+
+
+async def test_comparison_does_not_begin_while_off(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """No week passes while the automation is off or paused."""
+    pump.set("start_value", -220.0)
+    await setup(hass, entry)
+    await choose(hass, entry, "transition")
+    assert entry.runtime_data._comparison.start is None
+    await switch(hass, entry, "turn_on")
+    entry.runtime_data._async_tick(dt_util.utcnow())
+    assert entry.runtime_data._comparison.start is not None
+
+
+async def test_comparison_waits_for_the_forecast(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """Right after a start, the forecast is not loaded and the target can differ."""
+    pump.set("start_value", -220.0)
+    await setup(hass, entry)
+    await switch(hass, entry, "turn_on")
+    await choose(hass, entry, "transition")
+    coordinator = entry.runtime_data
+    coordinator._comparison = replace(coordinator._comparison, start=None)
+    with patch.object(
+        type(coordinator), "uses_forecast", new_callable=PropertyMock
+    ) as uses:
+        uses.return_value = True
+        coordinator._forecast_known = False
+        coordinator._begin_comparison(dt_util.utcnow())
+        assert coordinator._comparison.start is None
+        coordinator._forecast_known = True
+        coordinator._begin_comparison(dt_util.utcnow())
+        assert coordinator._comparison.start is not None
 
 
 async def test_restart_and_changed_settings(
@@ -295,6 +399,17 @@ async def test_restart_and_changed_settings(
     )
     await setup(hass, entry)
     assert entry.runtime_data.data.compare_zone == "off"
+    # Like a slider, the form also ends it with another second value or another
+    # start value of a different zone.
+    second = entry.options["compare_value"]
+    for change in ({"compare_value": second - 10}, {"stage_cold": -140}):
+        await choose(hass, entry, "mild")
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        hass.config_entries.async_update_entry(
+            entry, options={**entry.options, **change}
+        )
+        await setup(hass, entry)
+        assert entry.runtime_data.data.compare_zone == "off"
 
     await choose(hass, entry, "mild")
     entry.runtime_data.async_change_setting("stage_mild", -210.0)

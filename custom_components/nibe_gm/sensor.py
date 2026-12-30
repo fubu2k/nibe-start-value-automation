@@ -285,6 +285,14 @@ SENSORS: tuple[NibeGmSensorDescription, ...] = (
     _average("defrosts_per_day", lambda data: data.defrosts_per_day, None),
     _run_length("runtime_per_start", lambda data: data.runtime_per_start),
     _run_length("runtime_per_start_today", lambda data: data.runtime_per_start_today),
+    _run_length(
+        "runtime_heating",
+        lambda data: data.run_split.heating.minutes if data.run_split else None,
+    ),
+    _run_length(
+        "runtime_hot_water",
+        lambda data: data.run_split.hot_water.minutes if data.run_split else None,
+    ),
     NibeGmSensorDescription(
         key="energy_today",
         translation_key="energy_today",
@@ -868,7 +876,9 @@ class NibeGmZoneSensor(NibeGmSensor):
 class NibeGmLongTermSensor(NibeGmSensor):
     """Days of the long-term monitoring, the tables are in the attributes."""
 
-    _unrecorded_attributes = frozenset({"months", "cop_bands", "defrost_bands"})
+    _unrecorded_attributes = frozenset(
+        {"months", "meter_months", "cop_bands", "defrost_bands"}
+    )
 
     @property
     @override
@@ -877,6 +887,7 @@ class NibeGmLongTermSensor(NibeGmSensor):
         monitoring = self.coordinator.data.monitoring
         return {
             "months": monitoring.months,
+            "meter_months": monitoring.meter_months,
             "cop_bands": monitoring.cop_bands,
             "defrost_bands": monitoring.defrost_bands,
         }

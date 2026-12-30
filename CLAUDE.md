@@ -100,7 +100,7 @@ Code and data:
 
 Dashboard:
 
-- Four pages: **Overview** for everyone, **Details** only readings, **History** charts with short explanations,
+- Four pages: **Overview** for everyone, **Details** the full table and every reading, **History** charts with short explanations,
   **Settings** everything that can be changed. Keep it that way.
 - Only cards that Home Assistant brings along, no extra downloads.
 - The History page answers questions, not a list of readings. Build each one with `_question`: the charts for 24 hours,

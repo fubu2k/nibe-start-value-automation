@@ -77,7 +77,7 @@ async def test_dashboard_over_websocket(
     response = await client.receive_json()
     assert response["success"]
     config = response["result"]
-    assert [len(view["sections"]) for view in config["views"]] == [3, 9, 3, 5]
+    assert [len(view["sections"]) for view in config["views"]] == [3, 10, 3, 5]
     used = set(entities_in(config))
     assert {item for item in used if hass.states.get(item) is None} == set()
     assert set(ENTITIES.values()) - used == {
@@ -300,11 +300,12 @@ async def test_no_empty_charts_without_a_second_source(
 async def test_no_cards_for_a_removed_source(
     hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
 ) -> None:
-    """After a source was removed, its sensors stay registered without a value."""
+    """After a source was removed, its charts and tiles are gone."""
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     calm = charts_by_question(async_build_dashboard(hass, entry))["Läuft sie ruhig?"]
     assert "Starts nach Art" in calm[MONTH]
+    assert "Beim Heizen Ø" in str(async_build_dashboard(hass, entry)["views"][1])
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     data = {key: item for key, item in entry.data.items() if key != "number_of_starts"}
@@ -319,6 +320,10 @@ async def test_no_cards_for_a_removed_source(
     calm = charts_by_question(async_build_dashboard(hass, entry))["Läuft sie ruhig?"]
     assert "Starts nach Art" not in calm[MONTH]
     assert "Abtauungen" in calm[MONTH]
+    # Runs are only sorted with the start counter, so these tiles are left out.
+    details = str(async_build_dashboard(hass, entry)["views"][1])
+    assert "Beim Heizen Ø" not in details
+    assert "Mit Warmwasser Ø" not in details
 
 
 @pytest.mark.parametrize("count", range(1, 13))

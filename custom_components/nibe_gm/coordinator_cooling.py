@@ -38,6 +38,7 @@ from .const import (
     CONF_HEATING_STOP,
     CONF_HUMIDITY,
     CONF_NIBE_AVG,
+    CONF_NUMBER_OF_STARTS,
     CONF_PRIORITY,
     CONF_PV_SURPLUS,
     CONF_RETURN,
@@ -86,8 +87,10 @@ from .coordinator_data import (
 )
 from .history import (
     COOLING_RECENT,
+    RunSplit,
     StartKind,
     hours_above_zero,
+    split_runs,
 )
 from .logic import (
     Snapshot,
@@ -232,6 +235,7 @@ class CoolingCoordinator(ReadingsCoordinator):
         self._compressor: bool | None = None
         self._schedule_tick: datetime | None = None
         self._cooling_tick: CoolingTick | None = None
+        self._cooling_unknown = False
         # When cooling was last detected or a cooling run was going
         self._cooling_seen: datetime | None = None
         self._was_cooling = False
@@ -401,6 +405,8 @@ class CoolingCoordinator(ReadingsCoordinator):
             self._save_later()
         start = self._cooling_number(CONF_COOLING_START)
         _dew, margin = self._dew_point(snapshot.supply)
+        # Without a reading, nobody knows whether the heat pump cools.
+        self._cooling_unknown = active is None
         self._cooling_tick = CoolingTick(
             active=active is True,
             # Without a reading of the compressor, no runtime is added.
@@ -650,6 +656,25 @@ class CoolingCoordinator(ReadingsCoordinator):
         self.view = valid_view(view)
         await self._store.async_save(self._stored_data())
         self.async_refresh_data()
+
+    def _run_split(self, now: datetime) -> RunSplit | None:
+        """Sort the runs of the last 14 days by what they began with.
+
+        The start value only decides when a run for heating begins.
+        """
+        start = self._tracker.window_start(now)
+        if start is None or CONF_NUMBER_OF_STARTS not in self.entities:
+            # Without the counter, old starts would take all runs that follow.
+            return None
+        return split_runs(
+            self._frequency,
+            self._priority,
+            self._tracker.starts,
+            start,
+            now,
+            unseen=self._tracker.unseen,
+            waiting=self._tracker.running,
+        )
 
     def _run_length_window(self, now: datetime) -> float | None:
         """Return the average run length of the last 14 days.

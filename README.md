@@ -41,7 +41,7 @@ This integration sets **how many points it takes**: more in mild weather, fewer 
 - 🟡 Have a look when you have time.
 - 🔴 Please take care of it soon.
 
-Below the light you read what is off and what you can do about it. The table next to it compares your heat pump with [guide values from experts](docs/guide.md#guide-values-in-the-overview).
+Below the light you read what is off and what you can do about it. The table next to it compares the most important values of your heat pump with [guide values from experts](docs/guide.md#guide-values-in-the-overview). Everything that is off appears there too. You find all values on the page *Details*.
 
 ### 2. Temperature zones: which start value for which weather?
 
@@ -55,9 +55,9 @@ Moving a slider does not change anything on the heat pump right away. The automa
 
 Below the sliders you see how long a run will roughly take with each value.
 
-The overview also shows how many starts are only for hot water. The start value has no influence on them.
+The start value only decides when a run for heating begins. That is why the overview rates the runs for heating. The page *Details* also shows how many starts are only for hot water and how long those runs take. The start value has no influence on them.
 
-**Not sure which value is better?** Let two values take turns, one week each. The comparison ends by itself and tells you the result ([how it works](docs/guide.md#compare-two-start-values)).
+**Not sure which value is better?** Let two values take turns, one week each. Your normal value goes first, and the comparison waits by itself until the weather fits. It ends by itself and tells you the result ([how it works](docs/guide.md#compare-two-start-values)).
 
 ![Comparison of two start values](docs/compare-values.png)
 
@@ -123,7 +123,7 @@ You choose what you want to hear about, for example an alarm, hot water that is 
 
 ![Details with all readings](docs/details.png)
 
-Sorted by topic, with a short explanation below each one: additional heat, runtime and starts, defrosts, compressor, heating circuit, temperatures, hot water, comparison and safety.
+At the top, a table compares all values with their guide values. *Electricity today so far* stands next to what a whole day used in similar weather. The margin to the additional heat uses the value from your heat pump if myUplink offers it. Further down, the table *Electricity per month* shows what your meter counted in the last months, also from before the setup. Below that, every reading sorted by topic, with a short explanation below each one: additional heat, runtime and starts, defrosts, compressor, heating circuit, temperatures, hot water, comparison and safety.
 
 ### 11. Cooling: is the heat pump cooling? (optional)
 
@@ -299,7 +299,7 @@ The sliders and times are on the dashboard under *Settings*. Everything else is 
 | The setup form does not find an entity | It is still turned off in myUplink. Turn it on ([list](#set-up)), wait a minute and open the form again. |
 | Nothing is written | Look at the sensor *Status*. It names the reason, for example hot water, defrost, lock time or old readings. Most reasons end by themselves. Is the switch *Automation* on, and is no pause active? |
 | Status stays at "Heat pump offline" or "Readings outdated, no change" | Check in the myUplink app whether the heat pump is online. Then reload the myUplink integration under *Devices & services*. |
-| *Last check result* says the lock time could not be saved | Home Assistant cannot write its files. Check the free disk space and the log. Nothing was sent to the heat pump. |
+| The traffic light says the lock time could not be saved | Home Assistant cannot write its files. Check the free disk space and the log. Nothing was sent to the heat pump. |
 | The automation turned itself off | The heat pump did not confirm a new value several times in a row. Home Assistant shows this under *Settings → Repairs*. Check the start value in myUplink or on the display, then turn the switch *Automation* on again. |
 | *Repairs* warns about a second automation | Another automation also uses the start value. Turn it off. Only one may write. |
 | *Repairs* says a source for cooling is missing | The named entity is turned off in myUplink or no longer exists. Turn it on under *Devices & services → myUplink → Entities*. If you do not need it, clear its field under *Configure → Cooling*. |

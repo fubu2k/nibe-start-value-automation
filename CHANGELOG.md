@@ -1,5 +1,42 @@
 # Changelog
 
+## 1.21.0
+
+**In short:** the overview is much shorter, runs for heating and for hot water are shown separately, and a comparison of two start values now begins with your normal value.
+
+- **Changed: a shorter overview.** The table *How well does it run?* now shows five key values and everything that is off: runtime while heating, cold starts per day, room temperature, electricity today and hot water. The full table with all values is the first block on the page *Details*.
+- **New: runtime while heating.** The start value only decides when a run for heating begins. So the overview now rates the runs that began with heating. Runs that began with hot water are shown separately and for information only. Two new sensors: *Runtime while heating* and *Runtime with hot water first*. Their tiles need the sensors for the compressor frequency and the number of starts. If the split is not known yet, the overview shows the runtime per cold start as before.
+- **New: electricity compared with the weather.** *Electricity today so far* shows next to it what a whole day used at a similar outdoor temperature, for example "whole day at 9 °C: about 5.0 kWh". It needs at least 3 earlier days that were at most 2 degrees warmer or colder. It is for information only and never a warning. The 3 days and the 2 degrees are our own values.
+- **New: electricity per month from your meter.** The page *Details* shows the electricity of the last months from the long-term statistics of Home Assistant, also for the time before the integration was set up. "Days" says how many days of the month they know. It needs a meter in kWh.
+- **New: the margin to the additional heat is read from the heat pump.** If myUplink offers the entity for the start of the additional heat (parameter 48072) and it is turned on, its value counts. Otherwise the value from the settings counts, as before.
+- **Changed: a comparison of two start values begins with your normal value.** It waits until the weather fits the chosen zone and the heat pump has the normal value of that zone. Only then do the weeks begin. So starting costs no write, and no week passes in the wrong weather. A comparison that is already running keeps its order.
+- **Changed: the rows for the runtime while heating and for hot water say how many days they are based on**, for example "Starts for hot water (Ø 3 days)" instead of always "7 days". The table for the heating electricity per degree day has a column *Days*, and a sentence explains why the total performance factor can be lower than the ones for heating and hot water.
+- **Removed from the dashboard:** the tile *Last result* (since 1.18.0 it only changed when a write was due; *Status* shows what holds a write back right now, and the text below the traffic light says if the lock time could not be saved or the automation turned itself off), the second tile *Errors in a row* on the page *Settings*, and the tile for all starts of the week. The block *Cooling* on the page *Details* only appears in the cooling view. The entities are still there.
+- **Fixed: a start during a restart had no type.** If the compressor started from standstill while Home Assistant restarted or myUplink could not be reached, the start only counted as "all starts". Cold starts per day were then too low and the runtime per cold start too long. Now a single start from standstill counts as a cold start. Several missed starts still have no type. Nobody knows when such a run really began, so it is left out of the average runtime.
+- **Fixed: a start found right after a restart was missing in the evaluation per start value.**
+- **Fixed: "alarm ended" although the alarm went on.** If the sensor for the alarm was unavailable for a moment, you got the all-clear and then the same alarm again. Now everything stays as it is while a reading is missing.
+- **Fixed: missing warnings.** Every short outage started the waiting time of a message again. Hot water that was too cold for hours was then never reported. Now the waiting time only starts again if the reading is missing for more than 15 minutes (our own value) or after a restart.
+- **Fixed: an alarm was reported again after a restart**, and its end was not reported if it ended during the restart. The integration now remembers what it has reported.
+- **Fixed: renaming a source deleted the evaluation per start value.** Everything older than 10 days was lost. Now it stays.
+- **Fixed: the smallest margin to the additional heat was too small after a change of the start value.** It is now worked out with the start value that applied at that moment.
+- **Fixed: a defrost that began during a restart looked too short.** It now counts without a length.
+- **Fixed: sensors of a removed source stayed "unavailable".** They are now removed with the next start. Their history stays, and they come back when you add the source again.
+- **Fixed: *Reconfigure* suggested fields again that you had cleared.**
+- **Fixed: electricity used during an outage or a restart was missing** in the figures for hot water and per month. With a meter in kWh, the difference is now added, up to 6 hours later. The 6 hours are our own value.
+- **Fixed: changing the second value or a start value in the form did not end a running comparison.** A slider already did.
+- **Fixed: a write could go out right after a defrost or hot water began.** The lock is saved before every write, and that takes a moment. The checks are now repeated right before the command. If something speaks against the write then, nothing is sent and nothing is counted.
+- **Fixed: one write too many after a comparison.** If a comparison ended while its second value was set, the way back ignored the buffer and could go to another zone first. Now the second value still belongs to its zone until the normal value is set.
+- **Fixed: old readings went unnoticed with an outdoor sensor of another integration.** If myUplink was stuck, that sensor went on reporting, and the integration took the readings for fresh. Now only readings of the heat pump decide.
+- **Fixed: temperatures in °F were read as °C.** This only happens if Home Assistant uses US units or you changed the unit of a sensor. They are converted now.
+- **Fixed: after a clock that was ahead for a moment, new readings were ignored** until the real time had caught up.
+- **Fixed: a run that was going when Home Assistant stopped got the whole downtime as runtime.** Readings count as unknown while Home Assistant was off for more than 5 minutes.
+- **Fixed: the messages for the dew point and for the additional heat came again after a short outage**, or without reason while the priority or the hot water sensor was missing.
+- **Fixed: electricity of an outage.** An outage over midnight is shared between the two days, cooling counts as cooling, and the time of the outage is added too. So the share for hot water stays below 100 % and the comparison with similar days is not too high.
+- **Fixed: a comparison that was ended before it began was described as if it had taken place.**
+- Smaller fixes: a start that waits for its type no longer cuts a run for two minutes, a very short run no longer counts with 0 minutes, the table for the electricity per month appears at once when the meter is ready late, and the texts of *Reconfigure* and of the view selection say what really happens.
+- What this means for writes: the checks before a write are stricter (they are repeated right before the command, and old readings and the time Home Assistant was off are noticed), a comparison costs one write less when it begins and at most one less when it ends, and temperatures in °F and readings after a wrong clock are now read correctly. Nothing else changes when the integration writes, and nothing leads to more writes.
+
+
 ## 1.20.2
 
 **In short:** electricity, heat and the additional heat no longer stay empty if myUplink needs a little longer after a restart.
