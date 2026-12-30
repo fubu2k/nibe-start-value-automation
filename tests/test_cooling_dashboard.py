@@ -295,14 +295,18 @@ async def test_block_on_the_overview(
 async def test_every_reading_on_the_details_page(
     hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
 ) -> None:
-    """The topic has a tile for each figure, in every season, and only readings."""
+    """The topic has a tile for each figure, only readings, and only shows in summer."""
     config = await cooling_setup(hass, pump, entry)
     (topic,) = [
         section
         for section in config["views"][1]["sections"]
         if section["cards"][0]["heading"] == "Kühlung"
     ]
-    assert "visibility" not in json.dumps(config["views"][1])
+    view = entity_id(hass, entry, "binary_sensor", "cooling_view")
+    shown = [{"condition": "state", "entity": view, "state": "on"}]
+    assert topic["visibility"] == shown
+    assert json.dumps(config["views"][1]).count("visibility") == 1
+    topic = {key: item for key, item in topic.items() if key != "visibility"}
     assert_no_gaps([topic])
     assert set(entities_in(topic)) == {
         COOLING_SUPPLY,

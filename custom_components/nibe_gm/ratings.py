@@ -35,6 +35,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 from enum import IntEnum, StrEnum
+import math
 from typing import Any
 
 from .const import (
@@ -44,8 +45,9 @@ from .const import (
     DEFROST_LONG_MINUTES,
     LEGIONELLA_MIN_DAYS,
 )
+from .history import RunSplit
 from .logic import CheckResult
-from .monitor import HotWaterStarts
+from .monitor import HotWaterStarts, UsualEnergy
 from .texts import GERMAN, Texts
 
 
@@ -182,6 +184,8 @@ class Check:
     # Comfort is a matter of taste: only a clear deviation colors the light. The
     # legionella protection uses this too, so it never turns the light yellow.
     comfort: bool = False
+    # Shown on the overview even if everything is fine
+    core: bool = False
 
     def as_dict(self) -> dict[str, Any]:
         """Return the row for the dashboard table."""
@@ -191,6 +195,7 @@ class Check:
             "guide": self.guide,
             "icon": "ℹ️" if self.level is None else ICONS[self.level],
             "hint": self.hint,
+            "core": self.core,
         }
 
 
@@ -216,6 +221,9 @@ class Values:
 
     cold_per_day: float | None = None
     run_length: float | None = None
+    # Runs sorted by what they began with. The start value only decides when a run
+    # for heating begins, so these are rated if they are known.
+    run_split: RunSplit | None = None
     runtime_min: float = 45
     runtime_good: float = 60
     # Outdoor mean of the last 6 hours and the limit for mild weather
@@ -237,6 +245,8 @@ class Values:
     # Mean of the last 24 hours in a room of the user's choice
     reference_room: float | None = None
     reference_room_target: float = 21.0
+    energy_today: float | None = None
+    usual_energy: UsualEnergy | None = None
     cop_today: float | None = None
     cop_month: float | None = None
     cop_earlier: float | None = None
@@ -273,6 +283,12 @@ def _runtime(values: Values, t: Texts) -> Check | None:
     short runs are hard to avoid, so longer ones are only a notice there.
     """
     length = values.run_length
+    name = t("Laufzeit pro Kaltstart (Ø 14 Tage)", "Runtime per cold start (Ø 14 days)")
+    split = values.run_split
+    if split is not None and split.heating.minutes is not None:
+        length = split.heating.minutes
+        name = t("Laufzeit beim Heizen", "Runtime while heating")
+        name += _over(split.days, t)
     if length is None:
         return None
     mild = values.outdoor_mean is not None and values.outdoor_mean >= values.mild_from
@@ -333,12 +349,15 @@ def _runtime(values: Values, t: Texts) -> Check | None:
             f"{_hours(values.runtime_good, t)}",
         )
     )
-    return Check(
-        t("Laufzeit pro Kaltstart (Ø 14 Tage)", "Runtime per cold start (Ø 14 days)"),
-        _hours(length, t),
-        guide,
-        level,
-        hint,
+    return Check(name, _hours(length, t), guide, level, hint, core=True)
+
+
+def _over(days: float, t: Texts) -> str:
+    """Say how many days an average is based on."""
+    count = math.floor(days)
+    return t(
+        f" (Ø {count} Tag{'' if count == 1 else 'e'})",
+        f" (Ø {count} day{'' if count == 1 else 's'})",
     )
 
 
@@ -362,6 +381,7 @@ def _starts(values: Values, t: Texts) -> list[Check]:
                 f"{STARTS_GOOD} times a day. Every start puts strain on the "
                 "compressor. A lower start value brings the number down.",
             ),
+            core=True,
         ),
         Check(
             t(
@@ -576,6 +596,7 @@ def _comfort(values: Values, t: Texts) -> list[Check]:
                     "“Heating curve”.",
                 ),
                 comfort=True,
+                core=True,
             )
         )
     advice = curve_advice(
@@ -662,10 +683,32 @@ def _reference_room(
     )
 
 
+def _electricity(energy: float, usual: UsualEnergy | None, t: Texts) -> Check:
+    """Compare the electricity of today with earlier days in similar weather.
+
+    Only for information: today is not over yet, and hot water differs every day.
+    """
+    return Check(
+        t("Strom heute bisher", "Electricity today so far"),
+        f"{t.number(energy)} kWh",
+        t("noch kein Vergleich", "nothing to compare yet")
+        if usual is None
+        else t(
+            f"ganzer Tag bei {usual.outdoor} °C: rund {t.number(usual.kwh)} kWh",
+            f"whole day at {usual.outdoor} °C: about {t.number(usual.kwh)} kWh",
+        ),
+        None,
+        "",
+        core=True,
+    )
+
+
 def _efficiency(values: Values, t: Texts) -> list[Check]:
     """Show the performance factor. Only compare like with like."""
     rows = []
     kind = PUMP_TYPES.get(values.pump_type, PUMP_TYPES["air_water"])
+    if values.energy_today is not None:
+        rows.append(_electricity(values.energy_today, values.usual_energy, t))
     if values.cop_today is not None:
         rows.append(
             Check(
@@ -926,27 +969,56 @@ def _circuit(values: Values, t: Texts) -> list[Check]:
     return rows
 
 
+def _hot_water_runs(values: Values, t: Texts) -> list[Check]:
+    """Show the runs that began with hot water. The start value has no influence."""
+    split, starts = values.run_split, values.hot_water_starts
+    if split is not None:
+        hot_water = split.hot_water.per_day
+        total = split.heating.per_day + hot_water
+        over = _over(split.days, t)
+    elif starts is not None:
+        hot_water, total, over = starts.hot_water, starts.all, _over(starts.days, t)
+    else:
+        return []
+    depends = t("je nach Verbrauch", "depends on use")
+    rows = [
+        Check(
+            t("Starts für Warmwasser", "Starts for hot water") + over,
+            t(
+                f"{t.number(hot_water)} von {t.number(total)} am Tag",
+                f"{t.number(hot_water)} of {t.number(total)} a day",
+            ),
+            depends,
+            None,
+            "",
+        )
+    ]
+    if split is not None and split.hot_water.minutes is not None:
+        rows.append(
+            Check(
+                t(
+                    "Laufzeit, wenn Warmwasser zuerst dran ist",
+                    "Runtime if hot water goes first",
+                )
+                + over,
+                _hours(split.hot_water.minutes, t),
+                depends,
+                None,
+                "",
+            )
+        )
+    return rows
+
+
 def _hot_water_starts(starts: HotWaterStarts, t: Texts) -> list[Check]:
-    """Show how many starts were for hot water, and which could be avoided."""
+    """Show how many starts for hot water could be avoided."""
     often = starts.soon >= HOT_WATER_SOON_OFTEN
     return [
         Check(
-            t(
-                "Starts nur für Warmwasser (Ø 7 Tage)",
-                "Starts for hot water (Ø 7 days)",
-            ),
-            t(
-                f"{t.number(starts.hot_water)} von {t.number(starts.all)} am Tag",
-                f"{t.number(starts.hot_water)} of {t.number(starts.all)} a day",
-            ),
-            t("je nach Verbrauch", "depends on use"),
-            None,
-            "",
-        ),
-        Check(
-            t(
-                "Warmwasser kurz nach einem Lauf (7 Tage)",
-                "Hot water soon after a run (7 days)",
+            t("Warmwasser kurz nach einem Lauf", "Hot water soon after a run")
+            + t(
+                f" ({starts.days} Tag{'' if starts.days == 1 else 'e'})",
+                f" ({starts.days} day{'' if starts.days == 1 else 's'})",
             ),
             t(
                 f"{starts.soon}-mal",
@@ -997,6 +1069,7 @@ def _hot_water(values: Values, t: Texts) -> list[Check]:
                     "hours, check the hot water settings in the myUplink app.",
                 ),
                 comfort=True,
+                core=True,
             )
         )
     if values.legionella_days is not None:
@@ -1050,6 +1123,7 @@ def _hot_water(values: Values, t: Texts) -> list[Check]:
                 comfort=True,
             )
         )
+    rows += _hot_water_runs(values, t)
     if (starts := values.hot_water_starts) is not None:
         rows += _hot_water_starts(starts, t)
     if values.hot_water_share is not None:

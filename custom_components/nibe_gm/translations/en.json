@@ -237,7 +237,7 @@
           "alerts": "Push messages"
         },
         "data_description": {
-          "add_heat_diff": "The additional heat starts this far below the start value. NIBE default: 700 DM. If you changed the value on the heat pump, enter it here.",
+          "add_heat_diff": "The additional heat starts this far below the start value. NIBE default: 700 DM. If the entity “start diff additional heat” is turned on in myUplink, its value counts. Otherwise, this one does. If you changed the value on the heat pump, enter it here.",
           "room_target": "For the rating of the room temperature and the heating curve hint.",
           "reference_room_target": "Only applies if you selected a reference room under \"Sources, evaluation and weather forecast\".",
           "hot_water_min": "If the top of the tank is colder for more than 2 hours, you get a push message. Default 38 °C, which is our own target.",
@@ -629,6 +629,12 @@
       },
       "runtime_per_start_today": {
         "name": "Runtime per cold start today"
+      },
+      "runtime_heating": {
+        "name": "Runtime while heating"
+      },
+      "runtime_hot_water": {
+        "name": "Runtime with hot water first"
       },
       "energy_today": {
         "name": "Electricity today"

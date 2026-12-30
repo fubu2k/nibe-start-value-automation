@@ -46,12 +46,13 @@ else '[[Das weicht ab:||This is off:]]' }}**
 """
 
 
-CHECKS = """\
+# "shown" is what fine rows need to be in the table.
+_CHECKS_TABLE = """\
 {% set all = state_attr(entity, 'checks') or [] %}
 {% set odd = ['❗', '⚠️'] %}
 {% set rows = all | selectattr('icon', 'eq', odd[0]) | list \
 + all | selectattr('icon', 'eq', odd[1]) | list \
-+ all | rejectattr('icon', 'in', odd) | list %}
++ all | rejectattr('icon', 'in', odd) <<shown>>| list %}
 {% if rows -%}
 | [[Wert||Value]] | [[Bei dir||Yours]] | [[Richtwert||Guide value]] | |
 |:--|--:|--:|:-:|
@@ -60,11 +61,31 @@ CHECKS = """\
 {% endfor %}
 ✅ [[passt||fine]] · ⚠️ [[weicht etwas ab||slightly off]] · \
 ❗ [[weicht deutlich ab||clearly off]]
-{%- else -%}
+<<more>>{%- else -%}
 [[Noch keine Werte. Sie erscheinen nach einigen Stunden Betrieb.||\
 No values yet. They appear after a few hours of operation.]]
 {%- endif %}
 """
+
+
+# Everything, on the page "Details"
+CHECKS = _CHECKS_TABLE.replace("<<shown>>", "").replace("<<more>>", "")
+
+
+# Only what is off and the most important values, on the overview
+CORE_CHECKS = _CHECKS_TABLE.replace(
+    "<<shown>>", "| selectattr('core', 'eq', true) "
+).replace(
+    "<<more>>",
+    """
+{% if all | count > rows | count %}
+[[Hier stehen die wichtigsten Werte und alles, was abweicht. Alle {{ all | count }} \
+Werte findest du unter „Details“.||\
+Here are the most important values and everything that is off. You find all \
+{{ all | count }} values under “Details”.]]
+{% endif %}
+""",
+)
 
 
 SOURCES = """\
@@ -78,7 +99,7 @@ IHB 231846-8, Abtauung, Heizstab). Sie gelten für typische Häuser, dein Haus \
 kann abweichen. \
 Eigene Zielwerte, fest: höchstens 12 Kaltstarts pro Tag und die Grenze von \
 10 Minuten je Lauf. \
-Eigene Zielwerte, die du ändern kannst: Laufzeit je Kaltstart, Warmwasser \
+Eigene Zielwerte, die du ändern kannst: Laufzeit je Lauf, Warmwasser \
 (Standard 38 °C) und Legionellenschutz (Standard alle 14 Tage). \
 Weitere eigene Werte: Zahl der Abtauungen bei mildem Wetter \
 (über +7 °C), Anteil langer Abtauungen, Raumtemperaturen, Spreizung bei wenig \
@@ -96,7 +117,7 @@ IHB 231846-8, defrost, additional heat). They are for typical houses, yours can 
 differ. \
 Our own targets, fixed: at most 12 cold starts per day and the limit of 10 minutes \
 per run. \
-Our own targets that you can change: runtime per cold start, hot water (default \
+Our own targets that you can change: runtime per run, hot water (default \
 38 °C) and legionella protection (default every 14 days). \
 More values of our own: number of defrosts in mild weather \
 (above +7 °C), share of long defrosts, room temperatures, supply minus return at \
@@ -148,6 +169,28 @@ automation is off.
 readings for experts. Under “Settings” you change thresholds and times.]]"""
 
 
+# From the long-term statistics of Home Assistant, so it also knows the time before
+# the integration was set up.
+METER_MONTHS_TABLE = (
+    "{%- set rows = (state_attr(entity, 'meter_months') or [])[:13] -%}\n"
+    "{% if rows -%}\n"
+    "[[**Strom pro Monat** (Heizen, Warmwasser und Stillstand)||"
+    "**Electricity per month** (heating, hot water and standstill)]]\n\n"
+    "| [[Monat | Strom kWh | Tage||Month | Electricity kWh | Days]] |\n"
+    "|:--|--:|--:|\n"
+    "{% for row in rows -%}\n"
+    "| {{ row.month }} | {{ show(row.kwh, 0) }} | {{ row.days }} |\n"
+    "{% endfor %}\n"
+    "[[Aus der Langzeitstatistik von Home Assistant. „Tage“ sagt, wie viele Tage sie "
+    "kennt.||From the long-term statistics of Home Assistant. “Days” says how many "
+    "days they know.]]\n"
+    "{%- else -%}\n"
+    "[[Noch keine Langzeitstatistik zum Strom.||"
+    "No long-term statistics for the electricity yet.]]\n"
+    "{%- endif %}\n"
+)
+
+
 MONTHS = (
     "{%- set rows = (state_attr(entity, 'months') or [])[:13] -%}\n"
     "{% if rows -%}\n"
@@ -155,17 +198,19 @@ MONTHS = (
     "**Heating electricity per degree day** (the colder the month, the more degree "
     "days)]]"
     "\n\n"
-    "| [[Monat | Heizstrom kWh | Heizgradtage||"
-    "Month | Heating kWh | Degree days]] | kWh/Kd |\n"
-    "|:--|--:|--:|--:|\n"
+    "| [[Monat | Tage | Heizstrom kWh | Heizgradtage||"
+    "Month | Days | Heating kWh | Degree days]] | kWh/Kd |\n"
+    "|:--|--:|--:|--:|--:|\n"
     "{% for row in rows -%}\n"
     "{% if row.days -%}\n"
-    "| {{ row.month }} | {{ show(row.heating_kwh, 0) }} "
+    "| {{ row.month }} | {{ row.days }} | {{ show(row.heating_kwh, 0) }} "
     "| {{ show(row.degree_days, 0) }} | {{ show(row.kwh_per_kd, 2) }} |\n"
     "{% else -%}\n"
-    "| {{ row.month }} | – | – | – |\n"
+    "| {{ row.month }} | 0 | – | – | – |\n"
     "{% endif -%}\n"
     "{% endfor %}\n"
+    "[[Es zählen nur Tage mit vollständigen Messwerten.||"
+    "Only days with complete readings count.]]\n\n"
     "[[**Arbeitszahl je Monat** (Schätzung, für Trends)||"
     "**Performance factor per month** (estimate, for trends)]]\n\n"
     "| [[Monat | Heizen | Warmwasser | gesamt||"
@@ -175,6 +220,10 @@ MONTHS = (
     "| {{ row.month }} | {{ show(row.cop_heating) }} | {{ show(row.cop_hot_water) }} "
     "| {{ show(row.cop_total) }} |\n"
     "{% endfor %}\n"
+    "[[„Gesamt“ zählt auch den Strom im Stillstand mit. Deshalb kann der Wert unter "
+    "den beiden anderen liegen.||"
+    "“Total” also counts the electricity at standstill. That is why it can be lower "
+    "than the other two.]]\n"
     "{%- else -%}\n"
     "[[Noch keine vollständigen Tage. Die Tabelle füllt sich ab morgen.||"
     "No complete days yet. The table starts to fill tomorrow.]]\n"
@@ -367,26 +416,28 @@ COMPARE_NOTE = """\
 {% endif %}
 [[**Wozu ein Vergleich?** Du willst wissen, ob ein anderer Startwert besser zu \
 deinem Haus passt. Dafür müssen beide Werte beim selben Wetter laufen. Hier \
-wechseln sie sich jede Woche ab, der Vergleichswert ist zuerst dran.
+wechseln sie sich jede Woche ab. Dein normaler Startwert ist zuerst dran.
 
 **So geht es:** Stell den Vergleichswert ein. Wähle dann oben, welche Zone du \
-testen willst, am besten die, die gerade gilt. Der Vergleichswert muss zwischen \
-die Startwerte der Nachbarzonen passen. Die Automatik muss eingeschaltet sein.
+testen willst. Passt das Wetter noch nicht zu dieser Zone, wartet der Vergleich und \
+beginnt später von selbst. Der Vergleichswert muss zwischen die Startwerte der \
+Nachbarzonen passen. Die Automatik muss eingeschaltet sein.
 
 **Was kostet das?** Höchstens einen zusätzlichen Schreibvorgang pro Woche und \
-einen am Ende. Der Vergleich endet von selbst, spätestens nach 8 Wochen. Danach \
-gilt wieder dein normaler Startwert. Alle Sicherheitsprüfungen gelten weiter.||\
+einen am Ende. Der Vergleich endet von selbst, spätestens 8 Wochen nach dem Beginn. \
+Danach gilt wieder dein normaler Startwert. Alle Sicherheitsprüfungen gelten weiter.||\
 **Why compare?** You want to know whether another start value suits your house \
 better. For that, both values have to run in the same weather. Here they take \
-turns every week, the second value goes first.
+turns every week. Your normal start value goes first.
 
 **How it works:** Set the second value. Then choose above which zone you want to \
-test, best the one that applies now. The second value has to fit between the start \
-values of the neighboring zones. The automation has to be on.
+test. If the weather does not fit that zone yet, the comparison waits and begins \
+later by itself. The second value has to fit between the start values of the \
+neighboring zones. The automation has to be on.
 
 **What does it cost?** At most one additional write per week and one at the end. \
-The comparison ends by itself, after 8 weeks at the latest. Then your normal start \
-value applies again. All safety checks still apply.]]
+The comparison ends by itself, 8 weeks after its beginning at the latest. Then your \
+normal start value applies again. All safety checks still apply.]]
 """
 
 

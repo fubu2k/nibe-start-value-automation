@@ -240,13 +240,13 @@ def _cooling_details(
     cooling: Callable[[str], str | None],
     t: Texts,
 ) -> Card | None:
-    """Build the topic with every reading for cooling."""
+    """Build the topic with every reading for cooling, for the cooling season."""
 
     def reading(key: str, name: str, color: str) -> Card | None:
         """Build a tile for an own sensor."""
         return _tile(own(Platform.SENSOR, key), name, color=color)
 
-    return _topic(
+    details = _topic(
         _heading(t("Kühlung", "Cooling"), "mdi:snowflake-thermometer", "title"),
         _row(
             _tile(
@@ -359,6 +359,11 @@ def _cooling_details(
         if own(Platform.SENSOR, "dew_point")
         else None,
     )
+    view = own(Platform.BINARY_SENSOR, "cooling_view")
+    if details is None or view is None:
+        return details
+    # In winter, all of these readings are zero or unknown.
+    return _shown_if(details, view, on=True)
 
 
 def _view_selection(entity: str | None, t: Texts) -> Card | None:

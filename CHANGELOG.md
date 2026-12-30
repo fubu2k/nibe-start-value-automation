@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.21.0
+
+**In short:** the overview is much shorter, runs for heating and for hot water are shown separately, and a comparison of two start values now begins with your normal value.
+
+- **Changed: a shorter overview.** The table *How well does it run?* now shows five key values and everything that is off: runtime while heating, cold starts per day, room temperature, electricity today and hot water. The full table with all values is the first block on the page *Details*.
+- **New: runtime while heating.** The start value only decides when a run for heating begins. So the overview now rates the runs that began with heating. Runs that began with hot water are shown separately and for information only. Two new sensors: *Runtime per run while heating* and *Runtime per run with hot water*. If the split is not known yet, the overview shows the runtime per cold start as before.
+- **New: electricity compared with the weather.** *Electricity today so far* shows next to it what a whole day used at a similar outdoor temperature, for example "whole day at 9 °C: about 5.0 kWh". It needs at least 3 earlier days that were at most 2 degrees warmer or colder. It is for information only and never a warning. The 3 days and the 2 degrees are our own values.
+- **New: electricity per month from your meter.** The page *Details* shows the electricity of the last months from the long-term statistics of Home Assistant, also for the time before the integration was set up. "Days" says how many days of the month they know. It needs a meter in kWh.
+- **New: the margin to the additional heat is read from the heat pump.** If myUplink offers the entity for the start of the additional heat (parameter 48072) and it is turned on, its value counts. Otherwise the value from the settings counts, as before.
+- **Changed: a comparison of two start values begins with your normal value.** It waits until the weather fits the chosen zone and the heat pump has the normal value of that zone. Only then do the weeks begin. So starting costs no write, and no week passes in the wrong weather. A comparison that is already running keeps its order.
+- **Changed: the averages say how many days they are based on**, for example "Starts for hot water (Ø 3 days)" instead of always "7 days". The table for the heating electricity per degree day has a column *Days*, and a sentence explains why the total performance factor can be lower than the ones for heating and hot water.
+- **Removed from the dashboard:** the tile *Last result* (since 1.18.0 it only changed when a write was due, *Status* says the same and is up to date), the second tile *Errors in a row* on the page *Settings*, and the tile for all starts of the week. The block *Cooling* on the page *Details* only appears in the cooling view. The entities are still there.
+- **Fixed: a start during a restart had no type.** If the compressor started from standstill while Home Assistant restarted or myUplink could not be reached, the start only counted as "all starts". Cold starts per day were then too low and the runtime per cold start too long. Now a single start from standstill counts as a cold start. Several missed starts still have no type.
+- **Fixed: a start found right after a restart was missing in the evaluation per start value.**
+- Unchanged: the integration writes exactly as before. Nothing here leads to more writes.
+
+
 ## 1.20.2
 
 **In short:** electricity, heat and the additional heat no longer stay empty if myUplink needs a little longer after a restart.

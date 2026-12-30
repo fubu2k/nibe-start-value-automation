@@ -75,8 +75,10 @@ from .dashboard_texts import (
     CHECKS,
     COMPARE_NOTE,
     COP_BANDS,
+    CORE_CHECKS,
     DEFROST_BANDS,
     EXPLAINED,
+    METER_MONTHS_TABLE,
     MONTHS,
     ROOMS_NOTE,
     SCHEDULE_NOTE,
@@ -146,6 +148,7 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
     # Only there while cooling is evaluated
     cooling_view = own(Platform.BINARY_SENSOR, "cooling_view")
     settings = entry.runtime_data.settings
+    add_heat_diff = entry.runtime_data.add_heat_diff
     t = entry.runtime_data.texts
 
     automation = _topic(
@@ -179,9 +182,7 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 icon="mdi:memory",
                 color="deep-purple",
             ),
-            _tile(sensor("last_result"), t("Letztes Ergebnis", "Last result")),
             _tile(sensor("paused_until"), t("Pause bis", "Paused until")),
-            _tile(sensor("errors"), t("Fehler in Folge", "Errors in a row")),
         ),
     )
     zones = _topic(
@@ -396,14 +397,15 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
         _note(
             t(
                 "Der Heizstab ist eine elektrische Zusatzheizung. Er springt an, "
-                f"wenn die Gradminuten {settings.add_heat_diff:.0f} GM unter dem "
-                "Startwert liegen (Menü 4.9.3). Unser Ziel sind mindestens 300 GM "
-                "Abstand. Ist er kleiner, kam die Wärmepumpe mit dem Heizen kaum "
-                "nach. An sehr kalten Tagen kann das vorkommen. Passiert es öfter, "
-                "prüfe Schmutzfilter und Heizkurve oder frag deinen Heizungsbauer.",
+                f"wenn die Gradminuten {add_heat_diff:.0f} GM "
+                "unter dem Startwert liegen (Menü 4.9.3). Unser Ziel sind mindestens "
+                "300 GM Abstand. Ist er kleiner, kam die Wärmepumpe mit dem Heizen "
+                "kaum nach. An sehr kalten Tagen kann das vorkommen. Passiert es "
+                "öfter, prüfe Schmutzfilter und Heizkurve oder frag deinen "
+                "Heizungsbauer.",
                 "The additional heat is an electric immersion heater. It starts "
-                f"when the degree minutes are {settings.add_heat_diff:.0f} DM below "
-                "the start value (menu 4.9.3). Our own target is a margin of at "
+                f"when the degree minutes are {add_heat_diff:.0f} DM "
+                "below the start value (menu 4.9.3). Our own target is a margin of at "
                 "least 300 DM. If it is smaller, the heat pump could hardly keep up "
                 "with the heating. This can happen on very cold days. If it happens "
                 "more often, check the dirt filter and the heating curve or ask your "
@@ -420,10 +422,17 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
         _row(
             _tile(
                 sensor("runtime_per_start"),
-                t(
-                    "Laufzeit pro Kaltstart (Ø 14 Tage)",
-                    "Runtime per cold start (Ø 14 days)",
-                ),
+                t("Pro Kaltstart Ø", "Per cold start Ø"),
+                color="green",
+            ),
+            _tile(
+                sensor("runtime_heating"),
+                t("Beim Heizen Ø", "While heating Ø"),
+                color="green",
+            ),
+            _tile(
+                sensor("runtime_hot_water"),
+                t("Mit Warmwasser Ø", "With hot water Ø"),
                 color="green",
             ),
             _tile(
@@ -445,7 +454,6 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 color="purple",
             ),
             _tile(sensor("starts_today"), t("Alle heute", "All today"), color="orange"),
-            _tile(sensor("starts_week"), t("Alle Woche", "All, week"), color="orange"),
             _tile(
                 sensor("starts_per_day"),
                 t("Alle Ø / Tag", "All Ø / day"),
@@ -472,9 +480,15 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
         _note(
             t(
                 "Kaltstart: Der Verdichter stand still und springt neu an. Die "
-                "Übersicht bewertet nur diese Starts.",
+                "Übersicht bewertet nur diese Starts. Ø heißt: Schnitt der letzten "
+                "14 Tage. „Beim Heizen“ sind Läufe, die mit Heizen beginnen. Nur sie "
+                "hängen vom Startwert ab, deshalb zählt für das Ziel ihre Laufzeit. "
+                "„Mit Warmwasser“ sind Läufe, die mit Warmwasser beginnen.",
                 "Cold start: the compressor was standing still and starts "
-                "again. The overview only rates these starts.",
+                "again. The overview only rates these starts. Ø means the average of "
+                "the last 14 days. “While heating” are runs that begin with heating. "
+                "Only they depend on the start value, so their runtime counts for the "
+                "target. “With hot water” are runs that begin with hot water.",
             )
         ),
         _note(
@@ -857,6 +871,9 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
         ),
         _row(
             *zone_tables,
+            _with_macro(long_term_sensor, METER_MONTHS_TABLE, t)
+            if CONF_ENERGY in entry.runtime_data.entities
+            else None,
             _with_macro(long_term_sensor, MONTHS, t),
             _with_macro(long_term_sensor, COP_BANDS, t) if has_cop else None,
             _with_macro(long_term_sensor, DEFROST_BANDS, t),
@@ -1024,7 +1041,7 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                     "mdi:clipboard-check-outline",
                     "title",
                 ),
-                _template(summary, CHECKS, t),
+                _template(summary, CORE_CHECKS, t),
             ]
         ),
         _section(
@@ -1049,6 +1066,14 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
             _view(
                 t("Details", "Details"),
                 "details",
+                _topic(
+                    _heading(
+                        t("Alle Werte im Vergleich", "All values compared"),
+                        "mdi:clipboard-list-outline",
+                        "title",
+                    ),
+                    [_template(summary, CHECKS, t)],
+                ),
                 degree_minutes,
                 runs,
                 defrosts,

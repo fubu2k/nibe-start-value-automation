@@ -153,6 +153,10 @@ COMPARED_KEYS = (
 )
 
 
+# myUplink updates its entities one after the other. Readings this close together
+# belong to the same report.
+SAME_REPORT = timedelta(minutes=1)
+
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -494,21 +498,38 @@ class NibeGmCoordinator(MessagesCoordinator):
             since = new.last_changed if old is None and new else timestamp
             self._tracker.update_status(since, value)
         elif key == CONF_NUMBER_OF_STARTS:
-            changed = self._tracker.update_count(
-                timestamp,
-                value,
-                # After an outage the kind of the missed starts is unknown.
-                classify=self._plausible(key, old) is not None,
-                cooling=self._cooling_hint(),
-                gapless=(
-                    self._gap_seen is None or timestamp - self._gap_seen > GAP_RECENT
-                ),
-            )
-            if changed and self.evaluates_zones:
-                for _ in range(self._tracker.new_cold_starts(timestamp)):
-                    self._zones.add_start(timestamp)
+            changed = self._count_starts(old, new, value, timestamp)
         if changed:
             self._save_later()
+
+    def _count_starts(
+        self, old: State | None, new: State | None, value: float, timestamp: datetime
+    ) -> bool:
+        """Process the start counter. Return True if it changed.
+
+        After an outage or a restart, the kind of the missed starts is unknown,
+        unless the compressor stood still before.
+        """
+        seen = self._plausible(CONF_NUMBER_OF_STARTS, old) is not None
+        # When myUplink reported it, which can be before this integration started
+        reported = min(new.last_changed, timestamp) if new else timestamp
+        changed = self._tracker.update_count(
+            timestamp,
+            value,
+            classify=seen,
+            cooling=self._cooling_hint(),
+            gapless=(self._gap_seen is None or timestamp - self._gap_seen > GAP_RECENT),
+            standstill=self._frequency.last_valid(reported - SAME_REPORT) == 0,
+        )
+        if not changed:
+            return False
+        cold = self._tracker.new_cold_starts(timestamp)
+        if cold and not seen:
+            self._monitor.unseen_start = timestamp
+        if self.evaluates_zones:
+            for _ in range(cold):
+                self._zones.add_start(timestamp)
+        return True
 
     @callback
     def _follow_defrost(self, timestamp: datetime, *, startup: bool) -> bool:
@@ -564,6 +585,12 @@ class NibeGmCoordinator(MessagesCoordinator):
         self._async_check_alerts(now)
         self._async_follow_comparison(now)
         self._async_follow_target(now)
+        if self._meter_due(now):
+            # Set right here, so that only one reading runs at a time.
+            self._meter_read = now
+            self.config_entry.async_create_background_task(
+                self.hass, self._async_read_meter_months(), f"{DOMAIN} statistics"
+            )
         if self._forecast_due(now):
             self.config_entry.async_create_background_task(
                 self.hass, self._async_update_forecast(), f"{DOMAIN} forecast"
@@ -658,6 +685,7 @@ class NibeGmCoordinator(MessagesCoordinator):
         day = compressor_day(self._frequency, self._priority, today, now)
         tracker = self._tracker
         run_length = self._run_length_window(now)
+        run_split = self._run_split(now)
         cold_per_day = tracker.per_day(now, StartKind.COLD)
         defrosts_per_day = tracker.per_day(now, defrosts=True)
         counted = tracker.last_count is not None
@@ -709,6 +737,7 @@ class NibeGmCoordinator(MessagesCoordinator):
                 max(day.runtime - self._cooling_seconds_today(), 0.0),
                 tracker.count_starts(today, StartKind.COLD),
             ),
+            run_split=run_split,
             pause=self.pause,
             paused_until=self.paused_until,
             forecast=(
@@ -750,6 +779,9 @@ class NibeGmCoordinator(MessagesCoordinator):
                 RatingValues(
                     cold_per_day=cold_per_day,
                     run_length=run_length,
+                    run_split=run_split,
+                    energy_today=energy,
+                    usual_energy=self._monitor.usual_energy(today.date()),
                     runtime_min=self.settings.runtime_min,
                     runtime_good=self.settings.runtime_good,
                     outdoor_mean=snapshot.mean,
@@ -862,7 +894,7 @@ class NibeGmCoordinator(MessagesCoordinator):
 
         threshold = margin = margin_min = None
         if snapshot.current is not None:
-            threshold = snapshot.current - settings.add_heat_diff
+            threshold = snapshot.current - self.add_heat_diff
             gm = self.number(CONF_DEGREE_MINUTES)
             margin = None if gm is None else gm - threshold
             if day is not None and day.gm_min is not None:
@@ -928,6 +960,7 @@ class NibeGmCoordinator(MessagesCoordinator):
             defrost_interval=defrost["interval_min"],
             defrost_bands=monitor.defrost_bands(now, today),
             months=months,
+            meter_months=self._meter_months,
             cop_bands=monitor.cop_bands(),
             cop_month=cop_month,
             cop_earlier=cop_earlier,
@@ -1045,10 +1078,35 @@ class NibeGmCoordinator(MessagesCoordinator):
                 zone,
                 self.settings.stages[zone.position],
                 second,
-                dt_util.utcnow().replace(microsecond=0),
+                # The weeks begin once the weather fits, see "_begin_comparison".
+                None,
             )
+            self._begin_comparison(dt_util.utcnow())
         await self._store.async_save(self._stored_data())
         self.async_refresh_data()
+
+    @callback
+    def _begin_comparison(self, now: datetime) -> None:
+        """Begin the weeks once the zone applies and its normal value is set.
+
+        So the first week costs no write, and no week passes in other weather.
+        """
+        item = self._comparison
+        if (
+            item is None
+            or item.start is not None
+            or not self.enabled
+            or self._is_paused(now)
+        ):
+            return
+        snapshot = self._snapshot(now)
+        evaluation = evaluate(snapshot, self._active_settings(now))
+        if (
+            evaluation.result is CheckResult.NO_CHANGE
+            and snapshot.current == item.normal
+        ):
+            self._comparison = replace(item, start=now.replace(microsecond=0))
+            self._save_later()
 
     @callback
     def _end_comparison(self, *, finished: bool) -> None:
@@ -1069,6 +1127,7 @@ class NibeGmCoordinator(MessagesCoordinator):
     @callback
     def _async_follow_comparison(self, now: datetime) -> None:
         """End the comparison once there is enough data or its time is over."""
+        self._begin_comparison(now)
         if (item := self._comparison) is None:
             return
         if not item.plausible(now):

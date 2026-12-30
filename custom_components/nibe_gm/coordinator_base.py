@@ -15,8 +15,10 @@ from sqlalchemy.exc import SQLAlchemyError
 from homeassistant.components.number import (
     ATTR_MAX,
     ATTR_MIN,
+    DOMAIN as NUMBER_DOMAIN,
 )
 from homeassistant.components.recorder import get_instance, history
+from homeassistant.components.recorder.statistics import statistics_during_period
 from homeassistant.components.weather import (
     DOMAIN as WEATHER_DOMAIN,
     SERVICE_GET_FORECASTS,
@@ -34,6 +36,7 @@ from homeassistant.core import (
     State,
     callback,
 )
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.debounce import Debouncer
 from homeassistant.helpers.script import Script
 from homeassistant.helpers.storage import Store
@@ -50,6 +53,8 @@ from .compare import (
     Comparison,
 )
 from .const import (
+    ADD_HEAT_DIFF_PARAMETER_ID,
+    ADD_HEAT_DIFF_RANGE,
     ALARM_CODE_DEFROST,
     CONF_ADD_HEAT,
     CONF_ALARM,
@@ -90,6 +95,9 @@ from .const import (
     GAP_RECENT,
     MEAN_MIN_COVERAGE,
     MEAN_WINDOW,
+    METER_MONTHS,
+    METER_REFRESH,
+    MYUPLINK_DOMAIN,
     OPTIONAL_ENTITIES,
     PAUSE_OFF,
     POWER_LIMITS,
@@ -148,6 +156,10 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
     # Whether late sources are being loaded, and whether that failed before
     _late_loading: bool = False
     _late_failed: bool = False
+    _busy: bool = False
+    _closed: bool = False
+    # When the statistics about the electricity per month were last read
+    _meter_read: datetime | None = None
 
     def __init__(self, hass: HomeAssistant, entry: NibeGmConfigEntry) -> None:
         """Initialize the coordinator."""
@@ -173,10 +185,12 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         # Sources with a reading, but without a unit that fits
         self._without_unit: set[str] = set()
         self.energy_kind: str | None = None
+        # Entity for the start difference of the additional heat, also if it is
+        # turned off. Turning it on reloads the integration.
+        self.add_heat_diff_source = self._find_add_heat_diff()
+        self._meter_months: list[dict[str, Any]] = []
         self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, STORAGE_KEY)
         self._script: Script | None = None
-        self._busy = False
-        self._closed = False
         self._check_task: asyncio.Task[None] | None = None
         # Many readings arrive at the same moment. One recalculation is enough.
         self._refresh: Debouncer[None] = Debouncer(
@@ -231,7 +245,7 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
 
         self._outdoor = StepHistory(MEAN_WINDOW)
         self._frequency = StepHistory(RUNTIME_KEEP)
-        self._priority = StepHistory(FREQUENCY_KEEP)
+        self._priority = StepHistory(RUNTIME_KEEP)
         self._energy = StepHistory(FREQUENCY_KEEP)
         self._add_heat = StepHistory(FREQUENCY_KEEP)
         self._heat = StepHistory(FREQUENCY_KEEP)
@@ -240,12 +254,90 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         self._histories: dict[str, tuple[StepHistory, timedelta]] = {
             CONF_OUTDOOR: (self._outdoor, MEAN_WINDOW),
             CONF_FREQUENCY: (self._frequency, RUNTIME_KEEP),
-            CONF_PRIORITY: (self._priority, FREQUENCY_KEEP),
+            CONF_PRIORITY: (self._priority, RUNTIME_KEEP),
             CONF_ENERGY: (self._energy, FREQUENCY_KEEP),
             CONF_ADD_HEAT: (self._add_heat, FREQUENCY_KEEP),
             CONF_HEAT_OUTPUT: (self._heat, FREQUENCY_KEEP),
             CONF_REFERENCE_ROOM: (self._reference_room, REFERENCE_ROOM_WINDOW),
         }
+
+    def _find_add_heat_diff(self) -> str | None:
+        """Find the start difference of the additional heat on the heat pump."""
+        registry = er.async_get(self.hass)
+        start = registry.async_get(self.entities[CONF_START_VALUE])
+        if start is None or start.device_id is None:
+            return None
+        return next(
+            (
+                item.entity_id
+                for item in er.async_entries_for_device(
+                    registry, start.device_id, include_disabled_entities=True
+                )
+                if item.platform == MYUPLINK_DOMAIN
+                and item.domain == NUMBER_DOMAIN
+                and item.unique_id.endswith(f"-{ADD_HEAT_DIFF_PARAMETER_ID}")
+            ),
+            None,
+        )
+
+    @property
+    def add_heat_diff(self) -> float:
+        """Return the start difference of the additional heat.
+
+        The value of the heat pump counts if myUplink reports it, else the setting.
+        """
+        source = self.add_heat_diff_source
+        value = parse_number(self.hass.states.get(source)) if source else None
+        low, high, _step = ADD_HEAT_DIFF_RANGE
+        if value is None or not low <= value <= high:
+            return self.settings.add_heat_diff
+        return value
+
+    async def _async_read_meter_months(self) -> None:
+        """Read the electricity per month from the long-term statistics.
+
+        They also know the time before this integration was set up. Without them,
+        the table is left out.
+        """
+        entity_id = self.entities.get(CONF_ENERGY)
+        self._meter_read = dt_util.utcnow()
+        if (
+            entity_id is None
+            or self.energy_kind != "energy"
+            or "recorder" not in self.hass.config.components
+        ):
+            self._meter_months = []
+            return
+        today = dt_util.start_of_local_day()
+        month = today.year * 12 + today.month - METER_MONTHS
+        first = today.replace(year=month // 12, month=month % 12 + 1, day=1)
+        try:
+            rows = await get_instance(self.hass).async_add_executor_job(
+                statistics_during_period,
+                self.hass,
+                dt_util.as_utc(first),
+                None,
+                {entity_id},
+                "day",
+                {"energy": UnitOfEnergy.KILO_WATT_HOUR},
+                {"change"},
+            )
+        except SQLAlchemyError as err:
+            _LOGGER.debug("Could not read the statistics: %s", type(err).__name__)
+            return
+        months: dict[str, list[float]] = {}
+        for row in rows.get(entity_id, []):
+            if (change := row.get("change")) is not None:
+                local = dt_util.as_local(dt_util.utc_from_timestamp(row["start"]))
+                months.setdefault(local.strftime("%Y-%m"), []).append(change)
+        self._meter_months = [
+            {"month": key, "days": len(days), "kwh": round(sum(days), 1)}
+            for key, days in sorted(months.items(), reverse=True)
+        ]
+
+    def _meter_due(self, now: datetime) -> bool:
+        """Return whether the electricity per month should be read again."""
+        return self._meter_read is None or now - self._meter_read >= METER_REFRESH
 
     @callback
     def _stored_data(self) -> dict[str, Any]:

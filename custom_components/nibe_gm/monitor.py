@@ -78,6 +78,10 @@ START_TIMEOUT = timedelta(minutes=10)
 # Hot water this soon after a run could have been part of it (our own value).
 SOON_AFTER_RUN = timedelta(minutes=30)
 WEEK_DAYS = 7
+# Earlier days count as similar weather within 2 K. At least three of them are
+# needed before the electricity of today is compared (our own values).
+USUAL_BAND = 2.0
+USUAL_MIN_DAYS = 3
 # Supply and return need this long to settle after a compressor start, a defrost
 # or hot water. Until then, the spread says nothing (our own value).
 SETTLING_TIME = timedelta(minutes=15)
@@ -250,6 +254,19 @@ class HotWaterStarts:
     hot_water: float
     # Number of starts for hot water soon after a run
     soon: int
+    # Full days the figures are based on, at most 7
+    days: int = WEEK_DAYS
+
+
+@dataclass(frozen=True, slots=True)
+class UsualEnergy:
+    """Electricity of a whole day in the weather of today."""
+
+    kwh: float
+    # Outdoor temperature of today so far, in full degrees
+    outdoor: int
+    # Number of earlier days it is based on
+    days: int
 
 
 @dataclass(slots=True)
@@ -317,6 +334,8 @@ class Monitor:
     # Whether the current run began with heating, None while it is unknown
     pure_heating: bool | None = None
     runs: RunWatch = field(default_factory=RunWatch)
+    # A start from standstill that fell into an outage or a restart. Not stored.
+    unseen_start: datetime | None = None
     # The same for cooling
     cooling_since: datetime | None = None
     last_cold: float | None = None
@@ -462,6 +481,10 @@ class Monitor:
             self.runs = RunWatch()
             return
         day.add("run_s", seconds)
+        if (unseen := self.unseen_start) is not None:
+            self.unseen_start = None
+            if running and now - unseen <= MAX_GAP:
+                self.runs = RunWatch(running=True, started=unseen)
         defrost = (readings.get(CONF_DEFROST) or 0.0) >= DEFROST_ON
         started = self.runs.follow(now, running=running, mode=mode, defrost=defrost)
         if started is None:
@@ -485,6 +508,32 @@ class Monitor:
             all=round(sum(day.get("run_starts") for day in days) / span, 1),
             hot_water=round(sum(day.get("hw_starts") for day in days) / span, 1),
             soon=round(sum(day.get("hw_soon") for day in days)),
+            # The window is today and the six days before, so it is never quite 7.
+            days=WEEK_DAYS if span >= WEEK_DAYS - 1 else max(math.floor(span), 1),
+        )
+
+    def usual_energy(self, today: date) -> UsualEnergy | None:
+        """Return the electricity of earlier days with weather like today.
+
+        None without readings of today or with fewer than three such days.
+        """
+        current = self.days.get(today.isoformat())
+        outdoor = None if current is None else current.outdoor_mean
+        if outdoor is None:
+            return None
+        amounts = [
+            day.get("energy") / day.get("energy_s") * DAY_SECONDS
+            for key, day in self.days.items()
+            if key < today.isoformat()
+            and day.get("energy_s") >= FULL_DAY
+            and day.get("outdoor_s") >= FULL_DAY
+            and (mean := day.outdoor_mean) is not None
+            and abs(mean - outdoor) <= USUAL_BAND
+        ]
+        if len(amounts) < USUAL_MIN_DAYS:
+            return None
+        return UsualEnergy(
+            round(sum(amounts) / len(amounts), 1), round(outdoor), len(amounts)
         )
 
     def _add_above(

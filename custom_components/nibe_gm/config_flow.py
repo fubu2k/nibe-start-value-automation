@@ -31,6 +31,7 @@ from homeassistant.helpers.selector import (
 )
 
 from .const import (
+    ADD_HEAT_DIFF_RANGE,
     ALERTS,
     CONF_ADD_HEAT,
     CONF_ADD_HEAT_DIFF,
@@ -223,7 +224,9 @@ EXTRAS_SCHEMA = vol.Schema(
 )
 MONITORING_SCHEMA = vol.Schema(
     {
-        vol.Required(CONF_ADD_HEAT_DIFF): _number(100, 3000, 10, UNIT_DEGREE_MINUTES),
+        vol.Required(CONF_ADD_HEAT_DIFF): _number(
+            *ADD_HEAT_DIFF_RANGE, UNIT_DEGREE_MINUTES
+        ),
         vol.Required(CONF_ROOM_TARGET): _number(*ROOM_TARGET_RANGE, "°C"),
         vol.Required(CONF_REFERENCE_ROOM_TARGET): _number(*ROOM_TARGET_RANGE, "°C"),
         vol.Required(CONF_HOT_WATER_MIN): _number(30, 55, 1, "°C"),

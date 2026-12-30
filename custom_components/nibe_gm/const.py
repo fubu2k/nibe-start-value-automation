@@ -235,6 +235,10 @@ COOLING_PARAMETER_IDS: Final[dict[str, str]] = {
     CONF_COOLING_OFFSET: "48739",
     CONF_COOLING_SWITCH_TIME: "47335",
 }
+# Start difference of the additional heat (menu 4.9.3). If the entity is turned on
+# in myUplink, its value counts instead of the setting. It is only read.
+ADD_HEAT_DIFF_PARAMETER_ID: Final = "48072"
+ADD_HEAT_DIFF_RANGE: Final = (100, 3000, 10)
 # "Cooling permitted". It is unclear what it shows, so it is no source and no
 # condition. It only appears in the diagnostics.
 COOLING_PERMITTED_PARAMETER_ID: Final = "48241"
@@ -441,6 +445,9 @@ FREQUENCY_PEAK: Final = 50.0
 FREQUENCY_VERY_HIGH: Final = 75.0
 
 ZONES_BACKFILL: Final = timedelta(days=10)
+# The electricity per month comes from the long-term statistics of Home Assistant.
+METER_MONTHS: Final = 13
+METER_REFRESH: Final = timedelta(hours=1)
 ZONES_SAVE_INTERVAL: Final = timedelta(minutes=15)
 # Everything the evaluation per start value needs
 ZONE_KEYS: Final = (

@@ -118,7 +118,7 @@ def test_hint(soon: int, icon: str) -> None:
         row.name: row.as_dict()
         for row in checks(Values(hot_water_starts=HotWaterStarts(3.6, 1.9, soon)))
     }
-    assert rows["Starts nur für Warmwasser (Ø 7 Tage)"]["value"] == "1,9 von 3,6 am Tag"
+    assert rows["Starts für Warmwasser (Ø 7 Tage)"]["value"] == "1,9 von 3,6 am Tag"
     assert rows[SOON]["value"] == f"{soon}-mal"
     assert rows[SOON]["icon"] == icon
     assert "Menü 2.3" in rows[SOON]["hint"]

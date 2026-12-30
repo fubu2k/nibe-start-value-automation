@@ -148,6 +148,17 @@ class StepHistory:
             return None
         return area / covered
 
+    def last_valid(self, moment: datetime) -> float | None:
+        """Return the last real reading up to a moment, also from before a gap."""
+        return next(
+            (
+                value
+                for timestamp, value in reversed(self._samples)
+                if timestamp <= moment and value is not None
+            ),
+            None,
+        )
+
     @property
     def first(self) -> datetime | None:
         """Return the time of the oldest reading."""
@@ -267,6 +278,131 @@ def hours_above_zero(history: StepHistory, start: datetime, end: datetime) -> fl
     )
 
 
+@dataclass(frozen=True, slots=True)
+class Runs:
+    """Runs of the last days that began in the same way."""
+
+    # Average per day
+    per_day: float
+    # Average length in minutes, None without a finished run
+    minutes: float | None
+
+
+@dataclass(frozen=True, slots=True)
+class RunSplit:
+    """Runs that began with heating and runs that began with hot water."""
+
+    heating: Runs
+    hot_water: Runs
+    # Days the averages are based on
+    days: float
+
+
+# A start is sometimes counted a little later than the compressor runs, and the
+# operating mode is only reliable after a moment (our own values).
+START_LATE = timedelta(minutes=10)
+START_MODE_AFTER = timedelta(minutes=3)
+# With longer gaps in the readings, the length of a run is unknown (our own value).
+RUN_GAP = timedelta(minutes=5)
+MODE_HOT_WATER, MODE_HEATING = 20, 30
+
+
+def _joined(
+    spans: Iterable[tuple[datetime, datetime]],
+) -> list[tuple[datetime, datetime]]:
+    """Join spans that follow each other without a gap."""
+    result: list[tuple[datetime, datetime]] = []
+    for first, last in spans:
+        if result and result[-1][1] == first:
+            result[-1] = (result[-1][0], last)
+        else:
+            result.append((first, last))
+    return result
+
+
+def _within(
+    spans: Iterable[tuple[datetime, datetime]], start: datetime, end: datetime
+) -> timedelta:
+    """Return how much of a time the spans cover."""
+    return sum(
+        (
+            min(last, end) - max(first, start)
+            for first, last in spans
+            if last > start and first < end
+        ),
+        timedelta(0),
+    )
+
+
+def split_runs(
+    frequency: StepHistory,
+    mode: StepHistory,
+    starts: Iterable[tuple[datetime, int, StartKind | None]],
+    start: datetime,
+    end: datetime,
+) -> RunSplit | None:
+    """Sort the runs by what they began with. None before one full day.
+
+    A run lasts from a cold start to the next one, without the time in which the
+    compressor stood still. So a defrost does not end it. A run that is still
+    going on, or whose beginning is unknown, has no length.
+    """
+    known = [item for item in (frequency.first, mode.first) if item is not None]
+    if len(known) < 2:
+        return None
+    start = max(start, *known)
+    days = (end - start) / timedelta(days=1)
+    if days < 1:
+        return None
+    segments = list(frequency.segments(start, end))
+    blocks = _joined((first, last) for first, last, value in segments if value > 0)
+    covered = _joined((first, last) for first, last, _value in segments)
+
+    def begin(moment: datetime) -> datetime:
+        """Return when the compressor really started."""
+        return next(
+            (
+                first
+                for first, last in blocks
+                if first <= moment <= last and moment - first <= START_LATE
+            ),
+            moment,
+        )
+
+    limits = [
+        (begin(moment), count, kind)
+        for moment, count, kind in starts
+        if moment >= start
+        and kind not in (StartKind.AFTER_DEFROST, StartKind.MODE_SWITCH)
+    ]
+    counts = {MODE_HEATING: 0, MODE_HOT_WATER: 0}
+    lengths: dict[int, list[float]] = {MODE_HEATING: [], MODE_HOT_WATER: []}
+    for index, (moment, count, kind) in enumerate(limits):
+        found = mode.last_valid(moment + START_MODE_AFTER)
+        kind_of_run = None if found is None else round(found)
+        if kind is not StartKind.COLD or count != 1 or kind_of_run not in counts:
+            continue
+        counts[kind_of_run] += 1
+        last = index + 1 == len(limits)
+        if last and blocks and blocks[-1][1] == end:
+            continue
+        following = end if last else limits[index + 1][0]
+        if following - moment - _within(covered, moment, following) > RUN_GAP:
+            continue
+        length = _within(blocks, moment, following)
+        lengths[kind_of_run].append(length / timedelta(minutes=1))
+
+    def runs(key: int) -> Runs:
+        """Return the averages of one kind."""
+        minutes = lengths[key]
+        return Runs(
+            round(counts[key] / days, 1),
+            round(sum(minutes) / len(minutes)) if minutes else None,
+        )
+
+    return RunSplit(runs(MODE_HEATING), runs(MODE_HOT_WATER), days)
+
+
 class StartKind(StrEnum):
     """Kind of a compressor start."""
 
@@ -335,8 +471,13 @@ class CompressorTracker:
         classify: bool,
         cooling: bool | None = None,
         gapless: bool = True,
+        standstill: bool = False,
     ) -> bool:
         """Process the start counter. Return True if it changed.
+
+        "standstill" is True if the compressor stood still before the readings
+        were missing. A single start after that is a cold start, although nobody
+        saw it.
 
         "gapless" is False if readings were missing a moment ago. Then a start
         in the middle of a run says nothing about a defrost.
@@ -357,25 +498,52 @@ class CompressorTracker:
             return True
         if 0 < (increment := count - previous) <= MAX_PLAUSIBLE_INCREMENT:
             kind = None
-            if classify and increment <= MAX_CLASSIFIED_INCREMENT:
-                kind = self._classify(timestamp)
-                if kind is StartKind.COLD and cooling:
-                    kind = StartKind.COOLING
-                elif kind is StartKind.COLD and cooling is False:
-                    kind = None
-                    self.pending.append(timestamp)
-                elif (
-                    kind is StartKind.MODE_SWITCH
-                    and increment == 1
-                    and gapless
-                    and not cooling
-                    and self.mode is not None
-                ):
-                    kind = None
-                    self.running.append(timestamp)
+            if (classify or standstill) and increment <= MAX_CLASSIFIED_INCREMENT:
+                kind = self._kind(
+                    timestamp,
+                    increment,
+                    cooling=cooling,
+                    gapless=gapless,
+                    unseen=not classify,
+                )
             self.starts.append((timestamp, increment, kind))
         self._prune(timestamp)
         return True
+
+    def _kind(
+        self,
+        timestamp: datetime,
+        increment: int,
+        *,
+        cooling: bool | None,
+        gapless: bool,
+        unseen: bool,
+    ) -> StartKind | None:
+        """Return the kind of a start, None if it is unknown or has to wait.
+
+        "unseen": the start fell into an outage that began at standstill. Nobody
+        knows when the status changed, so it says nothing about the start.
+        """
+        if unseen and increment != 1:
+            return None
+        kind = self._classify(timestamp)
+        if unseen and kind is StartKind.MODE_SWITCH:
+            kind = StartKind.COLD
+        if kind is StartKind.COLD and cooling:
+            return StartKind.COOLING
+        if kind is StartKind.COLD and cooling is False:
+            self.pending.append(timestamp)
+            return None
+        if (
+            kind is StartKind.MODE_SWITCH
+            and increment == 1
+            and gapless
+            and not cooling
+            and self.mode is not None
+        ):
+            self.running.append(timestamp)
+            return None
+        return kind
 
     def _classify(self, timestamp: datetime) -> StartKind:
         """Determine the kind of a start from defrost and compressor status."""

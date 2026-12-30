@@ -3,6 +3,9 @@
 The start value of one zone and a second value take turns, one week each. That
 way both run in the same weather, which never happens otherwise: every zone has
 its own value. The evaluation per start value then compares them.
+
+The weeks only begin once the weather fits the zone and the heat pump has the
+normal value. So the normal value goes first, and starting costs no write.
 """
 
 from __future__ import annotations
@@ -62,20 +65,26 @@ class Comparison:
     # The normal start value of the zone and the one it is compared with
     normal: int
     second: int
-    start: datetime
+    # None while the comparison waits for weather that fits the zone
+    start: datetime | None
+    # Comparisons from before version 1.21 began with the second value. They keep
+    # their order, because a change in the middle would cost a write.
+    second_first: bool = False
 
     def phase(self, now: datetime) -> int:
         """Return the number of the week, counted from 0."""
-        return max((now - self.start) // PHASE, 0)
+        return 0 if self.start is None else max((now - self.start) // PHASE, 0)
 
     def value(self, now: datetime) -> int:
-        """Return the start value for this week. The second value goes first."""
+        """Return the start value for this week. The normal value goes first."""
         phase = self.phase(now)
-        return self.normal if phase % 2 or phase >= MAX_PHASES else self.second
+        if self.start is None or phase >= MAX_PHASES:
+            return self.normal
+        return self.second if phase % 2 != self.second_first else self.normal
 
     def plausible(self, now: datetime) -> bool:
         """Return whether the start is not in the future."""
-        return self.start <= now + CLOCK_TOLERANCE
+        return self.start is None or self.start <= now + CLOCK_TOLERANCE
 
     def over(self, now: datetime, result: CompareResult | None) -> bool:
         """Return whether there is enough data or the time is up."""
@@ -83,14 +92,14 @@ class Comparison:
         enough = result is not None and result.days >= ENOUGH_DAYS
         return phase >= MAX_PHASES or (enough and phase >= MIN_PHASES)
 
-    def next_change(self, now: datetime) -> datetime:
+    def next_change(self, now: datetime) -> datetime | None:
         """Return when the other value has its turn."""
-        return self.start + PHASE * (self.phase(now) + 1)
+        return self.start and self.start + PHASE * (self.phase(now) + 1)
 
     @property
-    def latest_end(self) -> datetime:
+    def latest_end(self) -> datetime | None:
         """Return when the comparison ends at the latest."""
-        return self.start + PHASE * MAX_PHASES
+        return self.start and self.start + PHASE * MAX_PHASES
 
     def as_dict(self) -> dict[str, Any]:
         """Return a JSON-serializable representation."""
@@ -98,7 +107,8 @@ class Comparison:
             "zone": self.zone,
             "normal": self.normal,
             "second": self.second,
-            "start": self.start.isoformat(),
+            "start": self.start.isoformat() if self.start else None,
+            "second_first": self.second_first,
         }
 
     @classmethod
@@ -112,7 +122,14 @@ class Comparison:
             STAGE_RANGE[0] <= value <= STAGE_RANGE[1] for value in values
         ):
             raise ValueError("Not a usable comparison")
-        return cls(zone, *values, stored_time(data["start"]))
+        start = data["start"]
+        return cls(
+            zone,
+            *values,
+            None if start is None else stored_time(start),
+            # This key is missing in data stored before version 1.21.
+            data.get("second_first", True) is True,
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -238,12 +255,25 @@ def describe(
             f"{'are' if running else 'were'} compared {zone}.",
         )
     ]
-    if running:
+    last, change = item.latest_end, item.next_change(now)
+    if running and (last is None or change is None):
+        sentences.append(
+            t(
+                "Der Vergleich wartet noch. Er beginnt von selbst, sobald das Wetter "
+                f"zur Zone passt und {item.normal} {unit} eingestellt ist. Dieser "
+                "Wert ist dann zuerst dran.",
+                "The comparison is still waiting. It begins by itself once the "
+                f"weather fits the zone and {item.normal} {unit} is set. That value "
+                "then goes first.",
+            )
+        )
+        return " ".join(sentences)
+    if running and last is not None and change is not None:
         active = item.value(now)
         other = item.normal if active == item.second else item.second
-        last = item.latest_end.astimezone(now.tzinfo)
+        last = last.astimezone(now.tzinfo)
         done = 0.0 if result is None else result.days
-        change = item.next_change(now).astimezone(now.tzinfo)
+        change = change.astimezone(now.tzinfo)
         sentences += [
             t(
                 f"Diese Woche ist {active} dran, ab {t.day(change)} {other}.",

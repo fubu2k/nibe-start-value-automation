@@ -237,7 +237,7 @@
           "alerts": "Push-Meldungen"
         },
         "data_description": {
-          "add_heat_diff": "So weit unter dem Startwert springt der Heizstab an. NIBE-Standard: 700 GM. Hast du den Wert an der Wärmepumpe geändert, trag ihn hier ein.",
+          "add_heat_diff": "So weit unter dem Startwert springt der Heizstab an. NIBE-Standard: 700 GM. Ist in myUplink die Entität „start diff additional heat“ aktiviert, zählt ihr Wert. Sonst zählt dieser hier. Hast du den Wert an der Wärmepumpe geändert, trag ihn ein.",
           "room_target": "Für die Bewertung der Raumtemperatur und den Heizkurven-Hinweis.",
           "reference_room_target": "Gilt nur, wenn du unter „Quellen, Auswertung und Wetterprognose“ einen Referenzraum gewählt hast.",
           "hot_water_min": "Ist es oben im Speicher länger als 2 Stunden kälter, kommt eine Push-Meldung. Standard 38 °C, das ist unser eigener Zielwert.",
@@ -629,6 +629,12 @@
       },
       "runtime_per_start_today": {
         "name": "Laufzeit pro Kaltstart heute"
+      },
+      "runtime_heating": {
+        "name": "Laufzeit beim Heizen"
+      },
+      "runtime_hot_water": {
+        "name": "Laufzeit mit Warmwasser zuerst"
       },
       "energy_today": {
         "name": "Strom heute"

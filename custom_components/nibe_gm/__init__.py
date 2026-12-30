@@ -212,7 +212,9 @@ def _async_follow_renames(hass: HomeAssistant, entry: NibeGmConfigEntry) -> None
     Turning a source for cooling on or off reloads the integration, so that
     "automatic" follows the entity for "start cooling" at once.
     """
-    watched = entry.runtime_data.cooling_watched
+    watched = set(entry.runtime_data.cooling_watched)
+    if (add_heat_diff := entry.runtime_data.add_heat_diff_source) is not None:
+        watched.add(add_heat_diff)
 
     @callback
     def registry_updated(event: Event[EventEntityRegistryUpdatedData]) -> None:

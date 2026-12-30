@@ -95,7 +95,7 @@ class MessagesCoordinator(CoolingCoordinator):
         """Return each alert with its condition, title and text."""
         gm = self.number(CONF_DEGREE_MINUTES)
         current = self.number(CONF_START_VALUE)
-        threshold = None if current is None else current - self.settings.add_heat_diff
+        threshold = None if current is None else current - self.add_heat_diff
         add_heat = self.value(CONF_ADD_HEAT)
         priority = self.number(CONF_PRIORITY)
         charging = self.number(CONF_HOT_WATER_CHARGING)

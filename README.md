@@ -41,7 +41,7 @@ This integration sets **how many points it takes**: more in mild weather, fewer 
 - 🟡 Have a look when you have time.
 - 🔴 Please take care of it soon.
 
-Below the light you read what is off and what you can do about it. The table next to it compares your heat pump with [guide values from experts](docs/guide.md#guide-values-in-the-overview).
+Below the light you read what is off and what you can do about it. The table next to it compares the most important values of your heat pump with [guide values from experts](docs/guide.md#guide-values-in-the-overview). Everything that is off appears there too. You find all values on the page *Details*.
 
 ### 2. Temperature zones: which start value for which weather?
 
@@ -55,9 +55,9 @@ Moving a slider does not change anything on the heat pump right away. The automa
 
 Below the sliders you see how long a run will roughly take with each value.
 
-The overview also shows how many starts are only for hot water. The start value has no influence on them.
+The start value only decides when a run for heating begins. That is why the overview rates the runs for heating. The page *Details* also shows how many starts are only for hot water and how long those runs take. The start value has no influence on them.
 
-**Not sure which value is better?** Let two values take turns, one week each. The comparison ends by itself and tells you the result ([how it works](docs/guide.md#compare-two-start-values)).
+**Not sure which value is better?** Let two values take turns, one week each. Your normal value goes first, and the comparison waits by itself until the weather fits. It ends by itself and tells you the result ([how it works](docs/guide.md#compare-two-start-values)).
 
 ![Comparison of two start values](docs/compare-values.png)
 
@@ -123,7 +123,7 @@ You choose what you want to hear about, for example an alarm, hot water that is 
 
 ![Details with all readings](docs/details.png)
 
-Sorted by topic, with a short explanation below each one: additional heat, runtime and starts, defrosts, compressor, heating circuit, temperatures, hot water, comparison and safety.
+At the top, a table compares all values with their guide values. Below that, every reading sorted by topic, with a short explanation below each one: additional heat, runtime and starts, defrosts, compressor, heating circuit, temperatures, hot water, comparison and safety.
 
 ### 11. Cooling: is the heat pump cooling? (optional)
 

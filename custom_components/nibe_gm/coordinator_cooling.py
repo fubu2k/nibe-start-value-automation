@@ -86,8 +86,10 @@ from .coordinator_data import (
 )
 from .history import (
     COOLING_RECENT,
+    RunSplit,
     StartKind,
     hours_above_zero,
+    split_runs,
 )
 from .logic import (
     Snapshot,
@@ -650,6 +652,18 @@ class CoolingCoordinator(ReadingsCoordinator):
         self.view = valid_view(view)
         await self._store.async_save(self._stored_data())
         self.async_refresh_data()
+
+    def _run_split(self, now: datetime) -> RunSplit | None:
+        """Sort the runs of the last 14 days by what they began with.
+
+        The start value only decides when a run for heating begins.
+        """
+        start = self._tracker.window_start(now)
+        if start is None:
+            return None
+        return split_runs(
+            self._frequency, self._priority, self._tracker.starts, start, now
+        )
 
     def _run_length_window(self, now: datetime) -> float | None:
         """Return the average run length of the last 14 days.
