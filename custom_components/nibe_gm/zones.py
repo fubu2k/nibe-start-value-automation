@@ -355,9 +355,12 @@ def replay(
             timestamp, key, value = ordered[position]
             position += 1
             known = readings.get(key) is not None
+            back = key in readings and not known
             readings[key] = value
-            if value is None:
+            if value is None or back:
+                # Until the readings are back, as in the live evaluation
                 gap = timestamp
+            if value is None:
                 continue
             if key in (CONF_DEFROST, CONF_ALARM_COUNT):
                 signal = defrost_signal(

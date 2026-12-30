@@ -194,6 +194,11 @@ class CoolingRuns:
         if self.last is not None and not timedelta(0) <= now - self.last <= RUN_GAP:
             self.running = self.known = False
             self.supplies = []
+        elif self.last is not None and now - self.last > ABORT_LOOKBACK:
+            # Readings were missing for a while. Nobody knows how cold the supply
+            # got or how long the run really was.
+            self.supplies = []
+            self.since = None
         self.last = now
         event: RunEvent | None = None
         if self.running and (not compressor or switched):

@@ -80,6 +80,7 @@ from .dashboard_texts import (
     EXPLAINED,
     METER_MONTHS_TABLE,
     MONTHS,
+    MONTHS_WITHOUT_COP,
     ROOMS_NOTE,
     SCHEDULE_NOTE,
     SOURCES,
@@ -421,7 +422,8 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
         ),
         _row(
             _tile(
-                sensor("runtime_per_start"),
+                # Without its second source, the tile would stay unknown.
+                sensor("runtime_per_start") if source(CONF_NUMBER_OF_STARTS) else None,
                 t("Pro Kaltstart Ø", "Per cold start Ø"),
                 color="green",
             ),
@@ -437,7 +439,10 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 color="green",
             ),
             _tile(
-                sensor("runtime_per_start_today"),
+                # Without its second source, the tile would stay unknown.
+                sensor("runtime_per_start_today")
+                if source(CONF_NUMBER_OF_STARTS)
+                else None,
                 t("Pro Start heute", "Per start today"),
                 color="green",
             ),
@@ -543,12 +548,12 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
             ),
             _tile(
                 sensor("after_defrost_today"),
-                t("Davon heute", "Of these today"),
+                t("Starts danach heute", "Starts after it today"),
                 color="orange",
             ),
             _tile(
                 sensor("after_defrost_week"),
-                t("Davon Woche", "Of these, week"),
+                t("Starts danach Woche", "Starts after it, week"),
                 color="orange",
             ),
             _tile(
@@ -651,7 +656,8 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 source(CONF_RETURN), t("Rücklauf (BT3)", "Return (BT3)"), color="blue"
             ),
             _tile(
-                sensor("spread_today"),
+                # Without its second source, the tile would stay unknown.
+                sensor("spread_today") if source(CONF_FREQUENCY) else None,
                 t("Spreizung heute", "Supply − return today"),
                 color="purple",
             ),
@@ -662,7 +668,8 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 color="cyan",
             ),
             _tile(
-                sensor("flow_today"),
+                # Without its second source, the tile would stay unknown.
+                sensor("flow_today") if source(CONF_FREQUENCY) else None,
                 t("Ø heute", "Ø today"),
                 icon="mdi:waves-arrow-right",
                 color="cyan",
@@ -747,7 +754,8 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 color="amber",
             ),
             _tile(
-                sensor("cop_today"),
+                # Without its second source, the tile would stay unknown.
+                sensor("cop_today") if source(CONF_ENERGY) else None,
                 t("AZ heute", "PF today"),
                 color="green",
             ),
@@ -755,20 +763,33 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 sensor("kwh_per_degree_day"),
                 t("Heizen/Gradtag", "Heating/deg. day"),
             ),
-            _tile(sensor("cop_heating_band"), t("AZ Heizen", "PF heating")),
+            _tile(
+                sensor("cop_heating_band") if source(CONF_ENERGY) else None,
+                t("AZ Heizen", "PF heating"),
+            ),
         ),
         _note(
             t(
                 "Die Heizkurve legt fest, wie warm das Heizwasser bei welcher "
                 "Außentemperatur wird. "
-                f"Gewünscht sind {t.number(settings.room_target)} °C. Ist es über "
+                + (
+                    f"Gewünscht sind {t.number(settings.room_target)} °C. "
+                    if source(CONF_ROOM)
+                    else ""
+                )
+                + "Ist es über "
                 "eine Woche im Schnitt ein halbes Grad wärmer oder kühler, "
                 "lohnt es "
                 f"sich, die Heizkurve ({t(*CURVE_MENU)}) um 1 zu ändern. Der Startwert "
                 "ist dafür das falsche Mittel.",
                 "The heating curve sets how warm the heating water gets at which "
                 "outdoor temperature. "
-                f"You want {t.number(settings.room_target)} °C. If it is "
+                + (
+                    f"You want {t.number(settings.room_target)} °C. "
+                    if source(CONF_ROOM)
+                    else ""
+                )
+                + "If it is "
                 "half a degree warmer or cooler on average over one week, it "
                 "is worth changing the "
                 f"heating curve ({t(*CURVE_MENU)}) by 1. The start value is the "
@@ -845,17 +866,24 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 "Wasser vermehren. Zum Schutz wird der Speicher regelmäßig stark "
                 "aufgeheizt. Dabei hilft der Heizstab. „Kurz nach einem Lauf“ zählt "
                 "Starts für Warmwasser höchstens 30 Minuten nach dem Ende eines "
-                "Laufs. Sie hätten in diesen Lauf gepasst. Unter "
-                f"{settings.hot_water_min:.0f} °C oben im Speicher kommt eine "
-                "Warnung.",
+                "Laufs. Sie hätten in diesen Lauf gepasst.",
                 "Hot water needs more electricity per kWh of heat than "
                 "heating, because it has to get hotter. Legionella are bacteria "
                 "that multiply in warm water. As a protection, the tank is heated "
                 "up strongly at regular intervals. The immersion heater helps with "
                 "that. “Soon after a run” counts starts for hot water at most 30 "
                 "minutes after the end of a run. They would have fitted into that "
-                "run. You get a warning when"
-                f" the top of the tank is below {settings.hot_water_min:.0f} °C.",
+                "run.",
+            )
+            + (
+                t(
+                    f" Unter {settings.hot_water_min:.0f} °C oben im Speicher kommt "
+                    "eine Warnung.",
+                    " You get a warning when the top of the tank is below "
+                    f"{settings.hot_water_min:.0f} °C.",
+                )
+                if source(CONF_HOT_WATER_TOP)
+                else ""
             )
         ),
     )
@@ -876,7 +904,9 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
             # The long-term statistics only know a meter in kWh.
             if entry.runtime_data.energy_kind == "energy"
             else None,
-            _with_macro(long_term_sensor, MONTHS, t),
+            _with_macro(long_term_sensor, MONTHS if has_cop else MONTHS_WITHOUT_COP, t)
+            if CONF_ENERGY in entry.runtime_data.entities
+            else None,
             _with_macro(long_term_sensor, COP_BANDS, t) if has_cop else None,
             _with_macro(long_term_sensor, DEFROST_BANDS, t),
             per_row=3,
@@ -896,7 +926,9 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
         )
         if zone_tables
         else None,
-        _note(
+        None
+        if CONF_ENERGY not in entry.runtime_data.entities
+        else _note(
             t(
                 "Heizgradtage messen, wie kalt ein Monat war (20 °C innen, "
                 "Heizgrenze "

@@ -33,6 +33,7 @@ from homeassistant.helpers.selector import (
 from .const import (
     ADD_HEAT_DIFF_RANGE,
     ALERTS,
+    ALERTS_OFF_BY_DEFAULT,
     CONF_ADD_HEAT,
     CONF_ADD_HEAT_DIFF,
     CONF_ALARM,
@@ -566,6 +567,12 @@ class NibeGmOptionsFlow(OptionsFlowWithReload):
             **DEFAULT_OPTIONS,
             **repaired(self.config_entry.options),
         }
+        if user_input is None and CONF_ALERTS not in self.config_entry.options:
+            # Setups from before version 1.6: show what really applies. Messages
+            # that were added later are off until they are selected.
+            values[CONF_ALERTS] = [
+                alert for alert in ALERTS if alert not in ALERTS_OFF_BY_DEFAULT
+            ]
         return self.async_show_form(
             step_id=step_id,
             data_schema=self.add_suggested_values_to_schema(schema, values),

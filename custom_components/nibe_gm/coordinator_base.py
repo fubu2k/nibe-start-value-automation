@@ -675,6 +675,9 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
             tracker.resolve_running(timestamp)
             known = signals.get(key) is not None or key not in signals
             signals[key] = value
+            if not known:
+                # Until the readings are back, as in the live evaluation
+                gap = timestamp
             if value is None:
                 gap = timestamp
             elif key in (CONF_DEFROST, CONF_ALARM_COUNT):

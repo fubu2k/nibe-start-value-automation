@@ -229,6 +229,13 @@ MONTHS = (
     "No complete days yet. The table starts to fill tomorrow.]]\n"
     "{%- endif %}\n"
 )
+# Without a source for the heat output, there is no performance factor.
+_COP_FROM = MONTHS.index("[[**Arbeitszahl je Monat**")
+MONTHS_WITHOUT_COP = (
+    MONTHS[:_COP_FROM].rstrip("\n")
+    + "\n"
+    + MONTHS[MONTHS.index("{%- else -%}", _COP_FROM) :]
+)
 
 
 COP_BANDS = (
@@ -401,7 +408,11 @@ def _zones_note(own: Callable[[Platform, str], str | None], settings: Settings) 
         "buffer": (CONF_HYSTERESIS, settings.hysteresis),
     }
     lines = [
-        f"{{%- set {name} = states('{own(Platform.NUMBER, key)}') | float({now}) -%}}"
+        # The sliders count in °C. With US units, Home Assistant shows them in °F,
+        # then the saved value is used.
+        f"{{%- set {name} = states('{own(Platform.NUMBER, key)}') | float({now}) "
+        f"if state_attr('{own(Platform.NUMBER, key)}', 'unit_of_measurement') "
+        f"!= '°F' else {now} -%}}"
         for name, (key, now) in values.items()
     ]
     target = own(Platform.SENSOR, "target")

@@ -1,5 +1,38 @@
 # Changelog
 
+## 1.21.1
+
+**In short:** fixes for older problems that a line-by-line review of the whole code found. Nothing here leads to more writes.
+
+**Traffic light and messages**
+- **Fixed: green light although the heat pump was offline**, if the automation was off or paused. The same for old, missing or implausible readings.
+- **Fixed: no hint if the heat pump does not allow a start value.** The light stayed green and promised a change that never came. Now it says what to do.
+- **Fixed: a second "cannot save" was not reported** if the first write was not needed any more in between.
+- **Fixed: a reload in the moment the lock was saved counted an error** for a command that was never sent.
+- **Fixed: decimal point in German push messages** ("0.0 °C", "-300.0").
+- **Fixed: ratings at their limits.** A performance factor exactly 5 % or 15 % lower was often rated one level too bad. A few minutes of additional heat read "0.0 h" next to the guide value "0 h", now "below 0.1 h". The margin to the additional heat is rated as it is shown.
+- The text for warm weather no longer says the automation is waiting while it is off.
+
+**Figures**
+- **Fixed: "defrosts per day" by outdoor temperature was far too low after a longer pause.**
+- **Fixed: the performance factor was too low if myUplink dropped out for a minute or two.** Electricity counted while a reading was missing no longer goes into it.
+- **Fixed: performance factors of a few minutes.** A month needs at least 1 kWh of electricity for heating or for hot water before its factor is shown. The 1 kWh is our own value.
+- **Fixed: cold starts.** A mode switch right after a restart counted as a cold start, and the first evaluation from the history could invent a defrost after an outage.
+- **Fixed: a run that began with hot water counted as a heating run after a missing reading.** This shifted the estimated runtime a little.
+- **Fixed: a cooling run that ended during an outage was rated with old readings** as a stop at the limit.
+- **Fixed: a unit changed while Home Assistant ran** (for example kW to W) was only noticed after a reload.
+- **Fixed: "Cold starts per day 0.0 ✅" without a sensor for the number of starts.** Without the counter, the row is left out.
+- A new comparison that is chosen while the way back from the last one is not written yet no longer drops the zone of the old second value.
+
+**Dashboard and forms**
+- **Fixed: tiles and tables without their second source** stayed "unknown" or showed only dashes: runtime per start, supply minus return, flow, performance factor and the tables per month. They are left out now, like everywhere else.
+- The tiles *Of these today* and *Of these, week* are now called *Starts after it today* and *Starts after it, week*. In new setups the tile they referred to is off.
+- Sentences about a warning for hot water and about the wanted room temperature only appear with their sensor.
+- **Fixed: the import from an old blueprint with default values lost the counter of writes.** The import now only looks at an automation that writes exactly this start value.
+- **Fixed: saving *Monitoring* turned on the message for the dew point** in setups from before version 1.6.
+- Three sources for cooling (cooling curve, offset, time between heating and cooling) said "only for hints", but nothing uses them yet. The text says so now, and a missing one no longer appears under *Repairs*.
+
+
 ## 1.21.0
 
 **In short:** the overview is much shorter, runs for heating and for hot water are shown separately, and a comparison of two start values now begins with your normal value.

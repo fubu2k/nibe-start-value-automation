@@ -265,6 +265,13 @@ def compute_target(temperature: float, current: int, settings: Settings) -> int:
 # Old or impossible readings say nothing about the weather, although they still
 # lead to a target.
 _NO_NEWS = (CheckResult.STALE, CheckResult.IMPLAUSIBLE, CheckResult.OFFLINE)
+# Results that mean: nobody knows what the heat pump is doing
+NO_READINGS = (
+    CheckResult.OFFLINE,
+    CheckResult.STALE,
+    CheckResult.MISSING_DATA,
+    CheckResult.IMPLAUSIBLE,
+)
 
 
 @dataclass(slots=True)

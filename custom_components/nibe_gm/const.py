@@ -209,6 +209,12 @@ CONF_COOLING_HOURS: Final = "cooling_hours"
 CONF_COOLING_CURVE: Final = "cooling_curve"
 CONF_COOLING_OFFSET: Final = "cooling_offset"
 CONF_COOLING_SWITCH_TIME: Final = "cooling_switch_time"
+# Sources that are selected and shown in the diagnostics, but not evaluated yet
+COOLING_UNUSED: Final = (
+    CONF_COOLING_CURVE,
+    CONF_COOLING_OFFSET,
+    CONF_COOLING_SWITCH_TIME,
+)
 CONF_COOLING_SUPPLY_MIN: Final = "cooling_supply_min"
 # Config key -> entity domains, the first one is the domain myUplink uses. This
 # is a group of its own and must never be merged into EXTRA_ENTITIES: those are
