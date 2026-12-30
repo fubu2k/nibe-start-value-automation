@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta, tzinfo
+from datetime import date, datetime, time, timedelta, tzinfo
 from itertools import pairwise
 import math
 from typing import Any, Self
@@ -51,6 +51,9 @@ MAX_GAP = timedelta(minutes=5)
 # After a longer outage, nobody knows on which day the electricity was used (our
 # own value).
 MISSED_ENERGY_GAP = timedelta(hours=6)
+# A step of the meter that covers this many seconds more than one look was
+# counted while readings were missing.
+METER_SLACK = 30.0
 DAY_SECONDS = 86400
 # A day counts for degree days only with readings for most of it.
 FULL_DAY = 0.9 * DAY_SECONDS
@@ -63,6 +66,8 @@ COOLING = "cooling"
 DEFROST_WINDOW = timedelta(days=14)
 MONTHS_KEPT = 24
 MIN_REFERENCE_KWH = 2.0
+# With less electricity, a performance factor says nothing yet.
+MIN_COP_KWH = 1.0
 MIN_BAND_DAYS = 0.25
 MAX_DEFROST_GAP = timedelta(hours=12)
 # The F2040 ends a defrost after 8 min 20 s. With a reading every 5 minutes, it can
@@ -162,6 +167,14 @@ def mode_of(priority: float | None) -> str:
     return {30: HEATING, 20: HOT_WATER}.get(round(priority), IDLE)
 
 
+def _cop(row: dict[str, float], mode: str) -> float | None:
+    """Return heat divided by electricity, None with too little electricity."""
+    electricity = row.get(f"el_{mode}", 0.0)
+    if electricity < MIN_COP_KWH:
+        return None
+    return _ratio(row.get(f"heat_{mode}", 0.0), electricity)
+
+
 def _ratio(part: float, whole: float, digits: int = 1) -> float | None:
     """Return part / whole or None without a base."""
     return round(part / whole, digits) if whole > 0 else None
@@ -176,11 +189,6 @@ class MeterStep:
     seconds: float = 0.0
     # What the heat pump did at the reading before
     before: str | None = None
-
-    @property
-    def missed(self) -> bool:
-        """Return whether the step covers more than the time between two looks."""
-        return self.seconds > MAX_GAP.total_seconds()
 
 
 @dataclass(slots=True)
@@ -390,13 +398,8 @@ class Monitor:
         mode = mode_of(readings.get(CONF_PRIORITY))
         if cooling is not None and cooling.active:
             mode = COOLING
-        step = self._energy_step(now, mode, readings)
-        energy = step.energy
         gap = previous is None or not timedelta(0) < now - previous <= MAX_GAP
-        if step.missed or gap:
-            # Not the electricity of this minute, so it gets no mode of its own.
-            self._add_missed(local, step)
-            energy = None
+        energy = self._meter(now, local, previous, mode, readings)
         cold = self._cold_step(cooling)
         if previous is None or gap:
             self.last_mode = None
@@ -416,7 +419,9 @@ class Monitor:
             )
 
         self._add_starts(day, now, seconds, readings, mode=mode, running=running)
-        self._add_above(day, seconds, readings, mode=mode, running=running)
+        if frequency is not None:
+            # Without a reading, the run goes on as far as anybody knows.
+            self._add_above(day, seconds, readings, mode=mode, running=running)
         self._add_day(
             day, local, seconds, readings, energy=energy, mode=mode, running=running
         )
@@ -728,6 +733,28 @@ class Monitor:
             day += timedelta(days=1)
         return total
 
+    def _meter(
+        self,
+        now: datetime,
+        local: datetime,
+        previous: datetime | None,
+        mode: str,
+        readings: dict[str, float | None],
+    ) -> float | None:
+        """Return the electricity of this look, None if it is added as missed."""
+        step = self._energy_step(now, mode, readings)
+        elapsed = None if previous is None else (now - previous).total_seconds()
+        if (
+            elapsed is not None
+            and 0 < elapsed <= MAX_GAP.total_seconds()
+            and step.seconds <= elapsed + METER_SLACK
+        ):
+            return step.energy
+        # The meter was gone for longer than this look covers, also for a minute.
+        # So this is not the electricity of this minute and gets no mode of its own.
+        self._add_missed(local, step)
+        return None
+
     def _energy_step(
         self, now: datetime, mode: str, readings: dict[str, float | None]
     ) -> MeterStep:
@@ -901,13 +928,8 @@ class Monitor:
                     "heating_kwh": round(heating_kwh, 1),
                     "degree_days": round(row["kd"]),
                     "kwh_per_kd": _ratio(heating_kwh, row["kd"], 2),
-                    "cop_heating": _ratio(
-                        row.get(f"heat_{HEATING}", 0.0), row.get(f"el_{HEATING}", 0.0)
-                    ),
-                    "cop_hot_water": _ratio(
-                        row.get(f"heat_{HOT_WATER}", 0.0),
-                        row.get(f"el_{HOT_WATER}", 0.0),
-                    ),
+                    "cop_heating": _cop(row, HEATING),
+                    "cop_hot_water": _cop(row, HOT_WATER),
                     "cop_total": _ratio(heat, energy) if energy >= 1 else None,
                 }
                 | columns
@@ -1011,15 +1033,29 @@ class Monitor:
             above_limit=sum(outdoor > limit for _day, outdoor in mild),
         )
 
-    def defrost_bands(self, now: datetime, today: date) -> list[dict[str, Any]]:
-        """Return defrosts per day for each outdoor band, last 14 days."""
+    def defrost_bands(
+        self, now: datetime, today: date, midnight: datetime | None = None
+    ) -> list[dict[str, Any]]:
+        """Return defrosts per day for each outdoor band, today and 13 days before.
+
+        "midnight" is when today began. Without it, the day begins at 00:00 UTC.
+        """
         seconds: dict[int, float] = {}
-        for day in [*self.recent(today, 14), self.days.get(today.isoformat(), Day())]:
+        # The same days for the time and for the defrosts, not older ones after a
+        # pause.
+        back = timedelta(days=DEFROST_WINDOW.days - 1)
+        first = (today - back).isoformat()
+        if midnight is None:
+            midnight = datetime.combine(today, time(), tzinfo=now.tzinfo)
+        since = midnight - back
+        for key, day in self.days.items():
+            if not first <= key <= today.isoformat():
+                continue
             for band, part in day.bands.items():
                 seconds[band] = seconds.get(band, 0.0) + part
         counts: dict[int, list[float]] = {}
         for item in self.defrosts:
-            if item.outdoor is None or item.start < now - DEFROST_WINDOW:
+            if item.outdoor is None or item.start < since:
                 continue
             pair = counts.setdefault(band_of(item.outdoor), [0, 0, 0.0])
             pair[0] += 1

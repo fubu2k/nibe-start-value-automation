@@ -291,7 +291,7 @@ async def test_notifications(
                     "data": {
                         "titel": "{{ nachricht_titel }}",
                         "nachricht": "{{ nachricht_text }}",
-                        "an": "marc",
+                        "an": "phone",
                     },
                 }
             ],
@@ -303,8 +303,8 @@ async def test_notifications(
     assert len(calls) == 1
     assert calls[0].data == {
         "titel": "Nibe: Start Verdichter geändert",
-        "nachricht": "-300 → -220 GM (Außentemperatur 6-h-Mittel 0.0 °C)",
-        "an": "marc",
+        "nachricht": "-300 → -220 GM (Außentemperatur 6-h-Mittel 0,0 °C)",
+        "an": "phone",
     }
 
 

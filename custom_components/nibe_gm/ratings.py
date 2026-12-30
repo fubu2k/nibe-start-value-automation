@@ -47,7 +47,7 @@ from .const import (
     RUNTIME_HARMFUL,
 )
 from .history import RunSplit
-from .logic import CheckResult
+from .logic import NO_READINGS, CheckResult
 from .monitor import HotWaterStarts, UsualEnergy
 from .texts import GERMAN, Texts
 
@@ -85,6 +85,8 @@ ROOM_ACCEPTABLE = 2.0
 # 5,500 starts a year.
 STARTS_PER_YEAR, STARTS_PER_YEAR_HIGH = 5500, 8000
 DAYS_PER_YEAR = 365
+# Below this, the hours of the additional heat would read "0.0" (display only).
+ADD_HEAT_SHOWN = 0.05
 # Hot water this often soon after a run within 7 days gives a hint (our own value).
 HOT_WATER_SOON_OFTEN = 3
 # Our own values for defrosts in mild weather: still fine on one day, and unusual
@@ -733,7 +735,8 @@ def _efficiency(values: Values, t: Texts) -> list[Check]:
                 "",
             )
         else:
-            change = values.cop_month / values.cop_earlier - 1
+            # Rounded, so that exactly 5 % or 15 % less is not rated a level worse.
+            change = round(values.cop_month / values.cop_earlier - 1, 4)
             level = _rate(change >= -COP_DROP_NOTICE, change >= -COP_DROP_PROBLEM)
             guide = t(
                 f"frühere Monate {t.number(values.cop_earlier)}",
@@ -792,7 +795,10 @@ def _add_heat(values: Values, t: Texts) -> list[Check]:
         rows.append(
             Check(
                 t("Heizstab (heute)", "Additional heat (today)"),
-                f"{t.number(values.add_heat_hours)} h",
+                # A few minutes must not look like the "0 h" next to them.
+                t("unter 0,1 h", "below 0.1 h")
+                if 0 < values.add_heat_hours < ADD_HEAT_SHOWN
+                else f"{t.number(values.add_heat_hours)} h",
                 "0 h",
                 Level.GOOD if values.add_heat_hours == 0 else Level.NOTICE,
                 t(
@@ -808,6 +814,8 @@ def _add_heat(values: Values, t: Texts) -> list[Check]:
         )
     margin = values.add_heat_margin_min
     if margin is not None:
+        # Rated as it is shown: 299.6 reads "300" and is fine.
+        margin = round(margin)
         rows.append(
             Check(
                 t(
@@ -1248,6 +1256,22 @@ _STATUS_TEXTS: dict[CheckResult, tuple[Level, tuple[str, str]]] = {
             )
         ),
     ),
+    CheckResult.OUT_OF_RANGE: (
+        Level.NOTICE,
+        (
+            (
+                "Zum Wetter passt ein anderer Startwert, aber die Wärmepumpe erlaubt "
+                "ihn nicht. Deshalb ändert die Automatik nichts. Stell den Startwert "
+                "dieser Stufe unter „Einstellungen“ auf einen Wert, den die "
+                "Wärmepumpe annimmt."
+            ),
+            (
+                "Another start value fits the weather, but the heat pump does not "
+                "allow it. So the automation changes nothing. Set the start value "
+                "of that stage under “Settings” to a value the heat pump accepts."
+            ),
+        ),
+    ),
     CheckResult.BLOCKED: (
         Level.NOTICE,
         (
@@ -1387,6 +1411,11 @@ def summary(
                 f"It is warm outside ({t.number(mean)} °C). The heating is resting, and"
                 " the automation is waiting for colder days.",
             )
+            if enabled
+            else t(
+                f"Draußen ist es warm ({t.number(mean)} °C). Die Heizung ruht.",
+                f"It is warm outside ({t.number(mean)} °C). The heating is resting.",
+            )
         )
     elif current in stages and mean is not None:
         zone = stages.index(current)
@@ -1418,6 +1447,9 @@ def summary(
                 "The automation is off. The heat pump heats normally, only the "
                 "start value is not adjusted.",
             )
+            if status not in NO_READINGS
+            # Without readings, nobody knows how the heat pump heats.
+            else t("Die Automatik ist aus.", "The automation is off.")
         )
     elif paused_until is not None and now < paused_until:
         sentences.append(
@@ -1427,7 +1459,7 @@ def summary(
                 f"{_when(paused_until, now, t)}.",
             )
         )
-    elif next_change is not None:
+    elif next_change is not None and status is not CheckResult.OUT_OF_RANGE:
         when = _when(next_change, now, t)
         sentences.append(
             t(

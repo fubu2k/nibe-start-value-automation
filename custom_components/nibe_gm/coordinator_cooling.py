@@ -50,6 +50,7 @@ from .const import (
     COOLING_ON,
     COOLING_PARAMETER_IDS,
     COOLING_PERMITTED_PARAMETER_ID,
+    COOLING_UNUSED,
     DEW_ENTITIES,
     DEW_POINT_MARGIN,
     DOMAIN,
@@ -262,7 +263,8 @@ class CoolingCoordinator(ReadingsCoordinator):
         return {
             key: entity_id
             for key, entity_id in self.cooling_sources.items()
-            if self._source_gone(entity_id)
+            # Nothing uses these three yet, so nothing is missing without them.
+            if key not in COOLING_UNUSED and self._source_gone(entity_id)
         }
 
     def _source_gone(self, entity_id: str) -> bool:

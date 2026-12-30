@@ -183,7 +183,7 @@ This starts by itself as soon as the entity for *Start cooling* (number 47374) i
 ## Is it safe for my heat pump?
 
 - It changes **one single value** and never touches anything else.
-- It writes **at most twice within 24 hours**, and only if another value has fitted better for 6 hours.
+- It writes **at most twice within 24 hours**, and by itself only if another value has fitted better for 6 hours. *Check now* skips these 6 hours, but no other check.
 - It writes **nothing** while hot water is being made, during a defrost or when readings are missing.
 - It also writes nothing during an **alarm** if you chose the alarm sensor of your heat pump under *Sources, evaluation and weather forecast*. We recommend that. If that sensor is unavailable, nothing is written either.
 - It writes nothing if Home Assistant cannot save the lock time, for example because the disk is full.

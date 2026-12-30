@@ -125,6 +125,7 @@ from .history import (
     stored_time,
 )
 from .logic import (
+    NO_READINGS,
     CheckResult,
     Evaluation,
     Settings,
@@ -628,12 +629,30 @@ class NibeGmCoordinator(MessagesCoordinator):
     @callback
     def _async_follow_units(self) -> None:
         """Look for sources that were not ready when Home Assistant started."""
+        self._follow_changed_units()
         if self._late_loading or not (units := self._new_units()):
             return
         self._late_loading = True
         self.config_entry.async_create_background_task(
             self.hass, self._async_add_late_sources(units), f"{DOMAIN} late sources"
         )
+
+    def _follow_changed_units(self) -> None:
+        """Use a unit that was changed in the settings of a source.
+
+        For example from kW to W. A meter that became a power sensor needs a reload.
+        """
+        for key, factor in list(self._factors.items()):
+            if (unit := self._unit(key)) is None:
+                continue
+            # kWh and kW have the same factor, so the kind is looked at first.
+            if key == CONF_ENERGY and unit[1] != self.energy_kind:
+                self.hass.config_entries.async_schedule_reload(
+                    self.config_entry.entry_id
+                )
+                return
+            if unit[0] != factor:
+                self._factors[key] = unit[0]
 
     @callback
     def _async_log_availability(self, now: datetime) -> None:
@@ -803,9 +822,14 @@ class NibeGmCoordinator(MessagesCoordinator):
             view=self.view,
             **self._summary(
                 snapshot,
-                status,
+                # A heat pump without readings is news also while the automation
+                # is off or paused.
+                evaluation.result if evaluation.result in NO_READINGS else status,
                 RatingValues(
-                    cold_per_day=cold_per_day,
+                    # Without the counter, nobody counts the starts.
+                    cold_per_day=(
+                        cold_per_day if CONF_NUMBER_OF_STARTS in self.entities else None
+                    ),
                     run_length=run_length,
                     run_split=run_split,
                     energy_today=energy,
@@ -994,7 +1018,9 @@ class NibeGmCoordinator(MessagesCoordinator):
             defrost_duration=defrost["duration_min"],
             defrost_longest=defrost["longest_min"],
             defrost_interval=defrost["interval_min"],
-            defrost_bands=monitor.defrost_bands(now, today),
+            defrost_bands=monitor.defrost_bands(
+                now, today, dt_util.as_utc(dt_util.start_of_local_day(today))
+            ),
             months=months,
             meter_months=self._meter_months,
             cop_bands=monitor.cop_bands(),
@@ -1071,7 +1097,8 @@ class NibeGmCoordinator(MessagesCoordinator):
 
     def _active_settings(self, now: datetime) -> Settings:
         """Return the settings with the start value that has its turn this week."""
-        if self._comparison is None:
+        if self._comparison is None or self._comparison.start is None:
+            # A comparison that still waits changes nothing yet.
             return self._settings_after_comparison()
         index = self._comparison.zone.position
         active = self._comparison.value(now)
@@ -1257,8 +1284,10 @@ class NibeGmCoordinator(MessagesCoordinator):
             and evaluation.target is not None
             and self._settling.target is None
         ):
-            # The write that could not be saved is not needed any more.
+            # The write that could not be saved is not needed any more. The next
+            # time saving fails, it is news again.
             self.last_result = evaluation.result
+            self._not_before = None
         if (
             self.enabled
             and not self._is_paused(now)
@@ -1347,8 +1376,16 @@ class NibeGmCoordinator(MessagesCoordinator):
             },
             CHANGE_LOG_SIZE,
         )
-        await self._store.async_save(self._stored_data())
-        saved = await self._async_lock_saved()
+        try:
+            await self._store.async_save(self._stored_data())
+            saved = await self._async_lock_saved()
+        except asyncio.CancelledError:
+            # Reloaded in this moment. Nothing was sent, so nothing is counted and
+            # the next start does not wait for a confirmation.
+            self.last_attempt, self.writes, self._lock_timer = before
+            self._monitor.changes.pop()
+            self.last_result = None
+            raise
         # Somebody may have turned the automation off while the lock was saved.
         # From here on, nothing waits any more until the command is out.
         paused = self._is_paused(dt_util.utcnow())
@@ -1378,16 +1415,17 @@ class NibeGmCoordinator(MessagesCoordinator):
         ):
             self._rate_write(CheckResult.CHANGED, self._monitor.changes[-1])
             reason = self.texts(
-                f"Außentemperatur 6-h-Mittel {snapshot.mean:.1f} °C",
-                f"outdoor temperature 6 h average {snapshot.mean:.1f} °C",
+                f"Außentemperatur 6-h-Mittel {self.texts.number(snapshot.mean)} °C",
+                "outdoor temperature 6 h average "
+                f"{self.texts.number(snapshot.mean)} °C",
             )
             if snapshot.forecast_decides:
                 hours = round(self.settings.forecast / timedelta(hours=1))
                 reason += self.texts(
                     f", Prognose nächste {hours} h entscheidet: "
-                    f"{snapshot.forecast:.1f} °C",
+                    f"{self.texts.number(snapshot.forecast)} °C",
                     f", forecast for the next {hours} h decides: "
-                    f"{snapshot.forecast:.1f} °C",
+                    f"{self.texts.number(snapshot.forecast)} °C",
                 )
             self._send(
                 self.texts(
@@ -1500,7 +1538,11 @@ class NibeGmCoordinator(MessagesCoordinator):
     def _reported_start_value(self) -> str:
         """Return what the heat pump reports as start value, for messages."""
         state = self._state(CONF_START_VALUE)
-        return state.state if state else self.texts("nichts", "nothing")
+        if state is None:
+            return self.texts("nichts", "nothing")
+        number = parse_number(state)
+        # "-300" instead of "-300.0", which reads wrong in German.
+        return state.state if number is None else f"{number:.0f}"
 
     def _turn_off_after_errors(self, target: int | None) -> None:
         """Turn the automation off after repeated errors and report it."""

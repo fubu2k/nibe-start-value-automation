@@ -451,6 +451,20 @@ class StartKind(StrEnum):
     COOLING = "cooling"
 
 
+def _stored_status(status: Any, changed: Any) -> dict[str, Any]:
+    """Return the compressor status and since when, if both are usable.
+
+    Otherwise a restart would look like the moment the compressor started.
+    """
+    try:
+        return {
+            "status": int(stored_number(status, 1000)),
+            "status_changed": stored_time(changed),
+        }
+    except TypeError, ValueError:
+        return {}
+
+
 @dataclass(slots=True)
 class CompressorTracker:
     """Counts and classifies starts and defrosts. Survives restarts."""
@@ -747,6 +761,10 @@ class CompressorTracker:
             "starts": [[ts.isoformat(), n, kind] for ts, n, kind in self.starts],
             "defrosts": [ts.isoformat() for ts in self.defrosts],
             "unseen": [ts.isoformat() for ts in self.unseen],
+            "status": self.status,
+            "status_changed": (
+                self.status_changed.isoformat() if self.status_changed else None
+            ),
             "defrost_active": self.defrost_active,
             "classified_since": (
                 self.classified_since.isoformat() if self.classified_since else None
@@ -781,6 +799,7 @@ class CompressorTracker:
             defrosts=restore_items("defrosts", data.get("defrosts", []), stored_time),
             # This key is missing in data stored before version 1.21.
             unseen=restore_items("unseen", data.get("unseen", []), stored_time),
+            **_stored_status(data.get("status"), data.get("status_changed")),
             defrost_active=active if isinstance(active, bool) else None,
             defrost_ended=stored_time(ended) if ended else None,
             classified_since=stored_time(classified) if classified else None,

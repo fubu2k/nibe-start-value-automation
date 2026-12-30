@@ -135,6 +135,17 @@ def _clean(options: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
+SET_VALUE = "number.set_value"
+
+
+def _mentions(text: str, entity_id: str) -> bool:
+    """Return whether a configuration names exactly this entity.
+
+    "number.x" is not "number.x_2" of a second heat pump.
+    """
+    return re.search(rf"(?<![\w.]){re.escape(entity_id)}(?!\w)", text) is not None
+
+
 def async_import_settings(hass: HomeAssistant, start_value: str) -> Imported | None:
     """Return the settings of the first automation that writes the start value."""
     # The entity component of the automations. Its key is the domain in every
@@ -152,19 +163,22 @@ def async_import_settings(hass: HomeAssistant, start_value: str) -> Imported | N
             config = getattr(automation, "raw_config", None) or {}
             if blueprint is not None:
                 inputs = dict(blueprint.get("input") or {})
-                if start_value not in json.dumps(inputs):
+                if not _mentions(json.dumps(inputs), start_value):
                     continue
                 options = _clean(inputs)
                 counter = inputs.get("write_counter")
             else:
-                if start_value not in json.dumps(config):
+                text = json.dumps(config)
+                # Only an automation that writes the start value itself
+                if not _mentions(text, start_value) or SET_VALUE not in text:
                     continue
                 options = _clean(_from_inline(config))
                 counter = _write_counter(config)
         except AttributeError, TypeError, ValueError:
             _LOGGER.debug("Cannot read %s", automation.entity_id, exc_info=True)
             continue
-        if not options:
+        if not options and not isinstance(counter, str):
+            # A blueprint with nothing but default values still has its counter.
             continue
         writes = None
         if isinstance(counter, str) and (state := hass.states.get(counter)):
