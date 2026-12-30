@@ -418,6 +418,8 @@ REFERENCE_ROOM_COVERAGE: Final = timedelta(hours=12)
 STARTS_WINDOW: Final = timedelta(days=14)
 # Runtimes per start need the compressor frequency of the whole window.
 RUNTIME_KEEP: Final = timedelta(days=15)
+# Times in which Home Assistant was off that are remembered at most
+DOWNTIMES_MAX: Final = 50
 UPDATE_INTERVAL: Final = timedelta(minutes=1)
 # Rarely used entities. New setups create them turned off. Existing ones keep
 # theirs, and everybody can turn them on under "Devices & services".

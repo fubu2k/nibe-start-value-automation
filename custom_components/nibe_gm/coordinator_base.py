@@ -85,6 +85,7 @@ from .const import (
     CONF_WEATHER,
     CONVERTED_KEYS,
     DOMAIN,
+    DOWNTIMES_MAX,
     ENERGY_LIMITS,
     EXTRA_ENTITIES,
     FAHRENHEIT_KEYS,
@@ -165,6 +166,8 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
     _meter_read: datetime | None = None
     # When the data was saved for the last time before this start
     _saved_at: datetime | None = None
+    # When Home Assistant was off: from the last save to the restart
+    _downtimes: tuple[tuple[datetime, datetime], ...] = ()
 
     def __init__(self, hass: HomeAssistant, entry: NibeGmConfigEntry) -> None:
         """Initialize the coordinator."""
@@ -503,17 +506,15 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         Nothing is recorded while Home Assistant is off. Without a mark, the last
         reading before would count for all of that time.
         """
-        saved, restart = self._saved_at, self._restarted_at()
-        waiting = saved is not None and restart is not None and restart > saved
+        waiting = list(self._downtimes)
         last: datetime | None = None
         for state in states:
-            if waiting and restart is not None and state.last_updated >= restart:
-                self._mark_downtime(target, last, restart)
-                waiting = False
+            while waiting and state.last_updated >= waiting[0][1]:
+                self._mark_downtime(target, last, waiting.pop(0))
             target.add(state.last_updated, self._reading(key, state))
             last = state.last_updated
-        if waiting and restart is not None:
-            self._mark_downtime(target, last, restart)
+        for downtime in waiting:
+            self._mark_downtime(target, last, downtime)
 
     def _restarted_at(self) -> datetime | None:
         """Return when Home Assistant began to record this time."""
@@ -521,8 +522,31 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
             return None
         return get_instance(self.hass).recorder_runs_manager.recording_start
 
+    @callback
+    def _note_downtime(self) -> None:
+        """Remember that Home Assistant was off before this start.
+
+        The times are stored: after a reload or a second restart, the histories
+        are filled from the recorder again and need the same marks.
+        """
+        now = dt_util.utcnow()
+        saved, restart = self._saved_at, self._restarted_at()
+        items = {end: (begin, end) for begin, end in self._downtimes}
+        if (
+            saved is not None
+            and restart is not None
+            and restart - saved > GAP_AFTER
+            and restart <= now
+        ):
+            items.setdefault(restart, (saved, restart))
+        recent = sorted(
+            item for item in items.values() if item[1] >= now - RUNTIME_KEEP
+        )
+        self._downtimes = tuple(recent[-DOWNTIMES_MAX:])
+
+    @staticmethod
     def _mark_downtime(
-        self, target: StepHistory, last: datetime | None, restart: datetime
+        target: StepHistory, last: datetime | None, downtime: tuple[datetime, datetime]
     ) -> None:
         """Mark the readings as unknown from the stop to the restart.
 
@@ -530,8 +554,8 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         last recorded reading is closer to it. A reading from before the stop that
         the recorder reports for the beginning of the window is unknown as well.
         """
-        saved = self._saved_at
-        if last is None or saved is None:
+        saved, restart = downtime
+        if last is None or last >= restart:
             return
         since = max(saved, last)
         if restart - since > GAP_AFTER:

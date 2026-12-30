@@ -120,6 +120,7 @@ from .history import (
     energy_between,
     frequency_mean_max,
     hours_above_zero,
+    restore_items,
     stored_number,
     stored_time,
 )
@@ -211,6 +212,7 @@ class NibeGmCoordinator(MessagesCoordinator):
         await self._async_setup_notifications()
         self._use_units(self._new_units())
 
+        self._note_downtime()
         for key, (target, keep) in self._histories.items():
             self._fill(key, target, await self._async_recorded(key, keep))
         if stored is None or self._tracker.classified_since is None:
@@ -323,6 +325,14 @@ class NibeGmCoordinator(MessagesCoordinator):
             stored.get("saved"),
             lambda saved: None if saved is None else stored_time(saved),
             lambda: None,
+        )
+        downtimes = stored.get("downtimes")
+        self._downtimes = tuple(
+            restore_items(
+                "downtimes",
+                downtimes if isinstance(downtimes, list) else [],
+                lambda item: (stored_time(item[0]), stored_time(item[1])),
+            )
         )
         # Without a tracker, the starts are counted again from the recorder.
         if "tracker" in stored:
@@ -462,6 +472,9 @@ class NibeGmCoordinator(MessagesCoordinator):
             "tracker": self._tracker.as_dict(),
             "settling": self._settling.as_dict(),
             "saved": dt_util.utcnow().isoformat(),
+            "downtimes": [
+                [begin.isoformat(), end.isoformat()] for begin, end in self._downtimes
+            ],
             "comparison": self._comparison.as_dict() if self._comparison else {},
             "compared": self._compared.as_dict() if self._compared else {},
             "alerts": self._alerts_as_dict(),

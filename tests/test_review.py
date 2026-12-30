@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 import json
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 from freezegun.api import FrozenDateTimeFactory
@@ -21,7 +22,7 @@ from homeassistant.util import dt as dt_util
 
 from custom_components.nibe_gm import const
 from custom_components.nibe_gm.compare import CompareZone, Comparison
-from custom_components.nibe_gm.const import STALE_AFTER
+from custom_components.nibe_gm.const import DOMAIN, STALE_AFTER
 from custom_components.nibe_gm.coordinator import NibeGmCoordinator
 from custom_components.nibe_gm.dashboard_texts import METER_MONTHS_TABLE
 from custom_components.nibe_gm.history import (
@@ -31,7 +32,7 @@ from custom_components.nibe_gm.history import (
     stored_time,
 )
 from custom_components.nibe_gm.logic import CheckResult, compute_target
-from custom_components.nibe_gm.monitor import CoolingTick, Monitor
+from custom_components.nibe_gm.monitor import CoolingTick, Day, Monitor
 
 from .conftest import ENTITIES, HeatPump
 from .test_control import press, setup, switch, value
@@ -52,6 +53,7 @@ async def test_no_write_if_something_begins_while_the_lock_is_saved(
     hass: HomeAssistant,
     pump: HeatPump,
     entry: MockConfigEntry,
+    hass_storage: dict[str, Any],
     key: str,
     reading: object,
     result: CheckResult,
@@ -75,6 +77,11 @@ async def test_no_write_if_something_begins_while_the_lock_is_saved(
     assert coordinator.last_attempt is None
     assert value(hass, entry, "writes") == "18"
     assert coordinator._monitor.changes == []
+    # Also not on the disk: a restart in this moment must not wait for a
+    # confirmation of a command that was never sent.
+    stored = hass_storage[DOMAIN]["data"]
+    assert stored["writes"] == 18
+    assert stored["last_attempt"] is None
     # Without anything in between, the same check writes.
     coordinator._async_lock_saved = original  # type: ignore[method-assign]
     pump.set(key, {"connectivity": "on", "compressor_status": 20}.get(key, 10))
@@ -82,6 +89,47 @@ async def test_no_write_if_something_begins_while_the_lock_is_saved(
         pump.set(key, 0)
     await press(hass, entry)
     assert pump.writes == [-220]
+
+
+async def test_no_write_if_the_target_changes_while_the_lock_is_saved(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """A slider moved in that moment: the old target is not written."""
+    await setup(hass, entry)
+    await switch(hass, entry, "turn_on")
+    coordinator = entry.runtime_data
+    original = coordinator._async_lock_saved
+
+    async def saved() -> bool:
+        coordinator.async_change_setting("stage_mild", -230.0)
+        return await original()
+
+    coordinator._async_lock_saved = saved  # type: ignore[method-assign]
+    await press(hass, entry)
+    assert pump.writes == []
+    assert value(hass, entry, "last_result") == CheckResult.SETTLING
+    assert coordinator.last_attempt is None
+
+
+async def test_hot_water_share_stays_below_the_whole(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """Electricity of an outage is added to the day, also for the share."""
+    meter = "sensor.wp_energy"
+    hass.states.async_set(meter, "100", {"unit_of_measurement": "kWh"})
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "energy": meter}
+    )
+    await setup(hass, entry)
+    coordinator = entry.runtime_data
+    now = dt_util.utcnow()
+    coordinator._energy.clear()
+    coordinator._energy.add(now - timedelta(hours=1), 100.0)
+    coordinator._energy.add(now, 101.2)
+    today = dt_util.now().date().isoformat()
+    coordinator._monitor.days[today] = Day({"energy": 5.0, "hw_energy": 4.0})
+    coordinator.async_refresh_data()
+    assert coordinator.data.monitoring.hw_share_today == 0.8
 
 
 async def test_second_value_keeps_its_zone_after_the_comparison(
@@ -281,6 +329,7 @@ async def test_readings_are_unknown_while_home_assistant_was_off(
     def fill(saved: float, restart: float | None, *hours: float) -> StepHistory:
         """Fill a history. Everything in hours before now."""
         coordinator._saved_at = now - timedelta(hours=saved)
+        coordinator._downtimes = ()
         states = [
             State(entity_id, "45", last_updated=now - timedelta(hours=item))
             for item in hours
@@ -289,11 +338,26 @@ async def test_readings_are_unknown_while_home_assistant_was_off(
         target = StepHistory(timedelta(days=1))
         moment = None if restart is None else now - timedelta(hours=restart)
         with patch.object(type(coordinator), "_restarted_at", return_value=moment):
-            coordinator._fill("frequency", target, states)
+            coordinator._note_downtime()
+        coordinator._fill("frequency", target, states)
         return target
 
     # A clean stop 3 hours ago: one hour until the stop, not four.
     assert running(fill(3, 0.1, 4)) == [60]
+    # The time is stored, so a reload or another restart marks it again.
+    downtimes = coordinator._stored_data()["downtimes"]
+    assert len(downtimes) == 1
+    coordinator._restore({**coordinator._stored_data(), "saved": now.isoformat()})
+    with patch.object(type(coordinator), "_restarted_at", return_value=now):
+        coordinator._note_downtime()
+    assert len(coordinator._downtimes) == 1
+    target = StepHistory(timedelta(days=1))
+    coordinator._fill(
+        "frequency",
+        target,
+        [State(entity_id, "45", last_updated=now - timedelta(hours=4))],
+    )
+    assert running(target) == [60]
     # A crash: the data was saved 15 minutes before the last reading.
     assert running(fill(3.25, 0.1, 4, 3)) == [60]
     # Off for longer than the window: the recorder reports the old reading for
@@ -303,9 +367,17 @@ async def test_readings_are_unknown_while_home_assistant_was_off(
     assert running(fill(0.05, 0.02, 4)) == [239]
     assert running(fill(3, 4.5, 4)) == [239]
     assert running(fill(3, None, 4)) == [239]
-    # Damaged data is like no data.
-    coordinator._restore({**coordinator._stored_data(), "saved": 5})
+    # Old ones are dropped, damaged data is like no data.
+    old = now - timedelta(days=20)
+    coordinator._downtimes = ((old, old + timedelta(hours=1)),)
+    coordinator._note_downtime()
+    assert coordinator._downtimes == ()
+    stored = coordinator._stored_data()
+    coordinator._restore({**stored, "saved": 5, "downtimes": [["x", "y"], 7]})
     assert coordinator._saved_at is None
+    assert coordinator._downtimes == ()
+    coordinator._restore({**stored, "downtimes": "x"})
+    assert coordinator._downtimes == ()
 
 
 async def test_fahrenheit_from_the_recorder(
