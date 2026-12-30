@@ -6,6 +6,7 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import patch
 
 from freezegun.api import FrozenDateTimeFactory
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
@@ -113,6 +114,12 @@ async def test_overview_while_off(
     pump.set("connectivity", "off")
     await minutes(hass, freezer, 15)
     assert value(hass, entry, "summary") == "problem"
+    # A single reading that is missing or does not fit is no news while off,
+    # for example right after the setup or on a hot afternoon.
+    pump.set("connectivity", "on")
+    pump.set("nibe_avg", "unavailable")
+    await minutes(hass, freezer, 2)
+    assert value(hass, entry, "summary") == "good"
 
 
 async def test_no_cold_starts_without_the_counter(
@@ -186,6 +193,20 @@ def test_defrosts_per_day_after_a_pause() -> None:
     monitor.defrosts = [Defrost(T0, 300.0, 1.0) for _ in range(6)]
     rows = monitor.defrost_bands(T0, today)
     assert [row["per_day"] for row in rows] == [12.0]
+    # Without a pause the value is the same all day: 8 defrosts on each day.
+    monitor = Monitor()
+    for back in range(20):
+        day = today - timedelta(days=back)
+        midnight = datetime.combine(day, datetime.min.time(), tzinfo=UTC)
+        monitor.days[day.isoformat()] = Day(bands={0: 86400.0 if back else 3600.0})
+        count = 8 if back else 0
+        monitor.defrosts += [
+            Defrost(midnight + timedelta(hours=item), 300.0, 1.0)
+            for item in range(count)
+        ]
+    early = datetime.combine(today, datetime.min.time(), tzinfo=UTC)
+    rows = monitor.defrost_bands(early + timedelta(hours=1), today)
+    assert [row["per_day"] for row in rows] == [8.0]
 
 
 def tick(monitor: Monitor, minute: float, readings: dict[str, Any]) -> None:
@@ -286,6 +307,16 @@ async def test_changed_unit_of_a_source(
     hass.states.async_set(heater, "3000", {"unit_of_measurement": "W"})
     coordinator._follow_changed_units()
     assert coordinator.value("add_heat") == 3
+    # A meter that became a power sensor needs a reload, also from kWh to kW.
+    coordinator._factors["energy"] = 1.0
+    coordinator.energy_kind = "energy"
+    coordinator.entities["energy"] = heater
+    hass.states.async_set(heater, "3", {"unit_of_measurement": "kW"})
+    with patch.object(hass.config_entries, "async_schedule_reload") as reload:
+        coordinator._follow_changed_units()
+    assert reload.called
+    # The start value in a message has no decimals.
+    assert coordinator._reported_start_value() == "-300"
 
 
 async def test_dashboard_without_second_sources(
@@ -313,6 +344,23 @@ async def test_dashboard_without_second_sources(
     assert "Starts danach heute" in details
     # With US units the sliders show °F, then the saved value counts.
     assert "unit_of_measurement" in str(async_build_dashboard(hass, entry))
+
+
+async def test_dashboard_without_counter_and_frequency(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """Runtime per start needs the counter, spread and flow the frequency."""
+    await setup(hass, entry)
+    details = str(async_build_dashboard(hass, entry)["views"][1])
+    names = ("Pro Kaltstart Ø", "Pro Start heute", "Spreizung heute", "Ø heute")
+    assert all(name in details for name in names)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    gone = ("number_of_starts", "frequency")
+    data = {key: item for key, item in entry.data.items() if key not in gone}
+    hass.config_entries.async_update_entry(entry, data=data)
+    await setup(hass, entry)
+    details = str(async_build_dashboard(hass, entry)["views"][1])
+    assert not any(name in details for name in names)
 
 
 async def test_dashboard_with_a_meter_but_without_heat(

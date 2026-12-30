@@ -5,7 +5,7 @@
 **In short:** fixes for older problems that a line-by-line review of the whole code found. Nothing here leads to more writes.
 
 **Traffic light and messages**
-- **Fixed: green light although the heat pump was offline**, if the automation was off or paused. The same for old, missing or implausible readings.
+- **Fixed: green light although the heat pump was offline**, if the automation was off or paused. The same if it has reported nothing new for 30 minutes.
 - **Fixed: no hint if the heat pump does not allow a start value.** The light stayed green and promised a change that never came. Now it says what to do.
 - **Fixed: a second "cannot save" was not reported** if the first write was not needed any more in between.
 - **Fixed: a reload in the moment the lock was saved counted an error** for a command that was never sent.

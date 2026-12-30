@@ -643,14 +643,16 @@ class NibeGmCoordinator(MessagesCoordinator):
         For example from kW to W. A meter that became a power sensor needs a reload.
         """
         for key, factor in list(self._factors.items()):
-            if (unit := self._unit(key)) is None or unit[0] == factor:
+            if (unit := self._unit(key)) is None:
                 continue
+            # kWh and kW have the same factor, so the kind is looked at first.
             if key == CONF_ENERGY and unit[1] != self.energy_kind:
                 self.hass.config_entries.async_schedule_reload(
                     self.config_entry.entry_id
                 )
                 return
-            self._factors[key] = unit[0]
+            if unit[0] != factor:
+                self._factors[key] = unit[0]
 
     @callback
     def _async_log_availability(self, now: datetime) -> None:
@@ -1016,7 +1018,9 @@ class NibeGmCoordinator(MessagesCoordinator):
             defrost_duration=defrost["duration_min"],
             defrost_longest=defrost["longest_min"],
             defrost_interval=defrost["interval_min"],
-            defrost_bands=monitor.defrost_bands(now, today),
+            defrost_bands=monitor.defrost_bands(
+                now, today, dt_util.as_utc(dt_util.start_of_local_day(today))
+            ),
             months=months,
             meter_months=self._meter_months,
             cop_bands=monitor.cop_bands(),

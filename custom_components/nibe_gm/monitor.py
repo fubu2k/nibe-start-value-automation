@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta, tzinfo
+from datetime import date, datetime, time, timedelta, tzinfo
 from itertools import pairwise
 import math
 from typing import Any, Self
@@ -1033,11 +1033,21 @@ class Monitor:
             above_limit=sum(outdoor > limit for _day, outdoor in mild),
         )
 
-    def defrost_bands(self, now: datetime, today: date) -> list[dict[str, Any]]:
-        """Return defrosts per day for each outdoor band, last 14 days."""
+    def defrost_bands(
+        self, now: datetime, today: date, midnight: datetime | None = None
+    ) -> list[dict[str, Any]]:
+        """Return defrosts per day for each outdoor band, today and 13 days before.
+
+        "midnight" is when today began. Without it, the day begins at 00:00 UTC.
+        """
         seconds: dict[int, float] = {}
-        # The same days as the defrosts, not older ones after a pause.
-        first = (today - timedelta(days=DEFROST_WINDOW.days - 1)).isoformat()
+        # The same days for the time and for the defrosts, not older ones after a
+        # pause.
+        back = timedelta(days=DEFROST_WINDOW.days - 1)
+        first = (today - back).isoformat()
+        if midnight is None:
+            midnight = datetime.combine(today, time(), tzinfo=now.tzinfo)
+        since = midnight - back
         for key, day in self.days.items():
             if not first <= key <= today.isoformat():
                 continue
@@ -1045,7 +1055,7 @@ class Monitor:
                 seconds[band] = seconds.get(band, 0.0) + part
         counts: dict[int, list[float]] = {}
         for item in self.defrosts:
-            if item.outdoor is None or item.start < now - DEFROST_WINDOW:
+            if item.outdoor is None or item.start < since:
                 continue
             pair = counts.setdefault(band_of(item.outdoor), [0, 0, 0.0])
             pair[0] += 1
