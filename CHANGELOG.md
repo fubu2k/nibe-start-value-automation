@@ -15,7 +15,7 @@
 - **Fixed: a start during a restart had no type.** If the compressor started from standstill while Home Assistant restarted or myUplink could not be reached, the start only counted as "all starts". Cold starts per day were then too low and the runtime per cold start too long. Now a single start from standstill counts as a cold start. Several missed starts still have no type. Nobody knows when such a run really began, so it is left out of the average runtime.
 - **Fixed: a start found right after a restart was missing in the evaluation per start value.**
 - **Fixed: "alarm ended" although the alarm went on.** If the sensor for the alarm was unavailable for a moment, you got the all-clear and then the same alarm again. Now everything stays as it is while a reading is missing.
-- **Fixed: missing warnings.** Every short outage started the waiting time of a message again. Hot water that was too cold for hours was then never reported.
+- **Fixed: missing warnings.** Every short outage started the waiting time of a message again. Hot water that was too cold for hours was then never reported. Now the waiting time only starts again if the reading is missing for more than 15 minutes (our own value) or after a restart.
 - **Fixed: an alarm was reported again after a restart**, and its end was not reported if it ended during the restart. The integration now remembers what it has reported.
 - **Fixed: renaming a source deleted the evaluation per start value.** Everything older than 10 days was lost. Now it stays.
 - **Fixed: the smallest margin to the additional heat was too small after a change of the start value.** It is now worked out with the start value that applied at that moment.

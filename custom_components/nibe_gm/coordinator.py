@@ -61,6 +61,7 @@ from .const import (
     CONF_COOLING_START,
     CONF_DEFROST,
     CONF_DEGREE_MINUTES,
+    CONF_ENERGY,
     CONF_FREQUENCY,
     CONF_HOT_WATER_CHARGING,
     CONF_HOT_WATER_TOP,
@@ -229,6 +230,7 @@ class NibeGmCoordinator(MessagesCoordinator):
             await self._async_seed_history(zones=seed_zones, monitor=seed_monitor)
 
         self._monitor.set_charging_source(self.entities.get(CONF_HOT_WATER_CHARGING))
+        self._monitor.set_energy_source(self.entities.get(CONF_ENERGY))
 
         now = dt_util.utcnow()
         for key in self.entities:

@@ -61,6 +61,10 @@ ADD_HEAT_ON = 0.05
 
 DEFROST_ALERT_GAP = timedelta(hours=6)
 
+# Without a reading for longer than this, the wait of a message starts again (our
+# own value).
+ALERT_GAP_MAX = timedelta(minutes=15)
+
 
 ALERT_DELAYS: dict[str, timedelta] = {
     "alarm": timedelta(minutes=5),
@@ -89,6 +93,8 @@ class MessagesCoordinator(CoolingCoordinator):
 
     async def _async_setup_notifications(self) -> None:
         """Prepare the notifications. Errors here never stop the control."""
+        # Since when the reading for a message is missing
+        self._alert_unknown: dict[str, datetime] = {}
         actions = self.config_entry.options.get(CONF_NOTIFY_ACTIONS) or []
         try:
             self._script = await async_create_notify_script(self.hass, actions)
@@ -281,16 +287,19 @@ class MessagesCoordinator(CoolingCoordinator):
         """Send a push once a condition holds long enough. Once per episode.
 
         Without a reading, everything stays as it is: no all-clear, and the wait
-        does not start again.
+        does not start again after a short gap.
         """
         if self._script is None:
             return
         before = (dict(self._alert_since), set(self._alerts_sent))
         for name, (active, title, text) in self._alert_conditions(now).items():
-            if active is None and name in self.settings.alerts:
+            selected = name in self.settings.alerts
+            if active is None and selected:
+                self._wait_for_reading(name, now)
                 continue
-            if not active or name not in self.settings.alerts:
-                if name in self._alerts_sent and name == "alarm":
+            self._alert_unknown.pop(name, None)
+            if not active or not selected:
+                if name in self._alerts_sent and name == "alarm" and selected:
                     self._send(
                         self.texts("✅ Nibe: Alarm beendet", "✅ Nibe: alarm ended"),
                         self.texts(
@@ -308,6 +317,16 @@ class MessagesCoordinator(CoolingCoordinator):
         if before != (self._alert_since, self._alerts_sent):
             self._save_later()
 
+    def _wait_for_reading(self, name: str, now: datetime) -> None:
+        """Keep a message while its reading is missing.
+
+        After a longer gap, a wait that has not led to a message yet starts again.
+        Otherwise the message would claim a time that nobody has seen.
+        """
+        unknown = self._alert_unknown.setdefault(name, now)
+        if name not in self._alerts_sent and now - unknown > ALERT_GAP_MAX:
+            self._alert_since.pop(name, None)
+
     def _alerts_as_dict(self) -> dict[str, Any]:
         """Return what was reported, so a restart does not report it again."""
         return {
@@ -318,23 +337,26 @@ class MessagesCoordinator(CoolingCoordinator):
         }
 
     def _restore_alerts(self, data: Any) -> None:
-        """Take over what was reported before a restart. Damaged parts are left out."""
+        """Take over what was reported before a restart. Damaged parts are left out.
+
+        A wait that has not led to a message yet starts again. Nobody knows what
+        happened while Home Assistant was off.
+        """
         if not isinstance(data, dict):
             return
-        names = {*ALERT_DELAYS, "defrost"}
-        since = data.get("since")
-        for name, moment in since.items() if isinstance(since, dict) else ():
-            if name in names:
-                try:
-                    self._alert_since[name] = stored_time(moment)
-                except TypeError, ValueError:
-                    continue
         sent = data.get("sent")
         self._alerts_sent = {
             name
             for name in (sent if isinstance(sent, list) else ())
             if isinstance(name, str) and name in ALERT_DELAYS
         }
+        since = data.get("since")
+        for name, moment in since.items() if isinstance(since, dict) else ():
+            if name in self._alerts_sent or name == "defrost":
+                try:
+                    self._alert_since[name] = stored_time(moment)
+                except TypeError, ValueError:
+                    continue
 
     @callback
     def _async_defrost_alert(self, timestamp: datetime) -> None:

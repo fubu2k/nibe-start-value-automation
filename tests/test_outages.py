@@ -142,6 +142,38 @@ def test_electricity_of_an_outage_is_added() -> None:
     assert round(day.get("energy"), 3) == 1.1
 
 
+def test_electricity_of_an_outage_while_home_assistant_runs() -> None:
+    """Only myUplink is gone: the looks go on every minute, without readings."""
+    monitor = Monitor(energy_kind="energy")
+    tick(monitor, 0, {**reading(100.0), "heat_output": 4.0})
+    tick(monitor, 1, {**reading(100.1), "heat_output": 4.0})
+    for minute in range(2, 180):
+        tick(monitor, minute, {})
+    # Back while it makes hot water. Before the outage it was heating.
+    tick(monitor, 180, {**reading(106.0, 20), "heat_output": 5.0, "outdoor_raw": 3.0})
+    day = next(iter(monitor.days.values()))
+    assert round(day.get("energy"), 3) == 6.0
+    assert day.get("hw_energy") == 0
+    # The electricity of three hours is not set against the heat of one minute.
+    assert all(electricity < 1 for _heat, electricity in monitor.cop.values())
+
+
+def test_another_meter_starts_again() -> None:
+    """The difference between two meters is no electricity."""
+    monitor = Monitor(energy_kind="energy")
+    monitor.set_energy_source("sensor.a")
+    tick(monitor, 0, reading(100.0))
+    tick(monitor, 1, reading(100.1))
+    restarted = Monitor.from_dict(monitor.as_dict())
+    restarted.energy_kind = "energy"
+    restarted.set_energy_source("sensor.a")
+    assert restarted.last_energy == 100.1
+    restarted.set_energy_source("sensor.b")
+    tick(restarted, 3, reading(130.0))
+    tick(restarted, 4, reading(130.2))
+    assert round(next(iter(restarted.days.values())).get("energy"), 3) == 0.3
+
+
 def test_electricity_of_a_restart_is_added() -> None:
     """The last reading of the meter is saved."""
     monitor = Monitor(energy_kind="energy")

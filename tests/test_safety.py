@@ -259,6 +259,52 @@ async def test_alerts_survive_a_restart(
     assert [call.data["title"] for call in calls][1:] == ["✅ Nibe: Alarm beendet"]
 
 
+async def test_no_all_clear_for_a_message_that_was_turned_off(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Turning the message off during an alarm does not report its end."""
+    calls = await alert_setup(hass, entry)
+    hass.states.async_set(ALARM, "on")
+    await minutes(hass, freezer, 6)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    alerts = [name for name in entry.options["alerts"] if name != "alarm"]
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "alerts": alerts}
+    )
+    await setup(hass, entry)
+    await minutes(hass, freezer, 3)
+    assert len(calls) == 1
+    assert "alarm" not in entry.runtime_data._alerts_sent
+
+
+async def test_a_wait_starts_again_after_a_long_gap(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """A message must not claim hours that nobody has seen."""
+    calls = await alert_setup(hass, entry)
+    cold = {"unit_of_measurement": "°C"}
+    hass.states.async_set(TOP, "35", cold)
+    await minutes(hass, freezer, 5)
+    hass.states.async_set(TOP, "unavailable", cold)
+    await minutes(hass, freezer, 150)
+    hass.states.async_set(TOP, "35", cold)
+    await minutes(hass, freezer, 5)
+    assert calls == []
+    # The same after a restart: the wait has not led to a message yet.
+    assert "hot_water_cold" in entry.runtime_data._alert_since
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await setup(hass, entry)
+    assert "hot_water_cold" not in entry.runtime_data._alert_since
+    await minutes(hass, freezer, 121)
+    assert [call.data["title"] for call in calls] == ["🚿 Nibe: Warmwasser zu kalt"]
+
+
 def test_damaged_alerts_are_left_out(
     hass: HomeAssistant, entry: MockConfigEntry
 ) -> None:
@@ -274,6 +320,7 @@ def test_damaged_alerts_are_left_out(
     )
     assert list(coordinator._alert_since) == ["alarm"]
     assert coordinator._alerts_sent == {"alarm"}
+    coordinator._restore_alerts({"since": {"alarm": 5}, "sent": ["alarm"]})
     coordinator._restore_alerts({"since": [], "sent": "alarm"})
     assert coordinator._alerts_sent == set()
 

@@ -642,6 +642,8 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         )
         if self._monitor.charging_source == old:
             self._monitor.charging_source = new
+        if self._monitor.energy_source == old:
+            self._monitor.energy_source = new
 
     def _monitor_keys(self) -> list[str]:
         """Return the numeric sources the monitor reads."""

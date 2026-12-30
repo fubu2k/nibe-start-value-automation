@@ -335,6 +335,8 @@ class Monitor:
     last_mode: str | None = None
     last_energy: float | None = None
     last_energy_at: datetime | None = None
+    # Entity of the meter that the last reading belongs to
+    energy_source: str | None = None
     energy_kind: str | None = None
     # Since when the compressor heats without a break, None if it does not
     heating_since: datetime | None = None
@@ -367,10 +369,14 @@ class Monitor:
         counted as before version 1.17.
         """
         previous, self.last_tick = self.last_tick, now
-        energy = self._energy_step(now, readings)
-        cold = self._cold_step(cooling)
-        if previous is None or not timedelta(0) < now - previous <= MAX_GAP:
+        energy, missed = self._energy_step(now, readings)
+        gap = previous is None or not timedelta(0) < now - previous <= MAX_GAP
+        if missed or gap:
+            # Not the electricity of this minute, so it gets no time and no mode.
             self._add_missed(local, energy, readings)
+            energy = None
+        cold = self._cold_step(cooling)
+        if previous is None or gap:
             self.last_mode = None
             # What happened in between is unknown, so the settling starts again.
             self.heating_since = None
@@ -705,15 +711,16 @@ class Monitor:
 
     def _energy_step(
         self, now: datetime, readings: dict[str, float | None]
-    ) -> float | None:
+    ) -> tuple[float | None, bool]:
         """Return the electricity since the last reading of a meter in kWh.
 
         The last reading stays during an outage and a restart. So what the heat
-        pump used in between is not lost, unless that was too long ago.
+        pump used in between is not lost, unless that was too long ago. The second
+        value is True if the step covers such a gap.
         """
         meter = readings.get(CONF_ENERGY) if self.energy_kind == "energy" else None
         if meter is None:
-            return None
+            return None, False
         previous, self.last_energy = self.last_energy, meter
         since, self.last_energy_at = self.last_energy_at, now
         if (
@@ -721,9 +728,18 @@ class Monitor:
             or since is None
             or not (timedelta(0) < now - since <= MISSED_ENERGY_GAP)
         ):
-            return None
+            return None, False
         step = meter - previous
-        return step if 0 <= step <= MAX_ENERGY_STEP else None
+        return (step if 0 <= step <= MAX_ENERGY_STEP else None), now - since > MAX_GAP
+
+    def set_energy_source(self, source: str | None) -> None:
+        """Forget the last reading of the meter if another meter was chosen.
+
+        Otherwise the difference between two meters would count as electricity.
+        """
+        if source != self.energy_source:
+            self.last_energy = self.last_energy_at = None
+            self.energy_source = source
 
     def _add_missed(
         self, local: datetime, energy: float | None, readings: dict[str, float | None]
@@ -1025,6 +1041,7 @@ class Monitor:
                 if self.last_energy is not None and self.last_energy_at is not None
                 else None
             ),
+            "energy_source": self.energy_source,
             "last_mode": self.last_mode,
         }
 
@@ -1033,6 +1050,7 @@ class Monitor:
         """Restore from the stored representation. Damaged entries are left out."""
         legionella = data.get("legionella")
         source = data.get("charging_source")
+        meter = data.get("energy_source")
         return cls(
             days=dict(restore_items("days", data["days"].items(), _restore_day)),
             cop=dict(restore_items("performance", data["cop"], _restore_cop)),
@@ -1047,6 +1065,7 @@ class Monitor:
             changes=restore_items("changes", data.get("changes", []), _restore_change),
             # These keys are missing in data stored before version 1.21.
             defrost_unseen=data.get("defrost_unseen") is True,
+            energy_source=meter if isinstance(meter, str) else None,
             **_restore_meter(data.get("last_energy"), data.get("last_mode")),
         )
 
