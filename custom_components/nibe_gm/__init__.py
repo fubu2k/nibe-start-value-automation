@@ -26,17 +26,13 @@ from homeassistant.helpers.event import async_track_entity_registry_updated_even
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 
+from .binary_sensor import BINARY_SENSORS
 from .const import (
-    CONF_ADD_HEAT,
     CONF_COMPARE_VALUE,
     CONF_COOLING_START,
-    CONF_ENERGY,
-    CONF_FLOW,
-    CONF_HEAT_OUTPUT,
-    CONF_HOT_WATER_CHARGING,
+    CONF_FREQUENCY,
     CONF_REFERENCE_ROOM,
     CONF_REFERENCE_ROOM_TARGET,
-    CONF_RETURN,
     CONF_ROOM,
     CONF_ROOM_TARGET,
     CONF_SHOW_DASHBOARD,
@@ -52,7 +48,13 @@ from .const import (
 )
 from .coordinator import NibeGmConfigEntry, NibeGmCoordinator, kept_after_removal
 from .dashboard_config import async_build_dashboard
-from .sensor import COOLING_SENSORS, SCHEDULE_SENSOR, cooling_sensors
+from .sensor import (
+    COOLING_SENSORS,
+    MONITORING_SENSORS,
+    SCHEDULE_SENSOR,
+    SENSORS,
+    cooling_sensors,
+)
 
 async_register_dashboard: Callable[[HomeAssistant, NibeGmConfigEntry], None] | None
 try:
@@ -125,32 +127,14 @@ def _async_remove_unused(hass: HomeAssistant, entry: NibeGmConfigEntry) -> None:
             (Platform.SENSOR, "decision_basis"),
         ]
     sources = entry.runtime_data.entities
-    if CONF_ENERGY not in sources:
-        unused.append((Platform.SENSOR, "energy_today"))
-    if CONF_ADD_HEAT not in sources:
-        unused += [
-            (Platform.SENSOR, "add_heat_today"),
-            (Platform.SENSOR, "add_heat_energy_today"),
-        ]
-    if CONF_HEAT_OUTPUT not in sources:
-        unused += [
-            (Platform.SENSOR, "cop_today"),
-            (Platform.SENSOR, "cop_heating_band"),
-        ]
+    # Every sensor whose source was removed. Otherwise it stays "unavailable".
     unused += [
-        (Platform.SENSOR, key)
-        for key, source in (
-            ("spread_today", CONF_RETURN),
-            ("flow_today", CONF_FLOW),
-            ("hot_water_energy_today", CONF_ENERGY),
-            ("hot_water_share", CONF_ENERGY),
-            ("kwh_per_degree_day", CONF_ENERGY),
-            ("legionella_last", CONF_HOT_WATER_CHARGING),
-            ("room_7d", CONF_ROOM),
-            ("heating_curve", CONF_ROOM),
-        )
-        if source not in sources
+        (Platform.SENSOR, item.key)
+        for item in (*SENSORS, *MONITORING_SENSORS)
+        if item.source is not None and item.source not in sources
     ]
+    if CONF_FREQUENCY not in sources:
+        unused += [(Platform.BINARY_SENSOR, item.key) for item in BINARY_SENSORS]
     unused += [
         (Platform.NUMBER, key)
         for key, source in (
@@ -228,6 +212,7 @@ def _async_follow_renames(hass: HomeAssistant, entry: NibeGmConfigEntry) -> None
             ):
                 hass.config_entries.async_schedule_reload(entry.entry_id)
             return
+        entry.runtime_data.async_source_renamed(old_entity_id, event.data["entity_id"])
         data = {
             key: event.data["entity_id"] if value == old_entity_id else value
             for key, value in entry.data.items()

@@ -156,6 +156,31 @@ async def test_reconfigure_removes_cleared_fields(
     await hass.async_block_till_done()
 
 
+async def test_reconfigure_keeps_cleared_fields_empty(
+    hass: HomeAssistant, entry: MockConfigEntry
+) -> None:
+    """A field that was cleared is not suggested again, although it is detected."""
+    registry = er.async_get(hass)
+    for key, entity_id in ENTITIES.items():
+        domain, object_id = entity_id.split(".")
+        registry.async_get_or_create(
+            domain,
+            "myuplink",
+            f"emmy-r-123-{PARAMETER_IDS[key]}",
+            suggested_object_id=object_id,
+        )
+    HeatPump(hass)
+    data = {key: item for key, item in entry.data.items() if key != "flow"}
+    hass.config_entries.async_update_entry(entry, data=data)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    result = await entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], REQUIRED)
+    assert result["step_id"] == "reconfigure_statistics"
+    assert "flow" not in suggested(result)
+    assert suggested(result)["return_line"] == ENTITIES["return_line"]
+    await hass.async_block_till_done()
+
+
 async def test_options(
     hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
 ) -> None:

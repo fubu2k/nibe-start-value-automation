@@ -14,6 +14,16 @@
 - **Removed from the dashboard:** the tile *Last result* (since 1.18.0 it only changed when a write was due, *Status* says the same and is up to date), the second tile *Errors in a row* on the page *Settings*, and the tile for all starts of the week. The block *Cooling* on the page *Details* only appears in the cooling view. The entities are still there.
 - **Fixed: a start during a restart had no type.** If the compressor started from standstill while Home Assistant restarted or myUplink could not be reached, the start only counted as "all starts". Cold starts per day were then too low and the runtime per cold start too long. Now a single start from standstill counts as a cold start. Several missed starts still have no type. Nobody knows when such a run really began, so it is left out of the average runtime.
 - **Fixed: a start found right after a restart was missing in the evaluation per start value.**
+- **Fixed: "alarm ended" although the alarm went on.** If the sensor for the alarm was unavailable for a moment, you got the all-clear and then the same alarm again. Now everything stays as it is while a reading is missing.
+- **Fixed: missing warnings.** Every short outage started the waiting time of a message again. Hot water that was too cold for hours was then never reported.
+- **Fixed: an alarm was reported again after a restart**, and its end was not reported if it ended during the restart. The integration now remembers what it has reported.
+- **Fixed: renaming a source deleted the evaluation per start value.** Everything older than 10 days was lost. Now it stays.
+- **Fixed: the smallest margin to the additional heat was too small after a change of the start value.** It is now worked out with the start value that applied at that moment.
+- **Fixed: a defrost that began during a restart looked too short.** It now counts without a length.
+- **Fixed: sensors of a removed source stayed "unavailable".** They are now removed with the next start. Their history stays, and they come back when you add the source again.
+- **Fixed: *Reconfigure* suggested fields again that you had cleared.**
+- **Fixed: electricity used during an outage or a restart was missing** in the figures for hot water and per month. With a meter in kWh, the difference is now added, up to 6 hours later. The 6 hours are our own value.
+- **Fixed: changing the second value or a start value in the form did not end a running comparison.** A slider already did.
 - Unchanged: the integration writes exactly as before. Nothing here leads to more writes.
 
 

@@ -330,6 +330,8 @@ class NibeGmCoordinator(MessagesCoordinator):
             stored.get("compared", {}), Comparison.from_dict, lambda: None
         )
         self._drop_unfit_comparison()
+        # This key is missing in data stored before version 1.21.
+        self._restore_alerts(stored.get("alerts"))
         # This key is missing in data stored before version 1.18.
         if "settling" in stored:
             self._settling = self._restore_part(
@@ -454,6 +456,7 @@ class NibeGmCoordinator(MessagesCoordinator):
             "settling": self._settling.as_dict(),
             "comparison": self._comparison.as_dict() if self._comparison else {},
             "compared": self._compared.as_dict() if self._compared else {},
+            "alerts": self._alerts_as_dict(),
             "pause": self.pause,
             "paused_until": (
                 self.paused_until.isoformat() if self.paused_until else None
@@ -543,7 +546,11 @@ class NibeGmCoordinator(MessagesCoordinator):
             return False
         active = signal >= DEFROST_ON
         self._monitor.defrost(
-            timestamp, active, self.number(CONF_OUTDOOR), known_end=not startup
+            timestamp,
+            active,
+            self.number(CONF_OUTDOOR),
+            known_end=not startup,
+            known_start=not startup,
         )
         if active and not startup:
             self._async_defrost_alert(timestamp)
@@ -897,7 +904,11 @@ class NibeGmCoordinator(MessagesCoordinator):
             threshold = snapshot.current - self.add_heat_diff
             gm = self.number(CONF_DEGREE_MINUTES)
             margin = None if gm is None else gm - threshold
-            if day is not None and day.gm_min is not None:
+            if day is not None and day.gap_min is not None:
+                # With the start value that applied at that moment
+                margin_min = day.gap_min + self.add_heat_diff
+            elif day is not None and day.gm_min is not None:
+                # Readings from before version 1.21
                 margin_min = day.gm_min - threshold
 
         def today_mean(key: str) -> float | None:
@@ -1059,6 +1070,9 @@ class NibeGmCoordinator(MessagesCoordinator):
             not self.evaluates_zones
             or self.settings.stages[item.zone.position] != item.normal
             or not fits(item.zone, item.second, self.settings.stages)
+            # Changed in the form. A slider ends the comparison right away.
+            or item.second != self.settings.compare_value
+            or item.stages not in (None, self.settings.stages)
             or not item.plausible(dt_util.utcnow())
         ):
             self._comparison = None
@@ -1080,6 +1094,7 @@ class NibeGmCoordinator(MessagesCoordinator):
                 second,
                 # The weeks begin once the weather fits, see "_begin_comparison".
                 None,
+                stages=self.settings.stages,
             )
             self._begin_comparison(dt_util.utcnow())
         await self._store.async_save(self._stored_data())

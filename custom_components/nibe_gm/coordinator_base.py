@@ -629,6 +629,20 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         keys = [key for key in self._zone_keys() if key not in ZONE_KEYS]
         return ",".join(f"{key}={self.entities[key]}" for key in keys)
 
+    @callback
+    def async_source_renamed(self, old: str, new: str) -> None:
+        """Keep the evaluations when a source entity gets a new entity ID.
+
+        The readings are the same, so nothing has to be evaluated again.
+        """
+        parts = (part.partition("=") for part in self._zones.sources.split(","))
+        self._zones.sources = ",".join(
+            f"{key}={new if entity_id == old else entity_id}" if sign else key
+            for key, sign, entity_id in parts
+        )
+        if self._monitor.charging_source == old:
+            self._monitor.charging_source = new
+
     def _monitor_keys(self) -> list[str]:
         """Return the numeric sources the monitor reads."""
         skip = (CONF_CONNECTIVITY, CONF_ALARM, CONF_BLOCK, CONF_REFERENCE_ROOM)

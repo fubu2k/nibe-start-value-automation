@@ -116,6 +116,8 @@ The +7 °C, the 3 defrosts per day, the 2 defrosts and the 14 days are our own v
 2. The alarm number (parameter 45001) is 183. NIBE lists it as "defrosting in progress", an operating state and no alarm. This needs the sensor for the alarm number under *Sources, evaluation and weather forecast*.
 3. The start counter goes up in the middle of a run, although the heat pump neither switched between heating and hot water in the 10 minutes before nor right after. The compressor then stopped and started again between two reports of myUplink. The length of such a defrost is unknown, so it only counts, without a length. This does not apply for 10 minutes after readings were missing, because nobody knows what happened in between. The 10 minutes are our own value.
 
+A defrost that was already running when Home Assistant started counts, but without a length, because nobody knows when it began.
+
 **What NIBE says about the F2040** (technical manual): it usually defrosts after 37 minutes of running at the earliest and stops after 8 minutes 20 seconds at the latest.
 
 **Open question:** according to the same manual, the F2040 returns oil to the compressor after 3 hours of heating, as a "variant of the defrost". We do not know whether myUplink reports this as a defrost. If it does, it is counted like one here. The integration does nothing special about it. If you have observed this on your heat pump, please open an [issue](https://github.com/fubu2k/nibe-start-value-automation/issues).
@@ -237,7 +239,7 @@ Every start value belongs to one zone, so two values normally never run in the s
 
 Comparisons that were started before version 1.21.0 keep their order and began with the second value.
 
-**It ends by itself** when both values have run for 7 days in the same temperature ranges, but not before each had one turn (two weeks). It ends after 8 weeks at the latest. After that, your normal start value applies again. If you change a start value or the second value, or choose *No comparison*, it ends right away.
+**It ends by itself** when both values have run for 7 days in the same temperature ranges, but not before each had one turn (two weeks). It ends after 8 weeks at the latest. After that, your normal start value applies again. If you change a start value or the second value, or choose *No comparison*, it ends right away. It makes no difference whether you change them with a slider or in the form.
 
 **What is compared:** only temperature ranges (3 degrees wide) in which both values ran for at least one day. Every range has the same weight for both values. The runtime per start is worked out the same way. Days from before the comparison count too.
 
@@ -276,7 +278,9 @@ Under *Configure → Sources, evaluation and weather forecast* you can add more 
 | Heat pump alarm, number of the active alarm | write protection, display and push message | "Alarm", "Alarms" |
 | Utility lock | write protection | your own entity |
 
-If you have added the degree minutes, the table also shows the lowest value for each start value. When you add a source, the integration evaluates the last 10 days again, except for the reference room.
+If you have added the degree minutes, the table also shows the lowest value for each start value. When you add a source, the integration evaluates the last 10 days again, except for the reference room. If you only rename a source entity, everything stays.
+
+If you remove a source, the sensors that need it are removed with the next start of the integration. Their history stays in Home Assistant, and they come back when you add the source again.
 
 **How to read the values**
 
@@ -529,6 +533,9 @@ Choose them under *Configure → Monitoring and push messages*. They are sent wi
 | Dew point too close | while the heat pump cools, the supply is less than 2 K above the dew point in the room for 10 minutes. Needs the two sensors for the dew point ([more](#figures-for-cooling)). Off for setups from before version 1.17.0 until you select it |
 | Unusual defrost | a defrost in mild weather begins, and it is the 4th or later above +7 °C on this day, or at least the 2nd above +10 °C (adjustable) in 14 days. At most every 6 hours. Never because of the length ([why](#defrosts-in-mild-weather)) |
 
+- **If a reading is missing**, for example because a sensor is unavailable for a moment, everything stays as it is. An alarm is not reported as ended, and the waiting time of a message does not start again.
+- **After a restart of Home Assistant**, the integration still knows what it has reported. A running alarm is not reported again, and you still get the message when it ends.
+
 If you already have your own automation for cold hot water, turn one of the two off. Otherwise you get the message twice.
 
 **Example for a message to your phone.** Enter this under *Configure → Notification*. Replace `my_phone` with the name of your phone in the Home Assistant app:
@@ -544,6 +551,8 @@ If you already have your own automation for cold hot water, turn one of the two 
 
 The additional heat starts when the degree minutes fall a certain amount below the start value of the compressor. The NIBE default is 700 DM (menu 4.9.3). The integration shows this point, the margin right now and the smallest margin of the day. If the smallest margin is below 300 DM, the heat pump could hardly keep up with the heating. This can happen on very cold days. If it happens more often, check the dirt filter and the heating curve or ask your heating installer. Another start value does not help here, because the point where the additional heat starts moves along with it. If you changed the 700 DM on your heat pump, enter your number in the settings as well.
 
+The smallest margin of the day is worked out with the start value that applied at that moment. So it does not shrink when the automation changes the start value during the day.
+
 ### Hot water
 
 With the sensors BT6 (charging) and BT7 (top), the integration shows how often and how long hot water was made each day, how much electricity it used and its share of the total. It also shows when the tank was last hot enough for legionella protection. It reads that temperature from the heat pump if you added the source. Otherwise the value from the settings applies. If no such heat-up was found in more than 14 full days of readings, the overview shows ⚠️ *not detected yet*. This line does not change the traffic light. Then check whether the periodic increase is turned on (menu 2.9.1) and whether the right sensor is selected for *Hot water charging (BT6)* under *Configure → Sources, evaluation and weather forecast*. If you choose another sensor, the days are counted again. Days recorded before version 1.15.1 do not count, because the readings of BT6 were not counted per day yet.
@@ -552,6 +561,7 @@ With the sensors BT6 (charging) and BT7 (top), the integration shows how often a
 
 - **Heating electricity per degree day:** Degree days measure how cold a month was (20 °C inside, heating below 15 °C outside, VDI 3807). Dividing the heating electricity by them makes months with different weather comparable. Lower is better. Only complete days count. The electricity for hot water is left out, because it hardly depends on the weather. In a well-insulated house it would otherwise make up a large part of the value. Everything the heat pump uses while it makes hot water counts as hot water, also the immersion heater. Standby electricity counts as heating. Your electricity meter should report a new value at least every 15 minutes, better every 5. The integration counts each step for what the heat pump is doing at that moment, so with a meter that only reports once an hour, part of the hot water can end up under heating. A sensor for the power in kW does not have this problem if it reports often. Until version 1.15.1, hot water was included, so the values were higher. Days from that time are corrected if a sensor for the compressor frequency was selected. Only hot water made by the immersion heater alone is still included for these days. Without a sensor for the frequency, they still include all hot water.
 - **Performance factor per month**, separate for heating and hot water, plus a table by outdoor temperature (in steps of 3 degrees). This is an **estimate to show trends**. Only the current month is rated, against earlier months in the same temperature range.
+- **Electricity during an outage:** if myUplink cannot be reached or Home Assistant restarts, the meter goes on counting. When it is back, the integration adds the difference to the day, but only up to 6 hours later. After that, nobody knows on which day the electricity was used. It counts as hot water if the heat pump made hot water before and after. This needs a meter in kWh. The 6 hours are our own value.
 - On its first start, the integration fills the tables with the last 10 days from the history. After that it keeps days for a little over a year and months for two years.
 
 ### Heating curve

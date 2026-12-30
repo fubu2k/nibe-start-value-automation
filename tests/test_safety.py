@@ -15,6 +15,7 @@ from pytest_homeassistant.common import (
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.util import dt as dt_util
 
+from custom_components.nibe_gm.coordinator import NibeGmCoordinator
 from custom_components.nibe_gm.monitor import HEATING, HOT_WATER, Day, Monitor
 from custom_components.nibe_gm.ratings import Values, checks
 
@@ -159,6 +160,122 @@ async def test_alerts(
     hass.states.async_set(TOP, "35", {"unit_of_measurement": "°C"})
     await minutes(hass, freezer, 121)
     assert calls[-1].data["title"] == "🚿 Nibe: Warmwasser zu kalt"
+
+
+NOTIFY = [
+    {
+        "action": "notify.test",
+        "data": {"title": "{{ title }}", "message": "{{ message }}"},
+    }
+]
+
+
+async def alert_setup(hass: HomeAssistant, entry: MockConfigEntry) -> list[ServiceCall]:
+    """Set up with a sensor for the alarm and one for the hot water."""
+    calls = notifications(hass)
+    hass.states.async_set(ALARM, "off")
+    hass.states.async_set(TOP, "45", {"unit_of_measurement": "°C"})
+    hass.config_entries.async_update_entry(
+        entry,
+        options={
+            **entry.options,
+            "alarm": ALARM,
+            "hot_water_top": TOP,
+            "notify_actions": NOTIFY,
+        },
+    )
+    await setup(hass, entry)
+    return calls
+
+
+async def test_no_all_clear_without_a_reading(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """A sensor that is gone for a moment does not end an alarm."""
+    calls = await alert_setup(hass, entry)
+    hass.states.async_set(ALARM, "on")
+    await minutes(hass, freezer, 6)
+    assert [call.data["title"] for call in calls] == ["❗ Nibe: Alarm der Wärmepumpe"]
+    hass.states.async_set(ALARM, "unavailable")
+    await minutes(hass, freezer, 3)
+    hass.states.async_set(ALARM, "on")
+    await minutes(hass, freezer, 10)
+    # Neither an all-clear nor the same alarm a second time
+    assert len(calls) == 1
+    hass.states.async_set(ALARM, "off")
+    await minutes(hass, freezer, 1)
+    assert calls[-1].data["title"] == "✅ Nibe: Alarm beendet"
+    assert len(calls) == 2
+
+
+async def test_short_outages_do_not_restart_the_wait(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Hot water that is too cold is reported, also with a gap every hour."""
+    calls = await alert_setup(hass, entry)
+    cold = {"unit_of_measurement": "°C"}
+    for _ in range(3):
+        hass.states.async_set(TOP, "35", cold)
+        await minutes(hass, freezer, 59)
+        hass.states.async_set(TOP, "unavailable", cold)
+        await minutes(hass, freezer, 1)
+    hass.states.async_set(TOP, "35", cold)
+    await minutes(hass, freezer, 1)
+    assert [call.data["title"] for call in calls] == ["🚿 Nibe: Warmwasser zu kalt"]
+    # Warm again: the wait starts again the next time.
+    hass.states.async_set(TOP, "45", cold)
+    await minutes(hass, freezer, 1)
+    hass.states.async_set(TOP, "35", cold)
+    await minutes(hass, freezer, 60)
+    assert len(calls) == 1
+
+
+async def test_alerts_survive_a_restart(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """A running alarm is not reported again, and its end is still reported."""
+    calls = await alert_setup(hass, entry)
+    hass.states.async_set(ALARM, "on")
+    await minutes(hass, freezer, 6)
+    assert len(calls) == 1
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await setup(hass, entry)
+    await minutes(hass, freezer, 10)
+    assert len(calls) == 1
+    # It ends while Home Assistant is down.
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    hass.states.async_set(ALARM, "off")
+    await setup(hass, entry)
+    await minutes(hass, freezer, 1)
+    assert [call.data["title"] for call in calls][1:] == ["✅ Nibe: Alarm beendet"]
+
+
+def test_damaged_alerts_are_left_out(
+    hass: HomeAssistant, entry: MockConfigEntry
+) -> None:
+    """Stored messages are checked like everything else from the storage."""
+    entry.add_to_hass(hass)
+    coordinator = NibeGmCoordinator(hass, entry)
+    coordinator._restore_alerts("nothing")
+    coordinator._restore_alerts(
+        {
+            "since": {"alarm": "2026-12-01T10:00:00+00:00", "stale": 5, "x": "y"},
+            "sent": ["alarm", "unknown", 7],
+        }
+    )
+    assert list(coordinator._alert_since) == ["alarm"]
+    assert coordinator._alerts_sent == {"alarm"}
+    coordinator._restore_alerts({"since": [], "sent": "alarm"})
+    assert coordinator._alerts_sent == set()
 
 
 async def test_alerts_without_optional_sensors(

@@ -44,6 +44,7 @@ from .const import (
     DEFAULT_MILD_DEFROST_LIMIT,
     DEFROST_LONG_MINUTES,
     LEGIONELLA_MIN_DAYS,
+    RUNTIME_HARMFUL,
 )
 from .history import RunSplit
 from .logic import CheckResult
@@ -84,9 +85,6 @@ ROOM_ACCEPTABLE = 2.0
 # 5,500 starts a year.
 STARTS_PER_YEAR, STARTS_PER_YEAR_HIGH = 5500, 8000
 DAYS_PER_YEAR = 365
-# Runs below 10 minutes need more electricity and put strain on the compressor. The
-# 10 minutes are our own target.
-RUNTIME_HARMFUL = 10
 # Hot water this often soon after a run within 7 days gives a hint (our own value).
 HOT_WATER_SOON_OFTEN = 3
 # Our own values for defrosts in mild weather: still fine on one day, and unusual

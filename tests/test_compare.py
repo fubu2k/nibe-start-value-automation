@@ -112,6 +112,19 @@ def test_running_comparison_keeps_its_order_after_the_update() -> None:
     assert Comparison.from_dict(old.as_dict()) == old
 
 
+def test_stored_start_values() -> None:
+    """The start values of the beginning are kept, old data has none."""
+    item = Comparison(CompareZone.MILD, -300, -250, None, stages=(-300, -220, -150))
+    assert Comparison.from_dict(item.as_dict()) == item
+    old = {key: part for key, part in item.as_dict().items() if key != "stages"}
+    restored = Comparison.from_dict(old)
+    assert restored is not None
+    assert restored.stages is None
+    for damaged in ([-300, -220], [-300, -220, 5], "abc"):
+        with pytest.raises((TypeError, ValueError)):
+            Comparison.from_dict({**item.as_dict(), "stages": damaged})
+
+
 def test_waiting_for_the_weather() -> None:
     """Without a beginning, the normal value stays and no week passes."""
     item = Comparison(CompareZone.TRANSITION, -220, -290, None)
@@ -386,6 +399,17 @@ async def test_restart_and_changed_settings(
     )
     await setup(hass, entry)
     assert entry.runtime_data.data.compare_zone == "off"
+    # Like a slider, the form also ends it with another second value or another
+    # start value of a different zone.
+    second = entry.options["compare_value"]
+    for change in ({"compare_value": second - 10}, {"stage_cold": -140}):
+        await choose(hass, entry, "mild")
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        hass.config_entries.async_update_entry(
+            entry, options={**entry.options, **change}
+        )
+        await setup(hass, entry)
+        assert entry.runtime_data.data.compare_zone == "off"
 
     await choose(hass, entry, "mild")
     entry.runtime_data.async_change_setting("stage_mild", -210.0)

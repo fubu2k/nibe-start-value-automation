@@ -390,13 +390,19 @@ class NibeGmConfigFlow(ConfigFlow, domain=DOMAIN):
         schema: vol.Schema,
         values: Mapping[str, Any],
         errors: dict[str, str] | None = None,
+        *,
+        suggest: bool = True,
     ) -> ConfigFlowResult:
-        """Show an entity form, prefilled with detected entities."""
+        """Show an entity form, prefilled with detected entities.
+
+        Without "suggest", only the given values are filled in. A field that the
+        user cleared earlier then stays empty.
+        """
         found, disabled = async_detect_entities(self.hass)
         return self.async_show_form(
             step_id=step_id,
             data_schema=self.add_suggested_values_to_schema(
-                schema, {**found, **values}
+                schema, {**found, **values} if suggest else values
             ),
             errors=errors,
             description_placeholders={
@@ -497,6 +503,7 @@ class NibeGmConfigFlow(ConfigFlow, domain=DOMAIN):
             REQUIRED_SCHEMA,
             user_input or self._get_reconfigure_entry().data,
             errors,
+            suggest=False,
         )
 
     async def async_step_reconfigure_statistics(
@@ -520,6 +527,7 @@ class NibeGmConfigFlow(ConfigFlow, domain=DOMAIN):
             OPTIONAL_SCHEMA,
             user_input or entry.data,
             errors,
+            suggest=False,
         )
 
 

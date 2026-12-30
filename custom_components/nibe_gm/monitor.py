@@ -48,6 +48,9 @@ from .history import (
 
 TEMPERATURE_BAND = 3
 MAX_GAP = timedelta(minutes=5)
+# After a longer outage, nobody knows on which day the electricity was used (our
+# own value).
+MISSED_ENERGY_GAP = timedelta(hours=6)
 DAY_SECONDS = 86400
 # A day counts for degree days only with readings for most of it.
 FULL_DAY = 0.9 * DAY_SECONDS
@@ -171,6 +174,9 @@ class Day:
     values: dict[str, float] = field(default_factory=dict)
     bands: dict[int, float] = field(default_factory=dict)
     gm_min: float | None = None
+    # Smallest distance of the degree minutes to the start value of that moment.
+    # The start value can change during the day.
+    gap_min: float | None = None
 
     def add(self, key: str, value: float) -> None:
         """Add to a sum."""
@@ -328,6 +334,7 @@ class Monitor:
     last_tick: datetime | None = None
     last_mode: str | None = None
     last_energy: float | None = None
+    last_energy_at: datetime | None = None
     energy_kind: str | None = None
     # Since when the compressor heats without a break, None if it does not
     heating_since: datetime | None = None
@@ -336,6 +343,8 @@ class Monitor:
     runs: RunWatch = field(default_factory=RunWatch)
     # A start from standstill that fell into an outage or a restart. Not stored.
     unseen_start: datetime | None = None
+    # The running defrost began during a restart, so nobody knows since when.
+    defrost_unseen: bool = False
     # The same for cooling
     cooling_since: datetime | None = None
     last_cold: float | None = None
@@ -358,9 +367,10 @@ class Monitor:
         counted as before version 1.17.
         """
         previous, self.last_tick = self.last_tick, now
-        energy = self._energy_step(readings)
+        energy = self._energy_step(now, readings)
         cold = self._cold_step(cooling)
         if previous is None or not timedelta(0) < now - previous <= MAX_GAP:
+            self._add_missed(local, energy, readings)
             self.last_mode = None
             # What happened in between is unknown, so the settling starts again.
             self.heating_since = None
@@ -400,9 +410,18 @@ class Monitor:
             day.add("charging_s", seconds)
             if charging >= legionella_temp:
                 self.legionella = now
-        if (gm := readings.get(CONF_DEGREE_MINUTES)) is not None:
-            day.gm_min = gm if day.gm_min is None else min(day.gm_min, gm)
+        self._add_degree_minutes(day, readings)
         self._prune(local.date())
+
+    @staticmethod
+    def _add_degree_minutes(day: Day, readings: dict[str, float | None]) -> None:
+        """Remember the lowest degree minutes and their distance to the start value."""
+        if (gm := readings.get(CONF_DEGREE_MINUTES)) is None:
+            return
+        day.gm_min = gm if day.gm_min is None else min(day.gm_min, gm)
+        if (start := readings.get(CONF_START_VALUE)) is not None:
+            gap = gm - start
+            day.gap_min = gap if day.gap_min is None else min(day.gap_min, gap)
 
     def _add_day(
         self,
@@ -684,14 +703,41 @@ class Monitor:
             day += timedelta(days=1)
         return total
 
-    def _energy_step(self, readings: dict[str, float | None]) -> float | None:
-        """Return the electricity of the last tick in kWh for a meter."""
+    def _energy_step(
+        self, now: datetime, readings: dict[str, float | None]
+    ) -> float | None:
+        """Return the electricity since the last reading of a meter in kWh.
+
+        The last reading stays during an outage and a restart. So what the heat
+        pump used in between is not lost, unless that was too long ago.
+        """
         meter = readings.get(CONF_ENERGY) if self.energy_kind == "energy" else None
+        if meter is None:
+            return None
         previous, self.last_energy = self.last_energy, meter
-        if meter is None or previous is None:
+        since, self.last_energy_at = self.last_energy_at, now
+        if (
+            previous is None
+            or since is None
+            or not (timedelta(0) < now - since <= MISSED_ENERGY_GAP)
+        ):
             return None
         step = meter - previous
         return step if 0 <= step <= MAX_ENERGY_STEP else None
+
+    def _add_missed(
+        self, local: datetime, energy: float | None, readings: dict[str, float | None]
+    ) -> None:
+        """Add the electricity of an outage or a restart to the day.
+
+        It counts as hot water if the heat pump made hot water before and after.
+        """
+        if energy is None:
+            return
+        day = self.days.setdefault(local.date().isoformat(), Day())
+        day.add("energy", energy)
+        if HOT_WATER == self.last_mode == mode_of(readings.get(CONF_PRIORITY)):
+            day.add("hw_energy", energy)
 
     def defrost(
         self,
@@ -700,21 +746,25 @@ class Monitor:
         outdoor: float | None,
         *,
         known_end: bool = True,
+        known_start: bool = True,
     ) -> None:
         """Record the start or the end of a defrost.
 
         A defrost whose end is unknown (restart, gap in the readings) or that
         lasted implausibly long is dropped instead of counted with a wrong length.
+        One whose start is unknown counts, but without a length.
         """
         last = self.defrosts[-1] if self.defrosts else None
         if active and (last is None or last.seconds is not None):
             self.defrosts.append(Defrost(timestamp, None, outdoor))
+            self.defrost_unseen = not known_start
         elif not active and last is not None and last.seconds is None:
             seconds = (timestamp - last.start).total_seconds()
             if known_end and 0 <= seconds <= MAX_DEFROST_SECONDS:
-                last.seconds = seconds
+                last.seconds = UNKNOWN_LENGTH if self.defrost_unseen else seconds
             else:
                 self.defrosts.pop()
+            self.defrost_unseen = False
         cutoff = timestamp - DEFROST_WINDOW - timedelta(days=1)
         self.defrosts = [item for item in self.defrosts if item.start >= cutoff]
 
@@ -957,6 +1007,7 @@ class Monitor:
                     "values": day.values,
                     "bands": {str(band): part for band, part in day.bands.items()},
                     "gm_min": day.gm_min,
+                    "gap_min": day.gap_min,
                 }
                 for key, day in self.days.items()
             },
@@ -968,6 +1019,13 @@ class Monitor:
             "legionella": self.legionella.isoformat() if self.legionella else None,
             "charging_source": self.charging_source,
             "changes": self.changes,
+            "defrost_unseen": self.defrost_unseen,
+            "last_energy": (
+                [self.last_energy, self.last_energy_at.isoformat()]
+                if self.last_energy is not None and self.last_energy_at is not None
+                else None
+            ),
+            "last_mode": self.last_mode,
         }
 
     @classmethod
@@ -987,6 +1045,9 @@ class Monitor:
             # Missing in data stored before version 1.15.1
             charging_source=source if isinstance(source, str) else None,
             changes=restore_items("changes", data.get("changes", []), _restore_change),
+            # These keys are missing in data stored before version 1.21.
+            defrost_unseen=data.get("defrost_unseen") is True,
+            **_restore_meter(data.get("last_energy"), data.get("last_mode")),
         )
 
 
@@ -996,6 +1057,22 @@ _OUTDOOR_MAX = READING_LIMITS[CONF_OUTDOOR][1]
 def _optional(value: Any, limit: float) -> float | None:
     """Return a stored number that may be missing."""
     return None if value is None else stored_number(value, limit)
+
+
+def _restore_meter(meter: Any, mode: Any) -> dict[str, Any]:
+    """Return the last reading of the meter and the mode, if they are usable."""
+    result: dict[str, Any] = {}
+    if mode in (HEATING, HOT_WATER, IDLE, COOLING):
+        result["last_mode"] = mode
+    try:
+        value, moment = meter
+        result |= {
+            "last_energy": stored_number(value),
+            "last_energy_at": stored_time(moment),
+        }
+    except TypeError, ValueError:
+        return result
+    return result
 
 
 def _restore_day(item: tuple[str, Any]) -> tuple[str, Day]:
@@ -1009,6 +1086,10 @@ def _restore_day(item: tuple[str, Any]) -> tuple[str, Day]:
             for band, part in data["bands"].items()
         },
         gm_min=_optional(data["gm_min"], READING_LIMITS[CONF_DEGREE_MINUTES][1]),
+        # This key is missing in data stored before version 1.21.
+        gap_min=_optional(
+            data.get("gap_min"), 2 * READING_LIMITS[CONF_DEGREE_MINUTES][1]
+        ),
     )
 
 

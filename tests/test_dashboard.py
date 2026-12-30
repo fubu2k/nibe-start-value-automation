@@ -300,7 +300,7 @@ async def test_no_empty_charts_without_a_second_source(
 async def test_no_cards_for_a_removed_source(
     hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
 ) -> None:
-    """After a source was removed, its sensors stay registered without a value."""
+    """After a source was removed, its charts and tiles are gone."""
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     calm = charts_by_question(async_build_dashboard(hass, entry))["Läuft sie ruhig?"]

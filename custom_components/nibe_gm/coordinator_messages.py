@@ -8,6 +8,7 @@ from typing import Any
 
 import probatio as vol
 
+from homeassistant.const import STATE_OFF, STATE_ON
 from homeassistant.core import (
     Context,
     HomeAssistant,
@@ -21,6 +22,8 @@ from homeassistant.helpers.script import Script, async_validate_actions_config
 
 from .const import (
     CONF_ADD_HEAT,
+    CONF_ALARM,
+    CONF_ALARM_COUNT,
     CONF_CONNECTIVITY,
     CONF_DEGREE_MINUTES,
     CONF_HOT_WATER_CHARGING,
@@ -36,6 +39,7 @@ from .const import (
     STALE_AFTER,
 )
 from .coordinator_cooling import CoolingCoordinator
+from .history import stored_time
 from .ratings import (
     MARGIN_PROBLEM,
     mild_defrosts_hint,
@@ -91,8 +95,35 @@ class MessagesCoordinator(CoolingCoordinator):
         except (vol.Invalid, HomeAssistantError) as err:
             _LOGGER.warning("Notification actions are invalid and not used: %s", err)
 
-    def _alert_conditions(self, now: datetime) -> dict[str, tuple[bool, str, str]]:
-        """Return each alert with its condition, title and text."""
+    def _unknown(self, *keys: str) -> bool:
+        """Return whether a selected source says nothing right now.
+
+        A sensor that is gone for a moment must not count as "all fine".
+        """
+        for key in keys:
+            if key not in self.entities:
+                continue
+            if key in (CONF_ALARM, CONF_CONNECTIVITY):
+                state = self._state(key)
+                if state is None or state.state not in (STATE_ON, STATE_OFF):
+                    return True
+            elif self.number(key) is None:
+                return True
+        return False
+
+    def _alert_conditions(
+        self, now: datetime
+    ) -> dict[str, tuple[bool | None, str, str]]:
+        """Return each alert with its condition, title and text.
+
+        The condition is None while the reading it needs is missing. Then nobody
+        knows whether it still holds.
+        """
+
+        def known(condition: bool, *keys: str) -> bool | None:
+            """Return the condition, None if it is not met and a source is silent."""
+            return None if not condition and self._unknown(*keys) else condition
+
         gm = self.number(CONF_DEGREE_MINUTES)
         current = self.number(CONF_START_VALUE)
         threshold = None if current is None else current - self.add_heat_diff
@@ -110,14 +141,14 @@ class MessagesCoordinator(CoolingCoordinator):
         connected = self._is_on(CONF_CONNECTIVITY)
         code = self._alarm_code()
         dew, margin = self._dew_point(self.number(CONF_SUPPLY))
+        cooling = self._cooling_tick is not None and self._cooling_tick.active
         return {
             "dew_point": (
                 # Only while the heat pump cools. A cold floor in winter is no
                 # risk, the air is dry then.
-                self._cooling_tick is not None
-                and self._cooling_tick.active
-                and margin is not None
-                and margin < DEW_POINT_MARGIN,
+                None
+                if cooling and margin is None
+                else cooling and margin is not None and margin < DEW_POINT_MARGIN,
                 self.texts("💧 Nibe: Taupunkt zu nah", "💧 Nibe: dew point too close"),
                 self.texts(
                     f"Das Wasser zum Fußboden ist nur {self.texts.number(margin)} K "
@@ -134,7 +165,7 @@ class MessagesCoordinator(CoolingCoordinator):
                 ),
             ),
             "alarm": (
-                self.has_alarm(),
+                known(self.has_alarm(), CONF_ALARM, CONF_ALARM_COUNT),
                 self.texts("❗ Nibe: Alarm der Wärmepumpe", "❗ Nibe: heat pump alarm"),
                 self.texts(
                     "Die Wärmepumpe meldet einen Alarm",
@@ -153,7 +184,9 @@ class MessagesCoordinator(CoolingCoordinator):
                 ),
             ),
             "stale": (
-                connected and self._data_age(now) > STALE_AFTER,
+                known(
+                    connected and self._data_age(now) > STALE_AFTER, CONF_CONNECTIVITY
+                ),
                 self.texts("⚠️ Nibe: keine neuen Messwerte", "⚠️ Nibe: no new readings"),
                 (
                     self.texts(
@@ -167,7 +200,10 @@ class MessagesCoordinator(CoolingCoordinator):
                 ),
             ),
             "add_heat": (
-                add_heat is not None and add_heat > ADD_HEAT_ON and not legionella,
+                known(
+                    add_heat is not None and add_heat > ADD_HEAT_ON and not legionella,
+                    CONF_ADD_HEAT,
+                ),
                 self.texts(
                     "⚠️ Nibe: Heizstab läuft", "⚠️ Nibe: additional heat is running"
                 ),
@@ -185,9 +221,13 @@ class MessagesCoordinator(CoolingCoordinator):
                 ),
             ),
             "add_heat_margin": (
-                gm is not None
-                and threshold is not None
-                and gm - threshold < MARGIN_PROBLEM,
+                known(
+                    gm is not None
+                    and threshold is not None
+                    and gm - threshold < MARGIN_PROBLEM,
+                    CONF_DEGREE_MINUTES,
+                    CONF_START_VALUE,
+                ),
                 self.texts(
                     "⚠️ Nibe: Heizstab kurz vor dem Einsatz",
                     "⚠️ Nibe: additional heat about to start",
@@ -212,7 +252,10 @@ class MessagesCoordinator(CoolingCoordinator):
                 ),
             ),
             "hot_water_cold": (
-                top is not None and top < self.settings.hot_water_min,
+                known(
+                    top is not None and top < self.settings.hot_water_min,
+                    CONF_HOT_WATER_TOP,
+                ),
                 self.texts(
                     "🚿 Nibe: Warmwasser zu kalt", "🚿 Nibe: hot water too cold"
                 ),
@@ -235,10 +278,17 @@ class MessagesCoordinator(CoolingCoordinator):
 
     @callback
     def _async_check_alerts(self, now: datetime) -> None:
-        """Send a push once a condition holds long enough. Once per episode."""
+        """Send a push once a condition holds long enough. Once per episode.
+
+        Without a reading, everything stays as it is: no all-clear, and the wait
+        does not start again.
+        """
         if self._script is None:
             return
+        before = (dict(self._alert_since), set(self._alerts_sent))
         for name, (active, title, text) in self._alert_conditions(now).items():
+            if active is None and name in self.settings.alerts:
+                continue
             if not active or name not in self.settings.alerts:
                 if name in self._alerts_sent and name == "alarm":
                     self._send(
@@ -255,6 +305,36 @@ class MessagesCoordinator(CoolingCoordinator):
             if name not in self._alerts_sent and now - since >= ALERT_DELAYS[name]:
                 self._alerts_sent.add(name)
                 self._send(title, text)
+        if before != (self._alert_since, self._alerts_sent):
+            self._save_later()
+
+    def _alerts_as_dict(self) -> dict[str, Any]:
+        """Return what was reported, so a restart does not report it again."""
+        return {
+            "since": {
+                name: moment.isoformat() for name, moment in self._alert_since.items()
+            },
+            "sent": sorted(self._alerts_sent),
+        }
+
+    def _restore_alerts(self, data: Any) -> None:
+        """Take over what was reported before a restart. Damaged parts are left out."""
+        if not isinstance(data, dict):
+            return
+        names = {*ALERT_DELAYS, "defrost"}
+        since = data.get("since")
+        for name, moment in since.items() if isinstance(since, dict) else ():
+            if name in names:
+                try:
+                    self._alert_since[name] = stored_time(moment)
+                except TypeError, ValueError:
+                    continue
+        sent = data.get("sent")
+        self._alerts_sent = {
+            name
+            for name in (sent if isinstance(sent, list) else ())
+            if isinstance(name, str) and name in ALERT_DELAYS
+        }
 
     @callback
     def _async_defrost_alert(self, timestamp: datetime) -> None:

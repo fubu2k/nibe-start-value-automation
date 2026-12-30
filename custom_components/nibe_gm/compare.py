@@ -70,6 +70,9 @@ class Comparison:
     # Comparisons from before version 1.21 began with the second value. They keep
     # their order, because a change in the middle would cost a write.
     second_first: bool = False
+    # The three start values when the comparison was chosen. None in data stored
+    # before version 1.21.
+    stages: tuple[int, int, int] | None = None
 
     def phase(self, now: datetime) -> int:
         """Return the number of the week, counted from 0."""
@@ -109,6 +112,7 @@ class Comparison:
             "second": self.second,
             "start": self.start.isoformat() if self.start else None,
             "second_first": self.second_first,
+            "stages": list(self.stages) if self.stages else None,
         }
 
     @classmethod
@@ -127,9 +131,22 @@ class Comparison:
             zone,
             *values,
             None if start is None else stored_time(start),
-            # This key is missing in data stored before version 1.21.
+            # These keys are missing in data stored before version 1.21.
             data.get("second_first", True) is True,
+            _stored_stages(data.get("stages")),
         )
+
+
+def _stored_stages(data: Any) -> tuple[int, int, int] | None:
+    """Return the stored start values, None if there are none."""
+    if data is None:
+        return None
+    warm, mild, cold = (int(value) for value in data)
+    if not all(
+        STAGE_RANGE[0] <= value <= STAGE_RANGE[1] for value in (warm, mild, cold)
+    ):
+        raise ValueError("Not usable start values")
+    return warm, mild, cold
 
 
 @dataclass(frozen=True, slots=True)
