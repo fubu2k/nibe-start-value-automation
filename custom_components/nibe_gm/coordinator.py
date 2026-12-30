@@ -1049,7 +1049,7 @@ class NibeGmCoordinator(MessagesCoordinator):
     def _active_settings(self, now: datetime) -> Settings:
         """Return the settings with the start value that has its turn this week."""
         if self._comparison is None:
-            return self.settings
+            return self._settings_after_comparison()
         index = self._comparison.zone.position
         active = self._comparison.value(now)
         resting = (
@@ -1065,6 +1065,22 @@ class NibeGmCoordinator(MessagesCoordinator):
             self.settings, stages=(warm, mild, cold), resting=(resting, index)
         )
 
+    def _settings_after_comparison(self) -> Settings:
+        """Return the settings once no comparison runs.
+
+        If the last one ended while its second value was set, that value still
+        belongs to its zone. So the buffer applies on the way back to the normal
+        value, and the value cannot jump to another zone.
+        """
+        last = self._compared
+        if (
+            last is None
+            or last.second in self.settings.stages
+            or not fits(last.zone, last.second, self.settings.stages)
+        ):
+            return self.settings
+        return replace(self.settings, resting=(last.second, last.zone.position))
+
     def _drop_unfit_comparison(self) -> None:
         """Forget a comparison that does not fit the settings any more."""
         item = self._comparison
@@ -1078,6 +1094,8 @@ class NibeGmCoordinator(MessagesCoordinator):
             or not item.plausible(dt_util.utcnow())
         ):
             self._comparison = None
+            if item.start is not None and item.plausible(dt_util.utcnow()):
+                self._compared = item
 
     async def async_set_comparison(self, option: str) -> None:
         """Start or end a comparison. This alone never writes to the heat pump."""
@@ -1132,7 +1150,10 @@ class NibeGmCoordinator(MessagesCoordinator):
         """End a comparison. The normal start value counts again."""
         if (item := self._comparison) is None:
             return
-        self._comparison, self._compared = None, item
+        self._comparison = None
+        if item.start is not None:
+            # One that was still waiting for the weather never took place.
+            self._compared = item
         self._save_later()
         if finished:
             self._send(
@@ -1267,6 +1288,20 @@ class NibeGmCoordinator(MessagesCoordinator):
         finally:
             self._finish_check()
 
+    def _changed_since(self, snapshot: Snapshot, target: int) -> CheckResult | None:
+        """Look at the heat pump again right before the command goes out.
+
+        Saving the lock takes a moment. Return what speaks against the write now,
+        None if every check still allows the same target.
+        """
+        now = dt_util.utcnow()
+        # The lock of this write is already set, so the one from before counts.
+        again = replace(self._snapshot(now), last_attempt=snapshot.last_attempt)
+        fresh = evaluate(again, self._active_settings(now))
+        if fresh.result is not CheckResult.READY:
+            return fresh.result
+        return None if fresh.target == target else CheckResult.SETTLING
+
     async def _async_write(self, snapshot: Snapshot, evaluation: Evaluation) -> None:
         """Send exactly one write command and wait for the confirmation."""
         target = evaluation.target
@@ -1294,10 +1329,17 @@ class NibeGmCoordinator(MessagesCoordinator):
         # Somebody may have turned the automation off while the lock was saved.
         # From here on, nothing waits any more until the command is out.
         paused = self._is_paused(dt_util.utcnow())
-        if not saved or not self.enabled or paused:
+        # The heat pump may have begun a defrost or hot water in the meantime.
+        changed = self._changed_since(snapshot, target)
+        if not saved or not self.enabled or paused or changed is not None:
             self.last_attempt, self.writes, self._lock_timer = before
             self._monitor.changes.pop()
             self.last_result = CheckResult.PAUSED if paused else CheckResult.DISABLED
+            if changed is not None and self.enabled and not paused:
+                self.last_result = changed
+            if saved:
+                # The lock and the counter are on the disk, although nothing was sent.
+                self._save_later(0)
             if not saved:
                 self.last_result = CheckResult.NOT_SAVED
                 if self._not_before is None:

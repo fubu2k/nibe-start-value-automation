@@ -86,6 +86,7 @@ from .const import (
     DOMAIN,
     ENERGY_LIMITS,
     EXTRA_ENTITIES,
+    FAHRENHEIT_KEYS,
     FORECAST_MAX_AGE,
     FORECAST_REFRESH,
     FORECAST_RETRY,
@@ -368,8 +369,19 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
     def _plausible(key: str, state: State | None) -> float | None:
         """Return the number of a state, None if it cannot be real."""
         value = parse_number(state)
-        # The unit decides how big these may be, see "_convert".
-        return value if key in CONVERTED_KEYS else plausible(key, value)
+        if key in CONVERTED_KEYS:
+            # The unit decides how big these may be, see "_convert".
+            return value
+        if (
+            value is not None
+            and key in FAHRENHEIT_KEYS
+            and unit_of(state) == UnitOfTemperature.FAHRENHEIT
+        ):
+            # Home Assistant shows temperatures in °F with US units.
+            value = TemperatureConverter.convert(
+                value, UnitOfTemperature.FAHRENHEIT, UnitOfTemperature.CELSIUS
+            )
+        return plausible(key, value)
 
     def _reading(self, key: str, state: State | None) -> float | None:
         """Return a state as a plausible reading in kWh, kW or its own unit."""
@@ -490,10 +502,22 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
 
         myUplink reports every minute. If even the freshest of these readings is
         old, the connection is stuck although it reports itself as online.
+
+        Only readings of the heat pump count. An outdoor sensor of another
+        integration goes on reporting while myUplink is stuck.
         """
+        registry = er.async_get(self.hass)
+
+        def platform(key: str) -> str | None:
+            """Return the integration a source belongs to, if the registry knows."""
+            entry = registry.async_get(self.entities.get(key, ""))
+            return entry.platform if entry else None
+
+        pump = platform(CONF_START_VALUE)
+        own = [key for key in FRESH_KEYS if pump and platform(key) == pump]
         ages = [
             now - state.last_reported
-            for key in FRESH_KEYS
+            for key in own or FRESH_KEYS
             if (state := self._state(key)) is not None
         ]
         return min(ages, default=timedelta(0))

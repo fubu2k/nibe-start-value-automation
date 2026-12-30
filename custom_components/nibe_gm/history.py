@@ -23,6 +23,9 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 
+# A reading this much older than the last one means the clock was ahead before.
+CLOCK_JUMP = timedelta(minutes=5)
+
 # A bigger jump comes from a replaced or reset counter, not from real starts.
 MAX_PLAUSIBLE_INCREMENT = 100
 # Steps after an outage are counted, but their kind cannot be determined.
@@ -99,6 +102,11 @@ class StepHistory:
 
     def add(self, timestamp: datetime, value: float | None) -> None:
         """Append a reading. Older and unchanged readings are ignored."""
+        if self._samples and self._samples[-1][0] - timestamp > CLOCK_JUMP:
+            # The clock was ahead for a while. Readings from that future would
+            # keep out every new one until the real time has caught up.
+            while self._samples and self._samples[-1][0] > timestamp:
+                self._samples.pop()
         if self._samples:
             last_timestamp, last_value = self._samples[-1]
             if timestamp < last_timestamp or value == last_value:

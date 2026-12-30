@@ -383,6 +383,13 @@ READING_LIMITS: Final[dict[str, tuple[float, float]]] = {
     CONF_COOLING_SUPPLY_CALC: _TEMPERATURE_LIMITS,
     CONF_DEW_ROOM: _TEMPERATURE_LIMITS,
 }
+# Temperatures that are converted if Home Assistant reports them in °F. The room
+# for the dew point is converted where it is read.
+FAHRENHEIT_KEYS: Final = frozenset(
+    key
+    for key, limits in READING_LIMITS.items()
+    if limits is _TEMPERATURE_LIMITS and key != CONF_DEW_ROOM
+)
 # For every other source, for example counters
 DEFAULT_READING_LIMITS: Final = (-1e9, 1e9)
 # Energy and power have many units, so these apply after the conversion.
