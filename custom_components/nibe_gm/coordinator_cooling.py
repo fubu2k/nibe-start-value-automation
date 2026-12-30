@@ -662,7 +662,12 @@ class CoolingCoordinator(ReadingsCoordinator):
         if start is None:
             return None
         return split_runs(
-            self._frequency, self._priority, self._tracker.starts, start, now
+            self._frequency,
+            self._priority,
+            self._tracker.starts,
+            start,
+            now,
+            unseen=self._tracker.unseen,
         )
 
     def _run_length_window(self, now: datetime) -> float | None:

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import deque
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Collection, Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import StrEnum
@@ -340,12 +340,15 @@ def split_runs(
     starts: Iterable[tuple[datetime, int, StartKind | None]],
     start: datetime,
     end: datetime,
+    *,
+    unseen: Collection[datetime] = (),
 ) -> RunSplit | None:
     """Sort the runs by what they began with. None before one full day.
 
     A run lasts from a cold start to the next one, without the time in which the
     compressor stood still. So a defrost does not end it. A run that is still
-    going on, or whose beginning is unknown, has no length.
+    going on, or whose beginning is unknown, has no length. "unseen" are starts
+    that fell into an outage or a restart: nobody knows when they really began.
     """
     known = [item for item in (frequency.first, mode.first) if item is not None]
     if len(known) < 2:
@@ -370,21 +373,21 @@ def split_runs(
         )
 
     limits = [
-        (begin(moment), count, kind)
+        (begin(moment), count, kind, moment in unseen)
         for moment, count, kind in starts
         if moment >= start
         and kind not in (StartKind.AFTER_DEFROST, StartKind.MODE_SWITCH)
     ]
     counts = {MODE_HEATING: 0, MODE_HOT_WATER: 0}
     lengths: dict[int, list[float]] = {MODE_HEATING: [], MODE_HOT_WATER: []}
-    for index, (moment, count, kind) in enumerate(limits):
+    for index, (moment, count, kind, late) in enumerate(limits):
         found = mode.last_valid(moment + START_MODE_AFTER)
         kind_of_run = None if found is None else round(found)
         if kind is not StartKind.COLD or count != 1 or kind_of_run not in counts:
             continue
         counts[kind_of_run] += 1
         last = index + 1 == len(limits)
-        if last and blocks and blocks[-1][1] == end:
+        if late or (last and blocks and blocks[-1][1] == end):
             continue
         following = end if last else limits[index + 1][0]
         if following - moment - _within(covered, moment, following) > RUN_GAP:
@@ -427,6 +430,9 @@ class CompressorTracker:
     status_changed: datetime | None = None
     # From here on every start has a kind (cold, after defrost, mode switch).
     classified_since: datetime | None = None
+    # Starts that fell into an outage or a restart. They have a kind, but nobody
+    # knows when the compressor really started.
+    unseen: list[datetime] = field(default_factory=list)
     # Starts that wait to be sorted into cold or cooling. Not stored: after a
     # restart their kind stays unknown.
     pending: list[datetime] = field(default_factory=list)
@@ -506,6 +512,8 @@ class CompressorTracker:
                     gapless=gapless,
                     unseen=not classify,
                 )
+            if not classify and kind is not None:
+                self.unseen.append(timestamp)
             self.starts.append((timestamp, increment, kind))
         self._prune(timestamp)
         return True
@@ -693,6 +701,7 @@ class CompressorTracker:
         cutoff = now - STARTS_WINDOW - timedelta(days=1)
         self.starts = [event for event in self.starts if event[0] >= cutoff]
         self.defrosts = [event for event in self.defrosts if event >= cutoff]
+        self.unseen = [event for event in self.unseen if event >= cutoff]
 
     def as_dict(self) -> dict[str, Any]:
         """Return a JSON-serializable representation."""
@@ -701,6 +710,7 @@ class CompressorTracker:
             "since": self.since.isoformat() if self.since else None,
             "starts": [[ts.isoformat(), n, kind] for ts, n, kind in self.starts],
             "defrosts": [ts.isoformat() for ts in self.defrosts],
+            "unseen": [ts.isoformat() for ts in self.unseen],
             "defrost_active": self.defrost_active,
             "classified_since": (
                 self.classified_since.isoformat() if self.classified_since else None
@@ -733,6 +743,8 @@ class CompressorTracker:
             since=stored_time(since) if since else None,
             starts=restore_items("starts", data.get("starts", []), start),
             defrosts=restore_items("defrosts", data.get("defrosts", []), stored_time),
+            # This key is missing in data stored before version 1.21.
+            unseen=restore_items("unseen", data.get("unseen", []), stored_time),
             defrost_active=active if isinstance(active, bool) else None,
             defrost_ended=stored_time(ended) if ended else None,
             classified_since=stored_time(classified) if classified else None,

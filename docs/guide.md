@@ -89,12 +89,12 @@ For orientation only, not as a rating: the performance factor says how much heat
 
 ### Runs for heating and for hot water
 
-A run goes from a cold start to the moment the compressor stops. The integration sorts every run by what it began with:
+A run goes from a cold start to the next cold start, without the time in which the compressor stood still. A defrost in between does not end it. The integration sorts every run by what it began with:
 
 - **Heating:** the degree minutes reached the start value. Only these runs depend on the start value, so only they are rated.
 - **Hot water:** the tank was too cold. These runs are shown for information only.
 
-A run counts as hot water if the heat pump made hot water within 3 minutes after the start. myUplink often reports this a little late. A start is matched to a run if it was reported at most 10 minutes after the compressor began to turn. Two blocks with less than 5 minutes between them are one run, for example around a defrost. The 3, 10 and 5 minutes are our own values. The name of each row says how many days the average is based on.
+A run counts as hot water if the heat pump made hot water within 3 minutes after the start. myUplink often reports this a little late. A start is matched to a run if it was reported at most 10 minutes after the compressor began to turn. If readings are missing for more than 5 minutes during a run, its length is unknown and it is left out of the average. The same applies to a run that began during an outage or a restart of Home Assistant: it counts as a start, but nobody knows when it really began. The 3, 10 and 5 minutes are our own values. The name of each row says how many days the average is based on.
 
 You can change the guide values for the runtime, the minimum water flow, the limit between low and high output and the temperature above which defrosts are rare under *Configure → Dashboard, language and guide values*.
 

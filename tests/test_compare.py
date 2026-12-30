@@ -6,6 +6,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from itertools import pairwise
 from typing import Any
+from unittest.mock import PropertyMock, patch
 
 from freezegun.api import FrozenDateTimeFactory
 import pytest
@@ -340,6 +341,28 @@ async def test_comparison_does_not_begin_while_off(
     await switch(hass, entry, "turn_on")
     entry.runtime_data._async_tick(dt_util.utcnow())
     assert entry.runtime_data._comparison.start is not None
+
+
+async def test_comparison_waits_for_the_forecast(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """Right after a start, the forecast is not loaded and the target can differ."""
+    pump.set("start_value", -220.0)
+    await setup(hass, entry)
+    await switch(hass, entry, "turn_on")
+    await choose(hass, entry, "transition")
+    coordinator = entry.runtime_data
+    coordinator._comparison = replace(coordinator._comparison, start=None)
+    with patch.object(
+        type(coordinator), "uses_forecast", new_callable=PropertyMock
+    ) as uses:
+        uses.return_value = True
+        coordinator._forecast_known = False
+        coordinator._begin_comparison(dt_util.utcnow())
+        assert coordinator._comparison.start is None
+        coordinator._forecast_known = True
+        coordinator._begin_comparison(dt_util.utcnow())
+        assert coordinator._comparison.start is not None
 
 
 async def test_restart_and_changed_settings(

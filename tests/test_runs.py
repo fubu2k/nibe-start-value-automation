@@ -106,6 +106,38 @@ def test_runs_with_gaps_have_no_length() -> None:
     assert split.heating == Runs(1.0, 60)
 
 
+def test_run_that_began_unseen_has_no_length() -> None:
+    """Nobody knows when a run began that started during an outage or a restart."""
+    # No readings from 10:00 to 12:00, the compressor runs when they are back.
+    frequency = history((0, 0), (10, None), (12, 60), (12.25, 0))
+    starts = [(at(12), 1, COLD)]
+    mode = history((0, 30))
+    seen = split_runs(frequency, mode, starts, T0, at(24))
+    assert seen is not None
+    assert seen.heating == Runs(1.0, 15)
+    split = split_runs(frequency, mode, starts, T0, at(24), unseen=[at(12)])
+    assert split is not None
+    assert split.heating == Runs(1.0, None)
+
+
+def test_unseen_starts_are_remembered() -> None:
+    """The tracker keeps them over a restart and drops them with the starts."""
+    tracker = CompressorTracker()
+    tracker.update_count(at(0), 100, classify=True)
+    tracker.update_count(at(1), 101, classify=True)
+    tracker.update_count(at(5), 102, classify=False, standstill=True)
+    # Two missed starts have no kind, so there is nothing to remember.
+    tracker.update_count(at(9), 104, classify=False, standstill=True)
+    assert tracker.unseen == [at(5)]
+    stored = tracker.as_dict()
+    assert CompressorTracker.from_dict(stored).unseen == [at(5)]
+    # Data from before version 1.21 has no such key.
+    del stored["unseen"]
+    assert CompressorTracker.from_dict(stored).unseen == []
+    tracker.update_count(at(24 * 400), 105, classify=True)
+    assert tracker.unseen == []
+
+
 def test_runs_need_a_full_day() -> None:
     """Less than a day or a missing source gives nothing."""
     ready = history((0, 30))
@@ -253,6 +285,7 @@ async def test_start_during_an_outage(
     await pass_time(hass, freezer, 0.05, step=1)
     await start_unseen(hass, pump)
     assert value(hass, entry, "cold_today") == "1"
+    assert len(entry.runtime_data._tracker.unseen) == 1
     await pass_time(hass, freezer, 0.1, step=1)
     assert value(hass, entry, "hot_water_starts_today") == "1"
     # A start in the middle of a run stays unknown.
@@ -402,6 +435,9 @@ async def test_electricity_per_month(
     ):
         await coordinator._async_read_meter_months()
     assert coordinator._meter_months == months
+    assert "meter_months" in str(async_build_dashboard(hass, entry))
+    # A sensor for the power has no such statistics, so the table is left out.
     coordinator.energy_kind = "power"
     await coordinator._async_read_meter_months()
     assert coordinator._meter_months == []
+    assert "meter_months" not in str(async_build_dashboard(hass, entry))

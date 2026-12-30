@@ -109,6 +109,24 @@ def test_gaps_and_summer_are_left_out() -> None:
     assert result.by_start_value()[0]["starts_per_day"] is None
 
 
+def test_start_found_right_after_a_restart_counts() -> None:
+    """The first look after a start of Home Assistant keeps a start it just found."""
+    readings: dict[str, float | None] = {
+        "start_value": -300,
+        "outdoor_raw": 4.0,
+        "nibe_avg": 4.0,
+        "heating_stop": 11,
+        "priority": 30,
+        "frequency": 40,
+    }
+    zones = ZoneEvaluation()
+    zones.add_start(T0)
+    for minute in range(4):
+        zones.tick(T0 + timedelta(minutes=minute), readings)
+    assert not zones.pending
+    assert [bucket.starts for bucket in zones.buckets.values()] == [1]
+
+
 async def test_live_evaluation(
     hass: HomeAssistant,
     pump: HeatPump,

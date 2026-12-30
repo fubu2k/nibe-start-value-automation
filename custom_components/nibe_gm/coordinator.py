@@ -1097,6 +1097,8 @@ class NibeGmCoordinator(MessagesCoordinator):
             or item.start is not None
             or not self.enabled
             or self._is_paused(now)
+            # Right after a start, the target could look different for a moment.
+            or (self.uses_forecast and not self._forecast_known)
         ):
             return
         snapshot = self._snapshot(now)

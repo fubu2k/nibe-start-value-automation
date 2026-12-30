@@ -872,7 +872,8 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
         _row(
             *zone_tables,
             _with_macro(long_term_sensor, METER_MONTHS_TABLE, t)
-            if CONF_ENERGY in entry.runtime_data.entities
+            # The long-term statistics only know a meter in kWh.
+            if entry.runtime_data.energy_kind == "energy"
             else None,
             _with_macro(long_term_sensor, MONTHS, t),
             _with_macro(long_term_sensor, COP_BANDS, t) if has_cop else None,
