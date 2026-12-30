@@ -318,10 +318,10 @@ class NibeGmCoordinator(MessagesCoordinator):
         """Take over stored data. Damaged parts never lead to a write."""
         self._restore_control(stored)
         self._restore_lock_timer(stored)
-        self._down_since = self._restore_part(
+        self._saved_at = self._restore_part(
             # This key is missing in data stored before version 1.21.
             stored.get("saved"),
-            self._stopped_at,
+            lambda saved: None if saved is None else stored_time(saved),
             lambda: None,
         )
         # Without a tracker, the starts are counted again from the recorder.
@@ -360,14 +360,6 @@ class NibeGmCoordinator(MessagesCoordinator):
             self._season = CoolingSeason.from_dict(cooling.get("season"))
             self.view = valid_view(cooling.get("view"))
             self._schedule = CoolingSchedule.from_dict(cooling.get("schedule"))
-
-    @staticmethod
-    def _stopped_at(saved: Any) -> datetime | None:
-        """Return when the data was saved last, if that is longer ago."""
-        if saved is None:
-            return None
-        moment = stored_time(saved)
-        return moment if dt_util.utcnow() - moment > GAP_AFTER else None
 
     @staticmethod
     def _restore_part[T](
@@ -1357,7 +1349,7 @@ class NibeGmCoordinator(MessagesCoordinator):
                 self.last_result = changed
             if saved:
                 # The lock and the counter are on the disk, although nothing was sent.
-                self._save_later(0)
+                await self._store.async_save(self._stored_data())
             if not saved:
                 self.last_result = CheckResult.NOT_SAVED
                 if self._not_before is None:

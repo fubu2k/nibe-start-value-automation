@@ -5,11 +5,16 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 import json
 from pathlib import Path
+from unittest.mock import patch
 
 from freezegun.api import FrozenDateTimeFactory
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.components.recorder.common import (
+    async_wait_recording_done,
+)
 
+from homeassistant.components.recorder import Recorder
 from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
@@ -262,33 +267,66 @@ async def test_readings_are_unknown_while_home_assistant_was_off(
     await setup(hass, entry)
     coordinator = entry.runtime_data
     now = dt_util.utcnow()
-    assert coordinator._stopped_at(None) is None
-    assert coordinator._stopped_at((now - timedelta(minutes=2)).isoformat()) is None
-    down = now - timedelta(hours=3)
-    assert coordinator._stopped_at(down.isoformat()) == down
     assert stored_time(coordinator._stored_data()["saved"]) == now
-    coordinator._down_since = down
-    states = [
-        State(ENTITIES["frequency"], "45", last_updated=now - timedelta(hours=4)),
-        State(ENTITIES["frequency"], "0", last_updated=now - timedelta(minutes=1)),
-    ]
-    target = StepHistory(timedelta(days=1))
-    coordinator._fill("frequency", target, states)
-    assert target.last_valid(down - timedelta(minutes=1)) == 45
-    running = [
-        (last - first) / timedelta(minutes=1)
-        for first, last, item in target.segments(now - timedelta(hours=5), now)
-        if item > 0
-    ]
-    # One hour until the stop, not four until the next reading.
-    assert running == [60]
-    # A stop after the last reading is marked too.
-    target = StepHistory(timedelta(days=1))
-    coordinator._fill("frequency", target, states[:1])
-    assert list(target.segments(down, now)) == []
+    entity_id = ENTITIES["frequency"]
+
+    def running(target: StepHistory) -> list[float]:
+        """Return the minutes of every block in which the compressor ran."""
+        return [
+            (last - first) / timedelta(minutes=1)
+            for first, last, item in target.segments(now - timedelta(hours=5), now)
+            if item > 0
+        ]
+
+    def fill(saved: float, restart: float | None, *hours: float) -> StepHistory:
+        """Fill a history. Everything in hours before now."""
+        coordinator._saved_at = now - timedelta(hours=saved)
+        states = [
+            State(entity_id, "45", last_updated=now - timedelta(hours=item))
+            for item in hours
+        ]
+        states.append(State(entity_id, "0", last_updated=now - timedelta(minutes=1)))
+        target = StepHistory(timedelta(days=1))
+        moment = None if restart is None else now - timedelta(hours=restart)
+        with patch.object(type(coordinator), "_restarted_at", return_value=moment):
+            coordinator._fill("frequency", target, states)
+        return target
+
+    # A clean stop 3 hours ago: one hour until the stop, not four.
+    assert running(fill(3, 0.1, 4)) == [60]
+    # A crash: the data was saved 15 minutes before the last reading.
+    assert running(fill(3.25, 0.1, 4, 3)) == [60]
+    # Off for longer than the window: the recorder reports the old reading for
+    # the beginning of the window. Nobody knows whether it still held.
+    assert running(fill(9, 0.1, 5)) == []
+    # A short restart, a reload without a restart and no recorder mark nothing.
+    assert running(fill(0.05, 0.02, 4)) == [239]
+    assert running(fill(3, 4.5, 4)) == [239]
+    assert running(fill(3, None, 4)) == [239]
     # Damaged data is like no data.
     coordinator._restore({**coordinator._stored_data(), "saved": 5})
-    assert coordinator._down_since is None
+    assert coordinator._saved_at is None
+
+
+async def test_fahrenheit_from_the_recorder(
+    recorder_mock: Recorder,
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Recorded temperatures keep their unit, so the mean never mixes °F and °C."""
+    unit = {"unit_of_measurement": "°F", "state_class": "measurement"}
+    for _ in range(4):
+        hass.states.async_set(ENTITIES["outdoor_raw"], "28.4", unit)
+        freezer.tick(timedelta(hours=1))
+        hass.states.async_set(ENTITIES["outdoor_raw"], "28.5", unit)
+    await async_wait_recording_done(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    snapshot = entry.runtime_data._snapshot(dt_util.utcnow())
+    assert snapshot.outdoor == pytest.approx(-1.94, abs=0.01)
+    assert snapshot.mean == pytest.approx(-2.0, abs=0.1)
 
 
 async def test_messages_wait_while_a_source_says_nothing(

@@ -94,6 +94,7 @@ from .const import (
     FORECAST_TIMEOUT,
     FREQUENCY_KEEP,
     FRESH_KEYS,
+    GAP_AFTER,
     GAP_RECENT,
     MEAN_MIN_COVERAGE,
     MEAN_WINDOW,
@@ -162,8 +163,8 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
     _closed: bool = False
     # When the statistics about the electricity per month were last read
     _meter_read: datetime | None = None
-    # Since when Home Assistant was off before this start, None after a short stop
-    _down_since: datetime | None = None
+    # When the data was saved for the last time before this start
+    _saved_at: datetime | None = None
 
     def __init__(self, hass: HomeAssistant, entry: NibeGmConfigEntry) -> None:
         """Initialize the coordinator."""
@@ -492,8 +493,7 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
             target = self._histories[key][0]
             if states:
                 target.clear()
-            for state in states:
-                target.add(state.last_updated, self._reading(key, state))
+            self._fill(key, target, states)
             target.add(now, self.value(key))
         self.async_refresh_data()
 
@@ -503,14 +503,39 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         Nothing is recorded while Home Assistant is off. Without a mark, the last
         reading before would count for all of that time.
         """
-        down = self._down_since
+        saved, restart = self._saved_at, self._restarted_at()
+        waiting = saved is not None and restart is not None and restart > saved
+        last: datetime | None = None
         for state in states:
-            if down is not None and state.last_updated > down:
-                target.add(down, None)
-                down = None
+            if waiting and restart is not None and state.last_updated >= restart:
+                self._mark_downtime(target, last, restart)
+                waiting = False
             target.add(state.last_updated, self._reading(key, state))
-        if down is not None and states:
-            target.add(down, None)
+            last = state.last_updated
+        if waiting and restart is not None:
+            self._mark_downtime(target, last, restart)
+
+    def _restarted_at(self) -> datetime | None:
+        """Return when Home Assistant began to record this time."""
+        if "recorder" not in self.hass.config.components:
+            return None
+        return get_instance(self.hass).recorder_runs_manager.recording_start
+
+    def _mark_downtime(
+        self, target: StepHistory, last: datetime | None, restart: datetime
+    ) -> None:
+        """Mark the readings as unknown from the stop to the restart.
+
+        After a clean stop, the data was saved at that moment. After a crash, the
+        last recorded reading is closer to it. A reading from before the stop that
+        the recorder reports for the beginning of the window is unknown as well.
+        """
+        saved = self._saved_at
+        if last is None or saved is None:
+            return
+        since = max(saved, last)
+        if restart - since > GAP_AFTER:
+            target.add(since, None)
 
     def _is_on(self, key: str) -> bool:
         """Return True if a binary source is on."""
@@ -594,7 +619,8 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
             dt_util.utcnow() - span,
             None,
             entity_id,
-            True,
+            # A temperature needs its unit, it can be in °F.
+            key not in FAHRENHEIT_KEYS,
         )
         return result.get(entity_id, [])
 
