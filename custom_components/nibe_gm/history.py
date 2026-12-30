@@ -512,7 +512,8 @@ class CompressorTracker:
                     gapless=gapless,
                     unseen=not classify,
                 )
-            if not classify and kind is not None:
+            if not classify and (kind is not None or timestamp in self.pending):
+                # Also a start that still waits to be sorted into cold or cooling
                 self.unseen.append(timestamp)
             self.starts.append((timestamp, increment, kind))
         self._prune(timestamp)

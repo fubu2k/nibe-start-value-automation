@@ -305,6 +305,7 @@ async def test_no_cards_for_a_removed_source(
     await hass.async_block_till_done()
     calm = charts_by_question(async_build_dashboard(hass, entry))["Läuft sie ruhig?"]
     assert "Starts nach Art" in calm[MONTH]
+    assert "Beim Heizen Ø" in str(async_build_dashboard(hass, entry)["views"][1])
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     data = {key: item for key, item in entry.data.items() if key != "number_of_starts"}
@@ -319,6 +320,10 @@ async def test_no_cards_for_a_removed_source(
     calm = charts_by_question(async_build_dashboard(hass, entry))["Läuft sie ruhig?"]
     assert "Starts nach Art" not in calm[MONTH]
     assert "Abtauungen" in calm[MONTH]
+    # Runs are only sorted with the start counter, so these tiles are left out.
+    details = str(async_build_dashboard(hass, entry)["views"][1])
+    assert "Beim Heizen Ø" not in details
+    assert "Mit Warmwasser Ø" not in details
 
 
 @pytest.mark.parametrize("count", range(1, 13))

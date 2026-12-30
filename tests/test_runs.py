@@ -138,6 +138,22 @@ def test_unseen_starts_are_remembered() -> None:
     assert tracker.unseen == []
 
 
+def test_unseen_start_that_waits_for_its_kind() -> None:
+    """While cooling is evaluated, a start gets its kind later. It stays unseen."""
+    tracker = CompressorTracker()
+    tracker.update_count(at(0), 100, classify=True)
+    tracker.update_count(at(12), 101, classify=False, cooling=False, standstill=True)
+    assert tracker.starts[-1] == (at(12), 1, None)
+    assert tracker.resolve_pending(at(12.5), cooling=False, other_mode=True)
+    assert tracker.starts[-1] == (at(12), 1, COLD)
+    frequency = history((0, 0), (10, None), (12, 60), (12.25, 0))
+    split = split_runs(
+        frequency, history((0, 20)), tracker.starts, T0, at(24), unseen=tracker.unseen
+    )
+    assert split is not None
+    assert split.hot_water == Runs(1.0, None)
+
+
 def test_runs_need_a_full_day() -> None:
     """Less than a day or a missing source gives nothing."""
     ready = history((0, 30))

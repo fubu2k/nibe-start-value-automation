@@ -426,12 +426,13 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 color="green",
             ),
             _tile(
-                sensor("runtime_heating"),
+                # Runs are only sorted if the heat pump counts its starts.
+                sensor("runtime_heating") if source(CONF_NUMBER_OF_STARTS) else None,
                 t("Beim Heizen Ø", "While heating Ø"),
                 color="green",
             ),
             _tile(
-                sensor("runtime_hot_water"),
+                sensor("runtime_hot_water") if source(CONF_NUMBER_OF_STARTS) else None,
                 t("Mit Warmwasser Ø", "With hot water Ø"),
                 color="green",
             ),
