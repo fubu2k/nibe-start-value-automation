@@ -38,9 +38,11 @@ from .const import (
     DOMAIN,
     MILD_DEFROST_FROM,
     STALE_AFTER,
+    STARTS_WINDOW,
+    UNSEEN_MIN,
 )
 from .coordinator_cooling import CoolingCoordinator
-from .history import StartKind, stored_time
+from .history import StartKind, restore_items, stored_time
 from .ratings import (
     DAYS_PER_YEAR,
     MARGIN_PROBLEM,
@@ -100,6 +102,14 @@ class MessagesCoordinator(CoolingCoordinator):
     # Since when the heat pump has not delivered anything, also across a restart
     _gone_since: datetime | None = None
 
+    def _note_outage(self, until: datetime) -> None:
+        """Remember a long outage that is over."""
+        since, self._gone_since = self._gone_since, None
+        if since is not None and until - since >= UNSEEN_MIN:
+            self._outages = (*self._outages, (since, until))
+        oldest = until - STARTS_WINDOW
+        self._outages = tuple(item for item in self._outages if item[1] >= oldest)
+
     async def _async_setup_notifications(self) -> None:
         """Prepare the notifications. Errors here never stop the control."""
         # Since when the reading for a message is missing
@@ -137,7 +147,7 @@ class MessagesCoordinator(CoolingCoordinator):
         age = self._data_age(now)
         connected, since = self._connection()
         if connected and age <= STALE_AFTER:
-            self._gone_since = None
+            self._note_outage(now - age)
             return age
         if self._gone_since is not None and self._gone_since <= now:
             return now - self._gone_since
@@ -380,6 +390,11 @@ class MessagesCoordinator(CoolingCoordinator):
         Without a reading, everything stays as it is: no all-clear, and the wait
         does not start again after a short gap.
         """
+        # The overview needs to know this too, also without messages.
+        gone = self._gone_since
+        self._gone_for(now)
+        if gone != self._gone_since:
+            self._save_later()
         if self._script is None:
             return
         before = (dict(self._alert_since), set(self._alerts_sent))
@@ -426,6 +441,9 @@ class MessagesCoordinator(CoolingCoordinator):
             },
             "sent": sorted(self._alerts_sent),
             "gone": self._gone_since.isoformat() if self._gone_since else None,
+            "outages": [
+                [since.isoformat(), until.isoformat()] for since, until in self._outages
+            ],
         }
 
     def _restore_alerts(self, data: Any) -> None:
@@ -447,6 +465,14 @@ class MessagesCoordinator(CoolingCoordinator):
         except KeyError, TypeError, ValueError:
             # Not offline, or stored before version 1.22.3
             self._gone_since = None
+        outages = data.get("outages")
+        self._outages = tuple(
+            restore_items(
+                "outages",
+                outages if isinstance(outages, list) else (),
+                lambda item: (stored_time(item[0]), stored_time(item[1])),
+            )
+        )
         since = data.get("since")
         for name, moment in since.items() if isinstance(since, dict) else ():
             if name in self._alerts_sent or name == "defrost":

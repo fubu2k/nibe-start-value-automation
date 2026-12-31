@@ -244,6 +244,8 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
     # Whether the heat pump has left the second value since the last comparison
     _second_left: bool = False
     evaluates_cooling: bool
+    # The long outages of the last weeks, for the averages per day
+    _outages: tuple[tuple[datetime, datetime], ...] = ()
 
     def __init__(self, hass: HomeAssistant, entry: NibeGmConfigEntry) -> None:
         """Initialize the coordinator."""

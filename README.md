@@ -297,7 +297,7 @@ The sliders and times are on the dashboard under *Settings*. Everything else is 
 - **Tested with one system:** VVM 320 E with the outdoor unit F2040 and underfloor heating. Other NIBE heat pumps should work if myUplink shows the entities from the [list](#set-up). They are not tested. Please report what you find.
 - **With myUplink, Premium is needed.** Without it, nobody can change values, and the start value stays as it is.
 - **A local connection is new and not tested on a real heat pump** ([what works](docs/guide.md#local-connection-modbus-or-nibegw)).
-- **With myUplink, everything goes through its cloud.** Readings arrive about once a minute. If myUplink or your internet connection is down, the integration writes nothing and waits.
+- **With myUplink, everything goes through its cloud.** Readings arrive about once a minute. If myUplink or your internet connection is down, the integration writes nothing and waits. The heat pump keeps heating ([what to do if it takes longer](docs/guide.md#if-myuplink-is-gone-for-a-long-time)).
 - **One heat pump per Home Assistant.** The integration can be set up once.
 - **German and English only.** Other languages get English.
 - The integration does not detect a block by the grid operator by itself ([utility lock](docs/guide.md#utility-lock)).

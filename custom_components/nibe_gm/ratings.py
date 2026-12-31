@@ -1453,6 +1453,31 @@ def _status_text(
     return _STATUS_TEXTS.get(_shown_status(status, last_result))
 
 
+def long_outage(
+    days: int, stages: tuple[int, int, int], thresholds: tuple[float, float], t: Texts
+) -> str:
+    """Say how to help yourself while the heat pump cannot be reached for days."""
+    since = t("einem Tag", "a day") if days == 1 else t(f"{days} Tagen", f"{days} days")
+    warm, mild, cold = stages
+    high, low = (
+        t.number(value, 0 if value.is_integer() else 1) for value in thresholds
+    )
+    return t(
+        f"Seit {since} kommen keine Werte von der Wärmepumpe. Sie heizt mit dem "
+        "zuletzt eingestellten Startwert weiter, die Automatik ändert nichts. Wird es "
+        "deutlich kälter oder wärmer, stell den Startwert solange am Display ein (VVM "
+        f"320: Menü 4.9.3): {warm} über {high} °C, {mild} dazwischen, {cold} unter "
+        f"{low} °C. Prüfe <<das Internet, die myUplink-App und die Anmeldung bei "
+        "myUplink in Home Assistant|Netzwerk und Verbindung>>.",
+        f"There have been no readings from the heat pump for {since}. It keeps heating "
+        "with the last start value, the automation changes nothing. If it gets much "
+        "colder or warmer, set the start value on the display in the meantime (VVM "
+        f"320: menu 4.9.3): {warm} above {high} °C, {mild} in between, {cold} below "
+        f"{low} °C. Check <<your internet, the myUplink app and the sign-in to "
+        "myUplink in Home Assistant|the network and the connection>>.",
+    )
+
+
 def summary(
     *,
     now: datetime,

@@ -88,6 +88,7 @@ from .const import (
     ISSUE_CONFLICT,
     ISSUE_FOREIGN,
     ISSUE_SELF_DISABLED,
+    LONG_OUTAGE,
     MEAN_MIN_COVERAGE,
     MEAN_WINDOW,
     PAUSE_DAYS,
@@ -157,6 +158,7 @@ from .ratings import (
     Values as RatingValues,
     checks as rate_checks,
     curve_advice,
+    long_outage,
     summary as build_summary,
 )
 from .zones import ZoneEvaluation
@@ -1018,7 +1020,8 @@ class NibeGmCoordinator(MessagesCoordinator):
     def _follow_outage(self, now: datetime, result: CheckResult) -> None:
         """Remember since when the connection to the heat pump is gone."""
         if result is CheckResult.OFFLINE:
-            self._outage_since = self._outage_since or now
+            # After a restart, an outage that has lasted for days is not a new one.
+            self._outage_since = self._outage_since or self._gone_since or now
         elif result is not CheckResult.MISSING_DATA:
             # Right after an outage, some readings come back a moment later.
             self._outage_since = None
@@ -1055,6 +1058,15 @@ class NibeGmCoordinator(MessagesCoordinator):
             rows=rows,
             t=self.texts,
         )
+        gone = self._gone_since
+        if (
+            gone is not None
+            and (days := (snapshot.now - gone) // LONG_OUTAGE) > 0
+            and status in (CheckResult.OFFLINE, CheckResult.STALE)
+        ):
+            text = long_outage(
+                days, self.settings.stages, self.settings.thresholds, self.texts
+            )
         return {
             "summary": level.key,
             "summary_text": text,

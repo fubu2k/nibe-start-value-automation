@@ -279,6 +279,11 @@ def test_a_local_connection_never_mentions_myuplink(language: str) -> None:
         assert "<<" not in text + cloud(*pair)
         mentioned += "myUplink" in cloud(*pair)
     assert mentioned == 4
+    args = (12, (-300, -220, -150), (5.0, 2.5))
+    assert "uplink" not in ratings.long_outage(*args, local).lower()
+    text = ratings.long_outage(*args, cloud)
+    assert "myUplink" in text
+    assert ("unter 2,5 °C" if language == "de" else "below 2.5 °C") in text
 
 
 def test_every_mention_of_myuplink_has_a_local_version() -> None:

@@ -28,6 +28,9 @@
 - **New push message: many cold starts,** more than 5,500 a year. Existing setups turn it on under *Monitoring and push messages*.
 - The cooling curve, its offset and the switching time are shown now. The hints use the curve to name the right menu.
 - **Fixed: with the sidebar open, two tiles under *When does it change?* were not side by side.** Some names of tiles were cut off and are shorter now.
+- **Fixed: after a restart in the middle of a long outage, the overview said "all good" for 10 minutes.** Outages of several days with restarts were simulated: nothing is written, and one push message comes.
+- **New: if the connection is gone for more than a day,** the overview says how long and which start value you can set on the display in the meantime. The guide says what to do if myUplink is gone for a long time or was hacked.
+- Fixed: after an outage of more than about 10 days, the averages (such as cold starts per day) counted the outage as days without a start.
 - "0 of 0 starts for hot water" is no longer shown. It said nothing.
 - If somebody changes the start value in the very moment in which the automation prepares a write, the automation steps back, and the change is counted.
 

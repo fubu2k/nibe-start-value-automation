@@ -411,15 +411,29 @@ def _unseen(
     return sum((gap for gap in gaps if gap >= UNSEEN_MIN), timedelta(0))
 
 
-def unseen_time(history: StepHistory, start: datetime, end: datetime) -> timedelta:
+def unseen_time(
+    history: StepHistory,
+    start: datetime,
+    end: datetime,
+    outages: Iterable[tuple[datetime, datetime]] = (),
+) -> timedelta:
     """Return how long nobody saw the heat pump, without short gaps.
 
-    What was before the first known reading does not count as a gap.
+    What was before the first known reading only counts as a gap if it was a
+    noted outage. The recorder forgets the readings from before a long one.
     """
-    if history.first is None or history.first >= end:
-        return timedelta(0)
-    start = max(start, history.first)
-    return _unseen(_spans(history, start, end), start, end)
+    first = end if history.first is None else min(history.first, end)
+    first = max(start, first)
+    forgotten = sum(
+        (
+            max(min(until, first) - max(since, start), timedelta(0))
+            for since, until in outages
+        ),
+        timedelta(0),
+    )
+    if first >= end:
+        return forgotten
+    return forgotten + _unseen(_spans(history, first, end), first, end)
 
 
 def _spans(

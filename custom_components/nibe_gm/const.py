@@ -627,6 +627,8 @@ FOREIGN_MAX: Final = 2
 # myUplink is often gone for a minute or two. The traffic light only turns red
 # after this time, but nothing is written from the first second on (our own value).
 SHORT_OUTAGE: Final = timedelta(minutes=10)
+# From then on, the overview says how to help yourself (our own value).
+LONG_OUTAGE: Final = timedelta(days=1)
 # Readings older than this mean that myUplink left out several reports. For a while
 # after that, no defrost is concluded from the start counter (our own values).
 GAP_AFTER: Final = timedelta(minutes=5)

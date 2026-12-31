@@ -703,7 +703,7 @@ class CoolingCoordinator(ReadingsCoordinator):
         start = self._tracker.window_start(now)
         if start is None:
             return timedelta(0)
-        return unseen_time(self._priority, start, now)
+        return unseen_time(self._priority, start, now, self._outages)
 
     def _run_split(self, now: datetime) -> RunSplit | None:
         """Sort the runs of the last 14 days by what they began with.

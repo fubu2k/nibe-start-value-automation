@@ -13,6 +13,7 @@ This page is for everyone who wants to know exactly how it works. For a simple s
 - [Evaluation per start value](#evaluation-per-start-value)
 - [Cooling](#cooling-optional): [figures](#figures-for-cooling), [hints](#hints-for-cooling), [recommended schedule](#recommended-cooling-schedule) and [dashboard](#cooling-on-the-dashboard)
 - [Monitoring and push messages](#monitoring)
+- [If myUplink is gone for a long time](#if-myuplink-is-gone-for-a-long-time)
 - [Local connection (Modbus or NibeGW)](#local-connection-modbus-or-nibegw)
 - [Switch from the old automation or blueprint](#switch-from-the-old-automation-or-blueprint)
 - [Language](#language) and [your own version of the dashboard](#your-own-version-of-the-dashboard)
@@ -646,6 +647,17 @@ To melt the ice, the heat pump needs a lot of water from the heating circuit. Fo
 ### Left out on purpose
 
 Raw pressure and refrigerant values, Smart Price Adaption and noise measurement. Raw values without context do not help with the settings, and the other two have nothing to do with the start value.
+
+## If myUplink is gone for a long time
+
+The heat pump does not need the internet. It keeps heating with the last start value, and everything on the display works. The integration writes nothing in that time, also not with *Check now* or after restarts of Home Assistant.
+
+- After one hour you get the push message *No new readings*, once per outage.
+- After one day, the overview says which start value fits which weather. Then you can set it on the display yourself (VVM 320: menu 4.9.3). When the connection is back, this counts as a change from outside.
+- When the connection is back, the integration first collects 3 hours of outdoor temperatures. By itself it only writes after the new value has fitted for 6 hours. All other checks apply too.
+- Starts from the time of the outage count for the day on which the connection came back, without a kind. The averages per day leave the time out.
+
+**If myUplink was hacked or you do not trust it:** turn the switch *Automation* off, change your password there, and remove access of apps you do not know. This integration only writes your own three start values (or the value of a comparison), and not if there were already two writes in 24 hours. But whoever has access to your myUplink account can change settings of the heat pump directly. Nothing in Home Assistant can prevent that. If in doubt, disconnect the heat pump from the internet. A [local connection](#local-connection-modbus-or-nibegw) works without the cloud.
 
 ## Local connection (Modbus or NibeGW)
 
