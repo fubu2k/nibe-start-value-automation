@@ -957,7 +957,12 @@ def test_last_reading_before_a_silence_stays() -> None:
     later = T0 + 2 * HOUR
     assert history.last_valid(later) == 0
     assert list(history.segments(T0 + 1.1 * HOUR, later)) == []
-    assert cut([(T0, 45.0), (T0 + HOUR, 0.0)], T0 + HOUR, None)[1] == (T0 + HOUR, 0.0)
+    # The same when the history is filled from the recorder after a reload.
+    filled = StepHistory(15 * DAY)
+    for moment, item in cut([(T0, 45.0), (T0 + HOUR, 0.0)], T0 + HOUR, None):
+        filled.add(moment, item)
+    assert filled.last_valid(later) == 0
+    assert list(filled.segments(T0 + 1.1 * HOUR, later)) == []
 
 
 def test_damaged_part_starts_again() -> None:
@@ -978,10 +983,19 @@ async def test_text_in_the_options(
     )
     values = {key: item for key, item in suggested(result).items() if item is not None}
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {**values, "alarm_count": "sensor.alarm_text"}
+        result["flow_id"],
+        {**values, "alarm_count": "sensor.alarm_text", "forecast_hours": 13},
     )
     assert result["errors"] == {"alarm_count": "entity_not_a_number"}
+    assert suggested(result)["forecast_hours"] == 13
     assert "alarm_count" not in entry.options
+    # The alarm and the utility lock are on or off, that is no wrong text.
+    hass.states.async_set("binary_sensor.lock", "off")
+    values.pop("alarm_count", None)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {**values, "block": "binary_sensor.lock"}
+    )
+    assert result["type"] == "create_entry"
 
 
 async def test_start_value_without_a_range(
@@ -1152,3 +1166,42 @@ async def test_outdoor_sensor_that_only_reports_changes(
     assert (value(hass, entry, "status") == "outdoor_stale") is status
     if helper:
         assert entry.runtime_data.data.mean == 0
+
+
+def test_recorded_starts_reported_after_an_outage() -> None:
+    """The counter kept its value, so the starts after it have no kind."""
+    base = {
+        "start_value": -300,
+        "heating_stop": 17,
+        "outdoor_raw": 5,
+        "nibe_avg": 5,
+        "priority": 30,
+        "compressor_status": 20,
+        "defrost": 0,
+        "frequency": 40,
+        "number_of_starts": 100,
+    }
+    events: list[Any] = [(T0, key, float(item)) for key, item in base.items()]
+    out, back = T0 + HOUR, T0 + 9 * HOUR
+    for key, item in base.items():
+        events += [(out, key, None), (back, key, float(item))]
+    minute = timedelta(minutes=1)
+    late = [(back + minute, "number_of_starts", 103.0)]
+    result = replay(events + late, T0, back + 3 * HOUR)
+    assert sum(item.starts for item in result.buckets.values()) == 0
+    # A start that is reported later is a normal one.
+    late = [(back + 20 * minute, "number_of_starts", 101.0)]
+    result = replay(events + late, T0, back + 3 * HOUR)
+    assert sum(item.starts for item in result.buckets.values()) == 1
+
+
+async def test_clock_that_was_ahead(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """An outage from the future does not concern the starts of now."""
+    coordinator = await setup(hass, entry)
+    now = dt_util.utcnow()
+    coordinator._silences = (("pump", now + DAY, now + 2 * DAY),)
+    assert not coordinator.was_silent("number_of_starts", now)
+    coordinator._silences = (("pump", now - DAY, now - HOUR / 12),)
+    assert coordinator.was_silent("number_of_starts", now)

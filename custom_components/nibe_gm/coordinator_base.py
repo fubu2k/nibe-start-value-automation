@@ -134,6 +134,7 @@ from .coordinator_data import (
 from .history import (
     SAME_REPORT,
     CompressorTracker,
+    KeptCounter,
     Reading,
     StepHistory,
     cut,
@@ -645,7 +646,7 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         """
         scope = self._scope(key)
         return scope in self._silent_since or any(
-            item == scope and moment - end <= GAP_RECENT
+            item == scope and abs(moment - end) <= GAP_RECENT
             for item, _begin, end in self._silences
         )
 
@@ -928,6 +929,7 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         signals: dict[str, float | None] = {}
         gap: datetime | None = None
         code_known = False
+        counter = KeptCounter()
         for timestamp, _order, key, value in sorted(events, key=itemgetter(0, 1)):
             tracker.resolve_running(timestamp)
             tracker.resolve_recorded(timestamp)
@@ -951,7 +953,9 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
                 tracker.update_count(
                     timestamp,
                     value,
-                    classify=known,
+                    classify=counter.seen(
+                        timestamp, value, tracker.last_count, known=known
+                    ),
                     cooling=_recorded_cooling(signals),
                     gapless=gap is None or timestamp - gap > GAP_RECENT,
                     standstill=self._frequency.last_valid(timestamp - SAME_REPORT) == 0,

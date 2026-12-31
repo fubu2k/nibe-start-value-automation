@@ -16,6 +16,7 @@ from .const import (
     FREQUENCY_LOW,
     FREQUENCY_PEAK,
     FREQUENCY_VERY_HIGH,
+    GAP_RECENT,
     SAMPLES_MAX,
     STARTS_WINDOW,
     STORED_SUM_MAX,
@@ -298,6 +299,25 @@ def energy_between(
         if 0 < after - before <= MAX_ENERGY_STEP:
             total += after - before
     return total
+
+
+@dataclass(slots=True)
+class KeptCounter:
+    """Notices a start counter that kept its value during an outage.
+
+    myUplink reports the starts of that time a moment later. Nobody saw them, so
+    they have no kind, as in the live evaluation.
+    """
+
+    back: datetime | None = None
+
+    def seen(
+        self, timestamp: datetime, value: float, last: int | None, *, known: bool
+    ) -> bool:
+        """Return whether the reading before this one was a real one."""
+        if not known and round(value) == last:
+            self.back = timestamp
+        return known and (self.back is None or timestamp - self.back > GAP_RECENT)
 
 
 type Reading = tuple[datetime, float | None]
