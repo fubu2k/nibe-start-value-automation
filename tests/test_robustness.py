@@ -901,8 +901,9 @@ async def test_removal_keeps_the_lock_and_the_counter(
     await switch(hass, entry, "turn_on")
     await press(hass, entry)
     assert pump.writes == [-220]
-    pump.set("start_value", -300.0)
     freezer.tick(timedelta(hours=1))
+    # Somebody changes it back right before. That is a write as well.
+    pump.set("start_value", -300.0)
     await hass.config_entries.async_remove(entry.entry_id)
     await hass.async_block_till_done()
     kept = hass_storage[DOMAIN]["data"]
@@ -927,7 +928,7 @@ async def test_removal_keeps_the_lock_and_the_counter(
     pump.poll()
     coordinator = await setup(hass, again)
     assert not coordinator.enabled
-    assert coordinator.writes == 19
+    assert coordinator.writes == 20
     assert evaluated(coordinator) is CheckResult.LOCKED
     assert "damaged" not in caplog.text
     freezer.tick(timedelta(hours=11, minutes=2))

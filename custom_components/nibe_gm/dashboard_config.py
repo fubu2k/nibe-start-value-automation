@@ -854,7 +854,7 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                     else ""
                 )
                 + "Ist es über "
-                "eine Woche im Schnitt ein halbes Grad wärmer oder kühler, "
+                "eine Woche im Schnitt mehr als ein halbes Grad wärmer oder kühler, "
                 "lohnt es "
                 f"sich, die Heizkurve ({t(*CURVE_MENU)}) um 1 zu ändern. Der Startwert "
                 "ist dafür das falsche Mittel.",
@@ -866,7 +866,7 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                     else ""
                 )
                 + "If it is "
-                "half a degree warmer or cooler on average over one week, it "
+                "more than half a degree warmer or cooler on average over one week, it "
                 "is worth changing the "
                 f"heating curve ({t(*CURVE_MENU)}) by 1. The start value is the "
                 "wrong tool for this.",

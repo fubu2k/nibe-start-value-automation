@@ -96,7 +96,7 @@ A new setup uses the room sensor of your heat pump (BT50) by itself if it is tur
 
 ![Charts that show how calmly the heat pump runs](docs/history.png)
 
-The page answers four questions. With the buttons at the top you choose the time span: the last 24 hours, 30 days or 12 months. *Key charts* shows one chart for each question, *All charts* shows the others too.
+The page answers four questions. With the buttons at the top you choose the time span: the last 24 hours, 30 days or 12 months. *Key charts* shows the most important chart for each question, *All charts* shows the others too.
 
 - **Is it warm enough?** Rooms, outdoor temperature and hot water.
 - **Does it run calmly?** The compressor together with the outdoor temperature, so you see whether it only works harder when it gets colder. A few wide blocks are good, many narrow ones are not. *All charts* adds the starts, the runtime and the defrosts.

@@ -53,7 +53,7 @@ More details:
 - The **running degree minutes** cannot be selected as start value. They must never be written. An entity that allows values above zero is refused as well, unless its number in myUplink shows that it is the start value.
 - It only writes values that the heat pump allows (minimum, maximum and step of the number entity). The sliders only take steps of 10 DM, also from a script.
 - *Check now* runs **all** checks. This is different from running the actions of an automation by hand.
-- After two errors in a row, the automation turns itself off and also reports it under *Repairs*. If the heat pump reports the new value after the waiting time after all, it does not count as an error any more. Only if the automation has already turned itself off, you still have to turn it on again. If somebody changed the value in between and ours arrives within 30 minutes after the waiting time (our own value), it is not counted a second time. The error stays then, because nobody knows for sure whose value it is.
+- After two errors in a row, the automation turns itself off and also reports it under *Repairs*. If the heat pump reports the new value up to 6 hours after the waiting time after all (our own value), it does not count as an error any more. Later, the same value counts as a change from outside. Only if the automation has already turned itself off, you still have to turn it on again. If somebody changed the value in between and ours arrives within 30 minutes after the waiting time (our own value), it is not counted a second time. The error stays then, because nobody knows for sure whose value it is.
 
 The **Status** sensor shows what is stopping a write right now, for example "Heating water, will try later" or "Waiting for the next allowed change".
 
@@ -78,7 +78,7 @@ The overview shows five key values and every value that is off: runtime, cold st
 | Defrosts in mild weather (above +7 °C) | for information only. ⚠️ with more than 3 on the same day, or from 2 above +10 °C in 14 days on ([why](#defrosts-in-mild-weather)) | our own values. The +10 °C are adjustable |
 | Room temperature | within 1 °C of the temperature you want ✅, more than 2 °C off ❗. You can adjust the wanted temperature, the 1 and 2 °C are fixed. As a rule of thumb, one degree more costs about 6 % more heating energy. In very well insulated houses the share can be higher, but the amount of electricity is small | our own target. Heating energy: German Environment Agency (UBA) |
 | Reference room (average of 24 hours) | within 1 °C of the temperature you want for this room ✅, otherwise ⚠️. Does not change the traffic light | our own target |
-| Heating curve | 7-day room average less than 0.5 °C away from the temperature you want ([when the reference room is too cool](#reference-room)) | our own target, fixed |
+| Heating curve | 7-day room average at most 0.5 °C away from the temperature you want ([when the reference room is too cool](#reference-room)) | our own target, fixed |
 | Performance factor | only compared with earlier months **at the same outdoor temperature**: down to −5 % ✅, down to −15 % ⚠️, worse ❗ | our own target |
 | Margin to the additional heat | smallest value of the day at least 300 DM, below 100 DM ❗ | NIBE: additional heat starts 700 DM below the start value (factory setting). If myUplink offers this setting as an entity (parameter 48072) and it is turned on, the integration reads it from the heat pump. Otherwise the value from *Configure* counts. 300 and 100 DM: our own targets, fixed |
 | Supply minus return at low output (below 50 Hz) | 3 to 5 K, for information only. Never a warning | our own value |
@@ -184,15 +184,15 @@ New setups start with 19 rarely used entities turned off, for example the values
 
 Four questions, each with charts for the last 24 hours, 30 days and 12 months, and below them a few simple sentences about what is normal.
 
-- **Buttons at the top:** *Time span* chooses which of the three time spans the page shows. *How much* chooses between *Key charts* (one chart for each question) and *All charts*. Both are entities of the integration (*Time span of the history*, *Detail of the history*). They apply to all devices at once, survive a restart and only change the display. If you turn them off, the page shows all time spans below each other.
-- **Compressor and outdoor temperature:** for 24 hours, the card has two graphs with the same time axis. For 30 days and 12 months, both are lines in one chart. Its axis has no unit, because hertz and degrees share it. The title names both.
+- **Buttons at the top:** *Time span* chooses which of the three time spans the page shows. *How much* chooses between *Key charts* (the most important chart for each question) and *All charts*. Both are entities of the integration (*Time span of the history*, *Detail of the history*). They apply to all devices at once, survive a restart and only change the display. If you turn them off, the page shows all time spans below each other.
+- **Compressor and outdoor temperature:** for 24 hours, the card has two graphs with the same time axis. For 30 days and 12 months, there are two charts below each other, each with its own unit. Both belong to the *Key charts*. If the compressor goes up while the temperature goes down, everything is normal.
 - **A tap on an entry of the legend** hides or shows its line.
 
 ![Charts that show how calmly the heat pump runs, with simulated values](history.png)
 
 - **Bars per hour:** starts, defrosts and electricity of the last 24 hours show how much was added in each hour. The current hour appears once it is over, because Home Assistant works out these values at the end of the hour.
 - **Values "today" and "Ø today"** (runtime per cold start, performance factor, supply minus return) are averages since midnight. They start again every night, so there is a gap or a jump at midnight.
-- **Performance factor, supply minus return and flow over 30 days and 12 months** are averages of these daily values. They are good for trends, not for exact calculations.
+- **Performance factor, supply minus return and flow over 30 days and 12 months** are averages of these daily values. They are good for trends, not for exact calculations. For 12 months they are bars, so that you see something from the first month on.
 - **Charts for 30 days and 12 months need long-term statistics.** Home Assistant only keeps them for sensors with a *state class*. If your own room sensor has none, it only appears in the chart for 24 hours. myUplink gives none for the water flow and the heating pump. For the flow, the integration uses its own sensor *Flow while heating today* instead. For the heating pump, there is only the chart for 24 hours.
 - Charts without a source are left out. Some need two: the performance factor needs heat output and electricity, supply minus return and the flow while heating need the compressor frequency too, and the runtime per cold start needs the frequency and the number of starts.
 
@@ -616,7 +616,7 @@ With the sensors BT6 (charging) and BT7 (top), the integration shows how often a
 
 ### Heating curve
 
-If you added a room temperature, the integration compares the 7-day average with the temperature you want. If it is half a degree or more too warm, it suggests to check lowering the heating curve by 1. If it is too cold, it suggests raising it by 1. You find the heating curve on the heat pump (VVM 320: menu 1.9.1.1, S series: menu 1.30.1). The integration never changes the heating curve itself.
+If you added a room temperature, the integration compares the 7-day average with the temperature you want. If it is more than half a degree too warm, it suggests to check lowering the heating curve by 1. If it is too cold, it suggests raising it by 1. You find the heating curve on the heat pump (VVM 320: menu 1.9.1.1, S series: menu 1.30.1). The integration never changes the heating curve itself.
 
 ### Reference room
 

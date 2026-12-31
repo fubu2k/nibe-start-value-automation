@@ -17,13 +17,17 @@ class Node {
   setAttribute(name, value) { this.attributes[name] = value; }
   append(...nodes) { this.children.push(...nodes); }
   replaceChildren(...nodes) { this.children = nodes; }
-  addEventListener() {}
+  addEventListener(name, handler) { this.handlers = { ...this.handlers, [name]: handler }; }
 }
 
 let card;
+const opened = [];
+globalThis.CustomEvent = class {
+  constructor(_name, options) { this.detail = options.detail; }
+};
 globalThis.HTMLElement = class {
   attachShadow() { this.shadowRoot = new Node("shadow"); return this.shadowRoot; }
-  dispatchEvent() {}
+  dispatchEvent(event) { opened.push(event.detail.entityId); }
 };
 globalThis.document = {
   createElement: (tag) => new Node(tag),
@@ -72,8 +76,26 @@ function show(states, config = {}) {
   };
 }
 
+// Which keys open the history of a value, and which of them would also scroll the page
+function keys() {
+  const element = new card();
+  element.setConfig({
+    entity: "sensor.summary", labels: LABELS,
+    chips: [{ entity: "sensor.outdoor", name: "Outdoors", icon: "mdi:thermometer" }],
+  });
+  element.hass = { states: {}, formatEntityState: () => "" };
+  const chip = element._chips.children[0];
+  return Object.fromEntries(["Enter", " ", "a"].map((key) => {
+    opened.length = 0;
+    let stopped = false;
+    chip.handlers.keydown({ key, preventDefault() { stopped = true; } });
+    return [key, [opened.length, stopped]];
+  }));
+}
+
 const script = "<img src=x onerror=alert(1)>";
 console.log(JSON.stringify({
+  keys: keys(),
   running: show({
     "sensor.summary": { state: "good", attributes: { text: "Fine.", checks: [] } },
     "sensor.frequency": "42", "sensor.defrost": "0", "sensor.outdoor": "3.5",

@@ -648,6 +648,11 @@ UNSEEN_MIN: Final = timedelta(hours=3)
 # readings has changed for this long, nothing is written. On the reference system,
 # the longest time without a change was 1:40 hours in ten days (our own value).
 FROZEN_AFTER: Final = timedelta(hours=3)
+# A write without a confirmation can still arrive this long afterwards. Later, the
+# same value rather comes from somebody else (our own value).
+LATE_AFTER: Final = timedelta(hours=6)
+# So many reports of the start value are looked at per minute (our own value)
+REPORTS_MAX: Final = 100
 # So many changes of the start value from outside within this time look like a
 # second program that writes (our own values).
 FOREIGN_WINDOW: Final = timedelta(days=7)

@@ -104,6 +104,7 @@ from .const import (
     ISSUE_CONFLICT,
     ISSUE_FOREIGN,
     ISSUE_SELF_DISABLED,
+    LATE_AFTER,
     LONG_OUTAGE,
     MEAN_MIN_COVERAGE,
     MEAN_WINDOW,
@@ -112,6 +113,7 @@ from .const import (
     PAUSE_OFF,
     REFERENCE_ROOM_COVERAGE,
     REFERENCE_ROOM_WINDOW,
+    REPORTS_MAX,
     SAVE_RETRY,
     SETTING_DOMAINS,
     SHORT_OUTAGE,
@@ -144,6 +146,7 @@ from .history import (
     DEFROST_ON,
     SAME_REPORT,
     CompressorTracker,
+    DayTotals,
     KeptCounter,
     StartKind,
     compressor_day,
@@ -263,6 +266,7 @@ class NibeGmCoordinator(MessagesCoordinator):
         self._activity = ActivityLog()
         self._callers = Callers(self.hass)
         self._kept = KeptCounter()
+        self._totals = DayTotals()
         stored = await self._store.async_load()
         if stored is None and await self.hass.async_add_executor_job(
             self._file_was_damaged
@@ -338,6 +342,12 @@ class NibeGmCoordinator(MessagesCoordinator):
             new_state = event.data["new_state"]
             timestamp = new_state.last_updated if new_state else dt_util.utcnow()
             affected = keys[event.data["entity_id"]]
+            if (
+                CONF_START_VALUE in affected
+                and new_state is not None
+                and self._plausible(CONF_START_VALUE, new_state) is not None
+            ):
+                self._start_reports = (*self._start_reports, new_state)[-REPORTS_MAX:]
             if self.evaluates_cooling and CONF_NUMBER_OF_STARTS in affected:
                 # The kind of a start depends on whether a cooling run is going
                 # on. The recalculation that finds out may still be waiting.
@@ -359,6 +369,7 @@ class NibeGmCoordinator(MessagesCoordinator):
         @callback
         def stopping(_: Event) -> None:
             """Save when Home Assistant stops. It does not unload the integration."""
+            self._count_last_reports()
             self._save_later(0)
 
         entry.async_on_unload(
@@ -393,6 +404,7 @@ class NibeGmCoordinator(MessagesCoordinator):
         """Stop a running check and save the data when the entry is unloaded."""
         # The listeners still run while the data is saved.
         self._closed = True
+        self._count_last_reports()
         if self._check_task is not None and not self._check_task.done():
             self._check_task.cancel()
             await asyncio.wait([self._check_task])
@@ -441,6 +453,16 @@ class NibeGmCoordinator(MessagesCoordinator):
         # This key is missing in data stored before version 1.22.
         self._known_start = self._restore_part(
             stored.get("known_start"), self._stored_start_value, lambda: None
+        )
+        # These keys are missing in data stored before version 1.32.
+        if "totals" in stored:
+            self._totals = self._restore_part(
+                stored["totals"], DayTotals.from_dict, DayTotals
+            )
+        self._confirmed_at = self._restore_part(
+            stored.get("confirmed_at"),
+            lambda moment: None if moment is None else stored_time(moment),
+            lambda: None,
         )
         # This key is missing in data stored before version 1.31.
         if "activity" in stored:
@@ -618,6 +640,10 @@ class NibeGmCoordinator(MessagesCoordinator):
             "alerts": self._alerts_as_dict(),
             # With its source, because another heat pump has another value
             "known_start": [self.entities[CONF_START_VALUE], self._known_start],
+            "confirmed_at": (
+                self._confirmed_at.isoformat() if self._confirmed_at else None
+            ),
+            "totals": self._totals.as_dict(),
             "activity": self._activity.as_dict(),
             "pause": self.pause,
             "paused_until": (
@@ -754,7 +780,6 @@ class NibeGmCoordinator(MessagesCoordinator):
             self._save_later()
         # The control comes first. An error in the evaluations below then costs
         # figures, but never a change of the start value.
-        self._follow_late_confirmation()
         self._follow_foreign_writes(now)
         self._async_follow_target(now)
         if self.evaluates_zones:
@@ -920,6 +945,17 @@ class NibeGmCoordinator(MessagesCoordinator):
             enabled=self.enabled,
             degree_minutes=self.live(CONF_DEGREE_MINUTES),
             day=day,
+            runtime_today=self._total("runtime", CONF_FREQUENCY, day.runtime) or 0.0,
+            very_high_heating_today=(
+                self._total("very_high_heating", CONF_FREQUENCY, day.very_high_heating)
+                or 0.0
+            ),
+            very_high_hot_water_today=(
+                self._total(
+                    "very_high_hot_water", CONF_FREQUENCY, day.very_high_hot_water
+                )
+                or 0.0
+            ),
             frequency_mean=None if mean is None else round(mean, 1),
             frequency_max=maximum,
             very_high_heating=(very_high and mode == 30) if mode_known else None,
@@ -965,10 +1001,14 @@ class NibeGmCoordinator(MessagesCoordinator):
             ),
             compare_text=self._compare_text(now),
             supply_above_target=self._monitor.supply_above_target(today.date()),
-            energy_today=None if energy is None else round(energy, 2),
-            add_heat_today=add_heat,
-            add_heat_energy_today=(
-                None if add_heat_energy is None else round(add_heat_energy, 2)
+            energy_today=self._total(
+                "energy", CONF_ENERGY, None if energy is None else round(energy, 2)
+            ),
+            add_heat_today=self._total("add_heat", CONF_ADD_HEAT, add_heat),
+            add_heat_energy_today=self._total(
+                "add_heat_energy",
+                CONF_ADD_HEAT,
+                None if add_heat_energy is None else round(add_heat_energy, 2),
             ),
             cop_today=cop_today,
             monitoring=monitoring,
@@ -1051,6 +1091,12 @@ class NibeGmCoordinator(MessagesCoordinator):
                 ),
             ),
         )
+
+    def _total(self, key: str, source: str, value: float | None) -> float | None:
+        """Return a total since midnight that never falls during the day."""
+        origin = f"{self.entities.get(source)} {self._factors.get(source)}"
+        today = dt_util.now().date().isoformat()
+        return self._totals.keep(today, key, origin, value)
 
     def _follow_outage(self, now: datetime, result: CheckResult) -> None:
         """Remember since when the connection to the heat pump is gone."""
@@ -1229,7 +1275,7 @@ class NibeGmCoordinator(MessagesCoordinator):
             ),
             changes=list(reversed(monitor.changes)),
             history=history_rows(self._activity.entries, monitor.changes, self.texts),
-            days=len(monitor.days),
+            days=monitor.days_recorded,
             cooling=self._cooling_figures(snapshot),
         )
 
@@ -1543,7 +1589,6 @@ class NibeGmCoordinator(MessagesCoordinator):
             return False
         # Our own write would hide a change from outside in this minute. One that
         # arrives late is no change from outside.
-        self._follow_late_confirmation()
         self._follow_foreign_writes(dt_util.utcnow())
         # Set right here so that two triggers in a row cannot both get through.
         self._busy = True
@@ -1602,7 +1647,13 @@ class NibeGmCoordinator(MessagesCoordinator):
             return fresh.result
         # A new value means that somebody else has just written. That one has to be
         # counted first, otherwise there could be three writes within 24 hours.
-        if again.current != snapshot.current or fresh.target != target:
+        # It counts as well if the old value is back already.
+        moved = any(
+            value is not None and int(value) != snapshot.current
+            for state in self._start_reports
+            for value in (self._plausible(CONF_START_VALUE, state),)
+        )
+        if moved or again.current != snapshot.current or fresh.target != target:
             return CheckResult.SETTLING
         return None
 
@@ -1732,9 +1783,15 @@ class NibeGmCoordinator(MessagesCoordinator):
         self.last_result = result
         if change is not None:
             change["result"] = result
+            if result is CheckResult.NOT_CONFIRMED:
+                # Some sources show the new value at once. That was no late arrival.
+                self._start_reports = tuple(
+                    state
+                    for state in self._start_reports
+                    if self._plausible(CONF_START_VALUE, state) != change["to"]
+                )
 
-    @callback
-    def _follow_late_confirmation(self) -> None:
+    def _arrived_late(self, value: float) -> bool:
         """End a series of errors once the heat pump reports the value after all.
 
         myUplink sometimes needs longer than the time for the confirmation. The
@@ -1742,23 +1799,21 @@ class NibeGmCoordinator(MessagesCoordinator):
         never writes, and the lock time stays. If the automation has already
         turned itself off, only the change log is corrected.
         """
-        if (
-            self._busy
-            or (change := self._unconfirmed_write()) is None
-            or self.number(CONF_START_VALUE) != change["to"]
-        ):
-            return
+        change = self._unconfirmed_write()
+        if change is None or value != change["to"]:
+            return False
         _LOGGER.info("The heat pump confirmed the start value late")
+        # After a change from outside, nobody knows for sure whose value it is.
+        certain = change is self._untouched_write()
         change["result"] = CheckResult.CHANGED
         self._known_start = change["to"]
         self._confirmed_at = dt_util.utcnow()
-        # After a change from outside, nobody knows for sure whose value it is.
-        certain = change is self._untouched_write()
         if certain and self.last_result is not CheckResult.SELF_DISABLED:
             self.errors = 0
         if self.last_result is CheckResult.NOT_CONFIRMED:
             self.last_result = CheckResult.CHANGED
         self._save_later()
+        return True
 
     def _last_write(self) -> dict[str, Any] | None:
         """Return the newest own write in the change log."""
@@ -1779,17 +1834,18 @@ class NibeGmCoordinator(MessagesCoordinator):
     def _unconfirmed_write(self) -> dict[str, Any] | None:
         """Return the last own write if it can still arrive late.
 
-        If somebody changed the value in the meantime, only for a while. Later, the
-        same value rather comes from outside as well.
+        Only for a while, and for a shorter one if somebody changed the value in the
+        meantime. Later, the same value rather comes from outside as well.
         """
         change = self._last_write()
         if change is None or change["result"] != CheckResult.NOT_CONFIRMED:
             return None
         age = dt_util.utcnow() - stored_time(change["time"])
         # The write itself may have waited that long for its confirmation.
-        limit = self.settings.confirm_timeout + STALE_AFTER
-        late = change is self._untouched_write() or age <= limit
-        return change if late else None
+        limit = self.settings.confirm_timeout + (
+            LATE_AFTER if change is self._untouched_write() else STALE_AFTER
+        )
+        return change if age <= limit else None
 
     @callback
     def _follow_foreign_writes(self, now: datetime) -> None:
@@ -1804,35 +1860,73 @@ class NibeGmCoordinator(MessagesCoordinator):
         self._async_check_foreign_writes(now)
 
     @callback
+    def _count_last_reports(self) -> None:
+        """Count what came in since the last minute, before the data is saved.
+
+        Not during a check: nobody knows yet whose value it is.
+        """
+        if self._start_reports and not self._busy:
+            self._count_foreign_write(dt_util.utcnow())
+
+    @callback
     def _count_foreign_write(self, now: datetime) -> None:
-        """Count a new start value that is not our own. Not while we are writing."""
-        value = self.number(CONF_START_VALUE)
-        if value is not None and value != self._known_start:
+        """Count new start values that are not our own. Not while we are writing.
+
+        Every report counts, not only the value that is there now. Otherwise a value
+        that was changed and changed back within a minute would be missed.
+        """
+        reports, self._start_reports = self._start_reports, ()
+        state = self._state(CONF_START_VALUE)
+        self._give_up_write()
+        for report in (*reports, state):
+            value = self._plausible(CONF_START_VALUE, report)
+            if report is None or value is None or self._arrived_late(value):
+                continue
+            if value == self._known_start:
+                continue
             known = self._known_start
             if known is None:
                 self._known_start = value
             elif not self._still_old_value(value, now):
                 self._known_start = value
-                self._count_write(now)
-                mean = self._outdoor.mean(now - MEAN_WINDOW, now, MEAN_MIN_COVERAGE)
-                state = self.hass.states.get(self.entities[CONF_START_VALUE])
-                actor, by = (
-                    self._callers.who_changed(state) if state else (Actor.OUTSIDE, None)
-                )
-                self._monitor.log_change(
-                    {
-                        "time": now.isoformat(),
-                        "from": round(known),
-                        "to": round(value),
-                        "outdoor": None if mean is None else round(mean, 1),
-                        "forecast": False,
-                        "result": EXTERNAL,
-                        "actor": actor,
-                        "by": by,
-                    },
-                    CHANGE_LOG_SIZE,
-                )
-                self._save_later()
+                self._log_foreign_write(known, value, report, now)
+
+    def _give_up_write(self) -> None:
+        """Go on with the old value if a write never arrived.
+
+        Otherwise somebody who sets the same value later would not be noticed.
+        """
+        change = self._untouched_write()
+        if (
+            change is not None
+            and change["result"] == CheckResult.NOT_CONFIRMED
+            and self._unconfirmed_write() is None
+            and self._known_start == change["to"]
+            and self.number(CONF_START_VALUE) == change["from"]
+        ):
+            self._known_start = change["from"]
+
+    def _log_foreign_write(
+        self, known: float, value: float, state: State, now: datetime
+    ) -> None:
+        """Count one change from outside and remember who made it."""
+        self._count_write(now)
+        mean = self._outdoor.mean(now - MEAN_WINDOW, now, MEAN_MIN_COVERAGE)
+        actor, by = self._callers.who_changed(state)
+        self._monitor.log_change(
+            {
+                "time": now.isoformat(),
+                "from": round(known),
+                "to": round(value),
+                "outdoor": None if mean is None else round(mean, 1),
+                "forecast": False,
+                "result": EXTERNAL,
+                "actor": actor,
+                "by": by,
+            },
+            CHANGE_LOG_SIZE,
+        )
+        self._save_later()
 
     def _still_old_value(self, value: float, now: datetime) -> bool:
         """Return whether myUplink only shows the value from before our write.
@@ -1848,7 +1942,7 @@ class NibeGmCoordinator(MessagesCoordinator):
                 change["result"] == CheckResult.NOT_CONFIRMED
                 or (
                     self._confirmed_at is not None
-                    and now - self._confirmed_at <= self.settings.confirm_timeout
+                    and abs(now - self._confirmed_at) <= self.settings.confirm_timeout
                 )
             )
         )

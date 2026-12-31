@@ -278,6 +278,52 @@ def compressor_day(
     return CompressorDay(runtime, low, peak, heating, hot_water)
 
 
+@dataclass(slots=True)
+class DayTotals:
+    """Keeps the totals since midnight from falling during the day.
+
+    After an outage, the last readings before it count as unknown, so a total gets
+    a little smaller. Home Assistant would take that for a new day of the counter
+    and add everything a second time to its long-term statistics.
+    """
+
+    day: str = ""
+    # The source belongs to it, because another one starts with its own total.
+    highest: dict[str, tuple[str, float]] = field(default_factory=dict)
+
+    def keep(
+        self, day: str, key: str, source: str, value: float | None
+    ) -> float | None:
+        """Return the highest total of this day so far, None without a reading."""
+        if day != self.day:
+            self.day, self.highest = day, {}
+        if value is None:
+            return None
+        known, before = self.highest.get(key, ("", 0.0))
+        if known == source:
+            value = max(value, before)
+        self.highest[key] = (source, value)
+        return value
+
+    def as_dict(self) -> dict[str, Any]:
+        """Return the totals in a form that can be stored."""
+        return {
+            "day": self.day,
+            "highest": {key: list(item) for key, item in self.highest.items()},
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> Self:
+        """Restore the totals. Raise an error if they are unusable."""
+        return cls(
+            str(data["day"]),
+            {
+                str(key): (str(source), stored_number(value))
+                for key, (source, value) in data["highest"].items()
+            },
+        )
+
+
 def frequency_mean_max(
     frequency: StepHistory, start: datetime, end: datetime
 ) -> tuple[float | None, float | None]:
@@ -387,7 +433,12 @@ def without_downtimes(
     def mark(saved: datetime, restart: datetime) -> None:
         """Add the mark if there was a reading before the stop."""
         if result and result[-1][0] < restart:
-            since = max(saved, result[-1][0])
+            last = result[-1][0]
+            if len(result) > 1:
+                # Right after the last reading. Any closer, it would replace it. The
+                # first one may only stand for the beginning of the window.
+                last += SAME_REPORT
+            since = max(saved, last)
             if restart - since > shortest:
                 result.append((since, None))
 

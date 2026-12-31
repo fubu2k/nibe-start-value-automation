@@ -144,7 +144,7 @@ async def async_register_cards(hass: HomeAssistant) -> None:
 
 @callback
 def async_remove_cards(hass: HomeAssistant) -> None:
-    """Take card and theme away after the integration was removed."""
+    """Take card and theme away after the integration was removed or disabled."""
     if (remove := hass.data.pop(_LOOK, None)) is not None:
         remove()
 

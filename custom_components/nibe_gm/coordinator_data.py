@@ -141,6 +141,10 @@ class NibeGmData:
     enabled: bool
     degree_minutes: float | None
     day: CompressorDay
+    # Totals of the compressor since midnight in seconds. They never fall.
+    runtime_today: float
+    very_high_heating_today: float
+    very_high_hot_water_today: float
     frequency_mean: float | None
     frequency_max: float | None
     very_high_heating: bool | None

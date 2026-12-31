@@ -215,9 +215,9 @@ SENSORS: tuple[NibeGmSensorDescription, ...] = (
         value_fn=lambda data: data.degree_minutes,
         source=CONF_DEGREE_MINUTES,
     ),
-    _duration("runtime_today", lambda data: data.day.runtime),
-    _duration("very_high_heating_today", lambda data: data.day.very_high_heating),
-    _duration("very_high_hot_water_today", lambda data: data.day.very_high_hot_water),
+    _duration("runtime_today", lambda data: data.runtime_today),
+    _duration("very_high_heating_today", lambda data: data.very_high_heating_today),
+    _duration("very_high_hot_water_today", lambda data: data.very_high_hot_water_today),
     NibeGmSensorDescription(
         key="share_low",
         translation_key="share_low",

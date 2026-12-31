@@ -23,7 +23,8 @@ from .dashboard_cards import _MACRO, Card
 from .logic import Settings
 from .texts import Texts
 
-# "shown" is what fine rows need to be in the table.
+# "shown" is what fine rows need to be in the table. A number stays next to its unit.
+# Longer values may use two lines, otherwise the table would be too wide for a phone.
 _CHECKS_TABLE = """\
 {% set all = state_attr(entity, 'checks') or [] %}
 {% set odd = ['❗', '⚠️'] %}
@@ -31,10 +32,12 @@ _CHECKS_TABLE = """\
 + all | selectattr('icon', 'eq', odd[1]) | list \
 + all | rejectattr('icon', 'in', odd) <<shown>>| list %}
 {% if rows -%}
-| [[Wert||Value]] | [[Bei dir||Yours]] | [[Richtwert||Guide value]] | |
+| [[Wert||Value]] | [[Bei&nbsp;dir||Yours]] | [[Richtwert||Guide value]] | |
 |:--|--:|--:|:-:|
 {% for row in rows -%}
-| {{ row.name }} | {{ row.value }} | {{ row.guide }} | {{ row.icon }} |
+| {{ row.name }} | {{ row.value | replace(' ', '&nbsp;') \
+if row.value.count(' ') == 1 else row.value }} \
+| {{ row.guide }} | {{ row.icon }} |
 {% endfor %}
 ✅ [[passt||fine]] · ⚠️ [[weicht etwas ab||slightly off]] · \
 ❗ [[weicht deutlich ab||clearly off]]

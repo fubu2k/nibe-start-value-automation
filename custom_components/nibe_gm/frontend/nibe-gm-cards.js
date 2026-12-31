@@ -120,7 +120,12 @@ class NibeGmHero extends HTMLElement {
         bubbles: true, composed: true, detail: { entityId: chip.entity },
       }));
       node.addEventListener("click", open);
-      node.addEventListener("keydown", (event) => { if (event.key === "Enter") open(); });
+      node.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        // Otherwise the space bar would scroll the page as well.
+        event.preventDefault();
+        open();
+      });
       this._chips.append(node);
       this._values.set(chip.entity, value);
     }

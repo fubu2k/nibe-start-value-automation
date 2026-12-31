@@ -123,6 +123,24 @@ def _lines(
     )
 
 
+def _averages(
+    title: str, days: int, period: str, entity: tuple[str | None, str, str]
+) -> Card | None:
+    """Build the average of each step of one of our own sensors.
+
+    Our sensors only know the time since the setup. A line needs two points, so in
+    the first month the chart would look empty. Bars show it from the beginning.
+    """
+    return _statistics_many(
+        title,
+        (entity,),
+        days=days,
+        period=period,
+        stat_types=["mean"],
+        chart_type="bar" if period == "month" else "line",
+    )
+
+
 def _warm_question(own: _HistorySources, t: Texts) -> Card | None:
     """Show the temperatures indoors and outdoors."""
     room_name = t("Raum", "Room")
@@ -328,12 +346,10 @@ def _calm_question(own: _HistorySources, t: Texts) -> Card | None:
                 (
                     heading,
                     [
+                        # Two charts, because one chart has only one unit.
                         _main(
                             _lines(
-                                t(
-                                    "Verdichter (Hz) und Außentemperatur (°C)",
-                                    "Compressor (Hz) and outdoor temperature (°C)",
-                                ),
+                                t("Verdichter (Ø)", "Compressor (Ø)"),
                                 days,
                                 period,
                                 (
@@ -341,6 +357,16 @@ def _calm_question(own: _HistorySources, t: Texts) -> Card | None:
                                     t("Verdichter", "Compressor"),
                                     "green",
                                 ),
+                            )
+                        ),
+                        _main(
+                            _lines(
+                                t(
+                                    "Außentemperatur zum Vergleich (Ø)",
+                                    "Outdoor temperature to compare (Ø)",
+                                ),
+                                days,
+                                period,
                                 (
                                     own.averaged(CONF_OUTDOOR),
                                     t("Außen", "Outdoor"),
@@ -367,7 +393,7 @@ def _calm_question(own: _HistorySources, t: Texts) -> Card | None:
                         _bars(
                             t("Starts nach Art", "Starts by type"), days, period, *kinds
                         ),
-                        _lines(
+                        _averages(
                             t("Laufzeit pro Kaltstart", "Runtime per cold start"),
                             days,
                             period,
@@ -445,7 +471,7 @@ def _electricity_question(own: _HistorySources, t: Texts) -> Card | None:
                     heading,
                     [
                         _main(_bars(t("Strom", "Electricity"), days, period, *power)),
-                        _lines(
+                        _averages(
                             t(
                                 "Arbeitszahl (Ø, Schätzung)",
                                 "Performance factor (Ø, estimate)",
@@ -553,13 +579,13 @@ def _heat_flow_question(own: _HistorySources, t: Texts) -> Card | None:
                                 (own.averaged(CONF_RETURN), return_name, "blue"),
                             )
                         ),
-                        _lines(
+                        _averages(
                             t("Spreizung (Ø)", "Supply minus return (Ø)"),
                             days,
                             period,
                             spread,
                         ),
-                        _lines(
+                        _averages(
                             t(
                                 "Durchfluss beim Heizen (Ø)",
                                 "Flow while heating (Ø)",
@@ -745,7 +771,7 @@ def _calm_cooling_question(own: _HistorySources, t: Texts) -> Card | None:
                             period,
                             *starts,
                         ),
-                        _lines(
+                        _averages(
                             t("Laufzeit pro Kühlstart", "Runtime per cooling start"),
                             days,
                             period,
@@ -828,7 +854,7 @@ def _cooling_electricity_question(own: _HistorySources, t: Texts) -> Card | None
                     heading,
                     [
                         _bars(title, days, period, cold, electricity),
-                        _lines(
+                        _averages(
                             t(
                                 "Arbeitszahl Kühlen (Ø, Schätzung)",
                                 "Cooling performance factor (Ø, estimate)",
@@ -906,7 +932,7 @@ def _cold_flow_question(own: _HistorySources, t: Texts) -> Card | None:
                 (
                     heading,
                     [
-                        _lines(
+                        _averages(
                             t(
                                 "Spreizung beim Kühlen (Ø)",
                                 "Return minus supply while cooling (Ø)",
@@ -919,7 +945,7 @@ def _cold_flow_question(own: _HistorySources, t: Texts) -> Card | None:
                                 "purple",
                             ),
                         ),
-                        _lines(
+                        _averages(
                             t("Durchfluss beim Kühlen (Ø)", "Flow while cooling (Ø)"),
                             days,
                             period,

@@ -140,6 +140,7 @@ from .coordinator_data import (
 from .history import (
     SAME_REPORT,
     CompressorTracker,
+    DayTotals,
     KeptCounter,
     Reading,
     StepHistory,
@@ -217,10 +218,15 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
     _late_failed: bool = False
     # Start value of the heat pump as far as known, to notice changes from outside
     _known_start: float | None = None
+    # Start values the heat pump reported since the last look. There can be several
+    # within a minute, and each one is a write.
+    _start_reports: tuple[State, ...] = ()
     # When something was written within the last 24 hours, also from outside
     _recent_writes: tuple[datetime, ...] = ()
-    # When the last write was confirmed since this start
+    # When the last write was confirmed
     _confirmed_at: datetime | None = None
+    # Totals since midnight, so that they never fall during the day
+    _totals: DayTotals
     # Notices a start counter that kept its value during an outage
     _kept: KeptCounter
     # When a fast reading of the heat pump last had another number

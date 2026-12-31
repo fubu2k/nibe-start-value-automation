@@ -738,13 +738,13 @@ class CoolingCoordinator(ReadingsCoordinator):
         if now - start < timedelta(days=1):
             return None
         runtime = hours_above_zero(self._frequency, start, now) * 3600
-        if self.evaluates_cooling:
-            # Cooling runs have their own figure and their own starts.
-            runtime = max(
-                runtime
-                - self._monitor.cooling_runtime(dt_util.as_local(start), dt_util.now()),
-                0.0,
-            )
+        # Cooling runs have their own figure and their own starts. That also applies
+        # to runs from before the evaluation of cooling was turned off.
+        runtime = max(
+            runtime
+            - self._monitor.cooling_runtime(dt_util.as_local(start), dt_util.now()),
+            0.0,
+        )
         return self._run_length(
             runtime, self._tracker.count_starts(start, StartKind.COLD)
         )

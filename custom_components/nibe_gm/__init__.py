@@ -129,8 +129,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: NibeGmConfigEntry) -> bo
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     _async_follow_renames(hass, entry)
+    # Also without our own dashboard: a copy of it needs the card and the theme.
+    await _async_add_look(hass)
     if entry.options.get(CONF_SHOW_DASHBOARD, True):
-        await _async_add_look(hass)
         _async_add_dashboard(hass, entry)
     return True
 
@@ -285,6 +286,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: NibeGmConfigEntry) -> b
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         return False
     await entry.runtime_data.async_close()
+    if entry.disabled_by is not None and async_register_dashboard is not None:
+        # A reload keeps the look, so that the pages do not flicker.
+        async_remove_cards(hass)
     return True
 
 
