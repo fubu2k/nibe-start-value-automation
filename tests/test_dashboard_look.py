@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 import re
+import shutil
+import subprocess
 from typing import Any
 from unittest.mock import patch
 
@@ -297,6 +300,14 @@ async def test_status_card(
     assert card["entity"] == entity_id(hass, entry, "sensor", "summary")
     assert card["frequency"] == ENTITIES["frequency"]
     assert card["defrost"] == ENTITIES["defrost"]
+    # With a local connection the defrost is a word. The card has to know them.
+    assert card["defrost_words"] == [
+        "active",
+        "active defrost",
+        "passive",
+        "passive defrost",
+    ]
+    assert "defrost_words" in CODE
     assert [chip["name"] for chip in card["chips"]] == [
         "Draußen",
         "Im Haus",
@@ -390,3 +401,49 @@ def test_card_is_safe() -> None:
     assert set(re.findall(r"https?://[^\"']+", code)) == {"http://www.w3.org/2000/svg"}
     # People who turned animations off in their system get none.
     assert "prefers-reduced-motion" in code
+
+
+def test_card_in_action() -> None:
+    """The card shows the level, what the compressor does and what is off.
+
+    It runs in Node.js with a few stand-ins for the browser.
+    """
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node.js is not installed")
+    result = subprocess.run(  # noqa: S603
+        [node, str(Path(__file__).parent / "frontend" / "hero.mjs"), str(CARDS)],
+        capture_output=True,
+        check=True,
+        text=True,
+        timeout=30,
+    )
+    shown = json.loads(result.stdout)
+
+    running = shown["running"]
+    assert (running["level"], running["title"]) == ("good", "GOOD")
+    assert (running["mode"], running["icon"]) == ("RUNNING", "mdi:fan")
+    assert (running["text"], running["chip"]) == ("Fine.", "3.5 °C")
+    assert (running["aside"], running["rows"]) == ("", [])
+    assert shown["resting"]["mode"] == "IDLE"
+    # myUplink reports the defrost as a number, a local connection as a word.
+    for case in ("defrost_number", "defrost_word"):
+        assert shown[case]["mode"] == "DEFROSTING"
+        assert shown[case]["icon"] == "mdi:snowflake-melt"
+    assert shown["no_defrost_word"]["mode"] == "RUNNING"
+    # Without a reading, the card claims nothing about the compressor.
+    offline = shown["offline"]
+    assert (offline["level"], offline["title"]) == ("unknown", "UNKNOWN")
+    assert (offline["mode"], offline["text"]) == ("", "WAITING")
+    assert offline["chip"] == "–"
+    assert shown["no_frequency"]["mode"] == ""
+    assert shown["no_frequency"]["title"] == "NOTICE"
+
+    # What is off is listed. Text of a sensor stays text, it never becomes a tag.
+    odd = shown["odd"]
+    script = "<img src=x onerror=alert(1)>"
+    assert (odd["title"], odd["aside"], odd["text"]) == ("PROBLEM", "OFF", script)
+    assert odd["rows"] == [
+        "❗ B: 3 · 4. Do this",
+        f"⚠️ {script}: 5 · 6",
+    ]

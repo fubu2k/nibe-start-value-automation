@@ -153,12 +153,20 @@ class NibeGmHero extends HTMLElement {
     const labels = config.labels || {};
     const summary = hass.states[config.entity];
     const level = summary && LEVELS.includes(summary.state) ? summary.state : "unknown";
-    const defrost = (this._number(config.defrost) || 0) > 0;
-    const running = !defrost && (this._number(config.frequency) || 0) > 0;
+    // A local connection reports the defrost as a word, myUplink as a number.
+    const melting = config.defrost && hass.states[config.defrost];
+    const word = melting ? String(melting.state).trim().toLowerCase() : "";
+    const defrost = (this._number(config.defrost) || 0) > 0
+      || (config.defrost_words || []).includes(word);
+    // Without a reading of the compressor, the card says nothing about it.
+    const frequency = this._number(config.frequency);
+    const known = defrost || frequency !== null;
+    const running = !defrost && (frequency || 0) > 0;
     this._card.className = [level, running ? "running" : "", defrost ? "defrost" : ""].join(" ");
     this._icon.setAttribute("icon", defrost ? "mdi:snowflake-melt" : running ? "mdi:fan" : "mdi:heat-pump-outline");
     this._title.textContent = labels[level] || "";
-    this._mode.textContent = (defrost ? labels.defrosting : running ? labels.running : labels.idle) || "";
+    const mode = defrost ? labels.defrosting : running ? labels.running : labels.idle;
+    this._mode.textContent = (known && mode) || "";
     const attributes = summary ? summary.attributes : {};
     const text = attributes.text || labels.waiting || "";
     this._text.textContent = text;

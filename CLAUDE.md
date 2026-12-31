@@ -115,10 +115,12 @@ Dashboard:
   in Python), sets it as plain text (never `innerHTML`), loads nothing, writes nothing and respects
   `prefers-reduced-motion`. Use an own card only where the cards of Home Assistant cannot do it. Tables and charts stay
   with Home Assistant.
-- The look comes from the theme in `dashboard.py`. No colors or sizes in single cards of Home Assistant.
+- The look comes from the theme in `dashboard.py`. A card of Home Assistant only gets the named color that marks its
+  reading (`color` of a tile, a badge or a line), no styles of its own.
 - The History page answers questions, not a list of readings. Build each one with `_question`: the charts for 24 hours,
   30 days and 12 months, then a few simple sentences about what is normal. The page shows one time span at a time and,
-  by default, only the key chart of each question. Mark that chart with `_main`. It bundles what belongs together.
+  by default, only the key chart of each question. Mark that chart with `_main`. Without a mark, the first chart is
+  the key chart. It bundles what belongs together.
   Do not show more at once: too much on one page helps nobody.
 - Charts for 30 days and 12 months need a sensor with a `state_class`. myUplink gives none for the water flow and the
   pump speed. Use an own sensor, or look the source up with `averaged`, which leaves out sensors without one.

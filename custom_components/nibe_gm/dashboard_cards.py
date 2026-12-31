@@ -10,7 +10,7 @@ from homeassistant.const import STATE_ON
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
-from .const import DASHBOARD_THEME, HERO_CARD
+from .const import CONF_DEFROST, DASHBOARD_THEME, HERO_CARD, READING_WORDS
 from .texts import Texts
 
 type Card = dict[str, Any]
@@ -421,6 +421,10 @@ def _hero(
         "entity": summary,
         "frequency": frequency,
         "defrost": defrost,
+        # A local connection reports words instead of numbers.
+        "defrost_words": sorted(
+            word for word, value in READING_WORDS[CONF_DEFROST].items() if value > 0
+        ),
         "chips": [
             {"entity": entity, "name": name, "icon": icon}
             for entity, name, icon in chips
