@@ -813,6 +813,10 @@
       "title": "Another automation uses the start value",
       "description": "These active automations also use the compressor start value:\n\n{automations}\n\nIf one of them writes the value, both work against each other and wear the heat pump's memory. In that case turn one of them off. If it only reads the value, you can ignore this message."
     },
+    "foreign_writes": {
+      "title": "The start value was changed from outside several times",
+      "description": "In the last {days} days, the compressor start value was changed {count} times, and not by this integration. Every change wears out the memory of the heat pump a little.\n\nIf you changed the value yourself in the app or on the display, everything is fine. Otherwise, a script or another system is probably writing too. Turn it off, only one may write. The list of changes in the Settings view of the dashboard shows when it happened (✋). This message disappears by itself if there are no new changes."
+    },
     "cooling_source_missing": {
       "title": "A source for cooling is missing",
       "description": "These entities are selected as a source for cooling, but they are disabled or no longer exist:\n\n{entities}\n\nAs long as they are missing, the sensors that need them are unavailable. Enable the entities in myUplink: Settings → Devices & services → myUplink → Entities, and show the disabled ones there. If you do not need a source, clear its field in the settings of this integration under \"Cooling\". This message then disappears."

@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import deque
 from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from itertools import pairwise
 import logging
@@ -135,24 +135,34 @@ class StepHistory:
     def segments(
         self, start: datetime, end: datetime
     ) -> Iterator[tuple[datetime, datetime, float]]:
-        """Yield (start, end, value) for every span with a valid value."""
-        samples = list(self._samples)
-        for index, (timestamp, value) in enumerate(samples):
-            following = samples[index + 1][0] if index + 1 < len(samples) else end
+        """Yield (start, end, value) for every span with a valid value.
+
+        Looks from the newest reading back to the start, not at all of them. The
+        readings are in UTC. Comparing them with a local time is many times slower.
+        """
+        start, end = start.astimezone(UTC), end.astimezone(UTC)
+        found: list[tuple[datetime, datetime, float]] = []
+        following = end
+        for timestamp, value in reversed(self._samples):
             seg_start = max(timestamp, start)
             seg_end = min(following, end)
             if value is not None and seg_end > seg_start:
-                yield seg_start, seg_end, value
+                found.append((seg_start, seg_end, value))
+            if timestamp <= start:
+                break
+            following = timestamp
+        yield from reversed(found)
 
     def values(self, start: datetime, end: datetime) -> list[float]:
         """Return the valid value at start and every later reading up to end."""
+        start, end = start.astimezone(UTC), end.astimezone(UTC)
         result: list[float] = []
-        for timestamp, value in self._samples:
-            if timestamp <= start:
-                result = [] if value is None else [value]
-            elif timestamp <= end and value is not None:
+        for timestamp, value in reversed(self._samples):
+            if value is not None and timestamp <= max(start, end):
                 result.append(value)
-        return result
+            if timestamp <= start:
+                break
+        return result[::-1]
 
     def mean(
         self, start: datetime, end: datetime, min_coverage: timedelta

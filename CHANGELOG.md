@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.21.2
+## 1.22.1
 
 **In short:** a review of the whole code found rare cases in which the automation could write a wrong value, and figures that were wrong after an outage or a longer pause. Nothing here leads to more writes.
 
@@ -29,6 +29,16 @@
 - **Fixed: "Performance factor today" was too low after an outage or a restart.** The meter goes on counting, but nobody knows the heat of that time. Now only times with a reading of both count. Values that were already recorded stay as they are.
 - **Fixed: "7 days" could mean days from months ago.** After a longer pause, old days counted for the room temperature, the advice for the heating curve and the estimated runtime. The same for "last month" next to the electricity per degree day.
 - **Fixed: "Additional heat today 0.0 h ✅" without any reading today.** It is unknown then.
+
+## 1.22.0
+
+**In short:** the automation no longer turns itself off because of late confirmations, and it notices when somebody else changes the start value. Nothing here leads to more writes.
+
+- **Fixed: late confirmations turned the automation off.** If myUplink needed longer than the waiting time (5 minutes by default), the write counted as an error, even if the value arrived a minute later. Two of them in a row turned the automation off. Now the error is taken back as soon as the heat pump reports the new value, unless the automation is already off. The lock time does not change.
+- **Fixed: an error in the figures could stop the control.** The control now runs before the evaluations, and nothing that only concerns the display can come between the saved lock and the command.
+- **New: nothing is written while the readings stand still.** myUplink can go on reporting the same old values. If outdoor temperature, supply temperature and degree minutes have not changed for more than 3 hours, nothing is written until they move again. The 3 hours are our own value ([details](docs/guide.md#write-protection)).
+- **New: changes from outside are counted.** If the start value is changed in the app, on the display, by a script or by another system, it appears in the change log (✋) and counts as an EEPROM write. From the second time in 7 days on, *Repairs* tells you. Both numbers are our own values.
+- **Less work for Home Assistant:** recalculating the values takes about a third of the time.
 
 ## 1.21.1
 

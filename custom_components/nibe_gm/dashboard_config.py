@@ -982,11 +982,12 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
         _note(
             t(
                 "Die Automatik schreibt nichts, solange ein Alarm aktiv ist, die "
-                "Messwerte älter als 30 Minuten sind oder der Netzbetreiber "
-                "sperrt.",
+                "Messwerte älter als 30 Minuten sind oder seit 3 Stunden still "
+                "stehen, oder der Netzbetreiber sperrt.",
                 "The automation writes nothing while an alarm is active, "
-                "while the readings are older than 30 minutes or while the "
-                "grid operator blocks the heat pump.",
+                "while the readings are older than 30 minutes or have not "
+                "changed for 3 hours, or while the grid operator blocks the "
+                "heat pump.",
             )
         ),
     )

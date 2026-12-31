@@ -154,7 +154,7 @@ DAY_FIELDS = (
     "cool_dew_s",
     "cool_warm_s",
     # Electricity and cooling energy of times without the other one, since
-    # 1.21.2. Both are part of the sums above, but not of the performance factor.
+    # 1.22.1. Both are part of the sums above, but not of the performance factor.
     "cool_energy_alone",
     "cool_cold_alone",
 )
@@ -1215,7 +1215,7 @@ class Monitor:
             energy_source=meter if isinstance(meter, str) else None,
             **_restore_meter("last_energy", data.get("last_energy")),
             last_energy_mode=mode if mode in MODES else None,
-            # These keys are missing in data stored before version 1.21.2.
+            # These keys are missing in data stored before version 1.22.1.
             cold_source=cold if isinstance(cold, str) else None,
             **_restore_meter("last_cold", data.get("last_cold")),
         )

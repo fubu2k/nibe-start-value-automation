@@ -68,7 +68,7 @@ The start value only decides when a run for heating begins. That is why the over
 - **Automation** turns everything on or off.
 - **Pause** stops the automation for 1 to 30 days, for example while a technician is there. Then it carries on by itself.
 - **Check now** sets a better fitting start value right away, if all safety checks allow it.
-- **EEPROM writes** counts how often a value was written to the heat pump.
+- **EEPROM writes** counts how often a value was written to the heat pump, also by you in the app or by another system.
 
 ### 4. When does it change something?
 
@@ -302,6 +302,7 @@ The sliders and times are on the dashboard under *Settings*. Everything else is 
 | The traffic light says the lock time could not be saved | Home Assistant cannot write its files. Check the free disk space and the log. Nothing was sent to the heat pump. |
 | The automation turned itself off | The heat pump did not confirm a new value several times in a row. Home Assistant shows this under *Settings → Repairs*. Check the start value in myUplink or on the display, then turn the switch *Automation* on again. |
 | *Repairs* warns about a second automation | Another automation also uses the start value. Turn it off. Only one may write. |
+| *Repairs* says the start value was changed from outside | If you changed it yourself, everything is fine. Otherwise a script or another system writes too. Turn it off. |
 | *Repairs* says a source for cooling is missing | The named entity is turned off in myUplink or no longer exists. Turn it on under *Devices & services → myUplink → Entities*. If you do not need it, clear its field under *Configure → Cooling*. |
 | *Repairs* says a sensor for the dew point is missing | The humidity or temperature sensor you chose is turned off or no longer exists. Turn it on again, choose another one under *Configure → Cooling*, or clear both fields. |
 | No push messages arrive | Run your actions under *Configure → Notification* once by hand in the developer tools. Check which messages are selected under *Configure → Monitoring and push messages*. |

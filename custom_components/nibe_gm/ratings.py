@@ -1229,13 +1229,15 @@ _STATUS_TEXTS: dict[CheckResult, tuple[Level, tuple[str, str]]] = {
         (
             (
                 (
-                    "Seit über 30 Minuten kommen keine neuen Messwerte. Die Automatik "
+                    "Die Messwerte sind veraltet: Seit über 30 Minuten kommen keine "
+                    "neuen, oder sie stehen seit über 3 Stunden still. Die Automatik "
                     "ändert solange nichts. Prüfe myUplink und das Internet."
                 ),
                 (
-                    "No new readings for more than 30 minutes. Until they come "
-                    "back, the automation changes nothing. Check myUplink and your "
-                    "internet."
+                    "The readings are outdated: there are no new ones for more than "
+                    "30 minutes, or they have not changed for more than 3 hours. "
+                    "Until they move again, the automation changes nothing. Check "
+                    "myUplink and your internet."
                 ),
             )
         ),
