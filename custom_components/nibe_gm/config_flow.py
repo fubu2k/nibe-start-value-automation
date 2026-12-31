@@ -97,6 +97,7 @@ from .const import (
     COOLING_RUNTIME_GOOD_RANGE,
     COOLING_STARTS_MAX_RANGE,
     COOLING_SUPPLY_MIN_RANGE,
+    COOLING_UNUSED,
     DEFAULT_OPTIONS,
     DEW_ENTITIES,
     DOMAIN,
@@ -601,7 +602,8 @@ class NibeGmOptionsFlow(OptionsFlowWithReload):
         """Return an error for every source that cannot be used.
 
         A saved source that is gone for now does not keep other changes from being
-        saved. It is named under "Repairs".
+        saved. It is named under "Repairs". Sources that are only listed in the
+        diagnostics may show a text.
         """
         errors: dict[str, str] = {}
         for key in keys:
@@ -609,7 +611,10 @@ class NibeGmOptionsFlow(OptionsFlowWithReload):
                 continue
             error = _entity_error(self.hass, key, entity_id)
             saved = self.config_entry.options.get(key) == entity_id
-            if error is not None and not (saved and error == "entity_missing"):
+            unread = key in COOLING_UNUSED and error == "entity_not_a_number"
+            if unread or (saved and error == "entity_missing"):
+                continue
+            if error is not None:
                 errors[key] = error
         return errors
 

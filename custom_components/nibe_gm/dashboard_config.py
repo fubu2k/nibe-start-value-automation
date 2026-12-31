@@ -470,7 +470,7 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 source(CONF_NUMBER_OF_STARTS), t("Zähler", "Counter"), color="orange"
             ),
         ),
-        _note(
+        _sentences(
             t(
                 "Gemeint ist ein ganzer Lauf: vom Anspringen aus dem Stillstand "
                 "bis zum Abschalten. Kurze Unterbrechungen durch Abtauen oder "
@@ -483,22 +483,32 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 f"{_minutes(settings.runtime_min, t)}, better "
                 f"{_minutes(settings.runtime_good, t)}.",
             )
+            if source(CONF_NUMBER_OF_STARTS)
+            else None,
         ),
-        _note(
+        _sentences(
             t(
                 "Kaltstart: Der Verdichter stand still und springt neu an. Die "
                 "Übersicht bewertet nur diese Starts. Ø heißt: Schnitt der letzten "
-                "14 Tage. „Beim Heizen“ sind Läufe, die mit Heizen beginnen. Nur sie "
-                "hängen vom Startwert ab, deshalb zählt für das Ziel ihre Laufzeit. "
-                "„Mit Warmwasser“ sind Läufe, die mit Warmwasser beginnen.",
+                "14 Tage.",
                 "Cold start: the compressor was standing still and starts "
                 "again. The overview only rates these starts. Ø means the average of "
-                "the last 14 days. “While heating” are runs that begin with heating. "
+                "the last 14 days.",
+            )
+            if source(CONF_NUMBER_OF_STARTS)
+            else None,
+            t(
+                "„Beim Heizen“ sind Läufe, die mit Heizen beginnen. Nur sie "
+                "hängen vom Startwert ab, deshalb zählt für das Ziel ihre Laufzeit. "
+                "„Mit Warmwasser“ sind Läufe, die mit Warmwasser beginnen.",
+                "“While heating” are runs that begin with heating. "
                 "Only they depend on the start value, so their runtime counts for the "
                 "target. “With hot water” are runs that begin with hot water.",
             )
+            if source(CONF_NUMBER_OF_STARTS) and sensor("runtime_heating")
+            else None,
         ),
-        _note(
+        _sentences(
             t(
                 "Im Feldtest des Fraunhofer ISE kamen 9 von 10 Anlagen auf weniger "
                 "als 5.500 Starts im Jahr, gemessen in Bestandshäusern. "
@@ -511,6 +521,8 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 "only count the cold starts. Your value is projected from the "
                 "last 14 days. In winter it is therefore rather too high.",
             )
+            if sensor("cold_per_year")
+            else None,
         ),
     )
     defrosts = _topic(
@@ -584,7 +596,7 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 "earliest and stops after 8 minutes 20 seconds at the latest.",
             )
         ),
-        _note(
+        _sentences(
             t(
                 "Warmstart: Der Verdichter war gerade erst warm, zum Beispiel "
                 "direkt nach einer Abtauung oder beim Wechsel zwischen Warmwasser "
@@ -595,6 +607,8 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 "and heating. The heat pump counts this as a start, but it "
                 "is not a new run.",
             )
+            if source(CONF_NUMBER_OF_STARTS)
+            else None,
         ),
     )
     frequency_topic = _topic(

@@ -555,7 +555,7 @@ class NibeGmCoordinator(MessagesCoordinator):
     ) -> None:
         """Feed a reading into the histories and counters."""
         value = self._plausible(key, new)
-        if key in self._histories and not self._history_stopped(key):
+        if key in self._histories and not self.silent(key):
             self._histories[key][0].add(timestamp, self._reading(key, new))
         if value is None:
             return
@@ -564,7 +564,8 @@ class NibeGmCoordinator(MessagesCoordinator):
             changed = self._follow_defrost(
                 timestamp,
                 startup=old is None,
-                known_before=self._plausible(key, old) is not None,
+                known_before=self._plausible(key, old) is not None
+                and not self.was_silent(key, timestamp),
             )
         elif key == CONF_PRIORITY:
             since = new.last_changed if old is None and new else timestamp
@@ -1416,7 +1417,9 @@ class NibeGmCoordinator(MessagesCoordinator):
         """
         if self._busy:
             return False
-        # Our own write would hide a change from outside in this minute.
+        # Our own write would hide a change from outside in this minute. One that
+        # arrives late is no change from outside.
+        self._follow_late_confirmation()
         self._follow_foreign_writes(dt_util.utcnow())
         # Set right here so that two triggers in a row cannot both get through.
         self._busy = True
@@ -1431,6 +1434,8 @@ class NibeGmCoordinator(MessagesCoordinator):
             if self.uses_forecast:
                 await self._async_update_forecast()
             now = dt_util.utcnow()
+            # Readings that moved a moment ago must not bring back the old ones.
+            self._follow_silence(now)
             snapshot = self._snapshot(now)
             evaluation = evaluate(snapshot, self._active_settings(now))
             self.last_check = now
@@ -1631,7 +1636,9 @@ class NibeGmCoordinator(MessagesCoordinator):
         if change is None or change["result"] != CheckResult.NOT_CONFIRMED:
             return None
         age = dt_util.utcnow() - stored_time(change["time"])
-        late = change is self._untouched_write() or age <= STALE_AFTER
+        # The write itself may have waited that long for its confirmation.
+        limit = self.settings.confirm_timeout + STALE_AFTER
+        late = change is self._untouched_write() or age <= limit
         return change if late else None
 
     @callback

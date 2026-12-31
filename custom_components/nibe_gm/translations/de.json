@@ -191,7 +191,7 @@
       },
       "extras": {
         "title": "Quellen, Auswertung und Wetterprognose",
-        "description": "Alle Quellen sind freiwillig. Vorschläge kommen von deiner Wärmepumpe. Neue Quellen rechnen die letzten 10 Tage aus dem Verlauf von Home Assistant neu ein, außer dem Referenzraum.\n\nNach der Auswahl einer Wetter-Entität erscheint der Schalter „Wetterprognose“. Er ist zuerst **aus**. Die Prognose kann eine kältere Zone nur vorziehen, nie hinauszögern.",
+        "description": "Alle Quellen sind freiwillig. Vorschläge kommen von deiner Wärmepumpe. Kommen Strom, Raum, Heizstab, Wärmeleistung oder die Alarmnummer dazu, wird die Auswertung pro Startwert aus den letzten 10 Tagen im Verlauf von Home Assistant neu berechnet. Ältere Tage fallen dabei weg.\n\nNach der Auswahl einer Wetter-Entität erscheint der Schalter „Wetterprognose“. Er ist zuerst **aus**. Die Prognose kann eine kältere Zone nur vorziehen, nie hinauszögern.",
         "data": {
           "pump_type": "Art der Wärmepumpe",
           "evaluate_zones": "Auswertung je Startwert",
@@ -836,7 +836,7 @@
     },
     "source_missing": {
       "title": "Eine Quelle fehlt",
-      "description": "Diese Entitäten sind als Quelle ausgewählt, aber sie sind deaktiviert oder es gibt sie nicht mehr:\n\n{entities}\n\nSolange sie fehlen, bleiben die Werte leer, die sie brauchen, und das Dashboard zeigt an ihrer Stelle einen Fehler. Braucht die Automatik eine davon, schreibt sie nichts.\n\nSchalte die Entität wieder ein: Einstellungen → Geräte & Dienste → Entitäten, dort die deaktivierten einblenden. Brauchst du eine Quelle nicht, wähle eine andere oder leere ihr Feld: unter „Neu konfigurieren“ oder in den Einstellungen dieser Integration unter „Quellen, Auswertung und Wetterprognose“. Die Meldung verschwindet dann."
+      "description": "Diese Entitäten sind als Quelle ausgewählt, aber sie sind deaktiviert oder es gibt sie nicht mehr:\n\n{entities}\n\nSolange sie fehlen, bleiben die Werte leer, die sie brauchen, und das Dashboard zeigt an ihrer Stelle einen Fehler. Braucht die Automatik eine davon, schreibt sie nichts.\n\nSchalte die Entität wieder ein: Einstellungen → Geräte & Dienste → Entitäten, dort die deaktivierten einblenden. Brauchst du eine Quelle nicht, wähle eine andere oder leere ihr Feld: unter „Neu konfigurieren“ oder in den Einstellungen dieser Integration unter „Quellen, Auswertung und Wetterprognose“ oder „Kühlung“. Die Meldung verschwindet dann."
     }
   },
   "title": "NIBE Startwert-Automatik",

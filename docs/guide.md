@@ -51,7 +51,7 @@ More details:
 - The **running degree minutes** cannot be selected as start value. They must never be written. An entity that allows values above zero is refused as well, unless its number in myUplink shows that it is the start value.
 - It only writes values that the heat pump allows (minimum, maximum and step of the number entity). The sliders only take steps of 10 DM, also from a script.
 - *Check now* runs **all** checks. This is different from running the actions of an automation by hand.
-- After two errors in a row, the automation turns itself off and also reports it under *Repairs*. If the heat pump reports the new value after the waiting time after all, it does not count as an error any more. Only if the automation has already turned itself off, you still have to turn it on again. If somebody changed the value in between and ours arrives within 30 minutes (our own value), it is not counted a second time. The error stays then, because nobody knows for sure whose value it is.
+- After two errors in a row, the automation turns itself off and also reports it under *Repairs*. If the heat pump reports the new value after the waiting time after all, it does not count as an error any more. Only if the automation has already turned itself off, you still have to turn it on again. If somebody changed the value in between and ours arrives within 30 minutes after the waiting time (our own value), it is not counted a second time. The error stays then, because nobody knows for sure whose value it is.
 
 The **Status** sensor shows what is stopping a write right now, for example "Heating water, will try later" or "Waiting for the next allowed change".
 

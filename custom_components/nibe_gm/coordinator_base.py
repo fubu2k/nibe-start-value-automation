@@ -167,9 +167,9 @@ _LOGGER = logging.getLogger(__name__)
 # Longer than any lock, so more is not worth storing
 LOCK_PASSED_MAX = timedelta(days=7).total_seconds()
 SCOPE_PUMP, SCOPE_OUTDOOR = "pump", "outdoor"
-# The heat pump goes on reporting, but the same readings for hours. Only the 6-hour
-# average leaves them out. In summer, readings can stand still by themselves, and
-# the evaluations must not lose that time.
+# The heat pump goes on reporting, but the same readings for hours. Nothing is
+# written then. Once they move again, the 6-hour average leaves that time out. In
+# summer, readings can stand still by themselves, so the evaluations keep it.
 SCOPE_FROZEN = "frozen"
 SCOPES = (SCOPE_PUMP, SCOPE_OUTDOOR, SCOPE_FROZEN)
 # Not part of the coordinator, so that it survives a reload of the integration
@@ -570,7 +570,7 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
             if states:
                 target.clear()
             self._fill(key, target, states)
-            target.add(now, None if self._history_stopped(key) else self.value(key))
+            target.add(now, self.live(key))
         self.async_refresh_data()
 
     def _fill(self, key: str, target: StepHistory, states: Sequence[State]) -> None:
@@ -594,21 +594,16 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         for silent, begin, end in self._silences:
             if silent in scopes:
                 readings = cut(readings, begin, end)
-        for scope in scopes:
-            if (since := self._silent_since.get(scope)) is not None:
-                readings = cut(readings, since, None)
+        if (since := self._silent_since.get(self._scope(key))) is not None:
+            readings = cut(readings, since, None)
         return readings
 
     def _scopes(self, key: str) -> tuple[str, ...]:
-        """Return everything whose silence makes the history of a source unknown."""
+        """Return everything whose silence leaves a gap in the history of a source."""
         scope = self._scope(key)
         if key == CONF_OUTDOOR and scope == SCOPE_PUMP:
             return (scope, SCOPE_FROZEN)
         return (scope,)
-
-    def _history_stopped(self, key: str) -> bool:
-        """Return whether the history of a source waits for new readings."""
-        return any(scope in self._silent_since for scope in self._scopes(key))
 
     def _restarted_at(self) -> datetime | None:
         """Return when Home Assistant began to record this time."""
@@ -721,7 +716,7 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
             ]
             if since is not None and known is None and now - since > GAP_AFTER:
                 self._silent_since = {**self._silent_since, scope: since}
-                for _key, readings in histories:
+                for _key, readings in histories if scope != SCOPE_FROZEN else ():
                     readings.interrupt(since)
             elif since is None and known is not None:
                 self._silent_since = {
@@ -735,9 +730,9 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
                     (scope, known, now),
                 )[-DOWNTIMES_MAX:]
                 for key, readings in histories:
-                    # It can still stand still for another reason.
-                    if not self._history_stopped(key):
-                        readings.add(now, self.value(key))
+                    if scope == SCOPE_FROZEN:
+                        readings.forget_still(known)
+                    readings.add(now, self.live(key))
             else:
                 continue
             self._save_later()

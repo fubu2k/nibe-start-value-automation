@@ -134,6 +134,25 @@ class StepHistory:
             begin = max(begin, self._samples[-1][0] + max(self._spacing, SAME_REPORT))
         self.add(begin, None)
 
+    def forget_still(self, begin: datetime) -> None:
+        """Mark the readings since a moment as unknown, if they stood still.
+
+        A short gap leaves the same value behind twice. Only another value is a new
+        reading.
+        """
+        samples = list(self._samples)
+        before = [item for item in samples if item[0] <= begin]
+        held = next((value for _, value in reversed(before) if value is not None), None)
+        moved = [
+            item
+            for item in samples[len(before) :]
+            if item[1] is not None and item[1] != held
+        ]
+        self._samples = deque(before)
+        self.interrupt(begin)
+        for timestamp, value in moved:
+            self.add(timestamp, value)
+
     def segments(
         self, start: datetime, end: datetime
     ) -> Iterator[tuple[datetime, datetime, float]]:

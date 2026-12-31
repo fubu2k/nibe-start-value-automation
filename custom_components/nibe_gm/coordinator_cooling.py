@@ -305,7 +305,11 @@ class CoolingCoordinator(ReadingsCoordinator):
         """Name the entities to turn on if a source is missing."""
         missing = self.cooling_missing() if self.evaluates_cooling else {}
         self._async_name_missing(ISSUE_COOLING_SOURCE, missing.values())
-        selected = [*self.entities.values(), *([self.weather] if self.weather else [])]
+        selected = [
+            entity_id
+            for entity_id in (*self.entities.values(), self.weather, self.pv_surplus)
+            if entity_id
+        ]
         self._async_name_missing(ISSUE_SOURCE, filter(self._source_gone, selected))
         # Empty unless cooling is evaluated and both sensors are selected
         self._async_name_missing(

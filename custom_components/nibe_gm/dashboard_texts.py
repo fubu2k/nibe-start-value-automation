@@ -63,10 +63,11 @@ _CHECKS_TABLE = """\
 ❗ [[weicht deutlich ab||clearly off]]
 <<more>>{%- else -%}
 [[Noch keine Werte. Sie erscheinen nach einigen Stunden Betrieb, wenn die \
-Sensoren dafür ausgewählt sind. Du wählst sie in den Einstellungen der \
-Integration aus.||\
+Sensoren dafür ausgewählt sind. Du wählst sie bei der Integration aus, unter \
+„Neu konfigurieren“ oder in den Einstellungen.||\
 No values yet. They appear after a few hours of operation, if the sensors for them \
-are selected. You choose them in the settings of the integration.]]
+are selected. You choose them at the integration, under “Reconfigure” or in the \
+settings.]]
 {%- endif %}
 """
 

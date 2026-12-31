@@ -191,7 +191,7 @@
       },
       "extras": {
         "title": "Sources, evaluation and weather forecast",
-        "description": "All sources are optional. Suggestions come from your heat pump. New sources re-evaluate the last 10 days from the history of Home Assistant, except for the reference room.\n\nAfter you select a weather entity, the switch \"Weather forecast\" appears. It is **off** at first. The forecast can only bring a colder zone forward, never delay it.",
+        "description": "All sources are optional. Suggestions come from your heat pump. If you add electricity, room, additional heat, heat output or the alarm number, the evaluation per start value is calculated again from the last 10 days in the history of Home Assistant. Older days are dropped.\n\nAfter you select a weather entity, the switch \"Weather forecast\" appears. It is **off** at first. The forecast can only bring a colder zone forward, never delay it.",
         "data": {
           "pump_type": "Heat pump type",
           "evaluate_zones": "Evaluation per start value",
@@ -836,7 +836,7 @@
     },
     "source_missing": {
       "title": "A source is missing",
-      "description": "These entities are selected as a source, but they are disabled or no longer exist:\n\n{entities}\n\nAs long as they are missing, the figures that need them stay empty, and the dashboard shows an error in their place. If the automation needs one of them, it writes nothing.\n\nEnable the entity again: Settings → Devices & services → Entities, and show the disabled ones there. If you do not need a source, choose another one or clear its field: under \"Reconfigure\" or in the settings of this integration under \"Sources, evaluation and weather forecast\". This message then disappears."
+      "description": "These entities are selected as a source, but they are disabled or no longer exist:\n\n{entities}\n\nAs long as they are missing, the figures that need them stay empty, and the dashboard shows an error in their place. If the automation needs one of them, it writes nothing.\n\nEnable the entity again: Settings → Devices & services → Entities, and show the disabled ones there. If you do not need a source, choose another one or clear its field: under \"Reconfigure\" or in the settings of this integration under \"Sources, evaluation and weather forecast\" or \"Cooling\". This message then disappears."
     }
   },
   "title": "NIBE Start Value Automation",

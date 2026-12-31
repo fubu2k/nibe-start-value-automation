@@ -466,8 +466,7 @@ def evaluate(snap: Snapshot, settings: Settings) -> Evaluation:
         or snap.compressor_status is None
         or snap.defrost is None
     ):
-        old = snap.stale or snap.frozen
-        return Evaluation(CheckResult.STALE if old else CheckResult.MISSING_DATA)
+        return Evaluation(_why_unknown(snap))
 
     # The forecast can only bring a colder stage forward. It never delays one, and
     # all safety checks keep using the measured values.
@@ -477,6 +476,24 @@ def evaluate(snap: Snapshot, settings: Settings) -> Evaluation:
     target = compute_target(temperature, snap.current, settings)
     result = _first_blocker(snap, settings, target)
     return Evaluation(result or CheckResult.READY, target)
+
+
+def _why_unknown(snap: Snapshot) -> CheckResult:
+    """Return why there is no target while readings are missing."""
+    if snap.stale:
+        return CheckResult.STALE
+    if (
+        snap.nibe_avg is not None
+        and snap.heating_stop is not None
+        and snap.outdoor is not None
+        and min(snap.nibe_avg, snap.outdoor) >= snap.heating_stop
+        and None
+        not in (snap.current, snap.priority, snap.compressor_status, snap.defrost)
+    ):
+        # Only our own average is missing. In summer that is no news, because
+        # nothing is due anyway.
+        return CheckResult.ABOVE_HEATING_STOP
+    return CheckResult.MISSING_DATA
 
 
 def _on_a_step(snap: Snapshot, target: int) -> bool:

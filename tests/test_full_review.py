@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any
@@ -9,7 +10,7 @@ from unittest.mock import patch
 
 from freezegun.api import FrozenDateTimeFactory
 import pytest
-from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
 from homeassistant.config_entries import SOURCE_USER, ConfigEntryState
 from homeassistant.core import HomeAssistant
@@ -38,7 +39,7 @@ from custom_components.nibe_gm.ratings import Level, Values, checks
 from custom_components.nibe_gm.texts import ENGLISH, GERMAN
 from custom_components.nibe_gm.zones import Bucket, _event_order, replay
 
-from .conftest import ENTITIES, HeatPump
+from .conftest import ENTITIES, STATES, HeatPump
 from .test_config_flow import OPTIONAL, REQUIRED, suggested
 from .test_control import press, setup, switch, value
 from .test_logic import GOOD, SETTINGS
@@ -94,7 +95,6 @@ async def test_frozen_readings_leave_the_average(
     await pass_hours(hass, freezer, 6, pump.poll)
     assert set(coordinator._silent_since) == {"frozen"}
     assert value(hass, entry, "status") == "stale"
-    assert coordinator.data.mean is None
     # The evaluations go on. In summer, readings can stand still by themselves.
     assert not coordinator.silent("outdoor_raw")
     # It was much colder all the time. Now everything moves again.
@@ -129,14 +129,70 @@ async def test_reload_remembers_frozen_readings(
     assert pump.writes == []
     assert await hass.config_entries.async_unload(entry.entry_id)
     coordinator = await setup(hass, entry)
-    # The old outdoor temperature does not begin to count again.
-    assert coordinator._outdoor._samples[-1][1] is None
     await pass_hours(hass, freezer, 0.5, pump.poll)
-    assert coordinator._outdoor._samples[-1][1] is None
     await press(hass, entry)
     assert pump.writes == []
     assert value(hass, entry, "status") == "stale"
     assert set(coordinator._silent_since) == {"frozen"}
+
+
+@pytest.mark.parametrize("reload", [False, True])
+async def test_short_outage_while_the_readings_stand_still(
+    hass: HomeAssistant,
+    now: datetime,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    reload: bool,
+) -> None:
+    """The same old numbers after a gap are no new readings."""
+    pump = await registered_pump(hass)
+    await setup(hass, entry)
+    await switch(hass, entry, "turn_on")
+    await move(hass, freezer, pump, 12)
+    await pass_hours(hass, freezer, 2.5, pump.poll)
+    if reload:
+        assert await hass.config_entries.async_unload(entry.entry_id)
+    for key in ENTITIES:
+        pump.set(key, "unavailable")
+    if reload:
+        await setup(hass, entry)
+    await pass_hours(hass, freezer, 1 / 12, pump.poll)
+    for key, state in {**STATES, "degree_minutes": "-61"}.items():
+        pump.set(key, state)
+    await pass_hours(hass, freezer, 1.5, pump.poll)
+    coordinator = entry.runtime_data
+    assert set(coordinator._silent_since) == {"frozen"}
+    # The check comes before the next look at the readings.
+    pump.set("outdoor_raw", "-9.0")
+    await press(hass, entry)
+    assert pump.writes == []
+    assert coordinator.last_result is CheckResult.MISSING_DATA
+
+
+async def test_summer_with_readings_that_stand_still(
+    hass: HomeAssistant,
+    now: datetime,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Nothing is due, so it is no news, neither then nor afterwards."""
+    pump = await registered_pump(hass)
+    pump.set("outdoor_raw", "20.0")
+    pump.set("nibe_avg", "20.0")
+    coordinator = await setup(hass, entry)
+    await switch(hass, entry, "turn_on")
+    await pass_hours(hass, freezer, 5, pump.poll)
+    assert set(coordinator._silent_since) == {"frozen"}
+    assert value(hass, entry, "status") == "above_heating_stop"
+    pump.set("degree_minutes", -51)
+    await pass_hours(hass, freezer, 1, pump.poll)
+    assert not coordinator._silent_since
+    assert coordinator.data.mean is None
+    assert value(hass, entry, "status") == "above_heating_stop"
+    # Another reading that is missing is still named.
+    pump.set("priority", "unavailable")
+    await pass_hours(hass, freezer, 1 / 12, pump.poll)
+    assert value(hass, entry, "status") == "missing_data"
 
 
 @pytest.mark.parametrize(
@@ -262,6 +318,34 @@ async def test_removal_keeps_the_counter_of_foreign_writes(
     assert not coordinator.enabled
 
 
+async def test_late_write_with_a_long_wait_and_a_check(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Neither the longest wait nor a check by hand makes it count twice."""
+    pump.confirms = False
+    with_options(hass, entry, confirm_minutes=30)
+    coordinator = await setup(hass, entry)
+    await switch(hass, entry, "turn_on")
+    coordinator.async_start_check()
+    task = coordinator._check_task
+    assert task is not None
+    for _ in range(10):
+        await asyncio.sleep(0)
+    freezer.tick(1801)
+    pump.poll()
+    async_fire_time_changed(hass)
+    await asyncio.wait([task])
+    assert coordinator.last_result is CheckResult.NOT_CONFIRMED
+    await outside(hass, pump, freezer, -400)
+    pump.set("start_value", -220)
+    await press(hass, entry)
+    assert rows(entry) == [CheckResult.CHANGED, "external"]
+    assert coordinator.writes == 20
+
+
 async def test_own_write_that_arrives_after_a_change_from_outside(
     hass: HomeAssistant,
     pump: HeatPump,
@@ -318,8 +402,42 @@ async def test_message_while_the_heat_pump_is_offline(
     assert calls == []
     await pass_hours(hass, freezer, 0.25, pump.poll)
     assert len(calls) == 1
-    assert "nicht mit myUplink verbunden" in calls[0].data["message"]
-    await pass_hours(hass, freezer, 3, pump.poll)
+    offline = "myUplink meldet sie als offline" in calls[0].data["message"]
+    assert offline is (how == "off")
+    # A failed poll and a restart of Home Assistant do not begin a new outage.
+    pump.set("connectivity", "unavailable")
+    await pass_hours(hass, freezer, 1 / 12, pump.poll)
+    pump.set("connectivity", "off")
+    await pass_hours(hass, freezer, 2, pump.poll)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    hass.states.async_remove(ENTITIES["connectivity"])
+    await setup(hass, entry)
+    pump.set("connectivity", "off")
+    await pass_hours(hass, freezer, 2, pump.poll)
+    assert len(calls) == 1
+    # The next one after a real connection is a new one.
+    pump.set("connectivity", "on")
+    await pass_hours(hass, freezer, 1, pump.poll)
+    pump.set("connectivity", "off")
+    await pass_hours(hass, freezer, 1.25, pump.poll)
+    assert len(calls) == 2
+
+
+async def test_message_with_a_connection_that_fails_again_and_again(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Without a working connection in between, it is one outage."""
+    calls = notifications(hass)
+    with_options(hass, entry, notify_actions=NOTIFY, alerts=["stale"])
+    await setup(hass, entry)
+    for _ in range(3):
+        pump.set("connectivity", "off")
+        await pass_hours(hass, freezer, 5 / 6, pump.poll)
+        pump.set("connectivity", "unavailable")
+        await pass_hours(hass, freezer, 1 / 12, pump.poll)
     assert len(calls) == 1
 
 
@@ -375,6 +493,25 @@ async def test_defrost_that_began_while_nobody_saw_it(
     coordinator = await setup(hass, entry)
     pump.set("defrost", "unavailable")
     await pass_hours(hass, freezer, 0.1, pump.poll)
+    pump.set("defrost", "1")
+    freezer.tick(120)
+    pump.set("defrost", "0")
+    await hass.async_block_till_done()
+    assert len(coordinator._monitor.defrosts) == 1
+    assert coordinator._monitor.defrost_stats(dt_util.utcnow())["longest_min"] is None
+
+
+async def test_defrost_right_after_an_outage_with_old_values(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """The sensor said "0" all the time, but nobody saw the heat pump."""
+    coordinator = await setup(hass, entry)
+    pump.set("connectivity", "off")
+    await pass_hours(hass, freezer, 0.5, pump.poll)
+    pump.set("connectivity", "on")
     pump.set("defrost", "1")
     freezer.tick(120)
     pump.set("defrost", "0")
@@ -560,7 +697,8 @@ async def test_no_explanations_with_the_required_sources(
     )
     await setup(hass, entry)
     text = str(async_build_dashboard(hass, entry)["views"][1])
-    for word in ("Die Frequenz in Hertz", "Durchfluss", "Die Spreizung"):
+    words = ("Die Frequenz in Hertz", "Durchfluss", "Die Spreizung", "Kaltstart:")
+    for word in (*words, "Warmstart:", "Beim Heizen", "Fraunhofer", "Gemeint ist"):
         assert word not in text
 
 
@@ -571,6 +709,9 @@ async def test_missing_source_is_named_under_repairs(
     freezer: FrozenDateTimeFactory,
 ) -> None:
     """The message goes away with the source back or with the integration."""
+    surplus = "sensor.pv_ueberschuss"
+    hass.states.async_set(surplus, "0", {"unit_of_measurement": "W"})
+    with_options(hass, entry, cooling="on", pv_surplus=surplus)
     await setup(hass, entry)
     issues = ir.async_get(hass)
     assert issues.async_get_issue(DOMAIN, "source_missing") is None
@@ -580,6 +721,12 @@ async def test_missing_source_is_named_under_repairs(
     assert issue is not None
     assert issue.translation_placeholders == {"entities": f"- `{ENTITIES['flow']}`"}
     pump.set("flow", "5.7")
+    hass.states.async_remove(surplus)
+    await pass_hours(hass, freezer, 1 / 12, pump.poll)
+    issue = issues.async_get_issue(DOMAIN, "source_missing")
+    assert issue is not None
+    assert issue.translation_placeholders == {"entities": f"- `{surplus}`"}
+    hass.states.async_set(surplus, "0", {"unit_of_measurement": "W"})
     await pass_hours(hass, freezer, 1 / 12, pump.poll)
     assert issues.async_get_issue(DOMAIN, "source_missing") is None
     hass.states.async_remove(ENTITIES["flow"])
@@ -710,6 +857,8 @@ async def test_options_refuse_sources_that_do_not_fit(
             **data,
             "cooling_supply_calc": "sensor.fehlt",
             "cooling_energy": "sensor.text",
+            # Only listed in the diagnostics
+            "cooling_curve": "sensor.text",
         },
     )
     assert result["errors"] == {

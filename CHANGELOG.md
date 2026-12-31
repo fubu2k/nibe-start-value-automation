@@ -24,7 +24,7 @@
 
 **Dashboard and forms**
 - The list of changes shows the forecast next to the measured temperature if the forecast decided.
-- Explanations are only shown if there is something to explain. The texts for "Unknown" and for a table without values fit all cases now. "-0.0" is gone.
+- Explanations are only shown if there is something to explain. The texts for "Unknown" and for a table without values fit all cases now. Tables and texts no longer show "-0.0".
 - **New: if a source is turned off or deleted, *Repairs* names it.**
 - During the setup, a cleared field stays empty after an error. The form for the sources can suggest sensors that you turn on later. The forms under *Configure* say if an entity does not exist.
 - A counter of more than 100,000 writes can be imported.
