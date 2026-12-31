@@ -15,8 +15,8 @@ from .coordinator_cooling import async_cooling_permitted, async_heat_pump_device
 # The actions may contain device names, phone numbers or tokens. Weather entities
 # are often named after the place they are for.
 TO_REDACT = {CONF_NOTIFY_ACTIONS, CONF_WEATHER}
-# It contains the names of automations.
-DATA_TO_REDACT = {"history"}
+# They contain the names of automations.
+DATA_TO_REDACT = {"history", "by"}
 
 
 async def async_get_config_entry_diagnostics(

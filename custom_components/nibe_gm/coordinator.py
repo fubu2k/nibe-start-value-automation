@@ -13,8 +13,6 @@ from time import monotonic
 from typing import Any, override
 
 from homeassistant.components.automation import (
-    ATTR_LAST_TRIGGERED,
-    DOMAIN as AUTOMATION_DOMAIN,
     automations_with_entity,
 )
 from homeassistant.components.number import (
@@ -22,7 +20,6 @@ from homeassistant.components.number import (
     DOMAIN as NUMBER_DOMAIN,
     SERVICE_SET_VALUE,
 )
-from homeassistant.components.script import DOMAIN as SCRIPT_DOMAIN
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
     ATTR_ENTITY_ID,
@@ -60,6 +57,7 @@ from .activity import (
     Actor,
     history_rows,
 )
+from .callers import Callers
 from .compare import (
     CompareZone,
     Comparison,
@@ -68,7 +66,6 @@ from .compare import (
     fits,
 )
 from .const import (
-    AUTOMATION_RECENT,
     CHANGE_LOG_SIZE,
     CONF_ADD_HEAT,
     CONF_ALARM_COUNT,
@@ -97,7 +94,6 @@ from .const import (
     COOLING_SETTINGS,
     DATA_AGE_STEP,
     DEFAULT_OPTIONS,
-    DEGREE_MINUTES_IDS,
     DOMAIN,
     FOREIGN_MAX,
     FOREIGN_WINDOW,
@@ -111,6 +107,7 @@ from .const import (
     LONG_OUTAGE,
     MEAN_MIN_COVERAGE,
     MEAN_WINDOW,
+    MOVING_IDS,
     PAUSE_DAYS,
     PAUSE_OFF,
     REFERENCE_ROOM_COVERAGE,
@@ -264,6 +261,7 @@ class NibeGmCoordinator(MessagesCoordinator):
     async def _async_setup(self) -> None:
         """Load stored data, read the recorder and start the listeners."""
         self._activity = ActivityLog()
+        self._callers = Callers(self.hass)
         self._kept = KeptCounter()
         stored = await self._store.async_load()
         if stored is None and await self.hass.async_add_executor_job(
@@ -321,7 +319,7 @@ class NibeGmCoordinator(MessagesCoordinator):
         self._async_start_listeners()
         # Settings only change without us if somebody saved a form. That reloads the
         # integration.
-        self._note_activity(Actor.FORM, only=SETTINGS)
+        self._note_activity(Actor.FORM, only=(*SETTINGS, COMPARE))
         self._note_entities()
         self._resume_interrupted_write()
 
@@ -330,6 +328,8 @@ class NibeGmCoordinator(MessagesCoordinator):
         """Follow the readings and the clock."""
         entry = self.config_entry
         entry.async_on_unload(self._refresh.async_shutdown)
+        for stop in self._callers.async_listen():
+            entry.async_on_unload(stop)
         keys = self._listened()
 
         @callback
@@ -1254,7 +1254,7 @@ class NibeGmCoordinator(MessagesCoordinator):
     ) -> None:
         """Turn the automation on or off."""
         self.enabled = enabled
-        self._note_activity(*self._who(context))
+        self._note_activity(*self._callers.who(context))
         if enabled:
             self.errors = 0
             ir.async_delete_issue(self.hass, DOMAIN, ISSUE_SELF_DISABLED)
@@ -1281,7 +1281,7 @@ class NibeGmCoordinator(MessagesCoordinator):
         else:
             self.pause = option
             self.paused_until = dt_util.utcnow() + timedelta(days=PAUSE_DAYS[option])
-        self._note_activity(*self._who(context))
+        self._note_activity(*self._callers.who(context))
         await self._store.async_save(self._stored_data())
         self.async_refresh_data()
 
@@ -1372,7 +1372,7 @@ class NibeGmCoordinator(MessagesCoordinator):
                 stages=self.settings.stages,
             )
             self._begin_comparison(dt_util.utcnow())
-        self._note_activity(*self._who(context))
+        self._note_activity(*self._callers.who(context))
         await self._store.async_save(self._stored_data())
         self.async_refresh_data()
 
@@ -1496,7 +1496,7 @@ class NibeGmCoordinator(MessagesCoordinator):
         if key in COMPARED_KEYS:
             # The comparison was about other values.
             self._end_comparison(finished=False)
-        self._note_activity(*self._who(context))
+        self._note_activity(*self._callers.who(context))
         self.async_refresh_data()
         # The calculated data may be unchanged, but the limits have moved.
         self.async_update_listeners()
@@ -1815,6 +1815,10 @@ class NibeGmCoordinator(MessagesCoordinator):
                 self._known_start = value
                 self._count_write(now)
                 mean = self._outdoor.mean(now - MEAN_WINDOW, now, MEAN_MIN_COVERAGE)
+                state = self.hass.states.get(self.entities[CONF_START_VALUE])
+                actor, by = (
+                    self._callers.who_changed(state) if state else (Actor.OUTSIDE, None)
+                )
                 self._monitor.log_change(
                     {
                         "time": now.isoformat(),
@@ -1823,6 +1827,8 @@ class NibeGmCoordinator(MessagesCoordinator):
                         "outdoor": None if mean is None else round(mean, 1),
                         "forecast": False,
                         "result": EXTERNAL,
+                        "actor": actor,
+                        "by": by,
                     },
                     CHANGE_LOG_SIZE,
                 )
@@ -2029,6 +2035,7 @@ class NibeGmCoordinator(MessagesCoordinator):
 
     async def _async_set_start_value(self, target: int) -> None:
         """Send the write command. This is the only place that writes."""
+        self._callers.own = context = Context()
         try:
             await self.hass.services.async_call(
                 NUMBER_DOMAIN,
@@ -2038,7 +2045,7 @@ class NibeGmCoordinator(MessagesCoordinator):
                     ATTR_VALUE: target,
                 },
                 blocking=True,
-                context=Context(),
+                context=context,
             )
         except Exception as err:  # noqa: BLE001
             # Whatever went wrong in the cloud integration: the command may have
@@ -2114,44 +2121,6 @@ class NibeGmCoordinator(MessagesCoordinator):
         if self._activity.note(dt_util.utcnow(), values, actor, by=by, only=only):
             self._save_later()
 
-    def _who(self, context: Context | None) -> tuple[Actor, str | None]:
-        """Return who changed one of our settings, and the name of an automation."""
-        if context is None:
-            return Actor.OUTSIDE, None
-        # First of all, because an automation can carry the user who started it.
-        if (name := self._automation_of(context)) is not None:
-            return Actor.AUTOMATION, name
-        return (Actor.USER if context.user_id else Actor.AUTOMATION), None
-
-    def _automation_of(self, context: Context) -> str | None:
-        """Return the name of the automation or script with this context."""
-        for state in self.hass.states.async_all((AUTOMATION_DOMAIN, SCRIPT_DOMAIN)):
-            if context.id == state.context.id:
-                return state.name
-        return None
-
-    def _who_outside(self, state: State) -> tuple[Actor, str | None]:
-        """Return who changed an entity of another integration, as far as known.
-
-        myUplink often reports a change some time later. Then only an automation
-        that uses the entity and has just run can be behind it.
-        """
-        if (name := self._automation_of(state.context)) is not None:
-            return Actor.AUTOMATION, name
-        if state.context.user_id:
-            return Actor.USER, None
-        ran: list[tuple[datetime, str]] = []
-        for entity_id in automations_with_entity(self.hass, state.entity_id):
-            if (automation := self.hass.states.get(entity_id)) is None:
-                continue
-            last = automation.attributes.get(ATTR_LAST_TRIGGERED)
-            if (
-                isinstance(last, datetime)
-                and timedelta(0) <= state.last_changed - last <= AUTOMATION_RECENT
-            ):
-                ran.append((last, automation.name))
-        return (Actor.AUTOMATION, max(ran)[1]) if ran else (Actor.OUTSIDE, None)
-
     def _watched(self) -> dict[str, str]:
         """Return the entities whose changes are logged, with their names.
 
@@ -2167,7 +2136,7 @@ class NibeGmCoordinator(MessagesCoordinator):
                 if (
                     item.platform == start.platform
                     and item.domain in SETTING_DOMAINS
-                    and item.unique_id.rpartition("-")[2] not in DEGREE_MINUTES_IDS
+                    and item.unique_id.rpartition("-")[2] not in MOVING_IDS
                 ):
                     name = item.name or item.original_name
                     result[item.entity_id] = name or item.entity_id
@@ -2189,6 +2158,7 @@ class NibeGmCoordinator(MessagesCoordinator):
         """Look for changes of the watched entities. An outage is no change."""
         watched = self._watched()
         self._activity.forget_entities(watched)
+        self._callers.watched = (*watched, self.entities[CONF_START_VALUE])
         for entity_id, name in watched.items():
             state = self.hass.states.get(entity_id)
             if (
@@ -2197,7 +2167,7 @@ class NibeGmCoordinator(MessagesCoordinator):
                 or self._activity.seen.get(entity_id) == state.state
             ):
                 continue
-            actor, by = self._who_outside(state)
+            actor, by = self._callers.who_changed(state)
             unit = state.attributes.get(ATTR_UNIT_OF_MEASUREMENT)
             if self._activity.note(
                 min(state.last_changed, dt_util.utcnow()),

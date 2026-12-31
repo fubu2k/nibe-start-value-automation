@@ -152,6 +152,44 @@ async def test_writes_name_check_now(
     ]
 
 
+async def test_script_behind_a_new_start_value(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """A script that sets the start value is named, but not in the diagnostics."""
+    coordinator = await setup(hass, entry)
+    freezer.tick(60)
+    coordinator._async_tick(dt_util.utcnow())
+    assert await async_setup_component(
+        hass,
+        "script",
+        {
+            "script": {
+                "night": {"alias": "Night", "sequence": [{"event": "night_begins"}]}
+            }
+        },
+    )
+    await hass.services.async_call("script", "night", blocking=True)
+    script = hass.states.get("script.night")
+    old = hass.states.get(START)
+    assert script is not None
+    assert old is not None
+    hass.states.async_set(START, "-400", old.attributes, context=script.context)
+    freezer.tick(60)
+    coordinator._async_tick(dt_util.utcnow())
+    assert shown(hass, entry) == [
+        ("Startwert Wärmepumpe", "-300 GM", "-400 GM", "⚙️ Night, außen 0,0 °C")
+    ]
+    assert "Night" not in str(await async_get_config_entry_diagnostics(hass, entry))
+    # The name survives a restart.
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert shown(hass, entry)[0][3].startswith("⚙️ Night")
+    assert pump.writes == []
+
+
 async def test_automation_behind_a_change(
     hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
 ) -> None:
@@ -210,6 +248,91 @@ async def test_form_is_noticed_after_the_reload(
     assert pump.writes == []
 
 
+async def test_end_of_a_long_run_and_a_listener(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """A run keeps its name while it waits. Who only listens is not named."""
+    fan = heat_pump_setting(hass, "Lüftung", "50221", "Normal")
+    coordinator = await setup(hass, entry)
+
+    def report(value: str) -> None:
+        """Report a change like myUplink, later and without a context."""
+        freezer.tick(60)
+        hass.states.async_set(fan, value, context=Context())
+        coordinator._async_tick(dt_util.utcnow())
+
+    hass.services.async_register("select", "select_option", lambda call: None)
+
+    assert await async_setup_component(
+        hass,
+        "automation",
+        {
+            "automation": {
+                "alias": "Tell me",
+                "trigger": {"platform": "state", "entity_id": fan},
+                "action": {"event": "told"},
+            }
+        },
+    )
+    # A script with a wait in the middle, started by a person
+    run = Context(user_id="somebody")
+    hass.bus.async_fire("script_started", {"name": "Boost"}, context=run)
+
+    async def command(option: str, context: Context) -> None:
+        """Set the ventilation."""
+        await hass.services.async_call(
+            "select",
+            "select_option",
+            {"entity_id": fan, "option": option},
+            blocking=True,
+            context=context,
+        )
+
+    await command("Speed 4", run)
+    report("Speed 4")
+    await hass.async_block_till_done()
+    freezer.tick(timedelta(minutes=30))
+    await command("Normal", run)
+    report("Normal")
+    await hass.async_block_till_done()
+    # In the app, right after the automation that only listens has run
+    report("Speed 1")
+    # By hand in Home Assistant, but reported without the user
+    user = await hass.auth.async_create_user("Somebody", group_ids=[GROUP_ID_ADMIN])
+    await command("Normal", Context(user_id=user.id))
+    # A broken command is refused by Home Assistant and changes nothing.
+    hass.bus.async_fire(
+        "call_service",
+        {"domain": "select", "service": "x", "service_data": {"entity_id": [{}]}},
+    )
+    await hass.async_block_till_done()
+    report("Normal")
+    assert [row[2:] for row in shown(hass, entry)] == [
+        ("Normal", "👤 von Hand"),
+        ("Speed 1", "✋ von außen"),
+        ("Normal", "⚙️ Boost"),
+        ("Speed 4", "⚙️ Boost"),
+    ]
+
+
+async def test_form_ends_a_comparison(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """A comparison that no longer fits after the form does not end by itself."""
+    coordinator = await setup(hass, entry)
+    await by_user(hass, entry, "select.select_option", "compare", option="transition")
+    assert coordinator._comparison is not None
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "stage_mild": -230}
+    )
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert {row[3] for row in shown(hass, entry)[:2]} == {"📝 Formular"}
+
+
 @pytest.mark.parametrize("minutes", [2, 20])
 async def test_ventilation_changed_by_an_automation(
     hass: HomeAssistant,
@@ -222,10 +345,11 @@ async def test_ventilation_changed_by_an_automation(
     fan = heat_pump_setting(hass, "Lüftung", "50221", "Normal")
     # These move all the time or have their own entries.
     heat_pump_setting(hass, "degree minutes", "40940", "-100", "number")
+    heat_pump_setting(hass, "degree minutes 16 bit", "43005", "-100", "number")
     coordinator = await setup(hass, entry)
     assert coordinator._watched() == {fan: "Lüftung"}
     called = []
-    hass.services.async_register("test", "speed", called.append)
+    hass.services.async_register("select", "select_option", called.append)
     assert await async_setup_component(
         hass,
         "automation",
@@ -233,7 +357,11 @@ async def test_ventilation_changed_by_an_automation(
             "automation": {
                 "alias": "Lüftungsstopp",
                 "trigger": {"platform": "event", "event_type": "warm"},
-                "action": {"action": "test.speed", "target": {"entity_id": fan}},
+                "action": {
+                    "action": "select.select_option",
+                    "target": {"entity_id": fan},
+                    "data": {"option": "Speed 1"},
+                },
             }
         },
     )

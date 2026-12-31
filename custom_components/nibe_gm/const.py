@@ -80,6 +80,9 @@ PARAMETER_IDS: Final[dict[str, str]] = {
 
 # Parameters with the running degree minutes. They must never be written.
 DEGREE_MINUTES_IDS: Final = ("40940", "40941")
+# These move all the time, so they are no settings, although "nibe_heatpump" offers
+# them as numbers: also the 16-bit degree minutes and those for cooling.
+MOVING_IDS: Final = (*DEGREE_MINUTES_IDS, "40021", "43005", "44266")
 
 # Registers of the start value in "nibe_heatpump": F series, VVM and SMO, and the
 # S series. Every other register is refused, for example 40160, the start of the
@@ -286,9 +289,9 @@ LOG_DOMAINS: Final = (
     "sensor",
     "switch",
 )
-# An automation that ran this shortly before is named as the one behind a change.
+# Who sent a command this shortly before is named as the one behind a change.
 # myUplink needs up to a few minutes to report it (our own value).
-AUTOMATION_RECENT: Final = timedelta(minutes=5)
+CALL_RECENT: Final = timedelta(minutes=5)
 CONF_ADD_HEAT: Final = "add_heat"
 CONF_HEAT_OUTPUT: Final = "heat_output"
 CONF_HOT_WATER_CHARGING: Final = "hot_water_charging"

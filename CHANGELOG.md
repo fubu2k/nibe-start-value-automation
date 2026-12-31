@@ -8,6 +8,7 @@
 - **New: the column *By*** says who made a change: the automation, *Check now*, somebody by hand, an automation or script of yours with its name, or somebody from outside (app, display, another system).
 - **New: the other settings of the heat pump are listed too,** for example the ventilation speed, the hot water temperatures or the heating stop. It does not matter whether you change them in the app, on the display or with an automation. You do not have to select anything. The entity of the setting only has to be turned on in Home Assistant. You can add values of other devices under *Sources, evaluation and weather forecast*. The integration only watches.
 - Moving a slider several times within 5 minutes is one line. A pause that is over ends "by itself".
+- If myUplink reports a change some minutes later, the integration still knows who made it, because it remembers who sent the command in Home Assistant.
 - The list begins with this version. Older changes of the start value are still there.
 
 Nothing changes in the control. The sensor *Change log* keeps its attribute `changes` and gets a new one, `history`.

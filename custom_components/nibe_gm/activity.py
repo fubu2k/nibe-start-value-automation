@@ -39,8 +39,8 @@ LOG_SIZE = 200
 ROWS_SHOWN = 30
 # Moving a slider several times in a row is one change (our own value).
 SAME_CHANGE = timedelta(minutes=5)
-# An entity that changes more often than this within a day is no setting. Nothing is
-# added for it until it calms down (our own value).
+# At most so many changes of one entity are added within a day (our own value).
+# Otherwise a restless value would push everything else out of the list.
 ENTITY_PER_DAY = 10
 TEXT_MAX = 60
 
@@ -286,11 +286,17 @@ def _show(entry: Mapping[str, Any], value: Value, t: Texts) -> str:
     return f"{t.number(value, digits)} {unit}".strip()
 
 
+def _by(actor: str, name: str | None, t: Texts) -> str:
+    """Describe who made a change."""
+    return f"⚙️ {plain(name)}" if name else t(*_ACTORS[Actor(actor)])
+
+
 def _write_row(change: Mapping[str, Any], t: Texts) -> dict[str, str]:
     """Describe a change of the start value of the heat pump."""
     result = change["result"]
     if result == "external":
-        by = t(*_ACTORS[Actor.OUTSIDE])
+        # These keys are missing in data stored before version 1.31.0.
+        by = _by(change.get("actor") or Actor.OUTSIDE, change.get("by"), t)
     else:
         icon = {"changed": "✅", "not_confirmed": "❗"}.get(result, "⏳")
         who = (
@@ -320,15 +326,12 @@ def _write_row(change: Mapping[str, Any], t: Texts) -> dict[str, str]:
 def _entry_row(entry: Mapping[str, Any], t: Texts) -> dict[str, str]:
     """Describe a change of a setting or of a selected entity."""
     names = _NAMES.get(entry["key"])
-    by = t(*_ACTORS[Actor(entry["actor"])])
-    if entry["by"]:
-        by = f"⚙️ {plain(entry['by'])}"
     return {
         "time": entry["time"],
         "what": t(*names) if names else plain(entry["name"] or entry["key"]),
         "from": _show(entry, entry["from"], t),
         "to": _show(entry, entry["to"], t),
-        "by": by,
+        "by": _by(entry["actor"], entry["by"], t),
     }
 
 

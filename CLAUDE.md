@@ -38,6 +38,7 @@ Home Assistant Marketplace (HACS before 2026.11).
 | `history.py`, `zones.py`, `monitor.py` | Evaluation of readings, per start value and per month, no Home Assistant imports |
 | `compare.py` | Guided comparison of two start values, no Home Assistant imports. Decides whose turn it is, never writes. |
 | `activity.py` | Change log: what was changed, when and by whom, no Home Assistant imports. Only watches, never writes. |
+| `callers.py` | Remembers who sent a command in Home Assistant, for the change log. Only listens. |
 | `cooling.py` | Detects cooling, the cooling season, cooling runs and the dew point, no Home Assistant imports. Cooling is only read, never written. |
 | `cooling_schedule.py` | Suggests times for the cooling schedule, no Home Assistant imports. Only shown, never written. |
 | `cooling_hints.py` | Hints for cooling with menu numbers, no Home Assistant imports. Only shown, never written. |
