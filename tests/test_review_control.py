@@ -163,6 +163,8 @@ async def test_changes_from_outside_are_counted_and_reported(
         "outdoor": 0.0,
         "forecast": False,
         "result": EXTERNAL,
+        "actor": "outside",
+        "by": None,
     }
     # An outage in between is no change.
     pump.set("start_value", "unavailable")

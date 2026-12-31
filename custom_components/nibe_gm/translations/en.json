@@ -209,6 +209,7 @@
           "alarm": "Heat pump alarm",
           "alarm_count": "Number of the active alarm",
           "block": "Utility lock",
+          "log_entities": "More values in the change log",
           "weather": "Weather entity",
           "forecast_hours": "Look-ahead"
         },
@@ -226,6 +227,7 @@
           "alarm": "While an alarm is active, the automation writes nothing.",
           "alarm_count": "Works instead of or together with the alarm above. 0 means no alarm. At NIBE, 183 means that a defrost is running, which is normal. Every other number counts as an alarm.",
           "block": "Optional. Some grid operators switch heat pumps off for a while. The integration does not detect this by itself. If you have a signal for it, select it here, for example a contact on the ripple control receiver (it receives the switching commands). While it is on, the automation writes nothing.",
+          "log_entities": "Optional. The settings of the heat pump are in the change log by themselves as long as their entity is turned on. Here you can add other values that rarely change, for example of a ventilation unit. The integration only watches and changes nothing.",
           "weather": "Only entities with an hourly forecast. Leave empty for no forecast.",
           "forecast_hours": "This many hours of the forecast are taken into account."
         }

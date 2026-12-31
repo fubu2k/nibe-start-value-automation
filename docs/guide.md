@@ -626,9 +626,20 @@ Without a reference room, only the room temperature counts, usually the room sen
 
 ### Change log
 
-The last 100 writes with time, old and new start value, outdoor temperature, the forecast if it decided, and the result. The Settings view shows the last 30.
+The Settings view shows the last 30 changes: when, what, from which value to which, and by whom. It contains:
 
-Changes that did not come from the integration are listed too (✋), for example from the app, the display, a script or another system. They also count as EEPROM writes, because they wear out the memory just the same. The integration compares the value once a minute, so it can miss a change that is undone right away. If it happens at least twice in 7 days while the automation is on, you find a message under *Repairs*. The 2 and the 7 days are our own values.
+- **The start value of the heat pump.** The last 100 changes are kept, with the outdoor temperature or the forecast that decided, and the result. *Check now* is named if you pressed it.
+- **The settings of this integration:** the switch *Automation*, the pause, the comparison, the weather forecast and the sliders for zones, buffer, lock and wanted temperatures. It does not matter whether you use the dashboard, an automation or the form. The last 200 changes are kept.
+- **The other settings of the heat pump,** for example the ventilation speed or the hot water temperatures. The integration watches every number, selection and switch that myUplink (or *Nibe Heat Pump*) offers for your heat pump. So it also notices what you change in the app or on the display. The entity has to be turned on in Home Assistant, otherwise nobody can see the change. Settings that myUplink does not offer are missing.
+- **Values that you add yourself** under *Sources, evaluation and weather forecast → More values in the change log*, for example of another device.
+
+The integration only watches these values and never changes them. It looks once a minute, so a change that is undone right away can be missing. A change that happened while Home Assistant was off is listed with the time of the restart. For one entity, at most 10 changes are added within a day (our own value), so that a restless value does not push everything else out of the list.
+
+**By whom?** If an automation or a script did it, you see its name. myUplink can report a change some minutes later without saying who made it. That is why the integration remembers who sent a command to one of these entities in Home Assistant, and compares it with a change within the next 5 minutes (our own value). If nobody did, the change came "from outside": from the app, the display or another system. The name can be wrong if you change the same value in the app in just that time. Moving a slider several times within 5 minutes is one line.
+
+The names of your automations stay in your Home Assistant. They are left out of the diagnostics file.
+
+Changes of the start value that did not come from the integration are listed too (✋), for example from the app, the display, a script or another system. For an automation or a script you see the name (⚙️). They also count as EEPROM writes, because they wear out the memory just the same. The integration compares the value once a minute, so it can miss a change that is undone right away. If it happens at least twice in 7 days while the automation is on, you find a message under *Repairs*. The 2 and the 7 days are our own values.
 
 ### Utility lock
 

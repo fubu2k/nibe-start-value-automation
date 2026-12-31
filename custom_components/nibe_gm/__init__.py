@@ -36,6 +36,7 @@ from .const import (
     CONF_COOLING_START,
     CONF_FREQUENCY,
     CONF_INITIAL_WRITES,
+    CONF_LOG_ENTITIES,
     CONF_REFERENCE_ROOM,
     CONF_REFERENCE_ROOM_TARGET,
     CONF_ROOM,
@@ -237,6 +238,11 @@ def _async_follow_renames(hass: HomeAssistant, entry: NibeGmConfigEntry) -> None
             key: event.data["entity_id"] if value == old_entity_id else value
             for key, value in entry.options.items()
         }
+        if logged := entry.options.get(CONF_LOG_ENTITIES):
+            options[CONF_LOG_ENTITIES] = [
+                event.data["entity_id"] if item == old_entity_id else item
+                for item in logged
+            ]
         hass.config_entries.async_update_entry(entry, data=data, options=options)
         hass.config_entries.async_schedule_reload(entry.entry_id)
 
@@ -244,6 +250,7 @@ def _async_follow_renames(hass: HomeAssistant, entry: NibeGmConfigEntry) -> None
         *entry.runtime_data.entities.values(),
         *watched,
         *entry.runtime_data.dew_sources.values(),
+        *(entry.options.get(CONF_LOG_ENTITIES) or ()),
     ]
     if entry.runtime_data.pv_surplus is not None:
         tracked.append(entry.runtime_data.pv_surplus)

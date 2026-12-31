@@ -265,6 +265,7 @@
   ]},
   {"type": "grid", "column_span": 3, "cards": [
    {"type": "heading", "heading": "Änderungsprotokoll"},
+   {"type": "markdown", "grid_options": {"columns": "full"}},
    {"type": "markdown", "grid_options": {"columns": "full"}}
   ]}
  ]]

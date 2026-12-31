@@ -13,6 +13,7 @@ from itertools import pairwise
 import math
 from typing import Any, Self
 
+from .activity import Actor
 from .const import (
     CONF_DEFROST,
     CONF_DEGREE_MINUTES,
@@ -1389,4 +1390,9 @@ def _restore_change(item: dict[str, Any]) -> dict[str, Any]:
     _optional(item.get("expected"), _OUTDOOR_MAX)
     if not isinstance(item["result"], str):
         raise TypeError("Not a result")
+    # These keys are missing in data stored before version 1.31.0.
+    if (actor := item.get("actor")) is not None:
+        Actor(actor)
+    if not isinstance(item.get("by"), str | None):
+        raise TypeError("Not a text")
     return item

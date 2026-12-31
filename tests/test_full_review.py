@@ -722,11 +722,11 @@ async def test_list_of_changes_names_the_forecast(
         for view in dashboard["views"]
         for section in view["sections"]
         for card in section["cards"]
-        if "'changes'" in card.get("content", "")
+        if "'history'" in card.get("content", "")
     )
     text = Template(content, hass).async_render(parse_result=False)
-    assert "0,0 (Prognose -11,0)" in text
-    assert "0,0 (Prognose)" in text
+    assert "außen 0,0 °C, Prognose -11,0 °C |" in text
+    assert "außen 0,0 °C, Prognose |" in text
 
 
 def test_no_negative_zero() -> None:

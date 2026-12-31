@@ -904,13 +904,14 @@ class NibeGmLongTermSensor(NibeGmSensor):
 class NibeGmChangesSensor(NibeGmSensor):
     """Time of the last write, all writes are in the attributes."""
 
-    _unrecorded_attributes = frozenset({"changes"})
+    _unrecorded_attributes = frozenset({"changes", "history"})
 
     @property
     @override
     def extra_state_attributes(self) -> dict[str, Any]:
         """Return the change log, newest first."""
-        return {"changes": self.coordinator.data.monitoring.changes}
+        monitoring = self.coordinator.data.monitoring
+        return {"changes": monitoring.changes, "history": monitoring.history}
 
 
 class NibeGmSummarySensor(NibeGmSensor):

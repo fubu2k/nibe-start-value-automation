@@ -80,6 +80,9 @@ PARAMETER_IDS: Final[dict[str, str]] = {
 
 # Parameters with the running degree minutes. They must never be written.
 DEGREE_MINUTES_IDS: Final = ("40940", "40941")
+# These move all the time, so they are no settings, although "nibe_heatpump" offers
+# them as numbers: also the 16-bit degree minutes and those for cooling.
+MOVING_IDS: Final = (*DEGREE_MINUTES_IDS, "40021", "43005", "44266")
 
 # Registers of the start value in "nibe_heatpump": F series, VVM and SMO, and the
 # S series. Every other register is refused, for example 40160, the start of the
@@ -272,6 +275,23 @@ PUMP_TYPES: Final = ("air_water", "brine_water", "water_water")
 CONF_ENERGY: Final = "energy"
 CONF_ROOM: Final = "room"
 CONF_REFERENCE_ROOM: Final = "reference_room"
+# The settings of the heat pump are in the change log by themselves. These are more
+# entities that the user wants to see there.
+CONF_LOG_ENTITIES: Final = "log_entities"
+SETTING_DOMAINS: Final = ("number", "select", "switch")
+LOG_DOMAINS: Final = (
+    "fan",
+    "input_boolean",
+    "input_number",
+    "input_select",
+    "number",
+    "select",
+    "sensor",
+    "switch",
+)
+# Who sent a command this shortly before is named as the one behind a change.
+# myUplink needs up to a few minutes to report it (our own value).
+CALL_RECENT: Final = timedelta(minutes=5)
 CONF_ADD_HEAT: Final = "add_heat"
 CONF_HEAT_OUTPUT: Final = "heat_output"
 CONF_HOT_WATER_CHARGING: Final = "hot_water_charging"
@@ -325,6 +345,14 @@ CONF_COOLING_HOURS: Final = "cooling_hours"
 CONF_COOLING_CURVE: Final = "cooling_curve"
 CONF_COOLING_OFFSET: Final = "cooling_offset"
 CONF_COOLING_SWITCH_TIME: Final = "cooling_switch_time"
+# Settings of the heat pump that are not always a number entity
+COOLING_SETTINGS: Final = (
+    CONF_COOLING_START,
+    CONF_COOLING_ACTIVE_START,
+    CONF_COOLING_CURVE,
+    CONF_COOLING_OFFSET,
+    CONF_COOLING_SWITCH_TIME,
+)
 # Sources that are only shown. They may be a text, for example the name of a curve.
 COOLING_SHOWN: Final = (
     CONF_COOLING_CURVE,

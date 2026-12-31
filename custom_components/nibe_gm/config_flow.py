@@ -71,6 +71,7 @@ from .const import (
     CONF_LEGIONELLA_DAYS,
     CONF_LEGIONELLA_TEMP,
     CONF_LOCK_HOURS,
+    CONF_LOG_ENTITIES,
     CONF_MAX_DEVIATION,
     CONF_MAX_ERRORS,
     CONF_MILD_DEFROST_LIMIT,
@@ -111,6 +112,7 @@ from .const import (
     HYSTERESIS_RANGE,
     LANGUAGES,
     LOCK_RANGE,
+    LOG_DOMAINS,
     MILD_DEFROST_LIMIT_RANGE,
     MODBUS_DOMAIN,
     MODBUS_NUMBERS,
@@ -235,6 +237,9 @@ EXTRAS_SCHEMA = vol.Schema(
         ),
         vol.Optional(CONF_BLOCK): EntitySelector(
             EntitySelectorConfig(domain=EXTRA_DOMAINS[CONF_BLOCK])
+        ),
+        vol.Optional(CONF_LOG_ENTITIES): EntitySelector(
+            EntitySelectorConfig(domain=list(LOG_DOMAINS), multiple=True)
         ),
     }
 )
@@ -766,7 +771,7 @@ class NibeGmOptionsFlow(OptionsFlowWithReload):
                 for key in (CONF_WEATHER, *EXTRA_ENTITIES)
                 if key in self.config_entry.options or key in self._extras_offered
             )
-            return self._save({**cleared, **user_input})
+            return self._save({**cleared, CONF_LOG_ENTITIES: [], **user_input})
         # Suggest only what has never been set. A cleared field stays empty.
         start = er.async_get(self.hass).async_get(
             self.config_entry.data[CONF_START_VALUE]

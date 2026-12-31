@@ -338,6 +338,20 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
     changes = _topic(
         _heading(t("Änderungsprotokoll", "Change log"), "mdi:history", "title"),
         [_with_macro(sensor("change_log"), CHANGES, t)],
+        _note(
+            t(
+                "Hier steht jede Änderung am Startwert der Wärmepumpe und an den "
+                "Reglern und Schaltern dieser Seite. Dazu kommen die anderen "
+                "Einstellungen der Wärmepumpe, zum Beispiel die Lüftung, auch wenn du "
+                "sie <<in der App oder |>>am Display änderst. Dafür muss die Entität "
+                "in Home Assistant eingeschaltet sein.",
+                "This lists every change of the start value of the heat pump and of "
+                "the sliders and switches on this page. The other settings of the heat "
+                "pump are listed too, for example the ventilation, also if you change "
+                "them <<in the app or |>>on the display. Their entity has to be turned "
+                "on in Home Assistant.",
+            )
+        ),
     )
 
     degree_minutes = _topic(
