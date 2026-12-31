@@ -488,6 +488,9 @@ STALE_AFTER: Final = timedelta(minutes=30)
 # An outdoor sensor of another integration that says nothing for this long counts as
 # broken. Sensors with a battery report rarely (our own value).
 OUTDOOR_STALE_AFTER: Final = timedelta(hours=3)
+# Helpers that only report when their value changes. In steady weather, they would
+# look broken although everything is fine.
+HELPER_PLATFORMS: Final = ("filter", "group", "min_max", "statistics", "template")
 # Only longer gaps are left out of averages per day. In a shorter one, at most one
 # start is missed, and that one still gets its kind (our own value).
 UNSEEN_MIN: Final = timedelta(hours=3)

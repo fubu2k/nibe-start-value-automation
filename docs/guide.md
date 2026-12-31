@@ -47,7 +47,7 @@ More details:
 - Readings can also stand still while myUplink goes on reporting them. If outdoor temperature, supply temperature and degree minutes have not changed for more than 3 hours, nothing is written. This needs the degree minutes as a source. The traffic light tells you, there is no push message. After a restart of Home Assistant, the 3 hours begin again. The 3 hours are our own value: on the reference system, the longest time without any change was 1 hour 40 minutes in ten winter days.
 - Temperatures that Home Assistant reports in °F are converted to °C, and a water flow in m³/h, l/h or gal/min to l/min.
 - The 6-hour average needs at least **3 hours of real readings**. After a longer outage, nothing is written. If the heat pump is offline for more than 5 minutes, or myUplink reports nothing new for 30 minutes, its last values no longer count as readings (both are our own values).
-- If you use an **outdoor sensor of its own** (not the one of the heat pump), nothing is written once it has reported nothing for **3 hours** (our own value).
+- If you use an **outdoor sensor of its own** (not the one of the heat pump), nothing is written once it has reported nothing for **3 hours** (our own value). After a restart of Home Assistant, the 3 hours begin again. Helpers (template, group, min/max, statistics, filter) are left out: they only report changes, so in steady weather they would look broken. If you use one, a dead sensor behind it is **not noticed**. Better choose the sensor itself.
 - The **running degree minutes** cannot be selected as start value. They must never be written.
 - It only writes values that the heat pump allows (minimum and maximum of the number entity).
 - *Check now* runs **all** checks. This is different from running the actions of an automation by hand.
@@ -512,7 +512,7 @@ The automation writes nothing while
 
 - the heat pump reports an **alarm** (only if you chose the alarm sensor in the sources),
 - there have been no new readings for more than **30 minutes**, even though myUplink says it is connected, or they have **not changed for more than 3 hours**,
-- an **outdoor sensor of its own** (not the one of the heat pump) has reported nothing for more than **3 hours**,
+- an outdoor sensor that does not belong to the heat pump has reported nothing for more than **3 hours**,
 - your **electricity grid operator blocks** the heat pump (only with your own entity for this, see below),
 - a sensor you chose for the alarm, the alarm number or the utility lock is **unavailable or unknown**. It could hide an alarm. The status then shows *Readings missing*,
 - Home Assistant **cannot save the lock time**, for example because the disk is full. The integration reads the saved file again before it writes.

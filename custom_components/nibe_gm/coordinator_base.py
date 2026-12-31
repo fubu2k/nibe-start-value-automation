@@ -40,6 +40,7 @@ from homeassistant.core import (
 )
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.debounce import Debouncer
+from homeassistant.helpers.entity import entity_sources
 from homeassistant.helpers.script import Script
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
@@ -100,6 +101,7 @@ from .const import (
     FROZEN_AFTER,
     GAP_AFTER,
     GAP_RECENT,
+    HELPER_PLATFORMS,
     MEAN_MIN_COVERAGE,
     MEAN_WINDOW,
     METER_MONTHS,
@@ -126,6 +128,7 @@ from .coordinator_data import (
     parse_attribute,
     parse_number,
     plausible_reading,
+    shows_degree_minutes,
     unit_of,
 )
 from .history import (
@@ -557,7 +560,7 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
             if states:
                 target.clear()
             self._fill(key, target, states)
-            target.add(now, self.value(key))
+            target.add(now, self.live(key))
         self.async_refresh_data()
 
     def _fill(self, key: str, target: StepHistory, states: Sequence[State]) -> None:
@@ -650,13 +653,26 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         """Return the current value of a source, None if it stands still."""
         return None if self.silent(key) else self.value(key)
 
+    def _made_by_helper(self, entity_id: str) -> bool:
+        """Return whether a helper works out this value, for example a template.
+
+        A template from the configuration file is often not in the registry.
+        """
+        source = entity_sources(self.hass).get(entity_id)
+        domain = source["domain"] if source else self._platform(CONF_OUTDOOR)
+        return domain in HELPER_PLATFORMS
+
     def _outdoor_age(self, now: datetime) -> timedelta:
         """Return how old the reading of an outdoor sensor of its own is.
 
         The one of the heat pump is part of "_data_age".
         """
         state = self._state(CONF_OUTDOOR)
-        if state is None or self._scope(CONF_OUTDOOR) != SCOPE_OUTDOOR:
+        if (
+            state is None
+            or self._scope(CONF_OUTDOOR) != SCOPE_OUTDOOR
+            or self._made_by_helper(state.entity_id)
+        ):
             return timedelta(0)
         return now - state.last_reported
 
@@ -709,9 +725,18 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
                 continue
             self._save_later()
 
+    def _silence_sources(self) -> dict[str, str | None]:
+        """Return the entities that stand for the heat pump and the outdoor sensor."""
+        return {
+            SCOPE_PUMP: self.entities.get(CONF_START_VALUE),
+            SCOPE_OUTDOOR: self.entities.get(CONF_OUTDOOR),
+        }
+
     def _silence_as_dict(self) -> dict[str, Any]:
         """Return when sources stood still, in a form that can be stored."""
         return {
+            # Another sensor was not silent only because the one before was.
+            "sources": self._silence_sources(),
             "over": [
                 [scope, begin.isoformat(), end.isoformat()]
                 for scope, begin, end in self._silences
@@ -734,10 +759,21 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
                 raise ValueError("Unknown source")
             return str(value)
 
+        sources = stored.get("sources")
+        replaced = [
+            name
+            for name, entity_id in self._silence_sources().items()
+            if isinstance(sources, dict) and sources.get(name) != entity_id
+        ]
+
         def items(key: str) -> list[Any]:
-            """Return a stored list."""
+            """Return a stored list without the sources that were replaced."""
             value = stored.get(key)
-            return value if isinstance(value, list) else []
+            return [
+                item
+                for item in (value if isinstance(value, list) else [])
+                if not (isinstance(item, list) and item and item[0] in replaced)
+            ]
 
         self._silences = tuple(
             restore_items(
@@ -954,6 +990,11 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
 
         The readings are the same, so nothing has to be evaluated again.
         """
+        # What is stored next belongs to the new entity ID.
+        self.entities = {
+            key: new if entity_id == old else entity_id
+            for key, entity_id in self.entities.items()
+        }
         parts = (part.partition("=") for part in self._zones.sources.split(","))
         self._zones.sources = ",".join(
             f"{key}={new if entity_id == old else entity_id}" if sign else key
@@ -1169,6 +1210,9 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
             alarm=self.has_alarm(),
             stale=self._data_age(now) > STALE_AFTER,
             outdoor_stale=self._outdoor_age(now) > OUTDOOR_STALE_AFTER,
+            degree_minutes=shows_degree_minutes(
+                self.hass, self.entities[CONF_START_VALUE]
+            ),
             frozen=self._frozen(now),
             blocked=self._is_on(CONF_BLOCK),
             protection_known=self._protection_known(),

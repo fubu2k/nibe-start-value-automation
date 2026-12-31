@@ -6,8 +6,8 @@
 
 **Safety**
 - **Fixed: the running degree minutes could be selected as start value** and were then overwritten. The form refuses them now. A setup that already uses them does not start any more and says what to do.
-- **Fixed: an outdoor sensor of its own that stands still, for example with an empty battery, went on deciding.** After 3 hours without a report, nothing is written any more, and the overview says so. The 3 hours are our own value. The outdoor sensor of the heat pump was already watched.
-- **Fixed: old readings after an outage.** myUplink can keep showing the last values while the heat pump is offline. They no longer count for the 6-hour average, the runtimes, the evaluation and the messages. *Check now* right after an outage of several hours no longer uses the old outdoor temperature. It then needs 3 hours of new readings.
+- **Fixed: an outdoor sensor of its own that stands still, for example with an empty battery, went on deciding.** After 3 hours without a report, nothing is written any more, and the overview says so. The 3 hours are our own value. The outdoor sensor of the heat pump was already watched. Helpers such as a template sensor are left out, because they only report changes.
+- **Fixed: old readings after an outage.** myUplink can keep showing the last values while the heat pump is offline. They no longer count for the 6-hour average, the runtimes, the evaluation and the messages. *Check now* right after an outage of several hours no longer counts the old outdoor temperature for the time of the outage.
 - **Fixed: a finished comparison could cost one additional write much later,** if its second value was used again for another zone.
 
 **History**
@@ -20,7 +20,7 @@
 **Units and messages**
 - **Fixed: a changed unit of an electricity or power sensor** (kW to W) made the electricity of that day wrong by a factor of 1000.
 - The water flow is now also right with sensors in m³/h, l/h or gal/min. A room sensor in °F is found during the setup.
-- If a sensor shows text instead of a number, the form says so. For models that show the operating mode as text, it suggests the number next to it.
+- If a sensor shows text instead of a number, the forms say so. For models that show the operating mode as text, it suggests the number next to it.
 - **Fixed: a second "cannot save" was still not reported** if another check came in between.
 - A comparison that waits says what to do if the automation is off or paused.
 

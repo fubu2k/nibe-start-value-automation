@@ -1287,7 +1287,7 @@ class NibeGmCoordinator(MessagesCoordinator):
 
     def _follow_way_back(self) -> None:
         """Notice that the heat pump has left the second value of a comparison."""
-        current = self.live(CONF_START_VALUE)
+        now, current = dt_util.utcnow(), self.live(CONF_START_VALUE)
         if (
             self._compared is not None
             and not self._second_left
@@ -1295,6 +1295,8 @@ class NibeGmCoordinator(MessagesCoordinator):
             and not self._busy
             and current is not None
             and round(current) != self._compared.second
+            # Or myUplink is behind and only shows the value from before it.
+            and not self._still_old_value(current, now)
         ):
             self._second_left = True
             self._save_later()
