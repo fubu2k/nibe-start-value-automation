@@ -26,7 +26,7 @@ from custom_components.nibe_gm.history import (
 from custom_components.nibe_gm.logic import CheckResult
 from custom_components.nibe_gm.monitor import Day, Monitor
 
-from .conftest import START, HeatPump
+from .conftest import ENTITIES, START, HeatPump
 from .test_control import fail_check, press, run_until_waiting, setup, switch
 from .test_review_control import next_minute, outside
 
@@ -215,6 +215,43 @@ async def test_damaged_reports_are_left_out(
         assert await hass.config_entries.async_unload(entry.entry_id)
 
 
+@pytest.mark.parametrize("reload", [False, True])
+async def test_write_that_arrived_before_a_long_outage(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    reload: bool,
+) -> None:
+    """A change back by hand afterwards counts, so there is no third write."""
+    pump.confirms = False
+    coordinator = await setup(hass, entry)
+    await switch(hass, entry, "turn_on")
+    await fail_check(hass, entry, freezer)
+    pump.set("start_value", "unavailable")
+    await next_minute(hass, freezer)
+    freezer.tick(timedelta(hours=7))
+    # The connection is back, and the heat pump has our value.
+    await outside(hass, pump, freezer, -220.0)
+    assert log(coordinator) == [(-300, -220, CheckResult.CHANGED)]
+    assert coordinator.errors == 1
+    if reload:
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        coordinator = await setup(hass, entry)
+    freezer.tick(timedelta(hours=1))
+    await outside(hass, pump, freezer, -300.0)
+    assert log(coordinator)[-1] == (-220, -300, EXTERNAL)
+    assert coordinator.writes == 20
+    freezer.tick(timedelta(hours=6))
+    pump.poll()
+    await press(hass, entry)
+    assert len(coordinator._writes_24h(dt_util.utcnow())) == 2
+    if not reload:
+        # Right after a reload, readings are missing, which also prevents a write.
+        assert coordinator.last_result is CheckResult.DAILY_LIMIT
+    assert pump.writes == [-220]
+
+
 async def test_change_right_after_a_long_outage(
     hass: HomeAssistant,
     pump: HeatPump,
@@ -364,6 +401,27 @@ async def test_source_without_recorded_readings(
     assert coordinator.data.runtime_today > 0
     assert await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
+    assert entry.runtime_data.data.runtime_today == 0
+
+
+async def test_total_with_a_new_recorder_database(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """The recorded readings begin today, so the old total would stand still."""
+    pump.set("frequency", "50")
+    coordinator = await setup(hass, entry)
+    assert coordinator.data.runtime_today > 0
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    current = hass.states.get(ENTITIES["frequency"])
+    assert current is not None
+
+    async def recorded(_self: NibeGmCoordinator, key: str, _span: timedelta) -> Any:
+        """Only know what was reported a moment ago."""
+        return [current] if key == "frequency" else []
+
+    with patch.object(NibeGmCoordinator, "_async_recorded", recorded):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
     assert entry.runtime_data.data.runtime_today == 0
 
 

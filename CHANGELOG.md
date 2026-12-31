@@ -6,12 +6,12 @@
 
 **Protection of the heat pump**
 - **Fixed: several changes from outside within one minute counted as one or not at all,** for example if somebody changed the start value and changed it back right away. Now each one counts. So there are never more than two writes in 24 hours, also in this case.
-- **Fixed: a change by hand could be taken for a late confirmation.** If a write was never confirmed and somebody set the same value days later, that change was not counted. A write can now arrive up to 6 hours late. After that, the same value is a change from outside.
+- **Fixed: a change by hand could be taken for a late confirmation.** If a write was never confirmed and somebody set the same value days later, that change was not counted. A write can now arrive up to 6 hours late. After that, the same value is a change from outside, unless the heat pump was not reachable in between and comes back with our value.
 - **Fixed: after a reload right behind a write, the old value could count as a change from outside.** myUplink sometimes shows it for a short time.
 - **Fixed: changes from outside during a write of our own could be lost** if the integration was reloaded in that moment. They are kept now.
 
 **Figures**
-- **Fixed: values "today" fell a little after an outage** (runtime, electricity from a power sensor, additional heat). Home Assistant then added the whole day a second time to its long-term statistics. Values that are already wrong there stay as they are.
+- **Fixed: values "today" fell a little after an outage** (runtime, electricity from a power sensor, additional heat). After a bigger fall, Home Assistant could then add the whole day a second time to its long-term statistics. Values that are already wrong there stay as they are.
 - **Fixed: a start right before a crash of Home Assistant could be missing.**
 - **Fixed: *Long-term monitoring* showed 11 days right after the setup.** Now it only counts days with readings.
 - **Fixed: the runtime per cold start was too high for 14 days** after you turned off the evaluation of cooling.

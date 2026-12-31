@@ -297,8 +297,7 @@ class NibeGmCoordinator(MessagesCoordinator):
         for key, (target, keep) in self._histories.items():
             recorded = await self._async_recorded(key, keep)
             self._fill(key, target, recorded)
-            if not recorded:
-                self._totals.forget(self.entities.get(key, ""))
+            self._forget_unrecorded(key, recorded)
         if stored is None or self._tracker.classified_since is None:
             # Data of version 1.4 and older has no kinds for recorded starts.
             await self._async_seed_tracker()
@@ -1944,6 +1943,7 @@ class NibeGmCoordinator(MessagesCoordinator):
             if value is None or self._arrived_late(value):
                 continue
             if value == self._known_start:
+                self._arrived_after_all(value)
                 continue
             known = self._known_start
             if known is None:
@@ -1951,6 +1951,22 @@ class NibeGmCoordinator(MessagesCoordinator):
             elif not self._still_old_value(value, now):
                 self._known_start = value
                 self._log_foreign_write(known, value, report, now)
+
+    def _arrived_after_all(self, value: float) -> None:
+        """Take a write as arrived if the heat pump still has its value much later.
+
+        For example after an outage of many hours. Without this, somebody who sets
+        the old value afterwards would look like a write that never arrived, and
+        that change would not be counted. The errors stay as they are.
+        """
+        change = self._untouched_write()
+        if (
+            change is not None
+            and change["result"] == CheckResult.NOT_CONFIRMED
+            and value == change["to"]
+        ):
+            change["result"] = CheckResult.CHANGED
+            self._save_later()
 
     def _give_up_write(self, reports: Sequence[State]) -> None:
         """Go on with the old value if a write never arrived.

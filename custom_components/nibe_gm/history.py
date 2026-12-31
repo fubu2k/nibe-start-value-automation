@@ -283,8 +283,8 @@ class DayTotals:
     """Keeps the totals since midnight from falling during the day.
 
     After an outage, the last readings before it count as unknown, so a total gets
-    a little smaller. Home Assistant would take that for a new day of the counter
-    and add everything a second time to its long-term statistics.
+    a little smaller. After a bigger fall, Home Assistant would take that for a new day
+    of the counter and add everything a second time to its long-term statistics.
     """
 
     day: str = ""

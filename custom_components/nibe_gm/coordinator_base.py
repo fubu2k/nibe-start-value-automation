@@ -584,11 +584,20 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
             target = self._histories[key][0]
             if states:
                 target.clear()
-            else:
-                self._totals.forget(self.entities.get(key, ""))
+            self._forget_unrecorded(key, states)
             self._fill(key, target, states)
             target.add(now, self.live(key))
         self.async_refresh_data()
+
+    def _forget_unrecorded(self, key: str, states: Sequence[State]) -> None:
+        """Forget the total of a source whose recorded readings begin today.
+
+        The recorder is off, leaves the source out or started a new database. The
+        total since midnight then really begins again, and the old one would stand
+        still until the new one has caught up.
+        """
+        if not states or states[0].last_updated > dt_util.start_of_local_day():
+            self._totals.forget(self.entities.get(key, ""))
 
     def _fill(self, key: str, target: StepHistory, states: Sequence[State]) -> None:
         """Fill a history from the recorder."""
