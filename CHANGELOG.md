@@ -1,5 +1,42 @@
 # Changelog
 
+## 1.30.0
+
+**In short:** the automation never writes if there were already two writes in 24 hours, no matter who made them. New protection rules, a setup for local connections (Modbus, NibeGW), and a table that shows supply, return and water flow by outdoor temperature. The dashboard was checked page by page on a computer and a phone. Home Assistant 2026.12.2 or newer is needed, because it fixes critical security problems.
+
+**Safety**
+- **New: changes from outside use up the two writes of a day too.** Before, only the own writes were limited. If you change the start value in the app, the automation may wait longer now.
+- **New: the start value never gets closer to zero than -60,** the factory setting of NIBE. Saved values closer to zero are set to -60, the warmer zones to at least 10 below the next one.
+- **New: nothing is written in the first 30 minutes after the compressor stopped.**
+- **New: nothing is written if the additional heat could start because of it.** Its start point moves along with the start value. The page *Settings* now shows where it is for each zone.
+- **New: if myUplink refuses a command, the message says so at once,** for example because myUplink Premium has ended. Before, the integration waited and only said "not confirmed".
+- If you chose a sensor for the degree minutes and it says nothing, the automation does not set a value closer to zero.
+- The form for the zones no longer accepts a value between two steps, like the sliders.
+- If the start value shows a text instead of a number, this text no longer appears in messages.
+
+**Local connection (new, not tested on a real heat pump)**
+- **The setup works with the integration "Nibe Heat Pump"** (Modbus TCP, NibeGW). It finds the registers of the F series and the S series, understands words like "HEAT", and does not need the sensor for the connection.
+- **A refused command is noticed.** That integration shows a new value before the heat pump has confirmed it. Now only the next reading counts.
+- Only the real start value can be selected, not for example the start of the additional heat. A heat meter is no longer suggested as electricity meter.
+- **The dashboard, the messages and the forms no longer mention myUplink** if you do not use it. They name the display of the heat pump or the integration "Nibe Heat Pump" instead.
+- Nothing changes with myUplink.
+
+**Dashboard and messages**
+- **New: sensor *Writes in 24 hours*.**
+- **New: table *Heating water by outdoor temperature*** on the page *Details*: supply, return, their difference and the water flow. The last 10 days are filled in after the update.
+- **New: water flow while defrosting,** with its own minimum. The default is 11.4 l/min (F2040-8). You can change it under *Dashboard, language and guide values*.
+- **New push message: many cold starts,** more than 5,500 a year. Existing setups turn it on under *Monitoring and push messages*.
+- The cooling curve, its offset and the switching time are shown now. The hints use the curve to name the right menu.
+- **Fixed: with the sidebar open, two tiles under *When does it change?* were not side by side.** Some names of tiles were cut off and are shorter now.
+- **Fixed: after a restart in the middle of a long outage, the overview said "all good" for 10 minutes.** Outages of several days with restarts were simulated: nothing is written, and one push message comes.
+- **New: if the connection is gone for more than a day,** the overview says how long and which start value you can set on the display in the meantime. The guide says what to do if myUplink is gone for a long time or was hacked.
+- Fixed: after an outage of more than about 10 days, the averages (such as cold starts per day) counted the outage as days without a start.
+- "0 of 0 starts for hot water" is no longer shown. It said nothing.
+- If somebody changes the start value in the very moment in which the automation prepares a write, the automation steps back, and the change is counted.
+
+**Marketplace**
+- The manifest says that the integration works through the cloud (`connectivity`), so the Marketplace can filter on it.
+
 ## 1.22.3
 
 **In short:** a review of the whole repository found rare cases around writing, wrong ratings and texts that did not fit. Nothing here leads to more writes.

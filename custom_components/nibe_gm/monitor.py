@@ -98,6 +98,13 @@ SETTLING_TIME = timedelta(minutes=15)
 # value).
 COOLING_SETTLING_TIME = timedelta(minutes=5)
 
+# Sums per month and outdoor band while heating, once supply and return have settled:
+# seconds, supply, return, seconds with a reading of the flow, and the flow
+HEAT_TIME, HEAT_SUPPLY, HEAT_RETURN, HEAT_FLOW_TIME, HEAT_FLOW = range(5)
+HEAT_SUMS = 5
+# A row needs this much heating (our own value).
+HEAT_ROW_SECONDS = 30 * 60
+
 DAY_FIELDS = (
     "energy",
     "energy_s",
@@ -129,6 +136,9 @@ DAY_FIELDS = (
     "run_starts",
     "hw_starts",
     "hw_soon",
+    # Water flow during a defrost, since 1.30
+    "defrost_flow",
+    "defrost_flow_s",
     # Cooling, since 1.17 and only while cooling is evaluated: compressor
     # runtime, electricity and cooling energy, means while the compressor
     # cools, and the runs that were seen to start, to end and to end at the
@@ -372,6 +382,10 @@ class Monitor:
     # Entity of BT6 that the counted days belong to
     charging_source: str | None = None
     changes: list[dict[str, Any]] = field(default_factory=list)
+    # (month, band) -> sums of the settled heating, see HEAT_SUMS
+    heating_bands: dict[tuple[str, int], list[float]] = field(default_factory=dict)
+    # The stored data comes from before version 1.30 and does not know them yet.
+    bands_missing: bool = False
     last_tick: datetime | None = None
     last_mode: str | None = None
     last_energy: float | None = None
@@ -447,7 +461,12 @@ class Monitor:
         )
         if frequency is not None and running and mode == HEATING:
             self._add_spread(
-                day, previous, now, readings, high=frequency >= high_output_from
+                day,
+                previous,
+                now,
+                readings,
+                month=local.strftime("%Y-%m"),
+                high=frequency >= high_output_from,
             )
         else:
             self.heating_since = None
@@ -460,6 +479,10 @@ class Monitor:
             if charging >= legionella_temp:
                 self.legionella = now
         self._add_degree_minutes(day, readings)
+        flow = readings.get(CONF_FLOW)
+        if flow is not None and (readings.get(CONF_DEFROST) or 0.0) >= DEFROST_ON:
+            day.add("defrost_flow", flow * seconds)
+            day.add("defrost_flow_s", seconds)
         self._prune(local.date())
 
     @staticmethod
@@ -648,6 +671,7 @@ class Monitor:
         now: datetime,
         readings: dict[str, float | None],
         *,
+        month: str,
         high: bool,
     ) -> None:
         """Add the spread of one tick of heating, once it has settled."""
@@ -667,6 +691,17 @@ class Monitor:
         for key in ("spread", "spread_high" if high else "spread_low"):
             day.add(key, (supply - back) * seconds)
             day.add(f"{key}_s", seconds)
+        if (outdoor := readings.get(CONF_OUTDOOR)) is None:
+            return
+        sums = self.heating_bands.setdefault(
+            (month, band_of(outdoor)), [0.0] * HEAT_SUMS
+        )
+        sums[HEAT_TIME] += seconds
+        sums[HEAT_SUPPLY] += supply * seconds
+        sums[HEAT_RETURN] += back * seconds
+        if (flow := readings.get(CONF_FLOW)) is not None:
+            sums[HEAT_FLOW_TIME] += seconds
+            sums[HEAT_FLOW] += flow * seconds
 
     def _add_cooling(
         self,
@@ -929,6 +964,8 @@ class Monitor:
         )
         for old in [cop for cop in self.cop if cop[0] < oldest]:
             del self.cop[old]
+        for past in [key for key in self.heating_bands if key[0] < oldest]:
+            del self.heating_bands[past]
 
     # --- Evaluation ----------------------------------------------------------
 
@@ -1022,6 +1059,46 @@ class Monitor:
                 row[f"cop_{mode}"] = _ratio(heat, energy) if energy >= 1 else None
             rows.append(row)
         return rows
+
+    def heating_rows(self, flow_min: float) -> list[dict[str, Any]]:
+        """Return supply, return, spread and flow per outdoor band, all months."""
+        bands: dict[int, list[float]] = {}
+        for (_month, band), sums in self.heating_bands.items():
+            total = bands.setdefault(band, [0.0] * HEAT_SUMS)
+            for index, value in enumerate(sums):
+                total[index] += value
+        rows: list[dict[str, Any]] = []
+        for band in sorted(bands, reverse=True):
+            sums = bands[band]
+            seconds = sums[HEAT_TIME]
+            if seconds < HEAT_ROW_SECONDS:
+                continue
+            supply, back = sums[HEAT_SUPPLY] / seconds, sums[HEAT_RETURN] / seconds
+            flow = _ratio(sums[HEAT_FLOW], sums[HEAT_FLOW_TIME])
+            rows.append(
+                {
+                    "from": band,
+                    "to": band + TEMPERATURE_BAND,
+                    "hours": round(seconds / 3600, 1),
+                    "supply": round(supply, 1),
+                    "return": round(back, 1),
+                    "spread": round(supply - back, 1),
+                    "flow": flow,
+                    "flow_ok": None if flow is None else flow >= flow_min,
+                }
+            )
+        return rows
+
+    def defrost_flow(self, today: date) -> tuple[float | None, float]:
+        """Return the mean flow during defrosts in 14 days, and the minutes of it."""
+        days = [
+            *self.recent(today, DEFROST_WINDOW.days - 1),
+            self.days.get(today.isoformat(), Day()),
+        ]
+        seconds = sum(day.get("defrost_flow_s") for day in days)
+        return _ratio(sum(day.get("defrost_flow") for day in days), seconds), (
+            seconds / 60
+        )
 
     def cop_compared(self, month: str, band: int) -> tuple[float | None, float | None]:
         """Return the heating performance of this month and of earlier months.
@@ -1157,7 +1234,12 @@ class Monitor:
 
     def as_dict(self) -> dict[str, Any]:
         """Return a JSON-serializable representation."""
-        return {
+        bands: dict[str, Any] = {}
+        if not self.bands_missing:
+            bands["heating_bands"] = [
+                [*key, *sums] for key, sums in self.heating_bands.items()
+            ]
+        return bands | {
             "days": {
                 key: {
                     "values": day.values,
@@ -1203,6 +1285,12 @@ class Monitor:
             days=dict(restore_items("days", data["days"].items(), _restore_day)),
             cop=dict(restore_items("performance", data["cop"], _restore_cop)),
             defrosts=restore_items("defrosts", data["defrosts"], _restore_defrost),
+            heating_bands=dict(
+                restore_items(
+                    "heating", data.get("heating_bands") or [], _restore_heating
+                )
+            ),
+            bands_missing="heating_bands" not in data,
             legionella=(
                 next(iter(restore_items("legionella", [legionella], stored_time)), None)
                 if legionella
@@ -1266,6 +1354,17 @@ def _restore_cop(item: list[Any]) -> tuple[tuple[str, int, str], list[float]]:
     return (month, int(stored_number(band, _OUTDOOR_MAX)), mode), [
         stored_number(heat),
         stored_number(energy),
+    ]
+
+
+def _restore_heating(item: list[Any]) -> tuple[tuple[str, int], list[float]]:
+    """Convert the stored sums of one outdoor band or raise an error."""
+    month, band, *sums = item
+    date.fromisoformat(f"{month}-01")
+    if len(sums) != HEAT_SUMS:
+        raise ValueError("Not the sums of a band")
+    return (month, int(stored_number(band, _OUTDOOR_MAX))), [
+        stored_number(part) for part in sums
     ]
 
 

@@ -4,7 +4,7 @@
 [![Release](https://img.shields.io/github/v/release/fubu2k/nibe-start-value-automation)](https://github.com/fubu2k/nibe-start-value-automation/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
 
-A custom integration for NIBE heat pumps with myUplink. It adjusts one setting of the heat pump, the compressor start value (menu 4.9.3), to the outdoor temperature. A ready-made dashboard is included.
+A custom integration for NIBE heat pumps with myUplink or, new, a [local connection](docs/guide.md#local-connection-modbus-or-nibegw) (Modbus, NibeGW). It adjusts one setting of the heat pump, the compressor start value (menu 4.9.3), to the outdoor temperature. A ready-made dashboard is included.
 
 In a German Home Assistant, the integration is called "NIBE Startwert-Automatik". There is also a [page with pictures in German](docs/bilder.md).
 
@@ -53,7 +53,7 @@ The **buffer** keeps the automation from switching back and forth all the time w
 
 Moving a slider does not change anything on the heat pump right away. The automation sets the new value within the next hours.
 
-Below the sliders you see how long a run will roughly take with each value.
+Below the sliders you see how long a run will roughly take with each value, and at which point the electric heater would start.
 
 The start value only decides when a run for heating begins. That is why the overview rates the runs for heating. The page *Details* also shows how many starts are only for hot water and how long those runs take. The start value has no influence on them.
 
@@ -68,7 +68,7 @@ The start value only decides when a run for heating begins. That is why the over
 - **Automation** turns everything on or off.
 - **Pause** stops the automation for 1 to 30 days, for example while a technician is there. Then it carries on by itself.
 - **Check now** sets a better fitting start value right away, if all safety checks allow it.
-- **EEPROM writes** counts how often a value was written to the heat pump, also by you in the app or by another system.
+- **EEPROM writes** counts how often a value was written to the heat pump, also by you in the app or by another system. The tile next to it, **EEPROM in 24 h**, shows the last 24 hours. If there were two already, the automation writes nothing.
 
 ### 4. When does it change something?
 
@@ -124,6 +124,10 @@ You choose what you want to hear about, for example an alarm, hot water that is 
 ![Details with all readings](docs/details.png)
 
 At the top, a table compares all values with their guide values. *Electricity today so far* stands next to what a whole day used in similar weather. The margin to the additional heat uses the value from your heat pump if myUplink offers it. Further down, the table *Electricity per month* shows what your meter counted in the last months, also from before the setup. Below that, every reading sorted by topic, with a short explanation below each one: additional heat, runtime and starts, defrosts, compressor, heating circuit, temperatures, hot water, comparison and safety.
+
+New is the table *Heating water by outdoor temperature*. It shows supply, return, their difference and the water flow in the weather they belong to. So you can see whether enough water flows on cold days too:
+
+![Table with supply, return, difference and water flow by outdoor temperature](docs/heating-water.png)
 
 ### 11. Cooling: is the heat pump cooling? (optional)
 
@@ -183,8 +187,10 @@ This starts by itself as soon as the entity for *Start cooling* (number 47374) i
 ## Is it safe for my heat pump?
 
 - It changes **one single value** and never touches anything else.
-- It writes **at most twice within 24 hours**, and by itself only if another value has fitted better for 6 hours. *Check now* skips these 6 hours, but no other check.
-- It writes **nothing** while hot water is being made, during a defrost or when readings are missing.
+- It never writes if there were already **two writes within 24 hours**. What you change in the app yourself counts too. By itself, it only writes if another value has fitted better for 6 hours. *Check now* skips these 6 hours, but no other check.
+- The start value never gets **closer to zero than −60**, the factory setting of NIBE. That would only lead to more starts.
+- It writes **nothing** while hot water is being made, during a defrost, in the first 30 minutes after the compressor stopped or when readings are missing.
+- It writes nothing if the **electric heater** could start because of the new value. For this it needs the degree minutes.
 - It also writes nothing during an **alarm** if you chose the alarm sensor of your heat pump under *Sources, evaluation and weather forecast*. We recommend that. If that sensor is unavailable, nothing is written either.
 - It writes nothing if Home Assistant cannot save the lock time, for example because the disk is full.
 - After two errors in a row it turns itself off and tells you.
@@ -194,7 +200,7 @@ You find all safety checks in the [in-depth guide](docs/guide.md#how-the-integra
 
 ## Install
 
-**You need:** Home Assistant 2026.12 or newer, the myUplink integration and myUplink Premium (without Premium, nobody can change values).
+**You need:** Home Assistant 2026.12.2 or newer, the myUplink integration and myUplink Premium (without Premium, nobody can change values). Or a [local connection](docs/guide.md#local-connection-modbus-or-nibegw) instead of myUplink.
 
 **With the Marketplace**
 
@@ -211,7 +217,7 @@ After that, Home Assistant tells you about updates by itself.
 
 ## Set up
 
-1. Turn on the entities of your heat pump in myUplink (list below).
+1. Turn on the entities of your heat pump in myUplink (list below). With a local connection, do it in the integration *Nibe Heat Pump* ([how to](docs/guide.md#local-connection-modbus-or-nibegw)).
 2. Go to *Settings → Devices & services → Add integration → NIBE Start Value Automation*.
 3. Your heat pump is recognised by itself, the fields are already filled in. Language and your own names do not matter. Anything that is still turned off is listed in the form.
 4. **Write down your current start value.** The form shows it. Then check the zones.
@@ -289,8 +295,9 @@ The sliders and times are on the dashboard under *Settings*. Everything else is 
 ## Supported heat pumps and limits
 
 - **Tested with one system:** VVM 320 E with the outdoor unit F2040 and underfloor heating. Other NIBE heat pumps should work if myUplink shows the entities from the [list](#set-up). They are not tested. Please report what you find.
-- **myUplink Premium is needed.** Without it, nobody can change values, and the start value stays as it is.
-- **Everything goes through the myUplink cloud.** Readings arrive about once a minute. If myUplink or your internet connection is down, the integration writes nothing and waits.
+- **With myUplink, Premium is needed.** Without it, nobody can change values, and the start value stays as it is.
+- **A local connection is new and not tested on a real heat pump** ([what works](docs/guide.md#local-connection-modbus-or-nibegw)).
+- **With myUplink, everything goes through its cloud.** Readings arrive about once a minute. If myUplink or your internet connection is down, the integration writes nothing and waits. The heat pump keeps heating ([what to do if it takes longer](docs/guide.md#if-myuplink-is-gone-for-a-long-time)).
 - **One heat pump per Home Assistant.** The integration can be set up once.
 - **German and English only.** Other languages get English.
 - The integration does not detect a block by the grid operator by itself ([utility lock](docs/guide.md#utility-lock)).
@@ -305,6 +312,8 @@ The sliders and times are on the dashboard under *Settings*. Everything else is 
 | Status stays at "Outdoor sensor reports nothing, no change" | You use an outdoor sensor of your own, and it has been silent for more than 3 hours. Check its battery and its connection. If both are fine, it probably only reports changes: see [Outdoor sensor](docs/guide.md#outdoor-sensor). |
 | The traffic light says the lock time could not be saved | Home Assistant cannot write its files. Check the free disk space and the log. Nothing was sent to the heat pump. |
 | The automation turned itself off | The heat pump did not confirm a new value several times in a row. Home Assistant shows this under *Settings → Repairs*. Check the start value in myUplink or on the display, then turn the switch *Automation* on again. |
+| A message says that myUplink refused the command | Check in the myUplink app whether Premium is still active and whether you can change the start value there. |
+| Status stays at "2 writes in 24 hours already, waiting" | Somebody changed the start value from outside, or the automation has written twice. It goes on by itself. |
 | *Repairs* warns about a second automation | Another automation also uses the start value. Turn it off. Only one may write. |
 | *Repairs* says the start value was changed from outside | If you changed it yourself, everything is fine. Otherwise a script or another system writes too. Turn it off. |
 | *Repairs* says a source is missing | A sensor you selected is turned off or no longer exists. Turn it on again. If you do not need it, choose another one or clear its field. |

@@ -53,6 +53,10 @@ RUNNING_SETTLE = timedelta(seconds=90)
 # reports only every 5 minutes (our own value).
 MODE_CHANGE_RECENT = timedelta(minutes=10)
 MODES_WITH_DEFROST = (20, 30)
+# Compressor status of NIBE for "off"
+STATUS_OFF = 20
+# "Running" and "stopping". From "starting", nothing has really run yet.
+STATUS_WAS_RUNNING = (60, 100)
 
 
 def stored_number(value: object, limit: float = STORED_SUM_MAX) -> float:
@@ -407,15 +411,29 @@ def _unseen(
     return sum((gap for gap in gaps if gap >= UNSEEN_MIN), timedelta(0))
 
 
-def unseen_time(history: StepHistory, start: datetime, end: datetime) -> timedelta:
+def unseen_time(
+    history: StepHistory,
+    start: datetime,
+    end: datetime,
+    outages: Iterable[tuple[datetime, datetime]] = (),
+) -> timedelta:
     """Return how long nobody saw the heat pump, without short gaps.
 
-    What was before the first known reading does not count as a gap.
+    What was before the first known reading only counts as a gap if it was a
+    noted outage. The recorder forgets the readings from before a long one.
     """
-    if history.first is None or history.first >= end:
-        return timedelta(0)
-    start = max(start, history.first)
-    return _unseen(_spans(history, start, end), start, end)
+    first = end if history.first is None else min(history.first, end)
+    first = max(start, first)
+    forgotten = sum(
+        (
+            max(min(until, first) - max(since, start), timedelta(0))
+            for since, until in outages
+        ),
+        timedelta(0),
+    )
+    if first >= end:
+        return forgotten
+    return forgotten + _unseen(_spans(history, first, end), first, end)
 
 
 def _spans(
@@ -659,6 +677,8 @@ class CompressorTracker:
     defrost_ended: datetime | None = None
     status: int | None = None
     status_changed: datetime | None = None
+    # When a running compressor was seen to stop
+    stopped: datetime | None = None
     # From here on every start has a kind (cold, after defrost, mode switch).
     classified_since: datetime | None = None
     # Starts that fell into an outage or a restart. They have a kind, but nobody
@@ -690,6 +710,8 @@ class CompressorTracker:
     def update_status(self, timestamp: datetime, value: float) -> None:
         """Process the compressor status (20 off, 40 starting, 60 running)."""
         if (status := round(value)) != self.status:
+            if status == STATUS_OFF and self.status in STATUS_WAS_RUNNING:
+                self.stopped = timestamp
             self.status = status
             self.status_changed = timestamp
 
@@ -985,6 +1007,7 @@ class CompressorTracker:
             "status_changed": (
                 self.status_changed.isoformat() if self.status_changed else None
             ),
+            "stopped": self.stopped.isoformat() if self.stopped else None,
             "defrost_active": self.defrost_active,
             "classified_since": (
                 self.classified_since.isoformat() if self.classified_since else None
@@ -1002,6 +1025,7 @@ class CompressorTracker:
         classified = data.get("classified_since")
         count = data.get("last_count")
         active = data.get("defrost_active")
+        stopped = data.get("stopped")
 
         def start(item: Any) -> tuple[datetime, int, StartKind | None]:
             """Convert one stored start."""
@@ -1020,6 +1044,8 @@ class CompressorTracker:
             # This key is missing in data stored before version 1.21.
             unseen=restore_items("unseen", data.get("unseen", []), stored_time),
             **_stored_status(data.get("status"), data.get("status_changed")),
+            # This key is missing in data stored before version 1.30.
+            stopped=stored_time(stopped) if stopped else None,
             defrost_active=active if isinstance(active, bool) else None,
             defrost_ended=stored_time(ended) if ended else None,
             classified_since=stored_time(classified) if classified else None,

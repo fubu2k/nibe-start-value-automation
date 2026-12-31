@@ -10,7 +10,7 @@
    {"type": "tile", "name": "Draußen", "entity": "sensor.wp_outdoor", "grid_options": {"columns": 6}},
    {"type": "tile", "name": "Strom heute", "entity": "sensor.nibe_startwert_automatik_strom_heute", "grid_options": {"columns": 6}},
    {"type": "tile", "name": "Kaltstarts heute", "entity": "sensor.nibe_startwert_automatik_kaltstarts_heute", "grid_options": {"columns": 6}},
-   {"type": "tile", "name": "Abtauungen heute", "entity": "sensor.nibe_startwert_automatik_abtauungen_heute", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "Abgetaut heute", "entity": "sensor.nibe_startwert_automatik_abtauungen_heute", "grid_options": {"columns": 6}},
    {"type": "tile", "name": "Warmwasser", "entity": "sensor.bt7", "grid_options": {"columns": 6}},
    {"type": "tile", "name": "Alarm", "entity": "binary_sensor.alarm", "grid_options": {"columns": 6}}
   ]},
@@ -81,7 +81,7 @@
    {"type": "heading", "heading": "Verdichter"},
    {"type": "tile", "name": "Ist", "entity": "sensor.wp_frequency", "grid_options": {"columns": 12}},
    {"type": "tile", "name": "Soll", "entity": "sensor.wp_frequency_requested", "grid_options": {"columns": 12}},
-   {"type": "tile", "name": "Taut gerade ab (1 = ja)", "entity": "sensor.wp_defrost", "grid_options": {"columns": 12}},
+   {"type": "tile", "name": "Taut ab (1 = ja)", "entity": "sensor.wp_defrost", "grid_options": {"columns": 12}},
    {"type": "tile", "name": "Ø (24 h)", "entity": "sensor.nibe_startwert_automatik_frequenz_mittel_im_betrieb_24_h", "grid_options": {"columns": 6}},
    {"type": "tile", "name": "Max. (24 h)", "entity": "sensor.nibe_startwert_automatik_frequenz_maximum_24_h", "grid_options": {"columns": 6}},
    {"type": "tile", "name": "≤ 30 Hz heute", "entity": "sensor.nibe_startwert_automatik_anteil_bis_30_hz", "grid_options": {"columns": 6}},
@@ -99,6 +99,7 @@
    {"type": "tile", "name": "Durchfluss", "entity": "sensor.wp_flow", "grid_options": {"columns": 12}},
    {"type": "tile", "name": "Ø heute", "entity": "sensor.nibe_startwert_automatik_durchfluss_beim_heizen_heute", "grid_options": {"columns": 6}},
    {"type": "tile", "name": "Pumpe GP1", "entity": "sensor.wp_pump", "grid_options": {"columns": 6}},
+   {"type": "markdown", "grid_options": {"columns": "full"}},
    {"type": "markdown", "grid_options": {"columns": "full"}},
    {"type": "markdown", "grid_options": {"columns": "full"}}
   ]},
@@ -126,7 +127,7 @@
    {"type": "tile", "name": "Legionellen", "entity": "number.legionella", "grid_options": {"columns": 6}},
    {"type": "tile", "name": "Ladungen heute", "entity": "sensor.nibe_startwert_automatik_warmwasser_ladungen_heute", "grid_options": {"columns": 6}},
    {"type": "tile", "name": "Starts dafür heute", "entity": "sensor.nibe_startwert_automatik_starts_fur_warmwasser_heute", "grid_options": {"columns": 6}},
-   {"type": "tile", "name": "Kurz nach einem Lauf", "entity": "sensor.nibe_startwert_automatik_warmwasser_kurz_nach_einem_lauf_heute", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "Kurz nach Lauf", "entity": "sensor.nibe_startwert_automatik_warmwasser_kurz_nach_einem_lauf_heute", "grid_options": {"columns": 6}},
    {"type": "tile", "name": "Laufzeit heute", "entity": "sensor.nibe_startwert_automatik_warmwasser_laufzeit_heute", "grid_options": {"columns": 6}},
    {"type": "tile", "name": "Strom heute", "entity": "sensor.nibe_startwert_automatik_warmwasser_strom_heute", "grid_options": {"columns": 6}},
    {"type": "markdown", "grid_options": {"columns": "full"}}
@@ -135,7 +136,8 @@
    {"type": "heading", "heading": "Auswertungen"},
    {"type": "markdown", "grid_options": {"columns": 24}},
    {"type": "markdown", "grid_options": {"columns": 12}},
-   {"type": "markdown", "grid_options": {"columns": 24}},
+   {"type": "markdown", "grid_options": {"columns": 12}},
+   {"type": "markdown", "grid_options": {"columns": 12}},
    {"type": "markdown", "grid_options": {"columns": 12}},
    {"type": "markdown", "grid_options": {"columns": 12}},
    {"type": "markdown", "grid_options": {"columns": 12}},
@@ -149,9 +151,10 @@
    {"type": "tile", "name": "Alarmnummer", "entity": "sensor.alarms", "grid_options": {"columns": 12}},
    {"type": "tile", "name": "Sperrzeit Netzbetreiber", "entity": "binary_sensor.block", "grid_options": {"columns": 12}},
    {"type": "tile", "name": "Verbindung", "entity": "binary_sensor.wp_connectivity", "grid_options": {"columns": 12}},
-   {"type": "tile", "name": "Alter der Messwerte", "entity": "sensor.nibe_startwert_automatik_alter_der_messwerte", "grid_options": {"columns": 12}},
+   {"type": "tile", "name": "Alter der Messwerte", "entity": "sensor.nibe_startwert_automatik_alter_der_messwerte", "grid_options": {"columns": 6}},
    {"type": "tile", "name": "Fehler in Folge", "entity": "sensor.nibe_startwert_automatik_schreibfehler_in_folge", "grid_options": {"columns": 6}},
-   {"type": "tile", "name": "EEPROM-Schreibzugriffe", "entity": "sensor.nibe_startwert_automatik_schreibzugriffe", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "EEPROM gesamt", "entity": "sensor.nibe_startwert_automatik_schreibzugriffe", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "EEPROM in 24 h", "entity": "sensor.nibe_startwert_automatik_schreibzugriffe_in_24_stunden", "grid_options": {"columns": 6}},
    {"type": "markdown", "grid_options": {"columns": "full"}}
   ]}
  ]],
@@ -227,8 +230,9 @@
    {"type": "tile", "name": "Pause", "entity": "select.nibe_startwert_automatik_pause", "grid_options": {"columns": 12}},
    {"type": "tile", "name": "Jetzt prüfen", "entity": "button.nibe_startwert_automatik_jetzt_prufen", "grid_options": {"columns": 12}},
    {"type": "tile", "name": "Status", "entity": "sensor.nibe_startwert_automatik_status", "grid_options": {"columns": 12}},
-   {"type": "tile", "name": "Zielwert", "entity": "sensor.nibe_startwert_automatik_zielwert", "grid_options": {"columns": 12}},
-   {"type": "tile", "name": "EEPROM-Schreibzugriffe", "entity": "sensor.nibe_startwert_automatik_schreibzugriffe", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "Zielwert", "entity": "sensor.nibe_startwert_automatik_zielwert", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "EEPROM gesamt", "entity": "sensor.nibe_startwert_automatik_schreibzugriffe", "grid_options": {"columns": 6}},
+   {"type": "tile", "name": "EEPROM in 24 h", "entity": "sensor.nibe_startwert_automatik_schreibzugriffe_in_24_stunden", "grid_options": {"columns": 6}},
    {"type": "tile", "name": "Pause bis", "entity": "sensor.nibe_startwert_automatik_pause_bis", "grid_options": {"columns": 6}}
   ]},
   {"type": "grid", "column_span": 3, "cards": [
@@ -249,8 +253,7 @@
   ]},
   {"type": "grid", "column_span": 3, "cards": [
    {"type": "heading", "heading": "Wann wird geändert?"},
-   {"type": "tile", "name": "Nächste Änderung ab", "entity": "sensor.nibe_startwert_automatik_nachste_anderung_fruhestens", "grid_options": {"columns": 18}},
-   {"type": "tile", "name": "Letzte Änderung", "entity": "sensor.nibe_startwert_automatik_letzte_anderung", "grid_options": {"columns": 18}},
+   {"type": "grid", "grid_options": {"columns": "full"}},
    {"type": "tile", "name": "Sperrzeit nach Schreiben", "entity": "number.nibe_startwert_automatik_sperrzeit_nach_schreiben", "grid_options": {"columns": "full"}},
    {"type": "markdown", "grid_options": {"columns": "full"}}
   ]},

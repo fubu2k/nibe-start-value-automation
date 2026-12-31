@@ -145,7 +145,8 @@ längere Läufe schonen sie und sparen oft Strom.
 
 **Warum ändert sie so selten etwas?** Die Wärmepumpe merkt sich den Wert in \
 einem Speicher, der sich mit jedem Schreiben ein wenig abnutzt. Deshalb ändert \
-die Automatik höchstens zweimal am Tag etwas, meist viel seltener.
+die Automatik höchstens zweimal am Tag etwas, meist viel seltener. Was du selbst \
+<<in der App|am Display>> änderst, zählt dabei mit.
 
 **Was muss ich tun?** Meistens nichts. Bei 🟡 oder 🔴 steht oben, was los ist. \
 Die Wärmepumpe heizt in jedem Fall weiter, auch wenn die Automatik aus ist.
@@ -163,7 +164,8 @@ easier on it and often save electricity.
 
 **Why does it change something so rarely?** The heat pump keeps the value in a \
 memory that wears out a little with every write. That is why the automation \
-changes something at most twice a day, and usually much less often.
+changes something at most twice a day, and usually much less often. What you change \
+yourself <<in the app|on the display>> counts too.
 
 **What do I have to do?** Usually nothing. If you see 🟡 or 🔴, the text at the \
 top tells you why. The heat pump keeps heating in any case, even when the \
@@ -277,6 +279,40 @@ DEFROST_BANDS = (
 )
 
 
+HEATING_BANDS = (
+    "{%- set rows = state_attr(entity, 'heating_bands') or [] -%}\n"
+    "{% if rows -%}\n"
+    "[[**Heizwasser je Außentemperatur** (nur beim Heizen)||"
+    "**Heating water by outdoor temperature** (only while heating)]]\n\n"
+    "| [[außen °C | Vorlauf °C | Rücklauf °C | Spreizung K<<flow>>||"
+    "Outdoor °C | Supply °C | Return °C | Difference K<<flow_en>>]] |\n"
+    "|:--|--:|--:|--:|<<align>>\n"
+    "{% for row in rows -%}\n"
+    "| {{ row.from }}&nbsp;[[bis||to]]&nbsp;{{ row.to }} "
+    "| {{ show(row.supply) }} | {{ show(row['return']) }} "
+    "| {{ show(row.spread) }} <<value>>|\n"
+    "{% endfor %}\n"
+    "{%- else -%}\n"
+    "[[Noch zu wenig geheizt. Eine Zeile braucht 30 Minuten Heizbetrieb.||"
+    "Not enough heating yet. A row needs 30 minutes of heating.]]\n"
+    "{%- endif %}\n"
+)
+
+
+def _heating_bands(*, flow: bool) -> str:
+    """Return the table, with the water flow only if there is a sensor for it."""
+    parts = {
+        "<<flow>>": " | Durchfluss l/min",
+        "<<flow_en>>": " | Flow l/min",
+        "<<align>>": "--:|",
+        "<<value>>": "| {{ show(row.flow) }}{{ ' ⚠️' if row.flow_ok is false }} ",
+    }
+    text = HEATING_BANDS
+    for mark, part in parts.items():
+        text = text.replace(mark, part if flow else "")
+    return text
+
+
 CHANGES = (
     "{%- set rows = (state_attr(entity, 'changes') or [])[:30] -%}\n"
     "{% if rows -%}\n"
@@ -350,6 +386,12 @@ im Schnitt {{ n(above) }} Grad wärmer als nötig. So lange dauert es, bis die \
 Minuspunkte wieder auf null sind. Bei Kälte laufen alle drei Werte länger.
 {% endif %}
 
+**Was macht der Heizstab?** Sein Startpunkt wandert mit dem Startwert mit, denn die \
+Wärmepumpe zählt ihn von dort aus. Bei dir springt er {{ diff }} GM tiefer an: mild \
+bei {{ n(warm - diff) }}, Übergang bei {{ n(mild - diff) }}, kalt bei \
+{{ n(cold - diff) }}. \
+Könnte er durch einen neuen Startwert sofort anspringen, wartet die Automatik.
+
 **Was ist der Startwert?** Die Wärmepumpe rechnet aus, wie warm das Heizwasser \
 sein soll. Ist es kälter, zählt sie jede Minute Minuspunkte, die Gradminuten. Ist \
 es wärmer, geht es wieder Richtung null. Beim Startwert springt der Verdichter \
@@ -383,6 +425,12 @@ last 7 days and only for heating, without hot water. While heating, the water is
 the minus points are back at zero. In cold weather, all three values run longer.
 {% endif %}
 
+**What about the additional heat?** Its start point moves along with the start value, \
+because the heat pump counts it from there. Yours starts {{ diff }} DM further down: \
+mild at {{ n(warm - diff) }}, transition at {{ n(mild - diff) }}, cold at \
+{{ n(cold - diff) }}. If a new start value could turn it on right away, the automation \
+waits.
+
 **What is the start value?** The heat pump works out how warm the heating water \
 should be. If the water is colder, it counts minus points every minute, the \
 degree minutes. If it is warmer, the count goes back toward zero. At the start \
@@ -403,7 +451,11 @@ Example {{ n(high) }} °C: it goes from mild to transition only at \
 automation sets the new value within the next hours.]]"""
 
 
-def _zones_note(own: Callable[[Platform, str], str | None], settings: Settings) -> str:
+def _zones_note(
+    own: Callable[[Platform, str], str | None],
+    settings: Settings,
+    add_heat_diff: float,
+) -> str:
     """Explain the zones with the current position of the sliders."""
     values = {
         "warm": (CONF_STAGE_WARM, settings.stages[0]),
@@ -421,6 +473,7 @@ def _zones_note(own: Callable[[Platform, str], str | None], settings: Settings) 
         f"!= '°F' else {now} -%}}"
         for name, (key, now) in values.items()
     ]
+    lines.append(f"{{%- set diff = {add_heat_diff:.0f} -%}}")
     target = own(Platform.SENSOR, "target")
     lines.append(f"{{%- set above = state_attr('{target}', 'supply_above_target') -%}}")
     return "\n".join(lines) + ZONES_NOTE
@@ -473,8 +526,9 @@ selten. Ist der Baustein verbraucht, muss meist die Steuerplatine getauscht \
 werden.
 
 **Was macht die Sperrzeit?** Nach jedem Schreiben wartet die Automatik \
-mindestens so lange, bevor sie wieder schreiben darf. So sind es nie mehr als \
-zwei Änderungen in 24 Stunden, meist viel weniger.||\
+mindestens so lange, bevor sie wieder schreiben darf. Dazu gilt: nie mehr als zwei \
+Schreibvorgänge in 24 Stunden. Änderungen <<in der App oder |>>am Display \
+zählen mit. Nach zwei davon wartet die Automatik, bis der erste 24 Stunden her ist.||\
 **When does the automation change something?** Every minute it compares whether \
 another start value fits the weather better. If that stays the same for {settle} \
 hours, it sets the new value. While hot water is being made or a defrost is \
@@ -488,8 +542,10 @@ limit. As a precaution, the automation changes the value only rarely. If the chi
 is worn out, the control board usually has to be replaced.
 
 **What does the lock do?** After every write, the automation waits at least this \
-long before it may write again. So there are never more than two changes within 24 \
-hours, and usually far fewer.]]"""
+long before it may write again. On top of that, there are never more than two writes \
+within 24 hours. Changes <<in the app or |>>on the display \
+count too. After two of them, the automation waits \
+until the first one is 24 hours old.]]"""
 
 
 # (header, alignment, template) of the table columns

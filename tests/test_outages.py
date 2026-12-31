@@ -12,12 +12,13 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
 from custom_components.nibe_gm import monitor as monitor_module
+from custom_components.nibe_gm.history import StartKind
 from custom_components.nibe_gm.monitor import HOT_WATER, UNKNOWN_LENGTH, Monitor
 from custom_components.nibe_gm.sensor import MONITORING_SENSORS, SENSORS
 from custom_components.nibe_gm.zones import Bucket
 
 from .conftest import ENTITIES, HeatPump
-from .test_control import setup, value
+from .test_control import press, setup, switch, value
 
 T0 = datetime(2026, 12, 1, 8, tzinfo=UTC)
 
@@ -251,3 +252,76 @@ async def test_entities_of_removed_sources_are_removed(
     await setup(hass, entry)
     assert not affected & keys()
     assert "status" in keys()
+
+
+async def test_a_restart_during_a_long_outage_is_no_new_outage(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """The overview must not say "all good" again after every restart."""
+    await setup(hass, entry)
+    await switch(hass, entry, "turn_on")
+    pump.set("connectivity", "off")
+    await minutes(hass, freezer, 60)
+    assert value(hass, entry, "summary") == "problem"
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    freezer.tick(timedelta(days=3))
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert value(hass, entry, "summary") == "problem"
+    # The overview helps with the values of the own zones.
+    text = entry.runtime_data.data.summary_text
+    assert "Seit 3 Tagen" in text
+    assert "-150 unter -3 °C" in text
+
+    await press(hass, entry)
+    assert value(hass, entry, "last_result") == "offline"
+    assert pump.writes == []
+
+    # With the automation off, the help is needed just as much.
+    await switch(hass, entry, "turn_off")
+    assert value(hass, entry, "summary") == "problem"
+    assert "Seit 3 Tagen" in entry.runtime_data.data.summary_text
+
+
+async def test_the_averages_leave_out_an_outage_the_recorder_forgot(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """After weeks without readings, "0 cold starts per day" would be made up."""
+    await setup(hass, entry)
+    pump.set("connectivity", "off")
+    await minutes(hass, freezer, 60)
+    tracker = entry.runtime_data._tracker
+    now = datetime.now(UTC)
+    tracker.classified_since = now - timedelta(days=30)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+    # Home Assistant restarts after 12 days, the readings from before are gone.
+    freezer.tick(timedelta(days=12))
+    pump.set("connectivity", "on")
+    pump.poll()
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    await minutes(hass, freezer, 5)
+    coordinator = entry.runtime_data
+    assert len(coordinator._outages) == 1
+    now = datetime.now(UTC)
+    unseen = coordinator._unseen_time(now)
+    assert timedelta(days=12) <= unseen <= timedelta(days=12, hours=2)
+
+    # One cold start in the two days that somebody saw
+    coordinator._tracker.starts = [(now - timedelta(days=13), 1, StartKind.COLD)]
+    rate = coordinator._tracker.per_day(now, StartKind.COLD, unseen=unseen)
+    assert rate == 0.5
+
+    # Another restart keeps the outage.
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert len(entry.runtime_data._outages) == 1

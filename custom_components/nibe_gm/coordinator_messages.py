@@ -29,6 +29,7 @@ from .const import (
     CONF_HOT_WATER_CHARGING,
     CONF_HOT_WATER_TOP,
     CONF_NOTIFY_ACTIONS,
+    CONF_NUMBER_OF_STARTS,
     CONF_OUTDOOR,
     CONF_PRIORITY,
     CONF_START_VALUE,
@@ -37,11 +38,16 @@ from .const import (
     DOMAIN,
     MILD_DEFROST_FROM,
     STALE_AFTER,
+    STARTS_WINDOW,
+    UNSEEN_MIN,
 )
 from .coordinator_cooling import CoolingCoordinator
-from .history import stored_time
+from .history import StartKind, restore_items, stored_time
 from .ratings import (
+    DAYS_PER_YEAR,
     MARGIN_PROBLEM,
+    STARTS_GOOD,
+    STARTS_PER_YEAR,
     mild_defrosts_hint,
     mild_defrosts_unusual,
 )
@@ -73,6 +79,8 @@ ALERT_DELAYS: dict[str, timedelta] = {
     "add_heat_margin": timedelta(minutes=10),
     "hot_water_cold": timedelta(hours=2),
     "dew_point": timedelta(minutes=10),
+    # The average covers 14 days, so there is no hurry.
+    "many_starts": timedelta(hours=6),
 }
 
 
@@ -93,6 +101,14 @@ class MessagesCoordinator(CoolingCoordinator):
 
     # Since when the heat pump has not delivered anything, also across a restart
     _gone_since: datetime | None = None
+
+    def _note_outage(self, until: datetime) -> None:
+        """Remember a long outage that is over."""
+        since, self._gone_since = self._gone_since, None
+        if since is not None and until - since >= UNSEEN_MIN:
+            self._outages = (*self._outages, (since, until))
+        oldest = until - STARTS_WINDOW
+        self._outages = tuple(item for item in self._outages if item[1] >= oldest)
 
     async def _async_setup_notifications(self) -> None:
         """Prepare the notifications. Errors here never stop the control."""
@@ -129,20 +145,37 @@ class MessagesCoordinator(CoolingCoordinator):
         make it a new outage.
         """
         age = self._data_age(now)
-        connectivity = self._state(CONF_CONNECTIVITY)
-        if self._is_on(CONF_CONNECTIVITY) and age <= STALE_AFTER:
-            self._gone_since = None
+        connected, since = self._connection()
+        if connected and age <= STALE_AFTER:
+            self._note_outage(now - age)
             return age
         if self._gone_since is not None and self._gone_since <= now:
             return now - self._gone_since
-        if connectivity is not None and connectivity.state == STATE_OFF:
-            self._gone_since = min(now - age, connectivity.last_changed)
+        if connected is False and since is not None:
+            self._gone_since = min(now - age, since)
         elif age > STALE_AFTER:
             self._gone_since = now - age
         else:
             # Only the sensor for the connection says nothing. The readings go on.
             return age
         return now - self._gone_since
+
+    def _cold_starts_per_day(self, now: datetime) -> float | None:
+        """Return the average of the last 14 days, None without the counter."""
+        if CONF_NUMBER_OF_STARTS not in self.entities:
+            return None
+        return self._tracker.per_day(now, StartKind.COLD, unseen=self._unseen_time(now))
+
+    @staticmethod
+    def _many_starts(per_day: float | None) -> bool | None:
+        """Return whether there are too many starts.
+
+        Between our own target and the value of the field test, a message that was
+        sent stays sent. Otherwise it would come again and again around the limit.
+        """
+        if per_day is None or STARTS_GOOD < per_day <= STARTS_PER_YEAR / DAYS_PER_YEAR:
+            return None
+        return per_day > STARTS_GOOD
 
     def _alert_conditions(
         self, now: datetime
@@ -182,12 +215,31 @@ class MessagesCoordinator(CoolingCoordinator):
             and (charging is None or charging >= self.legionella_temp - LEGIONELLA_BAND)
         )
         top = self.number(CONF_HOT_WATER_TOP)
-        connectivity = self._state(CONF_CONNECTIVITY)
-        offline = connectivity is not None and connectivity.state == STATE_OFF
+        offline = self._connection()[0] is False and CONF_CONNECTIVITY in self.entities
         code = self._alarm_code()
         dew, margin = self._dew_point(self.number(CONF_SUPPLY))
         cooling = self._cooling_tick is not None and self._cooling_tick.active
+        starts = self._cold_starts_per_day(now)
+        limit = self.texts.thousands(STARTS_PER_YEAR)
         return {
+            "many_starts": (
+                self._many_starts(starts),
+                self.texts("⚠️ Nibe: viele Kaltstarts", "⚠️ Nibe: many cold starts"),
+                self.texts(
+                    f"Im Schnitt der letzten 14 Tage startet der Verdichter "
+                    f"{self.texts.number(starts)} Mal am Tag aus dem Stillstand. Aufs "
+                    f"Jahr gerechnet sind das mehr als {limit}. So viele hatte im "
+                    "Feldtest des Fraunhofer ISE nur eine von zehn Anlagen. Ein "
+                    "tieferer Startwert senkt die Zahl. Prüfe auch, ob alle Heizkreise "
+                    "offen sind.",
+                    f"On average over the last 14 days, the compressor starts "
+                    f"{self.texts.number(starts)} times a day from standstill. Over a "
+                    f"year, that is more than {limit}. Only one in ten systems in the "
+                    "Fraunhofer ISE field test had that many. A lower start value "
+                    "brings the number down. Also check that all heating circuits are "
+                    "open.",
+                ),
+            ),
             "dew_point": (
                 # Only while the heat pump cools. A cold floor in winter is no
                 # risk, the air is dry then.
@@ -222,9 +274,11 @@ class MessagesCoordinator(CoolingCoordinator):
                     else ""
                 )
                 + self.texts(
-                    ". Details in der myUplink-App. Die GM-Automatik schreibt "
+                    ". Details <<in der myUplink-App|am Display>>. Die GM-Automatik "
+                    "schreibt "
                     "solange nichts.",
-                    ". You find details in the myUplink app. Until it is "
+                    ". You find details <<in the myUplink app|on the display>>. "
+                    "Until it is "
                     "solved, the automation writes nothing.",
                 ),
             ),
@@ -238,17 +292,18 @@ class MessagesCoordinator(CoolingCoordinator):
                 )
                 + (
                     self.texts(
-                        "myUplink meldet sie als offline. ",
-                        "myUplink reports it as offline. ",
+                        "<<myUplink meldet sie als offline|Sie ist offline>>. ",
+                        "<<myUplink reports it as offline|It is offline>>. ",
                     )
                     if offline
                     else ""
                 )
                 + self.texts(
-                    "Die GM-Automatik schreibt solange nichts. Prüfe myUplink und "
-                    "das Internet.",
+                    "Die GM-Automatik schreibt solange nichts. Prüfe "
+                    "<<myUplink und das Internet|Verbindung und Netzwerk>>.",
                     "Until this is over, the automation writes nothing. "
-                    "Check myUplink and your internet.",
+                    "Check <<myUplink and your internet|the connection and your "
+                    "network>>.",
                 ),
             ),
             "add_heat": (
@@ -317,12 +372,12 @@ class MessagesCoordinator(CoolingCoordinator):
                         "°C, seit über 2 "
                         "Stunden "
                         f"unter {self.settings.hot_water_min:.0f} °C. Prüfe die "
-                        "Warmwasser-Einstellungen in der myUplink-App.",
+                        "Warmwasser-Einstellungen <<in der myUplink-App|am Display>>.",
                         f"The top of the tank (BT7) is only "
                         f"{self.texts.number(top)} °C, below "
                         f"{self.settings.hot_water_min:.0f} °C "
-                        "for more than 2 hours. Check the hot water settings in "
-                        "the myUplink app.",
+                        "for more than 2 hours. Check the hot water settings "
+                        "<<in the myUplink app|on the display>>.",
                     )
                 ),
             ),
@@ -335,6 +390,11 @@ class MessagesCoordinator(CoolingCoordinator):
         Without a reading, everything stays as it is: no all-clear, and the wait
         does not start again after a short gap.
         """
+        # The overview needs to know this too, also without messages.
+        gone = self._gone_since
+        self._gone_for(now)
+        if gone != self._gone_since:
+            self._save_later()
         if self._script is None:
             return
         before = (dict(self._alert_since), set(self._alerts_sent))
@@ -381,6 +441,9 @@ class MessagesCoordinator(CoolingCoordinator):
             },
             "sent": sorted(self._alerts_sent),
             "gone": self._gone_since.isoformat() if self._gone_since else None,
+            "outages": [
+                [since.isoformat(), until.isoformat()] for since, until in self._outages
+            ],
         }
 
     def _restore_alerts(self, data: Any) -> None:
@@ -402,6 +465,14 @@ class MessagesCoordinator(CoolingCoordinator):
         except KeyError, TypeError, ValueError:
             # Not offline, or stored before version 1.22.3
             self._gone_since = None
+        outages = data.get("outages")
+        self._outages = tuple(
+            restore_items(
+                "outages",
+                outages if isinstance(outages, list) else (),
+                lambda item: (stored_time(item[0]), stored_time(item[1])),
+            )
+        )
         since = data.get("since")
         for name, moment in since.items() if isinstance(since, dict) else ():
             if name in self._alerts_sent or name == "defrost":

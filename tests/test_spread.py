@@ -26,6 +26,7 @@ from homeassistant.util import dt as dt_util
 
 from custom_components.nibe_gm.const import DOMAIN
 from custom_components.nibe_gm.monitor import Day, Monitor
+from custom_components.nibe_gm.ratings import Values, checks
 
 from .conftest import HeatPump
 from .test_control import entity_id, setup
@@ -307,3 +308,63 @@ async def test_long_term_statistics_go_on(
     assert not [
         issue for domain, issue in ir.async_get(hass).issues if domain == "sensor"
     ]
+
+
+def test_heating_water_by_outdoor_temperature() -> None:
+    """Supply, return, spread and flow per band, only once they have settled."""
+    monitor = Monitor()
+    start = datetime(2026, 12, 1, 8, tzinfo=UTC)
+    readings: dict[str, float | None] = {
+        "outdoor_raw": 1.0,
+        "priority": 30,
+        "frequency": 40,
+        "defrost": 0,
+        "supply_actual": 30.0,
+        "return_line": 25.5,
+        "flow": 6.0,
+    }
+    for minute in range(121):
+        if minute == 100:
+            # The last minutes in another band are too short for a row.
+            readings["outdoor_raw"] = 4.0
+        now = start + timedelta(minutes=minute)
+        monitor.tick(now, now, readings, 55.0)
+    row = {"from": 0, "to": 3, "supply": 30.0, "return": 25.5, "spread": 4.5}
+    assert monitor.heating_rows(7.2) == [
+        # The first 15 minutes after the start do not count.
+        {**row, "hours": 1.4, "flow": 6.0, "flow_ok": False}
+    ]
+    assert monitor.heating_rows(5.0)[0]["flow_ok"] is True
+    again = Monitor.from_dict(monitor.as_dict())
+    assert again.heating_bands == monitor.heating_bands
+    assert not again.bands_missing
+
+
+def test_heating_bands_of_older_data() -> None:
+    """Data from before version 1.30 is filled later, and says so until then."""
+    stored = Monitor().as_dict()
+    del stored["heating_bands"]
+    monitor = Monitor.from_dict(stored)
+    assert monitor.bands_missing
+    assert "heating_bands" not in monitor.as_dict()
+    broken = {**Monitor().as_dict(), "heating_bands": [["2026-12", 0, 1.0], "x"]}
+    assert Monitor.from_dict(broken).heating_bands == {}
+
+
+def test_flow_during_a_defrost() -> None:
+    """The heat pump needs more water then, so it has its own rating."""
+    monitor = Monitor()
+    start = datetime(2026, 12, 1, 8, tzinfo=UTC)
+    for minute in range(21):
+        now = start + timedelta(minutes=minute)
+        readings: dict[str, float | None] = {"defrost": 1, "flow": 10.0}
+        monitor.tick(now, now, readings, 55.0)
+    flow, minutes = monitor.defrost_flow(start.date())
+    assert (flow, minutes) == (10.0, 20.0)
+
+    def rated(minutes: float) -> list[tuple[str, str]]:
+        rows = checks(Values(defrost_flow=10.0, defrost_flow_minutes=minutes))
+        return [(row.as_dict()["icon"], row.guide) for row in rows]
+
+    assert rated(minutes) == [("⚠️", "mind. 11,4 l/min")]
+    assert rated(5.0) == [("ℹ️", "erst ab 15 min Messzeit")]

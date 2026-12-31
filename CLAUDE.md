@@ -17,11 +17,12 @@ and the code disagree, find out which one is right and fix the other in the same
 
 ## 1. Project
 
-Home Assistant custom integration `nibe_gm` for NIBE heat pumps with myUplink. It adapts the start value to the
-outdoor temperature in three stages and brings its own dashboard, statistics and alerts. It is installed through the
+Home Assistant custom integration `nibe_gm` for NIBE heat pumps with myUplink. A local connection through the
+Home Assistant integration `nibe_heatpump` works as well, but must never bring a disadvantage for myUplink. It adapts
+the start value to the outdoor temperature in three stages and brings its own dashboard, statistics and alerts. It is installed through the
 Home Assistant Marketplace (HACS before 2026.11).
 
-- Python 3.14, Home Assistant 2026.12 or newer (`hacs.json`). `except A, B:` without parentheses is valid here.
+- Python 3.14, Home Assistant 2026.12.2 or newer (`hacs.json`). `except A, B:` without parentheses is valid here.
 - Validation uses `probatio` (`import probatio as vol`), which replaced voluptuous in Home Assistant. Do not import
   `voluptuous` or `httpx` directly.
 - No runtime dependencies and no connections of its own. It reads states and calls `number.set_value` of myUplink.
@@ -61,15 +62,17 @@ Home Assistant Marketplace (HACS before 2026.11).
 A change to one of these points needs a test that fails without it, and a sentence in the pull request.
 
 - **Writes:** at most one write per check. Never write a value that is already set. The lock time (at least 12
-  hours) is saved **before** the write, so that a crash cannot cause a second one. Every write is counted. A new
-  target has to stay the same for at least 6 hours, except with *Check now*. Shorter times mean more writes.
-- **Never write** during hot water, during a defrost, while the compressor starts, while an alarm is active, while
+  hours) is saved **before** the write, so that a crash cannot cause a second one. Every write is counted. **Never
+  more than two writes within 24 hours, changes from outside included.** A new target
+  has to stay the same for at least 6 hours, except with *Check now*. Shorter times mean more writes.
+- **Never write** during hot water, during a defrost, while the compressor starts or within 30 minutes after it stopped,
+  if the additional heat could start because of the new value, while an alarm is active, while
   the grid operator blocks, when the heat pump is offline, when readings are missing, old or implausible, or above
   the heating stop.
 - At most **one stage** per change, and only values that the number entity allows. Exception: a current value that is
   not one of the stages goes straight to the matching one.
 - After writing, wait for the confirmation. After repeated errors, the automation turns itself off and reports it.
-- **Never** write the running degree minutes.
+- **Never** write the running degree minutes, and never a start value closer to zero than -60.
 - *Check now* goes through all checks. There is no way around them, also not for tests or debugging.
 - After the setup, the automation is **off**. The user turns it on.
 - Only one automation may write the start value. The warning about a second one under *Repairs* stays.
@@ -90,6 +93,8 @@ Code and data:
 - In Python: `t("Deutsch", "English")`. In templates: `[[Deutsch||English]]`. Forms and entity names: both files in
   `translations/`, with the same keys. German uses "du", "GM" and a decimal comma, English "DM" and a point.
 - Short sentences, everyday words, no marketing. Explain a technical term where it appears for the first time.
+- With a local connection, no text mentions myUplink. Write both versions as `<<with myUplink|with a local connection>>`
+  inside `t(...)`. A test checks this.
 - Every warning says what is wrong **and** what to do.
 - Every guide value names its source. If there is none, say "our own target" and make it adjustable. Never invent a
   number from the manufacturer. Exception: an own value may stay fixed if it only affects the display or a push message

@@ -7,6 +7,11 @@ from typing import Final
 
 DOMAIN: Final = "nibe_gm"
 MYUPLINK_DOMAIN: Final = "myuplink"
+# The official integration for a local connection (Modbus TCP, NibeGW, MODBUS 40)
+MODBUS_DOMAIN: Final = "nibe_heatpump"
+# How Home Assistant names the two integrations
+MYUPLINK_NAME: Final = "myUplink"
+MODBUS_NAME: Final = "Nibe Heat Pump"
 
 # --- Source entities (stored in entry.data) ---------------------------------
 CONF_START_VALUE: Final = "start_value"
@@ -76,6 +81,97 @@ PARAMETER_IDS: Final[dict[str, str]] = {
 # Parameters with the running degree minutes. They must never be written.
 DEGREE_MINUTES_IDS: Final = ("40940", "40941")
 
+# Registers of the start value in "nibe_heatpump": F series, VVM and SMO, and the
+# S series. Every other register is refused, for example 40160, the start of the
+# additional heat, whose range is below zero as well.
+MODBUS_START_VALUES: Final = ("47206", "40098")
+# Registers in "nibe_heatpump" as (address, name). The S series uses the numbers of
+# the F series for other things: 40012 is the return there and the degree minutes
+# here. So the name has to fit as well. The first one that is found counts.
+MODBUS_REGISTERS: Final[dict[str, tuple[tuple[str, str], ...]]] = {
+    CONF_START_VALUE: (("47206", "DM start heating"), ("40098", "DM start heating")),
+    CONF_HEATING_STOP: (
+        ("47375", "Stop Temperature Heating"),
+        ("40185", "Auto mode, stop temperature for heating"),
+    ),
+    CONF_OUTDOOR: (
+        ("40004", "BT1 Outdoor Temperature"),
+        ("30002", "Current outdoor temperature (BT1)"),
+    ),
+    CONF_NIBE_AVG: (
+        ("40067", "BT1 Average"),
+        ("30038", "Average temperature (BT1)"),
+    ),
+    CONF_PRIORITY: (("43086", "Prio"), ("31029", "Priority")),
+    CONF_COMPRESSOR_STATUS: (
+        ("43427", "Compressor State EP14"),
+        ("44457", "EB101-EP14 Compressor State"),
+        ("31693", "Compressor status (EB100-EP14)"),
+        ("31485", "Compressor status (EB101)"),
+    ),
+    CONF_DEFROST: (
+        ("44703", "EB101-EP14 Defrosting Outdoor Unit"),
+        ("40932", "Kind of defrost"),
+        ("31806", "Defrosting (EB101)"),
+    ),
+    CONF_SUPPLY: (("40008", "BT2 Supply temp S1"), ("30006", "Supply line (BT2)")),
+    CONF_SUPPLY_CALC: (
+        ("43009", "Calc. Supply S1"),
+        ("31018", "Calculated supply climate system 1"),
+    ),
+    CONF_DEGREE_MINUTES: (
+        ("40940", "Degree Minutes (32 bit)"),
+        ("40012", "Degree minutes (32 bit)"),
+    ),
+    CONF_FREQUENCY: (
+        ("44701", "EB101-EP14 Actual Cpr Frequency Outdoor Unit"),
+        ("43136", "Compressor Frequency, Actual"),
+        ("31047", "Compressor frequency, current"),
+    ),
+    CONF_NUMBER_OF_STARTS: (
+        ("43416", "Compressor starts EB100-EP14"),
+        ("44069", "EB101-EP14 Compressor starts"),
+        ("31490", "Compressor, number of starts (EB101-EP14)"),
+        ("31535", "Compressor, number of starts (EB100-EP14)"),
+    ),
+    CONF_FLOW: (("40072", "BF1 EP14 Flow"), ("30041", "Flow sensor (BF1)")),
+    CONF_RETURN: (
+        ("40012", "EB100-EP14-BT3 Return temp"),
+        ("30008", "Return line (BT3)"),
+    ),
+}
+# The library allows writing the degree minutes, so "nibe_heatpump" makes them a
+# number. They are only read here, and refused as the start value.
+MODBUS_NUMBERS: Final = (CONF_DEGREE_MINUTES,)
+# "nibe_heatpump" shows some registers as words. These are the numbers behind them.
+# A word that is not listed counts as a missing reading, so nothing is written.
+READING_WORDS: Final[dict[str, dict[str, float]]] = {
+    CONF_PRIORITY: {
+        "off": 10.0,
+        "hot water": 20.0,
+        "heat": 30.0,
+        "pool": 40.0,
+        "pool 2": 41.0,
+        "transfer": 50.0,
+        "cooling": 60.0,
+    },
+    CONF_COMPRESSOR_STATUS: {
+        "stopped": 20.0,
+        "starting": 40.0,
+        "running": 60.0,
+        "stopping": 100.0,
+    },
+    CONF_DEFROST: {
+        "no": 0.0,
+        "off": 0.0,
+        "active": 1.0,
+        "passive": 2.0,
+        "no defrost": 0.0,
+        "active defrost": 1.0,
+        "passive defrost": 2.0,
+    },
+}
+
 CONF_INITIAL_WRITES: Final = "initial_writes"
 
 # --- Settings (stored in entry.options) -------------------------------------
@@ -102,6 +198,7 @@ CONF_SHOW_DASHBOARD: Final = "show_dashboard"
 CONF_RUNTIME_MIN: Final = "runtime_min"
 CONF_RUNTIME_GOOD: Final = "runtime_good"
 CONF_FLOW_MIN: Final = "flow_min"
+CONF_DEFROST_FLOW_MIN: Final = "defrost_flow_min"
 CONF_HIGH_OUTPUT_FROM: Final = "high_output_from"
 CONF_MILD_DEFROST_LIMIT: Final = "mild_defrost_limit"
 CONF_ADD_HEAT_DIFF: Final = "add_heat_diff"
@@ -123,18 +220,33 @@ ALERTS: Final = (
     "hot_water_cold",
     "defrost",
     "dew_point",
+    "many_starts",
 )
-# Added in 1.17. Off for setups that have no saved choice of messages.
-ALERTS_OFF_BY_DEFAULT: Final = frozenset({"dew_point"})
+# Added in 1.17 and 1.30. Off for setups that have no saved choice of messages.
+ALERTS_OFF_BY_DEFAULT: Final = frozenset({"dew_point", "many_starts"})
 
 # (minimum, maximum, step), shared by the forms and the sliders
 STAGE_STEP: Final = 10
-STAGE_RANGE: Final = (-600, -30, STAGE_STEP)
+# Never closer to zero than the factory setting of NIBE (-60). It would only lead to
+# more starts, and every start wears the compressor.
+START_VALUE_MAX: Final = -60
+STAGE_RANGE: Final = (-600, START_VALUE_MAX, STAGE_STEP)
 T_HIGH_RANGE: Final = (-10.0, 20.0, 0.5)
 T_LOW_RANGE: Final = (-15.0, 15.0, 0.5)
 HYSTERESIS_RANGE: Final = (0.25, 3.0, 0.25)
-# At least 12 hours between two writes, so never more than two within 24 hours.
+# At least 12 hours between two own writes.
 LOCK_RANGE: Final = (12, 24, 1)
+# Never more writes than this within 24 hours. Changes from outside count as well,
+# because they wear out the memory just the same.
+WRITES_PER_DAY: Final = 2
+WRITES_WINDOW: Final = timedelta(hours=24)
+# After a stop, NIBE keeps the compressor off for a while (user manual VVM 500: wait
+# at least 30 minutes). Until then, the start value stays as it is.
+START_LOCK: Final = timedelta(minutes=30)
+# With a start value closer to zero, the additional heat starts earlier too. Nothing
+# is written if the degree minutes are closer than this to the new point (our own
+# value, the same as for the warning).
+ADD_HEAT_RESERVE: Final = 100
 # A new target has to stay the same for this long. Shorter times would lead to more
 # writes than the two fixed checks a day of version 1.
 SETTLE_RANGE: Final = (6, 24, 1)
@@ -213,8 +325,8 @@ CONF_COOLING_HOURS: Final = "cooling_hours"
 CONF_COOLING_CURVE: Final = "cooling_curve"
 CONF_COOLING_OFFSET: Final = "cooling_offset"
 CONF_COOLING_SWITCH_TIME: Final = "cooling_switch_time"
-# Sources that are selected and shown in the diagnostics, but not evaluated yet
-COOLING_UNUSED: Final = (
+# Sources that are only shown. They may be a text, for example the name of a curve.
+COOLING_SHOWN: Final = (
     CONF_COOLING_CURVE,
     CONF_COOLING_OFFSET,
     CONF_COOLING_SWITCH_TIME,
@@ -308,6 +420,8 @@ CONF_USE_FORECAST: Final = "use_forecast"
 DEFAULT_HIGH_OUTPUT_FROM: Final = 50.0
 # Minimum flow while heating of the F2040-8: 0.12 l/s (NIBE, IHB 231846-8)
 DEFAULT_FLOW_MIN: Final = 7.2
+# Minimum flow during a defrost of the F2040-8: 0.19 l/s (NIBE installer manual F2040)
+DEFAULT_DEFROST_FLOW_MIN: Final = 11.4
 # Defrosts in mild weather. The outdoor unit is colder than the air, so in damp
 # weather frost can form well above 0 °C. All of these are our own values.
 MILD_DEFROST_FROM: Final = 7.0
@@ -338,6 +452,7 @@ DEFAULT_OPTIONS: Final[dict[str, object]] = {
     CONF_RUNTIME_MIN: 45,
     CONF_RUNTIME_GOOD: 60,
     CONF_FLOW_MIN: DEFAULT_FLOW_MIN,
+    CONF_DEFROST_FLOW_MIN: DEFAULT_DEFROST_FLOW_MIN,
     CONF_HIGH_OUTPUT_FROM: DEFAULT_HIGH_OUTPUT_FROM,
     CONF_MILD_DEFROST_LIMIT: DEFAULT_MILD_DEFROST_LIMIT,
     CONF_ADD_HEAT_DIFF: 700,
@@ -512,6 +627,8 @@ FOREIGN_MAX: Final = 2
 # myUplink is often gone for a minute or two. The traffic light only turns red
 # after this time, but nothing is written from the first second on (our own value).
 SHORT_OUTAGE: Final = timedelta(minutes=10)
+# From then on, the overview says how to help yourself (our own value).
+LONG_OUTAGE: Final = timedelta(days=1)
 # Readings older than this mean that myUplink left out several reports. For a while
 # after that, no defrost is concluded from the start counter (our own values).
 GAP_AFTER: Final = timedelta(minutes=5)

@@ -13,6 +13,8 @@ This page is for everyone who wants to know exactly how it works. For a simple s
 - [Evaluation per start value](#evaluation-per-start-value)
 - [Cooling](#cooling-optional): [figures](#figures-for-cooling), [hints](#hints-for-cooling), [recommended schedule](#recommended-cooling-schedule) and [dashboard](#cooling-on-the-dashboard)
 - [Monitoring and push messages](#monitoring)
+- [If myUplink is gone for a long time](#if-myuplink-is-gone-for-a-long-time)
+- [Local connection (Modbus or NibeGW)](#local-connection-modbus-or-nibegw)
 - [Switch from the old automation or blueprint](#switch-from-the-old-automation-or-blueprint)
 - [Language](#language) and [your own version of the dashboard](#your-own-version-of-the-dashboard)
 - [Network and security](#network-and-security)
@@ -198,13 +200,15 @@ On the dashboard you set the three start values, the two thresholds and the buff
 Every minute, the automation compares whether another start value fits the weather better. Two waiting times keep the number of writes low:
 
 1. **Wait before a change (6 hours):** the same new value has to fit for this long. If the weather only crosses a threshold for a few hours, nothing happens. If the target changes, the wait starts again. The same applies if there are no readings for more than an hour. You can make it longer under *Configure → Times and safety*.
-2. **Lock after writing (12 hours):** at least this much time passes between two writes. So there are never more than two within 24 hours. You set it in the Settings view under *When does it change?* or in the form, up to 24 hours. A shorter time is not possible.
+2. **Lock after writing (12 hours):** at least this much time passes between two writes. You set it in the Settings view under *When does it change?* or in the form, up to 24 hours. A shorter time is not possible.
 
 When both are over, the value is written at the first moment when every safety check allows it. During hot water or a defrost, the write simply waits. *Next change at the earliest* shows the time. It is empty while nothing has to change.
 
 *Check now* skips the first wait, but not the lock and not the safety checks.
 
 **Why does it change the value so rarely?** The heat pump stores the start value permanently in a memory chip (EEPROM). Such chips wear out a little with every write. NIBE does not publish a limit. As a precaution, the automation changes the value only rarely. If the chip is worn out, the control board usually has to be replaced.
+
+**Two writes in 24 hours:** this limit applies on top of the lock, and it counts everybody. If you change the start value in the app, one of the two is used up. After two, the automation waits until the first one is 24 hours old. The sensor *Writes in 24 hours* shows the number. A change is counted when the integration sees it.
 
 **Why 6 hours?** This is our own value. We compared it with the two fixed checks a day of older versions, using the outdoor temperatures of 186 heating days on the reference system: 44 writes instead of 52, with the same fit to the weather. Without the wait, there would have been 74. That is why less than 6 hours is not possible.
 
@@ -298,6 +302,7 @@ If you remove a source, the sensors that need it are removed with the next start
 - A good start value uses **less electricity**, keeps or improves the **performance factor**, keeps the **room temperature** and leaves the **additional heat at zero**. Fewer starts alone are not enough.
 - The performance factor is rough. The electricity includes fans and controls, and the heat output is an estimate by the heat pump. It is still good enough to compare start values with each other.
 - The electricity also includes hot water. In the fair comparison this evens out over several days.
+- **Heating water by outdoor temperature** shows supply, return, their difference and the water flow for every 3 degrees outdoors. Only heating counts, and not the first 15 minutes after a start, a defrost or hot water. A row needs 30 minutes of heating. ⚠️ means that less water flowed than your minimum. A small difference in mild weather is normal. After the update to 1.30.0, the last 10 days are filled in from the recorder.
 - **Electricity per month** comes from the long-term statistics of Home Assistant for your meter in kWh. It also covers the time before the integration was set up and includes everything the meter counts: heating, hot water, standstill and cooling. "Days" says how many days of the month the statistics know. It is read again once an hour. Without a meter in kWh, the table is left out.
 - In *Performance factor per month*, "total" also counts the electricity at standstill. That is why it can be lower than the values for heating and for hot water.
 
@@ -332,7 +337,7 @@ The 0.5 K, 3 minutes, 24 hours and 72 hours are our own values.
 
 **View:** the selection *View* has *Auto*, *Heating* and *Cooling*. *Cooling view active* is on if the view is *Cooling*, or if it is *Auto* and the cooling season is on. The dashboard uses this one entity to switch ([more](#cooling-on-the-dashboard)). You change the view on the dashboard under *Settings*, as soon as cooling is evaluated.
 
-**Sources:** the form finds them by the end of their myUplink ID, so names and language do not matter: 47374 (start cooling), 44270 (calculated supply temperature for cooling), 47343 (start active cooling), 44302 (cooling energy), 40737 (operating hours of cooling), 48731 (cooling curve), 48739 (cooling offset) and 47335 (time between heating and cooling). 47374, 44302, 44270, 47343 and 40737 are used. The others are only read and not used yet. A source you never set is taken from your heat pump as soon as its entity is turned on, also if you saved the form while it was still turned off. A field that was filled in and that you cleared stays empty.
+**Sources:** the form finds them by the end of their myUplink ID, so names and language do not matter: 47374 (start cooling), 44270 (calculated supply temperature for cooling), 47343 (start active cooling), 44302 (cooling energy), 40737 (operating hours of cooling), 48731 (cooling curve), 48739 (cooling offset) and 47335 (time between heating and cooling). The cooling curve, its offset and the time between heating and cooling are shown on the page *Details*. With curve 0, your own curve applies, and the hints then name the menu for it. A source you never set is taken from your heat pump as soon as its entity is turned on, also if you saved the form while it was still turned off. A field that was filled in and that you cleared stays empty.
 
 - **Source not selected:** its sensor does not exist. Without *Start cooling*, there is no sensor *Cooling season*.
 - **Source selected, but turned off or gone:** its sensor is unavailable, and *Settings → Repairs* names the entity to turn on. This also applies to *Automatic*. Its cards and charts are left out until the source is back. The recorded values stay.
@@ -515,9 +520,16 @@ The automation writes nothing while
 - the heat pump reports an **alarm** (only if you chose the alarm sensor in the sources),
 - there have been no new readings for more than **30 minutes**, even though myUplink says it is connected, or they have **not changed for more than 3 hours**,
 - an outdoor sensor that does not belong to the heat pump has reported nothing for more than **3 hours**,
+- the compressor **stopped less than 30 minutes ago**. NIBE names this time in the user manual of the VVM 500. The heat pump does not start again then anyway,
+- the **additional heat could start** because of the new value. Its start point moves along with the start value. Nothing is written if the degree minutes are less than 100 DM above the new point (our own value). This needs the source *degree minutes*. If you chose one and it says nothing, no value closer to zero is written,
+- there were already **two writes in 24 hours**,
 - your **electricity grid operator blocks** the heat pump (only with your own entity for this, see below),
 - a sensor you chose for the alarm, the alarm number or the utility lock is **unavailable or unknown**. It could hide an alarm. The status then shows *Readings missing*,
 - Home Assistant **cannot save the lock time**, for example because the disk is full. The integration reads the saved file again before it writes.
+
+The start value never gets closer to zero than **−60**, the factory setting of NIBE. Saved values from older versions that are closer to zero are set to −60. The warmer zones then keep at least 10 DM of distance.
+
+Every write is **checked, not repeated**. After a command, the integration waits until the heat pump reports the new value. If it does not come in time, this counts as an error, and nothing is written again before the lock is over. If the value arrives late, the error is taken back. If myUplink refuses the command (code 400 to 499, except 408, which means that it took too long), waiting would be pointless. Then the message comes at once and names the reason, for example that Premium has ended (code 401 or 403). The integration cannot see beforehand whether Premium is active. But myUplink only offers the start value as a number entity if it can be changed.
 
 Readings that cannot be real count as missing, for example an outdoor temperature below −100 or above 250 °C. These limits are our own and very wide. They only keep broken readings out of the statistics.
 
@@ -557,6 +569,7 @@ Choose them under *Configure → Monitoring and push messages*. They are sent wi
 | Additional heat about to start | degree minutes less than 100 DM above the point where the additional heat starts, for 10 minutes |
 | Hot water too cold | top of the tank (BT7) below the minimum for 2 hours |
 | Dew point too close | while the heat pump cools, the supply is less than 2 K above the dew point in the room for 10 minutes. Needs the two sensors for the dew point ([more](#figures-for-cooling)). Off for setups from before version 1.17.0 until you select it |
+| Many cold starts | the average of the last 14 days is above 15 cold starts a day ([more](#many-cold-starts)). Off for existing setups until you select it |
 | Unusual defrost | a defrost in mild weather begins, and it is the 4th or later above +7 °C on this day, or at least the 2nd above +10 °C (adjustable) in 14 days. At most every 6 hours. Never because of the length ([why](#defrosts-in-mild-weather)) |
 
 - **If a reading is missing**, for example because a sensor is unavailable for a moment, everything stays as it is. An alarm is not reported as ended, and the waiting time of a message does not start again. Only if the reading is missing for more than 15 minutes, a waiting time that has not led to a message yet starts again. The 15 minutes are our own value.
@@ -621,9 +634,51 @@ Changes that did not come from the integration are listed too (✋), for example
 
 In some countries the grid operator may switch heat pumps off for a while. myUplink has values that look like this (for example "Blocked compressors"), but their meaning is not documented. So the integration does **not detect this by itself**. If you have a signal for it, for example a contact on the ripple control receiver as a `binary_sensor`, enter it as *Utility lock* in the sources.
 
+**The integration never controls such a lock.** A lock by the grid operator (in Germany § 14a EnWG) or a signal for cheap or solar power (SG Ready) belongs on the inputs of the heat pump. Your installer connects a contact there. That works without Home Assistant, and it does not wear out the memory of the heat pump, as writing settings all the time would.
+
+### Many cold starts
+
+The push message *Many cold starts* comes if the average of the last 14 days is above 15 a day. That is 5,500 a year, and 9 out of 10 systems in the field test of the Fraunhofer ISE stayed below it. It comes once. The next one is only possible after the average was at 12 or lower, our own target. New setups have it turned on.
+
+### Water flow while defrosting
+
+To melt the ice, the heat pump needs a lot of water from the heating circuit. For the F2040-8, NIBE names at least 0.19 l/s, which is 11.4 l/min, and a volume of at least 50 liters. The overview compares the average of the defrosts of the last 14 days with it, once there are 15 minutes of readings (our own value). You can change the minimum. The volume cannot be measured. So keep the heating circuits open, above all with underfloor heating.
+
 ### Left out on purpose
 
 Raw pressure and refrigerant values, Smart Price Adaption and noise measurement. Raw values without context do not help with the settings, and the other two have nothing to do with the start value.
+
+## If myUplink is gone for a long time
+
+The heat pump does not need the internet. It keeps heating with the last start value, and everything on the display works. The integration writes nothing in that time, also not with *Check now* or after restarts of Home Assistant.
+
+- After one hour you get the push message *No new readings*, once per outage.
+- After one day, the overview says which start value fits which weather. Then you can set it on the display yourself (VVM 320: menu 4.9.3). When the connection is back, this counts as a change from outside.
+- When the connection is back, the integration first collects 3 hours of outdoor temperatures. By itself it only writes after the new value has fitted for 6 hours. All other checks apply too.
+- Starts from the time of the outage count for the day on which the connection came back, without a kind. The averages per day leave the time out.
+
+**If myUplink was hacked or you do not trust it:** turn the switch *Automation* off, change your password there, and remove access of apps you do not know. This integration only writes your own three start values (or the value of a comparison), and not if there were already two writes in 24 hours. But whoever has access to your myUplink account can change settings of the heat pump directly. Nothing in Home Assistant can prevent that. If in doubt, disconnect the heat pump from the internet. A [local connection](#local-connection-modbus-or-nibegw) works without the cloud.
+
+## Local connection (Modbus or NibeGW)
+
+Instead of myUplink, you can use the integration [Nibe Heat Pump](https://www.home-assistant.io/integrations/nibe_heatpump/) of Home Assistant. **This is new and was only tested with simulated values, not on a real heat pump.** Please report what you find. If you have both, myUplink is suggested.
+
+1. Turn on the entities there. They are all off at first. The form of the setup lists the ones it found.
+2. Leave *Connection of the heat pump* empty, there is no such sensor. While the entity of the start value is unavailable, the heat pump counts as offline.
+3. Priority, compressor and defrost can be words there (for example HEAT, STOPPED, NO). The integration translates them. It treats an unknown word as a missing reading and writes nothing.
+
+| Series | Start value | What to know |
+|---|---|---|
+| F730, F750 | 47206 | The form finds everything. |
+| S1155/S1255, S1156/S1256, S330/S332, S2125 | 40098 | The form finds everything that is needed. With S330/S332 and S2125, the compressor frequency is missing, so there are no runtimes. |
+| VVM 225 to 500 | 47206 | The register library describes the compressor status (44457) only as "On/Off". If your heat pump reports 0 and 1 there, the status stays at "compressor is starting" and nothing is written. Please report which numbers you see. |
+| SMO 20/40, SMO S40 | 47206, 40098 | There is no register for the supply temperature BT2. Choose the sensor that measures your supply by hand. For the SMO 20/40, the note about the compressor status applies too. |
+| F1145 to F1355, F1155/F1255 | 47206 | There is no register that says whether a defrost is running, and the setup needs one. So the setup cannot be finished yet. |
+| S320/S325, S735, VVM S320/S325, VVM S500, F370/F470 | not in the library | The start value cannot be set this way. |
+
+The integration only accepts these two registers as start value. The integration *Nibe Heat Pump* shows a new value at once, also if the heat pump refused it. That is why a write only counts as confirmed with the next reading.
+
+The dashboard, the messages and the forms do not mention myUplink then. They name the display of the heat pump or *Nibe Heat Pump* instead. Cooling and the additional sources are not found by themselves, choose them by hand.
 
 ## Switch from the old automation or blueprint
 

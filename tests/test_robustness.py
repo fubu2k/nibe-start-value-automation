@@ -912,6 +912,7 @@ async def test_removal_keeps_the_lock_and_the_counter(
         "writes",
         "last_attempt",
         "lock_passed",
+        "recent_writes",
         "last_check",
         "last_result",
         "pause",

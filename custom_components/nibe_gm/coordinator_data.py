@@ -17,6 +17,7 @@ from homeassistant.const import (
 from homeassistant.core import (
     HomeAssistant,
     State,
+    callback,
 )
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util.unit_conversion import (
@@ -30,8 +31,13 @@ from .const import (
     CONVERTED_KEYS,
     DEGREE_MINUTES_IDS,
     FAHRENHEIT_KEYS,
+    MODBUS_DOMAIN,
+    MODBUS_NAME,
+    MODBUS_START_VALUES,
     MYUPLINK_DOMAIN,
+    MYUPLINK_NAME,
     PARAMETER_IDS,
+    READING_WORDS,
     VIEW_AUTO,
 )
 from .cooling import (
@@ -96,6 +102,9 @@ class Monitoring:
     defrost_longest: float | None = None
     defrost_interval: float | None = None
     defrost_bands: list[dict[str, Any]] = field(default_factory=list)
+    heating_bands: list[dict[str, Any]] = field(default_factory=list)
+    defrost_flow: float | None = None
+    defrost_flow_minutes: float = 0.0
     months: list[dict[str, Any]] = field(default_factory=list)
     meter_months: list[dict[str, Any]] = field(default_factory=list)
     cop_bands: list[dict[str, Any]] = field(default_factory=list)
@@ -182,6 +191,8 @@ class NibeGmData:
     cooling_schedule: ScheduleView | None = None
     cooling_hints: list[Hint] = field(default_factory=list)
     view: str = VIEW_AUTO
+    # Writes within the last 24 hours, also those from outside
+    writes_24h: int = 0
 
 
 def parse_number(state: State | None) -> float | None:
@@ -193,6 +204,14 @@ def parse_number(state: State | None) -> float | None:
     except ValueError:
         return None
     return value if math.isfinite(value) else None
+
+
+def source_number(key: str, state: State | None) -> float | None:
+    """Return the number of a source. Some sources use words instead."""
+    number = parse_number(state)
+    if number is None and state is not None:
+        number = READING_WORDS.get(key, {}).get(state.state.strip().lower())
+    return number
 
 
 def parse_attribute(state: State | None, attribute: str) -> float | None:
@@ -218,6 +237,25 @@ def shows_degree_minutes(hass: HomeAssistant, entity_id: str) -> bool:
     return start_value_error(hass, entity_id) is not None
 
 
+@callback
+def app_name(hass: HomeAssistant, start_value: str | None) -> str:
+    """Return the name of the integration that connects the heat pump.
+
+    During the setup nothing is selected yet. Then the one that exists counts, and
+    myUplink if there are both.
+    """
+    registry = er.async_get(hass)
+    entry = registry.async_get(start_value) if start_value else None
+    platforms = (
+        {entry.platform}
+        if entry is not None
+        else {item.platform for item in registry.entities.values()}
+    )
+    if MODBUS_DOMAIN in platforms and MYUPLINK_DOMAIN not in platforms:
+        return MODBUS_NAME
+    return MYUPLINK_NAME
+
+
 def start_value_error(hass: HomeAssistant, entity_id: str) -> str | None:
     """Return the message why an entity is not used as start value, None if it is.
 
@@ -231,6 +269,12 @@ def start_value_error(hass: HomeAssistant, entity_id: str) -> str | None:
             return "degree_minutes_selected"
         if parameter == PARAMETER_IDS[CONF_START_VALUE]:
             return None
+    if (
+        entry is not None
+        and entry.platform == MODBUS_DOMAIN
+        and entry.unique_id.rpartition("-")[2] not in MODBUS_START_VALUES
+    ):
+        return "not_the_start_value"
     maximum = parse_attribute(hass.states.get(entity_id), ATTR_MAX)
     if maximum is not None and maximum > 0:
         return "start_value_above_zero"
@@ -243,7 +287,7 @@ _FLOW_UNITS = {str(unit).lower(): unit for unit in VolumeFlowRateConverter.VALID
 
 def plausible_reading(key: str, state: State | None) -> float | None:
     """Return the number of a state, None if it cannot be real."""
-    value = parse_number(state)
+    value = source_number(key, state)
     if value is None or key in CONVERTED_KEYS:
         # The unit decides how big energy and power may be, see "_convert".
         return value

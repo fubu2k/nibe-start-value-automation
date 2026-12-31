@@ -229,6 +229,9 @@
       "writes": {
         "default": "mdi:memory"
       },
+      "writes_24h": {
+        "default": "mdi:memory"
+      },
       "zone_evaluation": {
         "default": "mdi:chart-box-outline"
       },

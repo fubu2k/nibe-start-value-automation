@@ -175,6 +175,17 @@ def test_the_curve_is_only_explained_once() -> None:
     assert second["steps"][0] == "Stell zuerst die Kühlkurve ein, wie oben beschrieben."
 
 
+@pytest.mark.parametrize(
+    ("own", "wanted", "unwanted"),
+    [(True, "1.9.7.2", "1.9.1.2"), (False, "1.9.1.2", "1.9.7.2")],
+)
+def test_the_curve_in_use_names_its_menu(own: bool, wanted: str, unwanted: str) -> None:
+    """Curve 0 is the own one. With the number, only one menu is left."""
+    (hint,) = hints(supply_target=19.0, own_curve=own)
+    assert wanted in hint["steps"][0]
+    assert unwanted not in hint["steps"][0]
+
+
 def test_curve_above_the_limit() -> None:
     """If the target is fine but runs still end at the limit, warmer is the way."""
     (hint,) = hints(abort_share=70, runtime_per_start=50, supply_target=20.5)
@@ -408,7 +419,10 @@ async def test_dew_sensor_turned_off_is_named(
     await minutes(hass, freezer, 1)
     issue = issues.async_get_issue(DOMAIN, ISSUE_DEW_SOURCE)
     assert issue is not None
-    assert issue.translation_placeholders == {"entities": f"- `{humidity}`"}
+    assert issue.translation_placeholders == {
+        "app": "myUplink",
+        "entities": f"- `{humidity}`",
+    }
 
     # The other one is gone as well: both are named.
     hass.states.async_remove(DEW["dew_room"])
@@ -416,7 +430,8 @@ async def test_dew_sensor_turned_off_is_named(
     issue = issues.async_get_issue(DOMAIN, ISSUE_DEW_SOURCE)
     assert issue is not None
     assert issue.translation_placeholders == {
-        "entities": f"- `{humidity}`\n- `{DEW['dew_room']}`"
+        "app": "myUplink",
+        "entities": f"- `{humidity}`\n- `{DEW['dew_room']}`",
     }
 
     # A sensor without a reading is not missing.

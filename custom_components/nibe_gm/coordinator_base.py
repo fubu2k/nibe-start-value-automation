@@ -30,6 +30,8 @@ from homeassistant.const import (
     ATTR_ENTITY_ID,
     STATE_OFF,
     STATE_ON,
+    STATE_UNAVAILABLE,
+    STATE_UNKNOWN,
     UnitOfEnergy,
     UnitOfPower,
     UnitOfTemperature,
@@ -105,6 +107,7 @@ from .const import (
     MEAN_WINDOW,
     METER_MONTHS,
     METER_REFRESH,
+    MODBUS_DOMAIN,
     MYUPLINK_DOMAIN,
     OPTIONAL_ENTITIES,
     OUTDOOR_STALE_AFTER,
@@ -120,6 +123,8 @@ from .const import (
     STORAGE_KEY,
     STORAGE_SAVE_DELAY,
     STORAGE_VERSION,
+    WRITES_PER_DAY,
+    WRITES_WINDOW,
     ZONE_KEYS,
     ZONE_OPTIONAL_KEYS,
     ZONES_BACKFILL,
@@ -212,6 +217,8 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
     _late_failed: bool = False
     # Start value of the heat pump as far as known, to notice changes from outside
     _known_start: float | None = None
+    # When something was written within the last 24 hours, also from outside
+    _recent_writes: tuple[datetime, ...] = ()
     # When the last write was confirmed since this start
     _confirmed_at: datetime | None = None
     # Notices a start counter that kept its value during an outage
@@ -237,6 +244,8 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
     # Whether the heat pump has left the second value since the last comparison
     _second_left: bool = False
     evaluates_cooling: bool
+    # The long outages of the last weeks, for the averages per day
+    _outages: tuple[tuple[datetime, datetime], ...] = ()
 
     def __init__(self, hass: HomeAssistant, entry: NibeGmConfigEntry) -> None:
         """Initialize the coordinator."""
@@ -684,9 +693,9 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         """Return what stands still right now, and since when."""
         result: dict[str, datetime] = {}
         age = self._data_age(now)
-        connectivity = self._state(CONF_CONNECTIVITY)
-        if connectivity is not None and connectivity.state == STATE_OFF:
-            result[SCOPE_PUMP] = connectivity.last_changed
+        connected, since = self._connection()
+        if connected is False and since is not None:
+            result[SCOPE_PUMP] = since
         elif age > STALE_AFTER:
             result[SCOPE_PUMP] = now - age
         if (age := self._outdoor_age(now)) > OUTDOOR_STALE_AFTER:
@@ -834,6 +843,52 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         self._moved_at = min(moved, dt_util.utcnow())
         self._fresh_readings = readings
 
+    def _connection(self) -> tuple[bool | None, datetime | None]:
+        """Return whether the heat pump is connected and since when.
+
+        None means that nobody knows. A local connection has no sensor for it. There,
+        the start value is unavailable while the heat pump cannot be reached.
+        """
+        if CONF_CONNECTIVITY in self.entities:
+            state = self._state(CONF_CONNECTIVITY)
+            known = state is not None and state.state in (STATE_ON, STATE_OFF)
+            return (
+                state.state == STATE_ON if state is not None and known else None,
+                state.last_changed if state is not None else None,
+            )
+        state = self._state(CONF_START_VALUE)
+        if state is None or state.state == STATE_UNKNOWN:
+            return None, None
+        return state.state != STATE_UNAVAILABLE, state.last_changed
+
+    @property
+    def _connected(self) -> bool:
+        """Return True if the heat pump is certainly connected."""
+        return self._connection()[0] is True
+
+    def _writes_24h(self, now: datetime) -> list[datetime]:
+        """Return the writes of the last 24 hours, the oldest first.
+
+        A write that seems to lie in the near future counts too: the clock was ahead.
+        """
+        return sorted(
+            moment
+            for moment in self._recent_writes
+            if abs(now - moment) < WRITES_WINDOW
+        )
+
+    def _count_write(self, moment: datetime) -> None:
+        """Count a write to the memory of the heat pump."""
+        self.writes += 1
+        self._recent_writes = (*self._writes_24h(moment), moment)
+
+    def _budget_end(self, now: datetime) -> datetime | None:
+        """Return when the next write fits into the 24 hours, None if it does now."""
+        recent = self._writes_24h(now)
+        if len(recent) < WRITES_PER_DAY:
+            return None
+        return recent[-WRITES_PER_DAY] + WRITES_WINDOW
+
     def _is_on(self, key: str) -> bool:
         """Return True if a binary source is on."""
         state = self._state(key)
@@ -914,7 +969,11 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
     @property
     def texts(self) -> Texts:
         """Return the texts in the configured language."""
-        return select_texts(self.config_entry.options, self.hass.config.language)
+        return select_texts(
+            self.config_entry.options,
+            self.hass.config.language,
+            local=self._platform(CONF_START_VALUE) == MODBUS_DOMAIN,
+        )
 
     @property
     def legionella_temp(self) -> float:
@@ -1068,7 +1127,18 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         skip = (CONF_CONNECTIVITY, CONF_ALARM, CONF_BLOCK, CONF_REFERENCE_ROOM)
         return [key for key in self.entities if key not in skip]
 
-    async def _async_seed_history(self, *, zones: bool, monitor: bool) -> None:
+    @property
+    def _confirms_at_once(self) -> bool:
+        """Return whether the start value shows a command before it is confirmed.
+
+        "nibe_heatpump" shows the new value right away, also if the heat pump refused
+        it. Only the next poll tells the truth.
+        """
+        return self._platform(CONF_START_VALUE) == MODBUS_DOMAIN
+
+    async def _async_seed_history(
+        self, *, zones: bool, monitor: bool, bands: bool = False
+    ) -> None:
         """Evaluate the recorded days, so the first result is there at once."""
         keys = set(self._monitor_keys()) | set(self._zone_keys())
         events: list[ZoneEvent] = [
@@ -1104,6 +1174,10 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
             self._zones.sources = self._zone_sources()
         if monitor:
             self._monitor = seeded
+        elif bands:
+            # Added in 1.30. Older data has everything else already.
+            self._monitor.heating_bands = seeded.heating_bands
+            self._monitor.bands_missing = False
 
     # --- Weather forecast ------------------------------------------------------
 
@@ -1247,13 +1321,12 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         lock_end = self._lock_end(now)
         start_state = self._state(CONF_START_VALUE)
         current = self.number(CONF_START_VALUE)
-        connectivity = self._state(CONF_CONNECTIVITY)
         return Snapshot(
             now=now,
             mean=self._outdoor.mean(now - MEAN_WINDOW, now, MEAN_MIN_COVERAGE),
             current=int(current) if current is not None else None,
             heating_stop=self.number(CONF_HEATING_STOP),
-            connected=connectivity is not None and connectivity.state == STATE_ON,
+            connected=self._connected,
             outdoor=self.number(CONF_OUTDOOR),
             nibe_avg=self.number(CONF_NIBE_AVG),
             priority=self.number(CONF_PRIORITY),
@@ -1274,6 +1347,11 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
             ),
             frozen=self._frozen(now),
             blocked=self._is_on(CONF_BLOCK),
+            writes_24h=len(self._writes_24h(now)),
+            stopped=self._tracker.stopped,
+            degree_minutes_now=self.live(CONF_DEGREE_MINUTES),
+            counts_degree_minutes=CONF_DEGREE_MINUTES in self.entities,
+            add_heat_diff=self.add_heat_diff,
             protection_known=self._protection_known(),
         )
 

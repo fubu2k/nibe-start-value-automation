@@ -7,8 +7,11 @@ from collections.abc import Callable
 from homeassistant.const import Platform
 
 from .const import (
+    CONF_COOLING_CURVE,
     CONF_COOLING_HOURS,
+    CONF_COOLING_OFFSET,
     CONF_COOLING_SUPPLY_CALC,
+    CONF_COOLING_SWITCH_TIME,
     DEW_POINT_MARGIN,
 )
 from .dashboard_cards import (
@@ -300,9 +303,7 @@ def _cooling_details(
                 t("Strom heute", "Electricity today"),
                 "amber",
             ),
-            reading(
-                "cooling_performance", t("Arbeitszahl", "Performance factor"), "green"
-            ),
+            reading("cooling_performance", t("Arbeitszahl", "Perf. factor"), "green"),
             reading(
                 "cooling_degree_days",
                 t("Gradtage gestern", "Degree days yest."),
@@ -311,6 +312,21 @@ def _cooling_details(
             _tile(
                 cooling(CONF_COOLING_HOURS),
                 t("Kühlstunden", "Cooling hours"),
+                color="grey",
+            ),
+            _tile(
+                cooling(CONF_COOLING_CURVE),
+                t("Kühlkurve", "Cooling curve"),
+                color="orange",
+            ),
+            _tile(
+                cooling(CONF_COOLING_OFFSET),
+                t("Verschiebung", "Curve offset"),
+                color="orange",
+            ),
+            _tile(
+                cooling(CONF_COOLING_SWITCH_TIME),
+                t("Wartezeit Wechsel", "Switching time"),
                 color="grey",
             ),
             reading("dew_point", t("Taupunkt", "Dew point"), "teal"),
@@ -346,6 +362,27 @@ def _cooling_details(
                 "It changes nothing on the heat pump.",
             )
         ),
+        _note(
+            t(
+                "Die Kühlkurve legt fest, wie kalt das Wasser bei welcher "
+                "Außentemperatur wird. 0 heißt: Es gilt deine eigene Kurve. Die "
+                "Verschiebung macht alles etwas wärmer oder kälter. Die Wartezeit "
+                "vergeht mindestens zwischen Heizen und Kühlen. Alle drei stellst du "
+                "an der Wärmepumpe ein.",
+                "The cooling curve sets how cold the water gets at which outdoor "
+                "temperature. 0 means: your own curve applies. The offset makes "
+                "everything a little warmer or colder. The switching time is the "
+                "shortest wait between heating and cooling. You set all three on the "
+                "heat pump.",
+            )
+        )
+        if any(
+            map(
+                cooling,
+                (CONF_COOLING_CURVE, CONF_COOLING_OFFSET, CONF_COOLING_SWITCH_TIME),
+            )
+        )
+        else None,
         _note(
             t(
                 "Am Taupunkt setzt sich Wasser aus der Luft auf kalten Flächen ab. Je "

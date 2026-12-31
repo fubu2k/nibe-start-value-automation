@@ -121,6 +121,7 @@ GRID_COLUMNS = 12
 
 
 SMALL = 6
+PAIR = 2
 
 
 def _row(*cards: Card | None, per_row: int = SMALL) -> list[Card | None]:
@@ -133,6 +134,18 @@ def _row(*cards: Card | None, per_row: int = SMALL) -> list[Card | None]:
     present = [card for card in cards if card is not None]
     total = PAGE_COLUMNS * GRID_COLUMNS
     size = total // per_row
+    if len(present) == PAIR and per_row == SMALL:
+        # Two halves of a wide page do not fit side by side on a page with two
+        # columns. A grid divides whatever width there is.
+        return [
+            {
+                "type": "grid",
+                "columns": 2,
+                "square": False,
+                "cards": present,
+                "grid_options": {"columns": "full"},
+            }
+        ]
     if len(present) == 1:
         widths: Sequence[int | str] = ["full"]
     else:
