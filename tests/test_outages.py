@@ -281,6 +281,11 @@ async def test_a_restart_during_a_long_outage_is_no_new_outage(
     assert value(hass, entry, "last_result") == "offline"
     assert pump.writes == []
 
+    # With the automation off, the help is needed just as much.
+    await switch(hass, entry, "turn_off")
+    assert value(hass, entry, "summary") == "problem"
+    assert "Seit 3 Tagen" in entry.runtime_data.data.summary_text
+
 
 async def test_the_averages_leave_out_an_outage_the_recorder_forgot(
     hass: HomeAssistant,
