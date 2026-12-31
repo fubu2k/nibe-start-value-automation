@@ -444,6 +444,10 @@ class NibeGmCoordinator(MessagesCoordinator):
         nothing is written for 24 hours.
         """
         now = dt_util.utcnow()
+        if "last_attempt" not in stored:
+            # The file was damaged, so nobody knows about any write.
+            self._recent_writes = (now,) * WRITES_PER_DAY
+            return
         data = stored.get("recent_writes")
         if data is None:
             self._recent_writes = tuple(
@@ -1492,6 +1496,8 @@ class NibeGmCoordinator(MessagesCoordinator):
             if self.uses_forecast:
                 await self._async_update_forecast()
             now = dt_util.utcnow()
+            # Somebody may have changed the value while the forecast was loading.
+            self._count_foreign_write(now)
             # Readings that moved a moment ago must not bring back the old ones.
             self._follow_silence(now)
             snapshot = self._snapshot(now)
@@ -1728,8 +1734,15 @@ class NibeGmCoordinator(MessagesCoordinator):
         display, a script or another system can be behind them. This only counts
         and reports, it never writes.
         """
+        if not self._busy:
+            self._count_foreign_write(now)
+        self._async_check_foreign_writes(now)
+
+    @callback
+    def _count_foreign_write(self, now: datetime) -> None:
+        """Count a new start value that is not our own. Not while we are writing."""
         value = self.number(CONF_START_VALUE)
-        if not self._busy and value is not None and value != self._known_start:
+        if value is not None and value != self._known_start:
             known = self._known_start
             if known is None:
                 self._known_start = value
@@ -1749,7 +1762,6 @@ class NibeGmCoordinator(MessagesCoordinator):
                     CHANGE_LOG_SIZE,
                 )
                 self._save_later()
-        self._async_check_foreign_writes(now)
 
     def _still_old_value(self, value: float, now: datetime) -> bool:
         """Return whether myUplink only shows the value from before our write.

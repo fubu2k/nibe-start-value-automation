@@ -68,7 +68,7 @@ The start value only decides when a run for heating begins. That is why the over
 - **Automation** turns everything on or off.
 - **Pause** stops the automation for 1 to 30 days, for example while a technician is there. Then it carries on by itself.
 - **Check now** sets a better fitting start value right away, if all safety checks allow it.
-- **EEPROM writes** counts how often a value was written to the heat pump, also by you in the app or by another system. The tile next to it, **EEPROM in 24 h**, shows the last 24 hours. There are never more than two.
+- **EEPROM writes** counts how often a value was written to the heat pump, also by you in the app or by another system. The tile next to it, **EEPROM in 24 h**, shows the last 24 hours. If there were two already, the automation writes nothing.
 
 ### 4. When does it change something?
 
@@ -187,7 +187,7 @@ This starts by itself as soon as the entity for *Start cooling* (number 47374) i
 ## Is it safe for my heat pump?
 
 - It changes **one single value** and never touches anything else.
-- There are **at most two writes within 24 hours**. What you change in the app yourself counts too. By itself, it only writes if another value has fitted better for 6 hours. *Check now* skips these 6 hours, but no other check.
+- It never writes if there were already **two writes within 24 hours**. What you change in the app yourself counts too. By itself, it only writes if another value has fitted better for 6 hours. *Check now* skips these 6 hours, but no other check.
 - The start value never gets **closer to zero than −60**, the factory setting of NIBE. That would only lead to more starts.
 - It writes **nothing** while hot water is being made, during a defrost, in the first 30 minutes after the compressor stopped or when readings are missing.
 - It writes nothing if the **electric heater** could start because of the new value. For this it needs the degree minutes.

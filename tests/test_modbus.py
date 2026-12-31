@@ -39,6 +39,7 @@ from .test_config_flow import REQUIRED, STAGES, suggested
 from .test_control import setup, switch, value
 
 WORDS = {"priority": "OFF", "compressor_status": "STOPPED", "defrost": "NO"}
+DEGREE_MINUTES = "number.wp_degree_minutes"
 LOCAL = {key: item for key, item in REQUIRED.items() if key != "connectivity"}
 
 
@@ -67,7 +68,8 @@ def register(hass: HomeAssistant, series: int = 0) -> str:
         address, name = registers[0] if series == 0 else registers[-1]
         add(
             hass,
-            ENTITIES[key],
+            # The library allows writing them, so they are a number there.
+            DEGREE_MINUTES if key == "degree_minutes" else ENTITIES[key],
             "nibe_heatpump",
             address,
             original_name=name,
@@ -91,7 +93,8 @@ async def test_registers_are_found(hass: HomeAssistant, series: int) -> None:
     """Address and name have to fit. 40012 has two meanings."""
     register(hass, series)
     found, disabled = async_detect_entities(hass)
-    assert found == {key: ENTITIES[key] for key in MODBUS_REGISTERS}
+    expected = {key: ENTITIES[key] for key in MODBUS_REGISTERS}
+    assert found == expected | {"degree_minutes": DEGREE_MINUTES}
     assert disabled == []
 
 

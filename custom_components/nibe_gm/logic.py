@@ -202,12 +202,16 @@ def repaired(options: Mapping[str, Any]) -> dict[str, Any]:
         and (value is None or is_nan_or_inf(value))
     }
     result = {**options, **{key: DEFAULT_OPTIONS[key] for key in broken}}
-    # Up to version 1.22 a start value could be closer to zero.
-    for key in (*_STAGES, CONF_COMPARE_VALUE):
-        if key in result and result[key] > START_VALUE_MAX:
-            result[key] = START_VALUE_MAX
-            broken.add(key)
     values: dict[str, Any] = {**DEFAULT_OPTIONS, **result}
+    stages = [float(values[key]) for key in _STAGES]
+    if max(stages) > START_VALUE_MAX and _stages_fit(*stages):
+        # Up to version 1.22 a start value could be closer to zero. The others keep
+        # at least one step of distance, so that no zone gets a foreign value.
+        for steps, key in enumerate(reversed(_STAGES)):
+            result[key] = min(values[key], START_VALUE_MAX - steps * STAGE_STEP)
+    if values[CONF_COMPARE_VALUE] > START_VALUE_MAX:
+        result[CONF_COMPARE_VALUE] = START_VALUE_MAX
+    values = {**DEFAULT_OPTIONS, **result}
     for keys, fits in ((_STAGES, _stages_fit), (_THRESHOLDS, _thresholds_fit)):
         if broken.intersection(keys) and not fits(
             *(float(values[key]) for key in keys)
@@ -458,6 +462,8 @@ class Snapshot:
     # When the compressor stopped, None if nobody saw it
     stopped: datetime | None = None
     degree_minutes_now: float | None = None
+    # Whether a source for the degree minutes is selected
+    counts_degree_minutes: bool = False
     # So far below the start value, the additional heat starts
     add_heat_diff: float | None = None
     # False if a selected sensor for the alarm or the utility lock says nothing
@@ -594,6 +600,7 @@ def _first_blocker(
 ) -> CheckResult | None:
     """Return the first reason that forbids a write."""
     # evaluate() has already ruled out missing values.
+    assert snap.current is not None
     assert snap.mean is not None
     assert snap.heating_stop is not None
     assert snap.outdoor is not None
@@ -635,6 +642,13 @@ def _first_blocker(
         return CheckResult.OUT_OF_RANGE
     if (busy := _busy(snap, settings)) is not None:
         return busy
+    if (
+        snap.counts_degree_minutes
+        and snap.degree_minutes_now is None
+        and target > snap.current
+    ):
+        # Nobody knows how close the additional heat is.
+        return CheckResult.MISSING_DATA
     if _starts_add_heat(snap, target):
         return CheckResult.ADD_HEAT_NEAR
     if snap.last_attempt is not None and snap.now - snap.last_attempt <= settings.lock:

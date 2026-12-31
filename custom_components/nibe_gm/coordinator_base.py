@@ -1348,6 +1348,7 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
             writes_24h=len(self._writes_24h(now)),
             stopped=self._tracker.stopped,
             degree_minutes_now=self.live(CONF_DEGREE_MINUTES),
+            counts_degree_minutes=CONF_DEGREE_MINUTES in self.entities,
             add_heat_diff=self.add_heat_diff,
             protection_known=self._protection_known(),
         )

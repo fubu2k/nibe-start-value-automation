@@ -2,14 +2,15 @@
 
 ## 1.30.0
 
-**In short:** never more than two writes in 24 hours, no matter who writes. New protection rules, a setup for local connections (Modbus, NibeGW), and a table that shows supply, return and water flow by outdoor temperature. The dashboard was checked page by page on a computer and a phone. Home Assistant 2026.12.2 or newer is needed, because it fixes critical security problems.
+**In short:** the automation never writes if there were already two writes in 24 hours, no matter who made them. New protection rules, a setup for local connections (Modbus, NibeGW), and a table that shows supply, return and water flow by outdoor temperature. The dashboard was checked page by page on a computer and a phone. Home Assistant 2026.12.2 or newer is needed, because it fixes critical security problems.
 
 **Safety**
 - **New: changes from outside use up the two writes of a day too.** Before, only the own writes were limited. If you change the start value in the app, the automation may wait longer now.
-- **New: the start value never gets closer to zero than -60,** the factory setting of NIBE. Settings with a value closer to zero are set to -60.
+- **New: the start value never gets closer to zero than -60,** the factory setting of NIBE. Saved values closer to zero are set to -60, the warmer zones to at least 10 below the next one.
 - **New: nothing is written in the first 30 minutes after the compressor stopped.**
 - **New: nothing is written if the additional heat could start because of it.** Its start point moves along with the start value. The page *Settings* now shows where it is for each zone.
 - **New: if myUplink refuses a command, the message says so at once,** for example because myUplink Premium has ended. Before, the integration waited and only said "not confirmed".
+- If you chose a sensor for the degree minutes and it says nothing, the automation does not set a value closer to zero.
 - The form for the zones no longer accepts a value between two steps, like the sliders.
 - If the start value shows a text instead of a number, this text no longer appears in messages.
 

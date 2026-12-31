@@ -104,12 +104,14 @@ MODBUS_REGISTERS: Final[dict[str, tuple[tuple[str, str], ...]]] = {
     ),
     CONF_PRIORITY: (("43086", "Prio"), ("31029", "Priority")),
     CONF_COMPRESSOR_STATUS: (
-        ("44457", "EB101-EP14 Compressor State"),
         ("43427", "Compressor State EP14"),
+        ("44457", "EB101-EP14 Compressor State"),
         ("31693", "Compressor status (EB100-EP14)"),
+        ("31485", "Compressor status (EB101)"),
     ),
     CONF_DEFROST: (
         ("44703", "EB101-EP14 Defrosting Outdoor Unit"),
+        ("40932", "Kind of defrost"),
         ("31806", "Defrosting (EB101)"),
     ),
     CONF_SUPPLY: (("40008", "BT2 Supply temp S1"), ("30006", "Supply line (BT2)")),
@@ -127,8 +129,8 @@ MODBUS_REGISTERS: Final[dict[str, tuple[tuple[str, str], ...]]] = {
         ("31047", "Compressor frequency, current"),
     ),
     CONF_NUMBER_OF_STARTS: (
-        ("44069", "EB101-EP14 Compressor starts"),
         ("43416", "Compressor starts EB100-EP14"),
+        ("44069", "EB101-EP14 Compressor starts"),
         ("31490", "Compressor, number of starts (EB101-EP14)"),
         ("31535", "Compressor, number of starts (EB100-EP14)"),
     ),
@@ -138,6 +140,9 @@ MODBUS_REGISTERS: Final[dict[str, tuple[tuple[str, str], ...]]] = {
         ("30008", "Return line (BT3)"),
     ),
 }
+# The library allows writing the degree minutes, so "nibe_heatpump" makes them a
+# number. They are only read here, and refused as the start value.
+MODBUS_NUMBERS: Final = (CONF_DEGREE_MINUTES,)
 # "nibe_heatpump" shows some registers as words. These are the numbers behind them.
 # A word that is not listed counts as a missing reading, so nothing is written.
 READING_WORDS: Final[dict[str, dict[str, float]]] = {
@@ -156,7 +161,15 @@ READING_WORDS: Final[dict[str, dict[str, float]]] = {
         "running": 60.0,
         "stopping": 100.0,
     },
-    CONF_DEFROST: {"no": 0.0, "off": 0.0, "active": 1.0, "passive": 2.0},
+    CONF_DEFROST: {
+        "no": 0.0,
+        "off": 0.0,
+        "active": 1.0,
+        "passive": 2.0,
+        "no defrost": 0.0,
+        "active defrost": 1.0,
+        "passive defrost": 2.0,
+    },
 }
 
 CONF_INITIAL_WRITES: Final = "initial_writes"

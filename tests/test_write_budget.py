@@ -26,6 +26,7 @@ from custom_components.nibe_gm.logic import (
     Settings,
     evaluate,
     repaired,
+    stage_errors,
     stage_form_errors,
 )
 from custom_components.nibe_gm.texts import select_texts
@@ -212,7 +213,7 @@ def test_never_closer_to_zero_than_the_factory_setting() -> None:
     assert repaired(old)["stage_cold"] == -60
     # The order of the three values has to stay.
     squeezed = {**DEFAULT_OPTIONS, "stage_mild": -50, "stage_cold": -40}
-    assert Settings.from_options(squeezed).stages == (-300, -220, -150)
+    assert Settings.from_options(squeezed).stages == (-300, -70, -60)
     close = replace(SETTINGS, stages=(-300, -220, -50))
     snap = replace(GOOD, mean=-9.0, outdoor=-9.0, nibe_avg=-9.0, current=-220)
     evaluation = evaluate(snap, close)
@@ -351,3 +352,70 @@ async def test_table_by_outdoor_temperature(hass: HomeAssistant, language: str) 
     assert len({line.count("|") for line in lines if line.startswith("|")}) == 1
     assert ("27,3" if language == "de" else "27.3") in lines[-1]
     assert "⚠️" in lines[-1]
+
+
+@pytest.mark.parametrize(
+    ("saved", "expected"),
+    [
+        ((-100, -50, -30), (-100, -70, -60)),
+        ((-60, -50, -40), (-80, -70, -60)),
+        ((-300, -220, -50), (-300, -220, -60)),
+        ((-300, -220, -150), (-300, -220, -150)),
+    ],
+)
+def test_old_start_values_stay_close_to_the_choice(
+    saved: tuple[int, int, int], expected: tuple[int, int, int]
+) -> None:
+    """The update does not replace them with the defaults."""
+    keys = ("stage_warm", "stage_mild", "stage_cold")
+    options = {**DEFAULT_OPTIONS, **dict(zip(keys, saved, strict=True))}
+    assert Settings.from_options(options).stages == expected
+
+
+def test_a_wrong_order_is_still_refused() -> None:
+    """The form must not repair in silence what the user enters."""
+    options = {**DEFAULT_OPTIONS, "stage_mild": -100, "stage_cold": -150}
+    assert stage_errors(options) == {"base": "stages_not_ascending"}
+
+
+def test_selected_degree_minutes_that_say_nothing() -> None:
+    """Nobody knows how close the additional heat is, so no value nearer to zero."""
+    snap = replace(GOOD, current=-300, counts_degree_minutes=True, add_heat_diff=700.0)
+    assert evaluate(snap, SETTINGS).result is CheckResult.MISSING_DATA
+    known = replace(snap, degree_minutes_now=-100.0)
+    assert evaluate(known, SETTINGS).result is CheckResult.READY
+
+
+async def test_a_change_while_the_forecast_loads_is_counted(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Otherwise it would be the third write within 24 hours."""
+    coordinator = await setup(hass, entry)
+    await switch(hass, entry, "turn_on")
+    await press(hass, entry)
+    assert pump.writes == [-220]
+    later(freezer, pump, hours=13)
+
+    async def slow_forecast() -> None:
+        """Change the start value from outside in the meantime."""
+        pump.set("start_value", -300.0)
+
+    with (
+        patch.object(type(coordinator), "uses_forecast", True),
+        patch.object(coordinator, "_async_update_forecast", slow_forecast),
+    ):
+        await press(hass, entry)
+    assert pump.writes == [-220]
+    assert value(hass, entry, "writes_24h") == "2"
+
+
+async def test_damaged_storage_counts_as_two_writes(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """Nobody knows what was written before."""
+    coordinator = await setup(hass, entry)
+    coordinator._restore({})
+    assert len(coordinator._writes_24h(dt_util.utcnow())) == 2

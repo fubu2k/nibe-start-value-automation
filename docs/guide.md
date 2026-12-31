@@ -520,15 +520,15 @@ The automation writes nothing while
 - there have been no new readings for more than **30 minutes**, even though myUplink says it is connected, or they have **not changed for more than 3 hours**,
 - an outdoor sensor that does not belong to the heat pump has reported nothing for more than **3 hours**,
 - the compressor **stopped less than 30 minutes ago**. NIBE names this time in the user manual of the VVM 500. The heat pump does not start again then anyway,
-- the **additional heat could start** because of the new value. Its start point moves along with the start value. Nothing is written if the degree minutes are less than 100 DM above the new point (our own value). This needs the source *degree minutes*,
+- the **additional heat could start** because of the new value. Its start point moves along with the start value. Nothing is written if the degree minutes are less than 100 DM above the new point (our own value). This needs the source *degree minutes*. If you chose one and it says nothing, no value closer to zero is written,
 - there were already **two writes in 24 hours**,
 - your **electricity grid operator blocks** the heat pump (only with your own entity for this, see below),
 - a sensor you chose for the alarm, the alarm number or the utility lock is **unavailable or unknown**. It could hide an alarm. The status then shows *Readings missing*,
 - Home Assistant **cannot save the lock time**, for example because the disk is full. The integration reads the saved file again before it writes.
 
-The start value never gets closer to zero than **−60**, the factory setting of NIBE. Settings from older versions are raised to it.
+The start value never gets closer to zero than **−60**, the factory setting of NIBE. Saved values from older versions that are closer to zero are set to −60. The warmer zones then keep at least 10 DM of distance.
 
-Every write is **checked, not repeated**. After a command, the integration waits until the heat pump reports the new value. If it does not come in time, this counts as an error, and nothing is written again before the lock is over. If the value arrives late, the error is taken back. If myUplink refuses the command (code 400 to 499), waiting would be pointless. Then the message comes at once and names the reason, for example that Premium has ended (code 401 or 403). The integration cannot see beforehand whether Premium is active. But myUplink only offers the start value as a number entity if it can be changed.
+Every write is **checked, not repeated**. After a command, the integration waits until the heat pump reports the new value. If it does not come in time, this counts as an error, and nothing is written again before the lock is over. If the value arrives late, the error is taken back. If myUplink refuses the command (code 400 to 499, except 408, which means that it took too long), waiting would be pointless. Then the message comes at once and names the reason, for example that Premium has ended (code 401 or 403). The integration cannot see beforehand whether Premium is active. But myUplink only offers the start value as a number entity if it can be changed.
 
 Readings that cannot be real count as missing, for example an outdoor temperature below −100 or above 250 °C. These limits are our own and very wide. They only keep broken readings out of the statistics.
 
@@ -657,8 +657,11 @@ Instead of myUplink, you can use the integration [Nibe Heat Pump](https://www.ho
 
 | Series | Start value | What to know |
 |---|---|---|
-| F1145 to F1355, F730, F750, SMO 20/40, VVM 225 to 500 | 47206 | For the VVM and the SMO, the register library does not say what the compressor status (44457) means. If its numbers are different from 20, 40 and 60, the status stays at "compressor is starting" and nothing is written. |
-| S1155/S1255, S1156/S1256, S330/S332, S2125, SMO S40 | 40098 | Some registers are missing there, so you may have to choose entities by hand. |
+| F730, F750 | 47206 | The form finds everything. |
+| S1155/S1255, S1156/S1256, S330/S332, S2125 | 40098 | The form finds everything that is needed. With S330/S332 and S2125, the compressor frequency is missing, so there are no runtimes. |
+| VVM 225 to 500 | 47206 | The register library describes the compressor status (44457) only as "On/Off". If your heat pump reports 0 and 1 there, the status stays at "compressor is starting" and nothing is written. Please report which numbers you see. |
+| SMO 20/40, SMO S40 | 47206, 40098 | There is no register for the supply temperature BT2. Choose the sensor that measures your supply by hand. For the SMO 20/40, the note about the compressor status applies too. |
+| F1145 to F1355, F1155/F1255 | 47206 | There is no register that says whether a defrost is running, and the setup needs one. So the setup cannot be finished yet. |
 | S320/S325, S735, VVM S320/S325, VVM S500, F370/F470 | not in the library | The start value cannot be set this way. |
 
 The integration only accepts these two registers as start value. The integration *Nibe Heat Pump* shows a new value at once, also if the heat pump refused it. That is why a write only counts as confirmed with the next reading.

@@ -113,6 +113,7 @@ from .const import (
     LOCK_RANGE,
     MILD_DEFROST_LIMIT_RANGE,
     MODBUS_DOMAIN,
+    MODBUS_NUMBERS,
     MODBUS_REGISTERS,
     MYUPLINK_DOMAIN,
     OPTIONAL_ENTITIES,
@@ -316,7 +317,11 @@ def _entity_schema(
     """Build one entity selector per source entity."""
     return vol.Schema(
         {
-            marker(key): EntitySelector(EntitySelectorConfig(domain=domain))
+            marker(key): EntitySelector(
+                EntitySelectorConfig(
+                    domain=[domain, "number"] if key in MODBUS_NUMBERS else domain
+                )
+            )
             for key, domain in entities.items()
         }
     )
@@ -408,6 +413,8 @@ def _detect_registers(hass: HomeAssistant) -> tuple[dict[str, str], list[str]]:
         register = (entity.unique_id.rpartition("-")[2], entity.original_name or "")
         for key, registers in MODBUS_REGISTERS.items():
             domain = REQUIRED_ENTITIES.get(key) or OPTIONAL_ENTITIES[key]
+            if key in MODBUS_NUMBERS:
+                domain = "number"
             if register not in registers or entity.domain != domain:
                 continue
             found = devices.setdefault(entity.device_id, {})
