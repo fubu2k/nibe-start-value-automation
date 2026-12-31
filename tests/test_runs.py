@@ -339,7 +339,7 @@ async def test_overview_shows_the_core(
         card = async_build_dashboard(hass, entry)["views"][view]["sections"][section]
         return str(Template(card["cards"][1]["content"], hass).async_render())
 
-    short, everything = table(0, 1), table(1, 0)
+    short, everything = table(0, 2), table(1, 0)
     assert "Kaltstarts pro Tag" in short
     assert "Kaltstarts pro Jahr" not in short
     assert "Alle 2 Werte findest du unter „Details“" in short
@@ -350,8 +350,8 @@ async def test_overview_shows_the_core(
     hass.states.async_set(
         entity_id(hass, entry, "sensor", "summary"), "good", {"checks": rows}
     )
-    assert "Kaltstarts pro Jahr" in table(0, 1)
-    assert "findest du unter" not in table(0, 1)
+    assert "Kaltstarts pro Jahr" in table(0, 2)
+    assert "findest du unter" not in table(0, 2)
     assert coordinator.data.checks is not None
 
 

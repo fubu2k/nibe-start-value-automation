@@ -23,29 +23,6 @@ from .dashboard_cards import _MACRO, Card
 from .logic import Settings
 from .texts import Texts
 
-SUMMARY = """\
-{% set level = states(entity) %}
-## {{ {'good': '🟢 [[Alles gut||All good]]',
-       'notice': '🟡 [[Bitte mal ansehen||Please have a look]]',
-       'problem': '🔴 [[Bitte handeln||Action needed]]'}
-      .get(level, '⚪ [[Noch keine Daten||No data yet]]') }}
-
-{{ state_attr(entity, 'text') or '[[Die Werte erscheinen nach dem ersten Abruf.||\
-The values appear after the first update.]]' }}
-{% set text = state_attr(entity, 'text') or '' %}
-{% set odd = (state_attr(entity, 'checks') or []) \
-| selectattr('icon', 'in', ['⚠️', '❗']) | list %}
-{% if odd %}
-**{{ '[[Nebenbei:||By the way:]]' if level == 'good' \
-else '[[Das weicht ab:||This is off:]]' }}**
-{% for row in odd | sort(attribute='icon', reverse=true) %}
-- {{ row.icon }} **{{ row.name }}: {{ row.value }}** · {{ row.guide }}\
-{{ '. ' ~ row.hint if row.hint and row.hint not in text }}
-{%- endfor %}
-{% endif %}
-"""
-
-
 # "shown" is what fine rows need to be in the table.
 _CHECKS_TABLE = """\
 {% set all = state_attr(entity, 'checks') or [] %}
@@ -134,45 +111,31 @@ only compared with earlier months at the same outdoor temperature.]]
 
 
 EXPLAINED = """\
-[[**Was macht die Automatik?** Die Wärmepumpe springt nicht bei jedem kleinen \
-Wärmebedarf an. Sie rechnet aus, wie warm das Heizwasser sein soll. Ist es \
-kälter, sammelt sie jede Minute Minuspunkte, ähnlich wie Münzen in einem \
-Sparschwein. Sind genug zusammen, startet sie. Die Automatik stellt ein, wie \
-viele es sein müssen: bei mildem Wetter mehr, bei Kälte weniger.
+[[**Was macht die Automatik?** Die Wärmepumpe sammelt Minuspunkte, solange das \
+Heizwasser zu kalt ist, ähnlich wie Münzen in einem Sparschwein. Sind genug \
+zusammen, startet sie. Die Automatik stellt ein, wie viele es sein müssen: bei \
+mildem Wetter mehr, bei Kälte weniger. So läuft die Wärmepumpe seltener und \
+länger. Das schont sie und spart oft Strom.
 
-**Warum das Ganze?** Jeder Start belastet die Wärmepumpe. Weniger und dafür \
-längere Läufe schonen sie und sparen oft Strom.
+**Warum ändert sie so selten etwas?** Der Speicher für diesen Wert nutzt sich mit \
+jedem Schreiben etwas ab. Deshalb ändert die Automatik höchstens zweimal am Tag \
+etwas. Was du selbst <<in der App|am Display>> änderst, zählt mit.
 
-**Warum ändert sie so selten etwas?** Die Wärmepumpe merkt sich den Wert in \
-einem Speicher, der sich mit jedem Schreiben ein wenig abnutzt. Deshalb ändert \
-die Automatik höchstens zweimal am Tag etwas, meist viel seltener. Was du selbst \
-<<in der App|am Display>> änderst, zählt dabei mit.
+**Was muss ich tun?** Meistens nichts. Bei Gelb oder Rot steht oben, was los ist. \
+Die Wärmepumpe heizt in jedem Fall weiter, auch wenn die Automatik aus ist.||\
+**What does the automation do?** The heat pump collects minus points while the \
+heating water is too cold, a bit like coins in a piggy bank. Once there are \
+enough, it starts. The automation sets how many it takes: more in mild weather, \
+fewer when it is cold. This way the heat pump runs less often and longer. That is \
+easier on it and often saves electricity.
 
-**Was muss ich tun?** Meistens nichts. Bei 🟡 oder 🔴 steht oben, was los ist. \
-Die Wärmepumpe heizt in jedem Fall weiter, auch wenn die Automatik aus ist.
+**Why does it change something so rarely?** The memory for this value wears out a \
+little with every write. That is why the automation changes something at most \
+twice a day. What you change yourself <<in the app|on the display>> counts too.
 
-**Mehr Zahlen?** Oben auf „Details“ tippen. Dort sind alle Messwerte \
-für Fachleute. Unter „Einstellungen“ änderst du Grenzen und Zeiten.||\
-**What does the automation do?** A heat pump does not start for every small bit \
-of heat the house needs. It works out how warm the heating water should be. If the \
-water is colder, it collects minus points every minute, a bit like coins in a \
-piggy bank. Once there are enough, it starts. The automation sets how many it \
-takes: more in mild weather, fewer when it is cold.
-
-**Why?** Every start puts strain on the heat pump. Fewer but longer runs are \
-easier on it and often save electricity.
-
-**Why does it change something so rarely?** The heat pump keeps the value in a \
-memory that wears out a little with every write. That is why the automation \
-changes something at most twice a day, and usually much less often. What you change \
-yourself <<in the app|on the display>> counts too.
-
-**What do I have to do?** Usually nothing. If you see 🟡 or 🔴, the text at the \
-top tells you why. The heat pump keeps heating in any case, even when the \
-automation is off.
-
-**More numbers?** Tap “Details” at the top. There you find all \
-readings for experts. Under “Settings” you change thresholds and times.]]"""
+**What do I have to do?** Usually nothing. If it shows yellow or red, the text at \
+the top tells you why. The heat pump keeps heating in any case, even when the \
+automation is off.]]"""
 
 
 # From the long-term statistics of Home Assistant, so it also knows the time before

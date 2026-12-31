@@ -22,10 +22,20 @@ from custom_components.nibe_gm.sensor import COOLING_SENSORS
 from .conftest import ENTITIES, HeatPump
 from .test_control import entity_id, setup
 from .test_cooling import COOLING_DAY, change_options, register, with_options
-from .test_dashboard import DAY, MONTH, YEAR, assert_no_gaps, entities_in
+from .test_dashboard import (
+    CHARTS,
+    DAY,
+    MONTH,
+    SELECT,
+    YEAR,
+    assert_no_gaps,
+    entities_in,
+    questions,
+    selections,
+)
 from .test_languages import add_extras, assert_english, texts_in
 
-# Outline of the dashboard of version 1.16.0 with every optional source. If you change
+# Outline of the dashboard without cooling, with every optional source. If you change
 # the dashboard for everyone on purpose, change this file in the same commit.
 OUTLINE_1_16 = Path(__file__).parent / "dashboard_1_16.json"
 
@@ -90,11 +100,34 @@ async def cooling_setup(
     return async_build_dashboard(hass, entry)
 
 
+def view_conditions(node: Any) -> list[dict[str, Any]]:
+    """Return every condition that depends on the heating or the cooling view.
+
+    The buttons of the history page have conditions too, for the time span and for
+    how many charts show. Those are there with and without cooling.
+    """
+    if isinstance(node, list):
+        return [found for item in node for found in view_conditions(item)]
+    if not isinstance(node, dict):
+        return []
+    found = [
+        condition
+        for condition in node.get("visibility", [])
+        if not condition["entity"].startswith(SELECT)
+    ]
+    return found + [
+        item
+        for key, value in node.items()
+        if key != "visibility"
+        for item in view_conditions(value)
+    ]
+
+
 def shown(items: list[dict[str, Any]], state: str) -> list[dict[str, Any]]:
     """Return what the frontend shows while "Cooling view active" has a state."""
     result = []
     for item in items:
-        conditions = item.get("visibility", [])
+        conditions = view_conditions({"visibility": item.get("visibility", [])})
         assert len(conditions) <= 1
         if all(
             state == condition["state"]
@@ -102,7 +135,15 @@ def shown(items: list[dict[str, Any]], state: str) -> list[dict[str, Any]]:
             else state != condition["state_not"]
             for condition in conditions
         ):
-            result.append({key: item[key] for key in item if key != "visibility"})
+            other = [
+                condition
+                for condition in item.get("visibility", [])
+                if condition not in conditions
+            ]
+            result.append(
+                {key: item[key] for key in item if key != "visibility"}
+                | ({"visibility": other} if other else {})
+            )
     return result
 
 
@@ -117,18 +158,15 @@ def page(config: dict[str, Any], index: int, state: str) -> list[dict[str, Any]]
 def charts(sections: list[dict[str, Any]]) -> dict[str, dict[str, dict[str, Any]]]:
     """Return the charts by question and time span."""
     result: dict[str, dict[str, dict[str, Any]]] = {}
-    for section in sections:
+    for section in questions(sections):
         question, *cards = section["cards"]
         if question["icon"] == "mdi:calendar-clock":
             # The recommended schedule has no charts, see test_cooling_schedule.py.
             continue
         spans = result.setdefault(question["heading"], {})
         for card in cards:
-            if card["type"] == "heading":
-                span = spans.setdefault(card["heading"], {})
-            elif card["type"] != "markdown":
-                span[card["title"]] = card
-        assert [card["type"] for card in cards].count("markdown") == 1
+            if card["type"] in CHARTS:
+                spans.setdefault(selections(card)["span"], {})[card["title"]] = card
         assert cards[-1]["type"] == "markdown"
     return result
 
@@ -137,7 +175,7 @@ def charts(sections: list[dict[str, Any]]) -> dict[str, dict[str, dict[str, Any]
 async def test_same_dashboard_as_before_without_cooling(
     hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry, case: str
 ) -> None:
-    """Without the evaluation of cooling, the dashboard is the one of 1.16.0."""
+    """Without the evaluation of cooling, the dashboard is the one in the outline."""
     add_extras(hass, entry, "de")
     if case != "no_entity":
         register(hass, disabled=case == "disabled", sources=SOURCES)
@@ -146,8 +184,8 @@ async def test_same_dashboard_as_before_without_cooling(
     await setup(hass, entry)
     built = async_build_dashboard(hass, entry)
     assert outline(built) == json.loads(OUTLINE_1_16.read_text(encoding="utf-8"))
-    # No condition anywhere, so nothing can hide.
-    assert "visibility" not in json.dumps(built)
+    # No condition on the view anywhere, so nothing can hide because of cooling.
+    assert view_conditions(built) == []
 
 
 async def test_heating_view_stays_the_same(
@@ -169,14 +207,17 @@ async def test_history_in_the_cooling_view(
     """The same four questions in the same order, with charts for cooling."""
     config = await cooling_setup(hass, pump, entry)
     view = entity_id(hass, entry, "binary_sensor", "cooling_view")
-    conditions = [section["visibility"] for section in config["views"][2]["sections"]]
+    buttons, *topics = config["views"][2]["sections"]
+    # The buttons for the time span show in both views.
+    assert "visibility" not in buttons
+    conditions = [section["visibility"] for section in topics]
     assert (
         conditions
         == [[{"condition": "state", "entity": view, "state_not": "on"}]] * 4
         + [[{"condition": "state", "entity": view, "state": "on"}]] * 5
     )
 
-    *sections, schedule = page(config, 2, "on")
+    _buttons, *sections, schedule = page(config, 2, "on")
     assert_no_gaps([*sections, schedule])
     assert schedule["cards"][0]["heading"] == "Empfohlenes Zeitprogramm Kühlung"
     questions = charts(sections)
@@ -260,8 +301,8 @@ async def test_block_on_the_overview(
 ) -> None:
     """The overview names the targets from the settings, and whose they are."""
     config = await cooling_setup(hass, pump, entry)
-    first = page(config, 0, "on")[0]["cards"]
-    before = page(config, 0, "off")[0]["cards"]
+    first = page(config, 0, "on")[1]["cards"]
+    before = page(config, 0, "off")[1]["cards"]
     heading, hints, table = first[-3:]
     assert first[:-3] == before
     # Without hints, the frontend leaves the card out.
@@ -335,7 +376,7 @@ async def test_cooling_dashboard_in_both_languages(
             assert "[[" not in text
         assert_english(translated)
         assert "noch nicht" not in source or "Grafiken" not in source
-    table = page(english, 0, "on")[0]["cards"][-1]["content"]
+    table = page(english, 0, "on")[1]["cards"][-1]["content"]
     rendered = Template(table, hass).async_render(parse_result=False)
     assert "| Water flow today | – | at least 9.0 l/min |" in rendered
     assert_english(rendered)
@@ -421,8 +462,8 @@ async def test_source_turned_off_or_view_sensor_turned_off(
         disabled_by=er.RegistryEntryDisabler.USER,
     )
     config = async_build_dashboard(hass, entry)
-    assert "visibility" not in json.dumps(config)
-    assert len(config["views"][2]["sections"]) == 4
+    assert view_conditions(config) == []
+    assert len(questions(config["views"][2]["sections"])) == 4
     # The readings do not depend on the view. The selection would change nothing.
     details = [item["cards"][0]["heading"] for item in config["views"][1]["sections"]]
     assert "Kühlung" in details
@@ -436,7 +477,7 @@ async def test_unit_changed_by_the_user(
 ) -> None:
     """A value in another unit keeps that unit and does not pass as minutes."""
     config = await cooling_setup(hass, pump, entry)
-    table = page(config, 0, "on")[0]["cards"][-1]["content"]
+    table = page(config, 0, "on")[1]["cards"][-1]["content"]
     runtime = entity_id(hass, entry, "sensor", "cooling_runtime_per_start")
 
     def row(value: str, unit: str) -> str:

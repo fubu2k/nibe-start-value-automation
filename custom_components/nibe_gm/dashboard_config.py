@@ -49,9 +49,11 @@ from .const import (
 )
 from .coordinator import NibeGmConfigEntry
 from .dashboard_cards import (
+    HISTORY_COLUMNS,
     Card,
     _has_mean,
     _heading,
+    _hero,
     _minutes,
     _note,
     _pairs,
@@ -85,13 +87,15 @@ from .dashboard_texts import (
     ROOMS_NOTE,
     SCHEDULE_NOTE,
     SOURCES,
-    SUMMARY,
     _heating_bands,
     _zone_tables,
     _zones_note,
 )
 from .ratings import CURVE_MENU
 from .sensor import COOLING_SENSORS
+
+# A small line of the last 24 hours inside a tile
+TREND = [{"type": "trend-graph", "hours_to_show": 24}]
 
 # The source that each figure for cooling needs, by the key of its entity
 COOLING_SOURCE_OF = {
@@ -1101,15 +1105,28 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
             t=t,
         ),
         t,
+        span=own(Platform.SELECT, "history_span"),
+        detail=own(Platform.SELECT, "history_detail"),
     )
 
     summary = sensor("summary")
-    sources = _template(summary, SOURCES, t)
+    hero = _hero(
+        summary,
+        t,
+        frequency=source(CONF_FREQUENCY),
+        defrost=source(CONF_DEFROST),
+        chips=(
+            (source(CONF_OUTDOOR), t("Draußen", "Outdoors"), "mdi:thermometer"),
+            (source(CONF_ROOM), t("Im Haus", "Indoors"), "mdi:home-thermometer"),
+            (source(CONF_FREQUENCY), t("Verdichter", "Compressor"), "mdi:sine-wave"),
+            (source(CONF_SUPPLY), t("Vorlauf", "Supply"), "mdi:waves-arrow-right"),
+        ),
+    )
     overview = [
+        hero,
         _section(
             [
                 _heading(t("Auf einen Blick", "At a glance"), "mdi:heat-pump", "title"),
-                _template(summary, SUMMARY, t),
                 _tile(
                     own(Platform.SWITCH, "automation"),
                     t("Automatik", "Automation"),
@@ -1126,14 +1143,29 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 ),
                 *_pairs(
                     _tile(
-                        source(CONF_ROOM), t("Im Haus", "Indoors"), color="deep-orange"
+                        source(CONF_ROOM),
+                        t("Im Haus", "Indoors"),
+                        color="deep-orange",
+                        features=TREND,
                     ),
                     _tile(
                         source(CONF_REFERENCE_ROOM),
                         t("Referenzraum", "Reference room"),
                         color="deep-purple",
+                        features=TREND,
                     ),
-                    _tile(source(CONF_OUTDOOR), t("Draußen", "Outdoors"), color="teal"),
+                    _tile(
+                        source(CONF_OUTDOOR),
+                        t("Draußen", "Outdoors"),
+                        color="teal",
+                        features=TREND,
+                    ),
+                    _tile(
+                        source(CONF_HOT_WATER_TOP),
+                        t("Warmwasser", "Hot water"),
+                        color="red",
+                        features=TREND,
+                    ),
                     _tile(
                         sensor("energy_today"),
                         t("Strom heute", "Electricity today"),
@@ -1148,11 +1180,6 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                         sensor("defrosts_today"),
                         t("Abgetaut heute", "Defrosts today"),
                         color="light-blue",
-                    ),
-                    _tile(
-                        source(CONF_HOT_WATER_TOP),
-                        t("Warmwasser", "Hot water"),
-                        color="red",
                     ),
                     _tile(source(CONF_ALARM), t("Alarm", "Alarm"), color="red"),
                 ),
@@ -1180,14 +1207,17 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                     "content": t.template(EXPLAINED),
                     "grid_options": {"columns": "full"},
                 },
-                sources and {**sources, "text_only": True},
             ]
         ),
     ]
 
     return {
         "views": [
-            _view(t("Übersicht", "Overview"), "uebersicht", *overview),
+            _view(
+                t("Übersicht", "Overview"),
+                "uebersicht",
+                *overview,
+            ),
             _view(
                 t("Details", "Details"),
                 "details",
@@ -1211,8 +1241,22 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 else None,
                 efficiency,
                 safety,
+                _topic(
+                    _heading(
+                        t("Quellen und eigene Zielwerte", "Sources and own targets"),
+                        "mdi:book-open-variant-outline",
+                        "title",
+                    ),
+                    # A card with a frame: a block of notes alone would be left out.
+                    [_template(summary, SOURCES, t)],
+                ),
             ),
-            _view(t("Verlauf", "History"), "verlauf", *history_view),
+            _view(
+                t("Verlauf", "History"),
+                "verlauf",
+                *history_view,
+                columns=HISTORY_COLUMNS,
+            ),
             _view(
                 t("Einstellungen", "Settings"),
                 "einstellungen",

@@ -41,7 +41,9 @@ This integration sets **how many points it takes**: more in mild weather, fewer 
 - 🟡 Have a look when you have time.
 - 🔴 Please take care of it soon.
 
-Below the light you read what is off and what you can do about it. The table next to it compares the most important values of your heat pump with [guide values from experts](docs/guide.md#guide-values-in-the-overview). Everything that is off appears there too. You find all values on the page *Details*.
+The colored card at the top of the overview is the traffic light. While the compressor runs, the fan in it turns. A tap on one of its values opens the history of that value.
+
+Below the title you read what is off and what you can do about it. The table below it compares the most important values of your heat pump with [guide values from experts](docs/guide.md#guide-values-in-the-overview). Everything that is off appears there too. You find all values on the page *Details*.
 
 ### 2. Temperature zones: which start value for which weather?
 
@@ -94,10 +96,10 @@ A new setup uses the room sensor of your heat pump (BT50) by itself if it is tur
 
 ![Charts that show how calmly the heat pump runs](docs/history.png)
 
-The page answers four questions, each with charts for the last 24 hours, 30 days and 12 months:
+The page answers four questions. With the buttons at the top you choose the time span: the last 24 hours, 30 days or 12 months. *Key charts* shows one chart for each question, *All charts* shows the others too.
 
 - **Is it warm enough?** Rooms, outdoor temperature and hot water.
-- **Does it run calmly?** Every run, the starts, the runtime and the defrosts. A few wide blocks in the chart *Compressor frequency* are good, many narrow ones are not.
+- **Does it run calmly?** The compressor together with the outdoor temperature, so you see whether it only works harder when it gets colder. A few wide blocks are good, many narrow ones are not. *All charts* adds the starts, the runtime and the defrosts.
 - **How much electricity does it need?** Total, the part for hot water and the performance factor.
 - **Does the heat flow well?** Supply and return, their difference, the water flow and the heating pump.
 

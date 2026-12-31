@@ -2,7 +2,28 @@
 
 ## 1.31.0
 
-**In short:** the change log on the page *Settings* now shows everything that was changed, and by whom.
+**In short:** the dashboard has a new look and a much shorter page *History*. The change log on the page *Settings* now shows everything that was changed, and by whom.
+
+**New look of the dashboard**
+- **New: an animated status at the top of the overview.** It replaces the card with the traffic light. Its color shows the state: green and blue for "all good", yellow for "have a look", red for "action needed". While the compressor runs, the fan turns and the waves move faster. Below the text you see the temperature outdoors and indoors, the compressor and the supply. A tap on a value opens its history.
+- **New: round cards on a soft color gradient,** in the light and in the dark design. The look only applies to this dashboard. The rest of your Home Assistant stays as it is. Home Assistant lists it as the theme *NIBE dashboard*.
+- **New: the page *History* shows one time span at a time.** Choose *24 hours*, *30 days* or *12 months* with the buttons at the top. Before, all three were below each other, and the page was about four times as long.
+- **New: *Key charts* or *All charts*.** With *Key charts*, every question shows one chart. *All charts* adds the others, two side by side on a computer and a tablet.
+- **New: compressor and outdoor temperature in one chart.** For 24 hours they are one above the other with the same time axis. For 30 days and 12 months they are two lines in one chart. So you see whether the compressor only works harder when it gets colder.
+- **New: the current values next to each question** of the page *History*, for example the room temperature or the cold starts of today.
+- **New: a small line of the last 24 hours** in the tiles *Indoors*, *Reference room*, *Outdoors* and *Hot water* on the overview.
+- Shorter texts on the overview. The list of the sources of the guide values moved to the end of the page *Details*.
+- Charts with only one line or one kind of bar have no legend anymore. The title already says what they show.
+- A time span without a chart for a question says so instead of staying empty.
+
+Good to know:
+- **Reload the page in your browser once after the update** (in the app: close and open it), so that it loads the new card. Until then, the top of the overview shows an error instead of the status.
+- The two selections *Time span of the history* and *Detail of the history* are entities of the integration. They apply to all your devices at once and survive a restart. They only change the display.
+- If you turn these two entities off, the page *History* shows everything below each other, as before.
+- The status card is a card of its own that comes with the integration. It loads nothing from the internet. If you turned off animations in your system, it does not move.
+- Home Assistant has no official way for an integration to bring a theme. If this ever stops working, the dashboard only loses its look.
+
+**Change log**
 
 - **New: sliders, switches and the pause are in the change log too.** Before, it only had the start value of the heat pump. It also lists the comparison, the weather forecast and what you change in the form for the zones.
 - **New: the column *By*** says who made a change: the automation, *Check now*, somebody by hand, an automation or script of yours with its name, or somebody from outside (app, display, another system).
@@ -11,7 +32,7 @@
 - If myUplink reports a change some minutes later, the integration still knows who made it, because it remembers who sent the command in Home Assistant.
 - The list begins with this version. Older changes of the start value are still there.
 
-Nothing changes in the control. The sensor *Change log* keeps its attribute `changes` and gets a new one, `history`.
+Nothing changes in the control. The sensor *Change log* keeps its attribute `changes` and gets a new one, `history`. The new look writes nothing and reads nothing new.
 
 ## 1.30.0
 

@@ -10,14 +10,42 @@ from homeassistant.const import STATE_ON
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
+from .const import CONF_DEFROST, DASHBOARD_THEME, HERO_CARD, READING_WORDS
 from .texts import Texts
 
 type Card = dict[str, Any]
 
 
-def _heading(text: str, icon: str, style: str = "subtitle") -> Card:
-    """Build a heading."""
-    return {"type": "heading", "heading": text, "heading_style": style, "icon": icon}
+def _heading(
+    text: str,
+    icon: str,
+    style: str = "subtitle",
+    *badges: tuple[str | None, str],
+) -> Card:
+    """Build a heading. Badges show the current value of (entity, color)."""
+    shown = [
+        {
+            "type": "entity",
+            "entity": entity,
+            "color": color,
+            "show_state": True,
+            "show_icon": True,
+        }
+        for entity, color in badges
+        if entity is not None
+    ]
+    return {
+        "type": "heading",
+        "heading": text,
+        "heading_style": style,
+        "icon": icon,
+        **({"badges": shown} if shown else {}),
+    }
+
+
+def _main(chart: Card | None) -> Card | None:
+    """Mark the key chart of a question. It also shows with "key charts" only."""
+    return chart and {**chart, "main": True}
 
 
 def _tile(
@@ -36,7 +64,10 @@ def _tile(
 
 
 def _history(
-    title: str, hours: int, *entities: tuple[str | None, str, str | None]
+    title: str,
+    hours: int,
+    *entities: tuple[str | None, str, str | None],
+    tall: bool = False,
 ) -> Card | None:
     """Build a history graph from (entity, name, color)."""
     rows = [
@@ -52,6 +83,8 @@ def _history(
         "hours_to_show": hours,
         "entities": rows,
         "grid_options": {"columns": "full"},
+        # Two units give two graphs in one card, which need more room.
+        **({"tall": True} if tall and len(rows) > 1 else {}),
     }
 
 
@@ -83,6 +116,8 @@ def _statistics_many(
         "period": period,
         "chart_type": chart_type,
         "days_to_show": days,
+        # One line or one kind of bar: the title already says what it is.
+        "hide_legend": len(rows) == 1 and len(stat_types) == 1,
         "grid_options": {"columns": "full"},
     }
 
@@ -184,30 +219,36 @@ def _topic(heading: Card, *parts: Card | Sequence[Card | None] | None) -> Card |
     return section and {**section, "column_span": PAGE_COLUMNS}
 
 
-CHART_ROWS = 5
-
-
-# Widths of the first charts, by how many are left over after full rows of small ones.
-# Every row is full on a page with three, two and one column: 24 and 12 share a row
-# with three columns. With two, 24 takes a whole row and 12 shares one with 12.
-FIRST_CHARTS: tuple[tuple[int | str, ...], ...] = (
-    (),
-    ("full",),
-    ("full", "full"),
-    ("full", "full", "full"),
-    (24, 12, 12, 24),
-    ("full", 24, 12, 12, 24),
-)
+CHART_ROWS = 6
+# A chart with two graphs, one above the other
+TALL_CHART_ROWS = 9
+# The page "History" has two columns, so that two charts sit side by side on a
+# computer and a tablet, and one below the other on a phone.
+HISTORY_COLUMNS = 2
 
 
 def _charts(charts: Sequence[Card | None]) -> list[Card]:
-    """Give charts the same height and fill every row to the edge."""
+    """Give charts the same height and fill every row to the edge.
+
+    A key chart takes a whole row, the others share a row in pairs. If their
+    number is odd, the first of them takes a whole row as well. Without a key
+    chart, the first chart is the key chart.
+    """
     present = [chart for chart in charts if chart is not None]
-    first = FIRST_CHARTS[len(present) % SMALL]
-    widths = [*first, *[GRID_COLUMNS] * (len(present) - len(first))]
+    if present and not any(chart.get("main") for chart in present):
+        present[0] = {**present[0], "main": True}
+    wide = [bool(chart.get("main")) for chart in present]
+    if wide.count(False) % 2:
+        wide[wide.index(False)] = True
     return [
-        {**chart, "grid_options": {"columns": width, "rows": CHART_ROWS}}
-        for chart, width in zip(present, widths, strict=True)
+        {
+            **{key: item for key, item in chart.items() if key != "tall"},
+            "grid_options": {
+                "columns": "full" if full else GRID_COLUMNS,
+                "rows": TALL_CHART_ROWS if chart.get("tall") else CHART_ROWS,
+            },
+        }
+        for chart, full in zip(present, wide, strict=True)
     ]
 
 
@@ -251,14 +292,167 @@ def _has_mean(hass: HomeAssistant, registry: er.EntityRegistry, entity_id: str) 
     return state_class == SensorStateClass.MEASUREMENT
 
 
-def _view(title: str, path: str, *sections: Card | None) -> Card:
-    """Build a page of the dashboard."""
+def _view(
+    title: str,
+    path: str,
+    *sections: Card | None,
+    columns: int = PAGE_COLUMNS,
+) -> Card:
+    """Build a page of the dashboard. Every topic sits on its own panel."""
     return {
         "title": title,
         "path": path,
+        "theme": DASHBOARD_THEME,
         "type": "sections",
-        "max_columns": PAGE_COLUMNS,
-        "sections": [section for section in sections if section is not None],
+        "max_columns": columns,
+        "sections": [
+            {
+                "background": True,
+                **section,
+                **(
+                    {"column_span": min(section["column_span"], columns)}
+                    if "column_span" in section
+                    else {}
+                ),
+            }
+            for section in sections
+            if section is not None
+        ],
+    }
+
+
+# Icons of the headings of the three time spans, in the order of the selection
+SPAN_ICONS = ("mdi:calendar-today", "mdi:calendar-month", "mdi:calendar-range")
+SPAN_OPTIONS = ("day", "month", "year")
+
+
+def _one_span(
+    section: Card | None, span: str | None, detail: str | None, empty: str
+) -> Card | None:
+    """Show only the charts of the selected time span, and only the wanted ones.
+
+    Without the selections, everything stays below each other with its headings.
+    A time span without a chart says so with the text "empty".
+    """
+    if section is None:
+        return None
+    cards: list[Card] = []
+    option: str | None = None
+    filled: set[str] = set()
+    for item in section["cards"]:
+        main = item.get("main", False)
+        card = {key: value for key, value in item.items() if key != "main"}
+        if card["type"] == "heading" and card.get("icon") in SPAN_ICONS:
+            option = SPAN_OPTIONS[SPAN_ICONS.index(card["icon"])]
+            if span is not None:
+                continue
+        if card["type"] == "markdown":
+            option = None
+        shown: list[dict[str, str]] = []
+        if option is not None and span is not None:
+            filled.add(option)
+            shown.append({"condition": "state", "entity": span, "state": option})
+        if (
+            option is not None
+            and detail is not None
+            and not main
+            and card["type"] != "heading"
+        ):
+            shown.append({"condition": "state", "entity": detail, "state": "all"})
+        cards.append({**card, "visibility": shown} if shown else card)
+    if span is not None:
+        # Right below the question, where the charts would be
+        cards[1:1] = [
+            {
+                **_note(empty),
+                "visibility": [{"condition": "state", "entity": span, "state": option}],
+            }
+            for option in SPAN_OPTIONS
+            if option not in filled
+        ]
+    return {**section, "cards": cards}
+
+
+def _display_tile(entity: str | None, name: str) -> Card | None:
+    """Build buttons for one selection of the display."""
+    return _tile(
+        entity,
+        name,
+        GRID_COLUMNS,
+        hide_state=True,
+        features_position="bottom",
+        features=[{"type": "select-options", "style": "buttons"}],
+    )
+
+
+def _span_switch(
+    span: str | None, detail: str | None, names: tuple[str, str]
+) -> Card | None:
+    """Build the buttons that choose what the page "History" shows."""
+    tiles = [
+        tile
+        for tile in (_display_tile(span, names[0]), _display_tile(detail, names[1]))
+        if tile is not None
+    ]
+    if not tiles:
+        return None
+    if len(tiles) == 1:
+        tiles[0]["grid_options"] = {"columns": "full"}
+    return {"type": "grid", "column_span": PAGE_COLUMNS, "cards": tiles}
+
+
+def _hero(
+    summary: str | None,
+    t: Texts,
+    *,
+    frequency: str | None,
+    defrost: str | None,
+    chips: Sequence[tuple[str | None, str, str]],
+) -> Card | None:
+    """Build the animated status at the top of the overview.
+
+    It is the own card of the integration. Every text is handed over here, so
+    the card itself knows no language. Chips are (entity, name, icon).
+    """
+    if summary is None:
+        return None
+    card = {
+        "type": HERO_CARD,
+        "entity": summary,
+        "frequency": frequency,
+        "defrost": defrost,
+        # A local connection reports words instead of numbers.
+        "defrost_words": sorted(
+            word for word, value in READING_WORDS[CONF_DEFROST].items() if value > 0
+        ),
+        "chips": [
+            {"entity": entity, "name": name, "icon": icon}
+            for entity, name, icon in chips
+            if entity is not None
+        ],
+        "labels": {
+            "good": t("Alles gut", "All good"),
+            "notice": t("Bitte mal ansehen", "Please have a look"),
+            "problem": t("Bitte handeln", "Action needed"),
+            "unknown": t("Noch keine Daten", "No data yet"),
+            "waiting": t(
+                "Die Werte erscheinen nach dem ersten Abruf.",
+                "The values appear after the first update.",
+            ),
+            "aside_good": t("Nebenbei:", "By the way:"),
+            "aside_off": t("Das weicht ab:", "This is off:"),
+            "running": t("Der Verdichter läuft", "The compressor is running"),
+            "idle": t("Der Verdichter macht Pause", "The compressor is resting"),
+            "defrosting": t("Das Außengerät taut ab", "The outdoor unit is defrosting"),
+        },
+        "grid_options": {"columns": "full"},
+    }
+    # Across the whole page and without a panel: the card has its own color.
+    return {
+        "type": "grid",
+        "column_span": PAGE_COLUMNS,
+        "background": False,
+        "cards": [card],
     }
 
 

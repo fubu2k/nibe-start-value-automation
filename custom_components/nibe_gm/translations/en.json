@@ -381,6 +381,21 @@
           "transition": "Zone transition",
           "cold": "Zone cold"
         }
+      },
+      "history_span": {
+        "name": "Time span of the history",
+        "state": {
+          "day": "24 hours",
+          "month": "30 days",
+          "year": "12 months"
+        }
+      },
+      "history_detail": {
+        "name": "Detail of the history",
+        "state": {
+          "main": "Key charts",
+          "all": "All charts"
+        }
       }
     },
     "button": {

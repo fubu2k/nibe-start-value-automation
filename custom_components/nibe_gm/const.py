@@ -693,6 +693,10 @@ STORAGE_SAVE_DELAY: Final = 30
 DASHBOARD_URL_PATH: Final = "nibe-startwert"
 DASHBOARD_TITLE: Final = ("NIBE Wärmepumpe", "NIBE heat pump")
 DASHBOARD_ICON: Final = "mdi:heat-pump"
+# The theme that the integration offers for its own pages, and its own card
+DASHBOARD_THEME: Final = "NIBE dashboard"
+DASHBOARD_CARDS_URL: Final = "/nibe_gm/nibe-gm-cards.js"
+HERO_CARD: Final = "custom:nibe-gm-hero"
 
 ISSUE_SELF_DISABLED: Final = "self_disabled"
 ISSUE_CONFLICT: Final = "conflicting_automation"
