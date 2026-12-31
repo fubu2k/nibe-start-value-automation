@@ -22,7 +22,7 @@ PAUSE = SelectEntityDescription(
 VIEW = SelectEntityDescription(key="view", translation_key="view", options=list(VIEWS))
 
 # The time span that the page "History" shows
-SPANS = ("day", "month", "year")
+SPANS = ("day", "week", "month", "year")
 SPAN = SelectEntityDescription(
     key="history_span", translation_key="history_span", options=list(SPANS)
 )

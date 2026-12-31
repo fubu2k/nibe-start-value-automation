@@ -1063,6 +1063,7 @@ class NibeGmCoordinator(MessagesCoordinator):
                 else None
             ),
             cooling_hints=self._cooling_hints(monitoring.cooling),
+            alarm_help=self._alarm_help(),
             view=self.view,
             **self._summary(
                 snapshot,

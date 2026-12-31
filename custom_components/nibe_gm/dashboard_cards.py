@@ -321,9 +321,14 @@ def _view(
     }
 
 
-# Icons of the headings of the three time spans, in the order of the selection
-SPAN_ICONS = ("mdi:calendar-today", "mdi:calendar-month", "mdi:calendar-range")
-SPAN_OPTIONS = ("day", "month", "year")
+# Icons of the headings of the time spans, in the order of the selection
+SPAN_ICONS = (
+    "mdi:calendar-today",
+    "mdi:calendar-week",
+    "mdi:calendar-month",
+    "mdi:calendar-range",
+)
+SPAN_OPTIONS = ("day", "week", "month", "year")
 
 
 def _one_span(
@@ -401,6 +406,30 @@ def _span_switch(
     return {"type": "grid", "column_span": PAGE_COLUMNS, "cards": tiles}
 
 
+# Shows nothing at all without an alarm.
+ALARM_HELP = """\
+{% set help = state_attr(entity, 'alarm_help') -%}
+{% if help %}
+**❗ {{ help.title }}**
+
+{{ help.text }}
+
+{% if help.steps -%}
+**[[Das kannst du prüfen||You can check this]]**
+
+{% for step in help.steps -%}
+{{ loop.index }}. {{ step }}
+{% endfor %}
+{% endif %}
+**[[Wo finde ich das?||Where do I find it?]]**
+
+{% for place in help.places -%}
+- {{ place }}
+{% endfor %}
+**[[Wann den Service rufen?||When to call the service?]]** {{ help.service }}
+{%- endif %}"""
+
+
 def _hero(
     summary: str | None,
     t: Texts,
@@ -447,12 +476,13 @@ def _hero(
         },
         "grid_options": {"columns": "full"},
     }
+    help_card = _template(summary, ALARM_HELP, t)
     # Across the whole page and without a panel: the card has its own color.
     return {
         "type": "grid",
         "column_span": PAGE_COLUMNS,
         "background": False,
-        "cards": [card],
+        "cards": [card, {**help_card, "show_empty": False}] if help_card else [card],
     }
 
 

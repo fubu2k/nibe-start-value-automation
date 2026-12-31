@@ -25,6 +25,7 @@ from homeassistant.util.unit_conversion import (
     VolumeFlowRateConverter,
 )
 
+from .alarm_help import AlarmHelp
 from .const import (
     CONF_FLOW,
     CONF_START_VALUE,
@@ -197,6 +198,8 @@ class NibeGmData:
     cooling_view: bool | None = None
     cooling_schedule: ScheduleView | None = None
     cooling_hints: list[Hint] = field(default_factory=list)
+    # What to do about an alarm, None without one
+    alarm_help: AlarmHelp | None = None
     view: str = VIEW_AUTO
     # Writes within the last 24 hours, also those from outside
     writes_24h: int = 0

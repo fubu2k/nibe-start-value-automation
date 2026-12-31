@@ -262,10 +262,11 @@ def _low_flow(values: HintValues, t: Texts) -> Hint | None:
             ),
             _pump_speed(t),
             t(
-                "Hast du eine andere Außeneinheit als die F2040-8? Dann trag ihren "
-                "Mindestdurchfluss unter Konfigurieren → Kühlung ein.",
-                "Do you have another outdoor unit than the F2040-8? Then enter its "
-                "minimum water flow under Configure → Cooling.",
+                "Prüfe, ob der Mindestdurchfluss zu deiner Wärmepumpe passt. Er steht "
+                "im Installateurhandbuch. Ändern kannst du ihn unter Konfigurieren → "
+                "Kühlung.",
+                "Check whether the minimum water flow fits your heat pump. It is in "
+                "the installer manual. You can change it under Configure → Cooling.",
             ),
         ],
     }

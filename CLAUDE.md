@@ -42,6 +42,7 @@ Home Assistant Marketplace (HACS before 2026.11).
 | `cooling.py` | Detects cooling, the cooling season, cooling runs and the dew point, no Home Assistant imports. Cooling is only read, never written. |
 | `cooling_schedule.py` | Suggests times for the cooling schedule, no Home Assistant imports. Only shown, never written. |
 | `cooling_hints.py` | Hints for cooling with menu numbers, no Home Assistant imports. Only shown, never written. |
+| `alarm_help.py` | What the user can check during an alarm, no Home Assistant imports. Only shown, never resets or writes. Meanings and steps come from NIBE manuals. Advice of our own is named as such in the file and in `docs/guide.md`. |
 | `ratings.py` | Traffic light, sentences and guide values, no Home Assistant imports |
 | `menus.py` | Menu numbers and options of both NIBE series with their sources, no Home Assistant imports |
 | `texts.py` | German and English side by side, names a menu with `t.menu(...)` |
@@ -121,10 +122,12 @@ Dashboard:
 - The look comes from the theme in `dashboard.py`. A card of Home Assistant only gets the named color that marks its
   reading (`color` of a tile, a badge or a line), no styles of its own.
 - The History page answers questions, not a list of readings. Build each one with `_question`: the charts for 24 hours,
-  30 days and 12 months, then a few simple sentences about what is normal. The page shows one time span at a time and,
+  7 days, 30 days and 12 months, then a few simple sentences about what is normal. The page shows one time span at a time and,
   by default, only the key chart of each question. Mark that chart with `_main`. Without a mark, the first chart is
   the key chart. It bundles what belongs together. Two charts are only marked if they have different units, because a
   statistics graph has one unit only.
+  `_question` makes the charts for 7 days from those for 24 hours, so only pass what comes on top as `week`.
+  Never show an average of the compressor frequency over time: it counts the breaks as 0. Show the runtime or the maximum.
   Do not show more at once: too much on one page helps nobody.
 - Charts for 30 days and 12 months need a sensor with a `state_class`. myUplink gives none for the water flow and the
   pump speed. Use an own sensor, or look the source up with `averaged`, which leaves out sensors without one.

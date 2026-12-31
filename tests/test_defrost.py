@@ -285,7 +285,7 @@ async def test_no_write_during_any_defrost(
                     "Wärmepumpe taut ihn kurz ab. Das ist normal. Die angezeigte Dauer "
                     "ist ungefähr, weil neue Messwerte oft nur alle 5 Minuten kommen."
                 ),
-                "in der Regel frühestens nach 37 Minuten",
+                "abtaut, hängt vom Modell und vom Wetter ab",
             ),
         ),
         (
@@ -295,7 +295,7 @@ async def test_no_write_during_any_defrost(
                     "The outdoor unit is always a little colder than the air. In damp "
                     "weather, frost can therefore form even at 6 to 10 degrees."
                 ),
-                "usually defrosts after 37 minutes of running at the earliest",
+                "defrosts depends on the model and the weather",
             ),
         ),
     ],

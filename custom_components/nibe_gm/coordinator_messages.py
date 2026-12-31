@@ -20,6 +20,7 @@ from homeassistant.helpers import (
 )
 from homeassistant.helpers.script import Script, async_validate_actions_config
 
+from .alarm_help import as_message
 from .const import (
     CONF_ADD_HEAT,
     CONF_ALARM,
@@ -216,7 +217,6 @@ class MessagesCoordinator(CoolingCoordinator):
         )
         top = self.number(CONF_HOT_WATER_TOP)
         offline = self._connection()[0] is False and CONF_CONNECTIVITY in self.entities
-        code = self._alarm_code()
         dew, margin = self._dew_point(self.number(CONF_SUPPLY))
         cooling = self._cooling_tick is not None and self._cooling_tick.active
         starts = self._cold_starts_per_day(now)
@@ -265,23 +265,7 @@ class MessagesCoordinator(CoolingCoordinator):
             "alarm": (
                 known(self.has_alarm(), CONF_ALARM, CONF_ALARM_COUNT),
                 self.texts("❗ Nibe: Alarm der Wärmepumpe", "❗ Nibe: heat pump alarm"),
-                self.texts(
-                    "Die Wärmepumpe meldet einen Alarm",
-                    "The heat pump reports an alarm",
-                )
-                + (
-                    self.texts(f" (Nummer {code})", f" (number {code})")
-                    if code is not None
-                    else ""
-                )
-                + self.texts(
-                    ". Details <<in der myUplink-App|am Display>>. Die GM-Automatik "
-                    "schreibt "
-                    "solange nichts.",
-                    ". You find details <<in the myUplink app|on the display>>. "
-                    "Until it is "
-                    "solved, the automation writes nothing.",
-                ),
+                self._alarm_message(),
             ),
             "stale": (
                 known(self._gone_for(now) > STALE_AFTER, CONF_CONNECTIVITY),
@@ -383,6 +367,17 @@ class MessagesCoordinator(CoolingCoordinator):
                 ),
             ),
         }
+
+    def _alarm_message(self) -> str:
+        """Return what an alarm means and what the user can check."""
+        if (found := self._alarm_help()) is None:
+            return ""
+        return f"{found['title']}. {as_message(found, self.texts)}\n\n" + self.texts(
+            "Details <<in der myUplink-App|am Display>>. Die GM-Automatik "
+            "schreibt solange nichts.",
+            "You find details <<in the myUplink app|on the display>>. Until it "
+            "is solved, the automation writes nothing.",
+        )
 
     @callback
     def _async_check_alerts(self, now: datetime) -> None:

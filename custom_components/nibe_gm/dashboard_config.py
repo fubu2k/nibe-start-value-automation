@@ -347,13 +347,13 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 "Hier steht jede Änderung am Startwert der Wärmepumpe und an den "
                 "Reglern und Schaltern dieser Seite. Dazu kommen die anderen "
                 "Einstellungen der Wärmepumpe, zum Beispiel die Lüftung, auch wenn du "
-                "sie <<in der App oder |>>am Display änderst. Dafür muss die Entität "
-                "in Home Assistant eingeschaltet sein.",
+                "sie von außen änderst, z. B. <<in der App oder |>>am Display. Dafür "
+                "muss die Entität in Home Assistant eingeschaltet sein.",
                 "This lists every change of the start value of the heat pump and of "
                 "the sliders and switches on this page. The other settings of the heat "
                 "pump are listed too, for example the ventilation, also if you change "
-                "them <<in the app or |>>on the display. Their entity has to be turned "
-                "on in Home Assistant.",
+                "them from outside, e.g. <<in the app or |>>on the display. Their "
+                "entity has to be turned on in Home Assistant.",
             )
         ),
     )
@@ -614,14 +614,10 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
         ),
         _note(
             t(
-                "Wann und wie lange abgetaut wird, hängt vom Außengerät ab. Ein "
-                "Beispiel von NIBE: Die F2040 taut in der Regel frühestens nach 37 "
-                "Minuten Lauf ab und hört spätestens nach 8 Minuten 20 Sekunden "
-                "wieder auf.",
-                "When and how long it defrosts depends on the outdoor unit. An "
-                "example from NIBE: the F2040 usually defrosts after 37 minutes of "
-                "running at the earliest and stops after 8 minutes 20 seconds at the "
-                "latest.",
+                "Wie oft und wie lange die Wärmepumpe abtaut, hängt vom Modell und vom "
+                "Wetter ab. Meist ist sie nach wenigen Minuten fertig.",
+                "How often and how long the heat pump defrosts depends on the model "
+                "and the weather. It is usually done after a few minutes.",
             )
         ),
         _sentences(
@@ -676,13 +672,12 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
             else None,
             t(
                 "Ein hoher Anteil bis 30 Hz heißt: Der Verdichter läuft ruhig und "
-                "sparsam. Bei Frost können Außengeräte ihre Mindestfrequenz anheben, "
-                "die F2040 zum Beispiel um 10 bis 30 Hz. Dann sinkt dieser Anteil von "
-                "selbst, das ist kein Fehler.",
-                "A high share up to 30 Hz means the compressor runs calmly and "
-                "economically. In frost, outdoor units can raise their minimum "
-                "frequency, the F2040 for example by 10 to 30 Hz. This share then "
-                "drops by itself, which is not a fault.",
+                "sparsam. Bei Frost kann die Wärmepumpe ihre Mindestfrequenz "
+                "anheben. Dann sinkt dieser Anteil von selbst, das ist kein Fehler.",
+                "A high share up to 30 Hz means the compressor runs calmly "
+                "and economically. In frost, the heat pump can raise its "
+                "minimum frequency. This share then drops by itself, which is not "
+                "a fault.",
             )
             if sensor("share_low")
             else None,
@@ -787,14 +782,10 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
             t(
                 "Halte die Heizkreise offen, vor allem bei einer Fußbodenheizung. Beim "
                 f"Abtauen braucht die Wärmepumpe {t.number(settings.defrost_flow_min)} "
-                "l/min und genug warmes Wasser im Heizkreis. Wie viel, "
-                "steht im Handbuch deines Außengeräts. Für die F2040-8 nennt NIBE zum "
-                "Beispiel mindestens 50 Liter.",
+                "l/min und genug warmes Wasser im Heizkreis.",
                 "Keep the heating circuits open, above all with underfloor heating. To "
                 f"defrost, the heat pump needs {t.number(settings.defrost_flow_min)} "
-                "l/min and enough warm water in the heating circuit. The "
-                "manual of your outdoor unit says how much. For the F2040-8, for "
-                "example, NIBE names at least 50 liters.",
+                "l/min and enough warm water in the heating circuit.",
             )
             if source(CONF_FLOW)
             else None,

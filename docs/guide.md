@@ -12,7 +12,7 @@ This page is for everyone who wants to know exactly how it works. For a simple s
 - [Pause](#pause) and [weather forecast](#weather-forecast-optional)
 - [Evaluation per start value](#evaluation-per-start-value)
 - [Cooling](#cooling-optional): [figures](#figures-for-cooling), [hints](#hints-for-cooling), [recommended schedule](#recommended-cooling-schedule) and [dashboard](#cooling-on-the-dashboard)
-- [Monitoring and push messages](#monitoring)
+- [Monitoring and push messages](#monitoring), [help for an alarm](#help-for-an-alarm)
 - [If myUplink is gone for a long time](#if-myuplink-is-gone-for-a-long-time)
 - [Local connection (Modbus or NibeGW)](#local-connection-modbus-or-nibegw)
 - [Switch from the old automation or blueprint](#switch-from-the-old-automation-or-blueprint)
@@ -182,18 +182,20 @@ New setups start with 19 rarely used entities turned off, for example the values
 
 ## The History page
 
-Four questions, each with charts for the last 24 hours, 30 days and 12 months, and below them a few simple sentences about what is normal.
+Four questions, each with charts for the last 24 hours, 7 days, 30 days and 12 months, and below them a few simple sentences about what is normal.
 
-- **Buttons at the top:** *Time span* chooses which of the three time spans the page shows. *How much* chooses between *Key charts* (the most important chart for each question) and *All charts*. Both are entities of the integration (*Time span of the history*, *Detail of the history*). They apply to all devices at once, survive a restart and only change the display. If you turn them off, the page shows all time spans below each other.
-- **Compressor and outdoor temperature:** for 24 hours, the card has two graphs with the same time axis. For 30 days and 12 months, there are two charts below each other, each with its own unit. Both belong to the *Key charts*. If the compressor goes up while the temperature goes down, everything is normal.
+- **Buttons at the top:** *Time span* chooses which of the four time spans the page shows. *How much* chooses between *Key charts* (the most important chart for each question) and *All charts*. Both are entities of the integration (*Time span of the history*, *Detail of the history*). They apply to all devices at once, survive a restart and only change the display. If you turn them off, the page shows all time spans below each other.
+- **Compressor and outdoor temperature:** for 24 hours and 7 days, the card has two graphs with the same time axis. They show the real course. For 7 days, only the actual frequency is shown, because the requested one would cover it. For 30 days and 12 months, you see the **runtime** of the compressor in hours per day or month, and the outdoor temperature below it. The colder it is, the longer the compressor runs. There is no average of the frequency, because it would count the breaks as 0. *All charts* adds the highest frequency, which includes hot water.
+- **Runtime, starts, defrosts and electricity** are values of the integration. They begin with its setup.
+- **Additional heat:** its electricity is a bar of its own next to the total. Whether your meter includes it depends on how it is connected.
 - **A tap on an entry of the legend** hides or shows its line.
 
 ![Charts that show how calmly the heat pump runs, with simulated values](history.png)
 
-- **Bars per hour:** starts, defrosts and electricity of the last 24 hours show how much was added in each hour. The current hour appears once it is over, because Home Assistant works out these values at the end of the hour.
+- **Bars of starts, defrosts and electricity** show how much was added in each hour (24 hours), on each day (7 and 30 days) or in each month (12 months). The runtime of the compressor has bars from 7 days on. Titles with *Ø* show averages, and *Highest compressor frequency* shows the maximum. The current hour appears once it is over, because Home Assistant works out these values at the end of the hour.
 - **Values "today" and "Ø today"** (runtime per cold start, performance factor, supply minus return) are averages since midnight. They start again every night, so there is a gap or a jump at midnight.
 - **Performance factor, supply minus return and flow over 30 days and 12 months** are averages of these daily values. They are good for trends, not for exact calculations. For 12 months they are bars, so that you see something from the first month on.
-- **Charts for 30 days and 12 months need long-term statistics.** Home Assistant only keeps them for sensors with a *state class*. If your own room sensor has none, it only appears in the chart for 24 hours. myUplink gives none for the water flow and the heating pump. For the flow, the integration uses its own sensor *Flow while heating today* instead. For the heating pump, there is only the chart for 24 hours.
+- **Charts for 30 days and 12 months need long-term statistics.** Home Assistant only keeps them for sensors with a *state class*. If your own room sensor has none, it only appears in the charts for 24 hours and 7 days. myUplink gives none for the water flow and the heating pump. For the flow, the integration uses its own sensor *Flow while heating today* instead. For the heating pump, there are only the charts for 24 hours and 7 days.
 - Charts without a source are left out. Some need two: the performance factor needs heat output and electricity, supply minus return and the flow while heating need the compressor frequency too, and the runtime per cold start needs the frequency and the number of starts.
 
 ## Temperature zones with sliders
@@ -218,7 +220,7 @@ When both are over, the value is written at the first moment when every safety c
 
 **Why does it change the value so rarely?** The heat pump stores the start value permanently in a memory chip (EEPROM). Such chips wear out a little with every write. NIBE does not publish a limit. As a precaution, the automation changes the value only rarely. If the chip is worn out, the control board usually has to be replaced.
 
-**Two writes in 24 hours:** this limit applies on top of the lock, and it counts everybody. If you change the start value in the app, one of the two is used up. After two, the automation waits until the first one is 24 hours old. The sensor *Writes in 24 hours* shows the number. A change is counted when the integration sees it.
+**Two writes in 24 hours:** this limit applies on top of the lock, and it counts everybody. If you change the start value yourself, for example in the app or on the website, one of the two is used up. After two, the automation waits until the first one is 24 hours old. The sensor *Writes in 24 hours* shows the number. A change is counted when the integration sees it.
 
 **Why 6 hours?** This is our own value. We compared it with the two fixed checks a day of older versions, using the outdoor temperatures of 186 heating days on the reference system: 44 writes instead of 52, with the same fit to the weather. Without the wait, there would have been 74. That is why less than 6 hours is not possible.
 
@@ -567,13 +569,29 @@ The outdoor temperature decides which start value is set. So the integration has
 
 There is no exception for such sensors. The integration cannot tell steady weather from an empty battery, and a wrong temperature would lead to a wrong start value.
 
+### Help for an alarm
+
+If the heat pump reports an alarm, the top of the overview shows what it means, what you can check yourself, where you find it and when to call the service. The push message says the same, only without the places. Without an alarm, nothing is shown.
+
+- **You need** the source *Heat pump alarm* or *Number of the active alarm* ([sources](#electricity-performance-room-and-additional-heat-optional)). With the number, the help is more exact.
+- **Help for a number** exists for systems of the F series with an outdoor unit: 1 to 3, 6, 7, 10 to 12, 15, 16, 20 to 22, 25 to 29, 31, 33 to 39 (a sensor without a usable reading), 52, 156, 162, 163, 180, 184, 220, 221, 223, 224, 227 to 230, 232, 254, 261 to 268, 271, 272, 277 to 281, 341, 344, 346 and 404. The number has to come from parameter 45001 of myUplink or register 45001 of a local connection. The S series uses other numbers for the same faults, so it gets the general help, as do ground source and ground water heat pumps.
+- **High and low pressure (220, 221, 344, 346)** mean the refrigerant circuit, not the water pressure of the heating. Topping up water does not help against low pressure. Only a professional may work on the refrigerant circuit.
+- **Water pressure:** 0.5 to 1.5 bar is normal. If it often drops to 0 or rises to 2.5 bar, call your installer (NIBE, user manual VVM 320, UHB EN 2028-7, page 21).
+- **Filter alarm (184)** is a reminder that the air filter of the ventilation has to be cleaned. The time between two reminders is set on the heat pump, so it comes back regularly.
+- **Overheating protection (52)** of the additional heat is reset by the service, because it is behind the screwed front.
+- **Where to find it:** the places of the display, the serial number and the menus are those of the VVM 320. The manuals do not describe where the pressure gauge, the filters and the grille are, so the help says where they usually are.
+- **What the display says always counts more** than the help of the integration.
+- The integration does not reset an alarm. While one is active, it writes nothing.
+
+Sources: installer manual F2040 (IHB EN 1848-8, alarm list), service manual F2040 (SEM GB 1503-1) and installer manual F2120 for the meaning of the numbers, the alarm list "Emmy display" (1747-1) for the sensors, 180 and 184, user manual F750 (UHB EN 1835-1) and installer manual VVM 320 (IHB EN 2028-11) for 52, and the user manuals VVM 320 (UHB EN 2028-7), F2040 (UHB EN 1826-5), F135, F370 and F750 (air filter) for the steps. To switch a fuse on again only once is our own, careful advice.
+
 ### Push messages
 
 Choose them under *Configure → Monitoring and push messages*. They are sent with the actions you entered under *Notification*, once per event.
 
 | Message | When |
 |---|---|
-| Heat pump alarm | alarm active for more than 5 minutes, plus a message when it ends |
+| Heat pump alarm | alarm active for more than 5 minutes, with [what you can check yourself](#help-for-an-alarm), plus a message when it ends |
 | No new readings | nothing new for one hour, or the heat pump has been offline for one hour (our own value) |
 | Additional heat outside legionella protection | additional heat on for 15 minutes, but not while the hot water is heated up against legionella |
 | Additional heat about to start | degree minutes less than 100 DM above the point where the additional heat starts, for 10 minutes |

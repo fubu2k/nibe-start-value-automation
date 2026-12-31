@@ -2,7 +2,18 @@
 
 ## 1.33.0
 
-**In short:** the integration now names the menus of your heat pump, for the VVM, SMO and F series as well as for the S series. The texts are no longer written for the VVM 320 and F2040 only.
+**In short:** if the heat pump reports an alarm, you now see in simple words what you can check yourself. The page *History* has a new view for 7 days and no longer shows an average of the compressor. The integration names the menus of your heat pump, for the VVM, SMO and F series as well as for the S series.
+
+**Alarm of the heat pump**
+- **New: help for an alarm,** at the top of the overview and in the push message. It says what the alarm means, what you can check step by step, where you find it (for example the pressure gauge), and when to call the service. For many alarm numbers of the F series with an outdoor unit, the help fits the number, for example *High pressure*, *Fan fault* or *Clean the air filter*. For all others there is a general list: the text on the display, filters, the grille of the outdoor unit, heating circuits, water pressure, fuses.
+- The push message for an alarm is not new. You turn it on under *Configure → Monitoring and push messages*. The integration only shows the help. It does not reset an alarm and writes nothing while one is active.
+
+**History**
+- **New: 7 days.** It shows the real course like *24 hours*, and electricity, starts, defrosts and runtime per day.
+- **Changed: no average of the compressor any more.** For 30 days and 12 months, you now see how many hours it ran, and under *All charts* its highest frequency. The average counted the breaks as 0 and said little. The runtime is only known since the setup of the integration.
+- **New: the additional heat in the chart for electricity.** It should be at 0 almost all the time. This needs the sources for the additional heat and for the electricity.
+- **New: hot water for 30 days and 12 months,** with the lowest and the highest value.
+- Titles now say whether a bar is the total of one hour, one day or one month.
 
 **Menus**
 - **New: a table *Menus of your heat pump* on the page *Settings*.** It shows the most important settings, their menu numbers and what can be selected, with the factory settings if NIBE names them. All of it comes from NIBE manuals.
@@ -10,10 +21,11 @@
 - **New setting *Menus of your heat pump*** under *Configure → Dashboard, language and guide values*. There you can choose the series yourself.
 
 **Texts**
-- Explanations, hints, forms and push messages speak of NIBE heat pumps in general. A model is only named where a value comes from its manual, for example the minimum water flow of the F2040-8.
+- Explanations, hints, forms and push messages speak of NIBE heat pumps in general and no longer only of the VVM 320 and F2040. Minimum water flows are different for each model, so look yours up in the manual. The default values did not change.
 - **Fixed: some hints only named the menu of the VVM 320,** for example for legionella protection, the schedule for hot water and the minimum supply temperature for cooling.
 - The factory setting for the start of the additional heat is 700 DM on the VVM, but 400 DM on the SMO 40 and F1255. The form says so now. Check your value there.
 - The card with the cooling schedule names the menus of both series. For the S series, it says that the NIBE manual does not explain whether a period blocks or allows cooling.
+- "From outside" in the change log can be the app, the website, the display or another system.
 
 Good to know: nothing changes in what is written to the heat pump and when. Your settings stay as they are. Other models than the VVM 320 E with F2040 are still not tested on a real system, so please report what you find.
 

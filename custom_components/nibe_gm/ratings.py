@@ -160,6 +160,17 @@ PUMP_TYPES = {
 }
 COLD_ZONE = 2
 MINUTES_PER_HOUR = 60
+ALARM_NAME = ("Alarm der Wärmepumpe", "Heat pump alarm")
+# Also the beginning of the sentence about the status. The status card leaves out a
+# hint that its text already contains. It names the alarm itself, because the status
+# does not while the automation is off or paused.
+ALARM_HINT = (
+    (
+        "Die Wärmepumpe meldet einen Alarm. Was du selbst prüfen kannst, steht auf der "
+        "Übersicht."
+    ),
+    "The heat pump reports an alarm. What you can check yourself is on the overview.",
+)
 
 ICONS = {Level.GOOD: "✅", Level.NOTICE: "⚠️", Level.PROBLEM: "❗"}
 ZONES = (
@@ -1210,18 +1221,11 @@ def checks(values: Values, t: Texts = GERMAN) -> list[Check]:
     if values.alarm:
         result.append(
             Check(
-                t("Alarm der Wärmepumpe", "Heat pump alarm"),
+                t(*ALARM_NAME),
                 t("aktiv", "active"),
                 t("kein Alarm", "no alarm"),
                 Level.PROBLEM,
-                t(
-                    "Die Wärmepumpe meldet einen Alarm. Schau <<in die myUplink-App "
-                    "oder aufs|auf ihr>> Display. Die Automatik schreibt solange "
-                    "nichts.",
-                    "The heat pump reports an alarm. Look at <<the myUplink app "
-                    "or the|its>> display. Until it is solved, the automation "
-                    "writes nothing.",
-                ),
+                t(*ALARM_HINT),
             )
         )
     if (row := _runtime(values, t)) is not None:
@@ -1322,14 +1326,10 @@ _STATUS_TEXTS: dict[CheckResult, tuple[Level, tuple[str, str]]] = {
         Level.PROBLEM,
         (
             (
+                f"{ALARM_HINT[0]} Die Automatik ändert solange nichts.",
                 (
-                    "Die Wärmepumpe meldet einen Alarm. Die Automatik ändert solange "
-                    "nichts. Details stehen <<in der myUplink-App und |>>am Display."
-                ),
-                (
-                    "The heat pump reports an alarm. Until it is solved, the "
-                    "automation changes nothing. You find details <<in the "
-                    "myUplink app and |>>on the display."
+                    f"{ALARM_HINT[1]} Until it is solved, the automation changes "
+                    "nothing."
                 ),
             )
         ),
@@ -1602,7 +1602,9 @@ def summary(
     relevant = [
         row
         for row in rows
-        if row.level is Level.PROBLEM or (bool(row.level) and not row.comfort)
+        if (row.level is Level.PROBLEM or (bool(row.level) and not row.comfort))
+        # The status already says that there is an alarm.
+        and not (status is CheckResult.ALARM and row.name == t(*ALARM_NAME))
     ]
     worst = max(relevant, key=lambda row: row.level or Level.GOOD, default=None)
     if worst is not None and worst.level is not None:

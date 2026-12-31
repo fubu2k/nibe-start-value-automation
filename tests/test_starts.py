@@ -20,7 +20,7 @@ from custom_components.nibe_gm.dashboard_config import async_build_dashboard
 from custom_components.nibe_gm.history import CompressorTracker, StartKind
 
 from .conftest import ENTITIES, HeatPump
-from .test_control import setup, value
+from .test_control import entity_id, setup, value
 from .test_dashboard import as_selected
 
 T0 = datetime(2026, 12, 1, tzinfo=UTC)
@@ -113,15 +113,18 @@ async def test_history_view(
     view = async_build_dashboard(hass, entry)["views"][2]
     assert view["title"] == "Verlauf"
     day: dict[str, Any] = {}
+    week: dict[str, Any] = {}
     month: dict[str, Any] = {}
     year: dict[str, Any] = {}
     for section in view["sections"]:
         for card in section["cards"]:
-            if card["type"] == "history-graph" or card.get("period") == "hour":
+            if card.get("hours_to_show") == 24 or card.get("period") == "hour":
                 day[card["title"]] = card
+            elif 7 in (card.get("days_to_show"), card.get("hours_to_show", 0) / 24):
+                week[card["title"]] = card
             elif card["type"] == "statistics-graph":
                 (month if card["period"] == "day" else year)[card["title"]] = card
-    assert month.keys() == year.keys()
+    assert {title.replace("pro Tag", "pro Monat") for title in month} == year.keys()
     assert [row["entity"] for row in day["Vorlauf und Rücklauf"]["entities"]] == [
         ENTITIES["supply_actual"],
         ENTITIES["supply_calc"],
@@ -134,20 +137,43 @@ async def test_history_view(
         ENTITIES["frequency_requested"],
         ENTITIES["outdoor_raw"],
     ]
-    for block, days in ((month, 30), (year, 365)):
+    # The same over 7 days, without the requested frequency, which would cover it
+    together = week["Verdichter und Außentemperatur"]
+    assert together["hours_to_show"] == 168
+    assert [row["entity"] for row in together["entities"]] == [
+        ENTITIES["frequency"],
+        ENTITIES["outdoor_raw"],
+    ]
+    runtime = entity_id(hass, entry, "sensor", "runtime_today")
+    bars = week["Laufzeit des Verdichters (pro Tag)"]
+    assert (bars["days_to_show"], bars["period"]) == (7, "day")
+    assert [row["entity"] for row in bars["entities"]] == [runtime]
+    # Values that start again every night would be a sawtooth over 7 days.
+    assert [title for title in week if "heute" in title or "Stunde" in title] == []
+    for block, days, step in (
+        (month, 30, "(pro Tag)"),
+        (year, 365, "(pro Monat)"),
+    ):
         # The statistics graph writes the unit of the first line on its axis.
-        for title, key in (
-            ("Verdichter (Ø)", "frequency"),
-            ("Außentemperatur zum Vergleich (Ø)", "outdoor_raw"),
+        for title, key, kinds in (
+            (f"Laufzeit des Verdichters {step}", runtime, ["change"]),
+            (
+                "Außentemperatur zum Vergleich (Ø)",
+                ENTITIES["outdoor_raw"],
+                ["mean"],
+            ),
         ):
             (row,) = block[title]["entities"]
-            assert row["entity"] == ENTITIES[key]
-            assert block[title]["stat_types"] == ["mean"]
-        chart = block["Verdichterfrequenz (Ø, Max)"]
+            assert row["entity"] == key
+            assert block[title]["stat_types"] == kinds
+        # An average of the frequency would count the breaks as 0.
+        chart = block["Höchste Verdichterfrequenz"]
         assert chart["type"] == "statistics-graph"
         assert chart["days_to_show"] == days
-        assert chart["stat_types"] == ["mean", "max"]
-        assert [row["name"] for row in block["Starts nach Art"]["entities"]] == [
+        assert chart["stat_types"] == ["max"]
+        assert [
+            row["name"] for row in block[f"Starts nach Art {step}"]["entities"]
+        ] == [
             "Kalt",
             "Nach Abtauung",
             "Umschaltung",
@@ -155,7 +181,7 @@ async def test_history_view(
         assert "Vorlauf und Rücklauf (Ø)" in block
     entities = {
         row["entity"] if isinstance(row, dict) else row
-        for card in (*day.values(), *month.values(), *year.values())
+        for card in (*day.values(), *week.values(), *month.values(), *year.values())
         for row in card.get("entities", [])
     }
     assert all(hass.states.get(entity) for entity in entities)

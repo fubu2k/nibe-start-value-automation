@@ -917,7 +917,9 @@ class NibeGmChangesSensor(NibeGmSensor):
 class NibeGmSummarySensor(NibeGmSensor):
     """Traffic light, the sentences and the guide values are in the attributes."""
 
-    _unrecorded_attributes = frozenset({"text", "checks", "pump_type", "cop_source"})
+    _unrecorded_attributes = frozenset(
+        {"text", "checks", "pump_type", "cop_source", "alarm_help"}
+    )
 
     @property
     @override
@@ -929,4 +931,5 @@ class NibeGmSummarySensor(NibeGmSensor):
             "checks": self.coordinator.data.checks,
             "pump_type": self.coordinator.texts(*kind.name),
             "cop_source": self.coordinator.texts(*kind.source),
+            "alarm_help": self.coordinator.data.alarm_help,
         }
