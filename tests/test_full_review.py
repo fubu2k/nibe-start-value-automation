@@ -769,7 +769,10 @@ async def test_no_explanations_with_the_required_sources(
         entry, data={key: ENTITIES[key] for key in REQUIRED_ENTITIES}
     )
     await setup(hass, entry)
-    text = str(async_build_dashboard(hass, entry)["views"][1])
+    # The list of sources at the end names every guide value. It is no explanation.
+    *topics, sources = async_build_dashboard(hass, entry)["views"][1]["sections"]
+    assert sources["cards"][0]["heading"] == "Quellen und eigene Zielwerte"
+    text = str(topics)
     words = ("Die Frequenz in Hertz", "Durchfluss", "Die Spreizung", "Kaltstart:")
     for word in (*words, "Warmstart:", "Beim Heizen", "Fraunhofer", "Gemeint ist"):
         assert word not in text

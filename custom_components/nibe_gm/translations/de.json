@@ -381,6 +381,21 @@
           "transition": "Zone Übergang",
           "cold": "Zone kalt"
         }
+      },
+      "history_span": {
+        "name": "Zeitraum im Verlauf",
+        "state": {
+          "day": "24 Stunden",
+          "month": "30 Tage",
+          "year": "12 Monate"
+        }
+      },
+      "history_detail": {
+        "name": "Umfang im Verlauf",
+        "state": {
+          "main": "Das Wichtigste",
+          "all": "Alle Grafiken"
+        }
       }
     },
     "button": {

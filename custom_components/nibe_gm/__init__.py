@@ -73,7 +73,11 @@ from .sensor import (
 
 async_register_dashboard: Callable[[HomeAssistant, NibeGmConfigEntry], None] | None
 try:
-    from .dashboard import async_register_dashboard
+    from .dashboard import (
+        async_register_cards,
+        async_register_dashboard,
+        async_remove_cards,
+    )
 except ImportError:
     # Lovelace internals changed. The control must keep working regardless.
     async_register_dashboard = None
@@ -126,6 +130,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: NibeGmConfigEntry) -> bo
 
     _async_follow_renames(hass, entry)
     if entry.options.get(CONF_SHOW_DASHBOARD, True):
+        await _async_add_look(hass)
         _async_add_dashboard(hass, entry)
     return True
 
@@ -192,6 +197,16 @@ def _async_remove_unused(hass: HomeAssistant, entry: NibeGmConfigEntry) -> None:
         )
         if entity_id is not None:
             registry.async_remove(entity_id)
+
+
+async def _async_add_look(hass: HomeAssistant) -> None:
+    """Offer the own card and the theme. Problems here never stop the control."""
+    if async_register_dashboard is None:
+        return
+    try:
+        await async_register_cards(hass)
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as err:
+        _LOGGER.warning("Could not add the look of the dashboard: %s", err)
 
 
 @callback
@@ -300,3 +315,5 @@ async def async_remove_entry(hass: HomeAssistant, entry: NibeGmConfigEntry) -> N
         ISSUE_SOURCE,
     ):
         ir.async_delete_issue(hass, DOMAIN, issue_id)
+    if async_register_dashboard is not None:
+        async_remove_cards(hass)

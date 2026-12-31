@@ -1,0 +1,392 @@
+"""The look of the dashboard: own card, theme and the buttons of the history page."""
+
+from __future__ import annotations
+
+from pathlib import Path
+import re
+from typing import Any
+from unittest.mock import patch
+
+import pytest
+from pytest_homeassistant.common import MockConfigEntry, mock_restore_cache
+from pytest_homeassistant.typing import ClientSessionGenerator
+
+from homeassistant.components.frontend import DATA_EXTRA_MODULE_URL
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.core import HomeAssistant, State
+from homeassistant.helpers import entity_registry as er
+
+from custom_components.nibe_gm.const import (
+    DASHBOARD_CARDS_URL,
+    DASHBOARD_THEME,
+    HERO_CARD,
+    REQUIRED_ENTITIES,
+)
+from custom_components.nibe_gm.dashboard import THEME
+from custom_components.nibe_gm.dashboard_cards import (
+    _charts,
+    _hero,
+    _main,
+    _one_span,
+    _span_switch,
+)
+from custom_components.nibe_gm.dashboard_config import async_build_dashboard
+from custom_components.nibe_gm.select import DETAILS, SPANS
+from custom_components.nibe_gm.texts import GERMAN
+
+from .conftest import ENTITIES, HeatPump
+from .test_control import entity_id, setup
+from .test_dashboard import CHARTS, as_selected, questions, selections
+from .test_languages import add_extras
+
+CARDS = Path("custom_components/nibe_gm/frontend/nibe-gm-cards.js")
+CODE = CARDS.read_text(encoding="utf-8")
+THEMES = "frontend_themes"
+EMPTY = "Keine Grafik"
+
+
+def chart(title: str) -> dict[str, Any]:
+    """Return a chart as the builders hand it over."""
+    return {"type": "history-graph", "title": title}
+
+
+async def select(hass: HomeAssistant, entity: str, option: str) -> None:
+    """Choose an option, as a tap on a button does."""
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {"entity_id": entity, "option": option},
+        blocking=True,
+    )
+
+
+async def test_buttons_of_the_history_page(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """Time span and amount are selections that only change the display."""
+    coordinator = await setup(hass, entry)
+    span = entity_id(hass, entry, "select", "history_span")
+    detail = entity_id(hass, entry, "select", "history_detail")
+    for entity, options in ((span, SPANS), (detail, DETAILS)):
+        state = hass.states.get(entity)
+        assert state is not None
+        # A new setup starts with the last 24 hours and the key charts.
+        assert state.state == options[0]
+        assert state.attributes["options"] == list(options)
+
+    log = entity_id(hass, entry, "sensor", "change_log")
+    before = hass.states.get(log)
+    assert before is not None
+    await select(hass, span, "year")
+    await select(hass, detail, "all")
+    await hass.async_block_till_done()
+    assert hass.states.get(span).state == "year"  # type: ignore[union-attr]
+    assert hass.states.get(detail).state == "all"  # type: ignore[union-attr]
+    # Nothing goes to the heat pump, and the change log stays as it is.
+    assert pump.writes == []
+    after = hass.states.get(log)
+    assert after is not None
+    assert after.attributes["history"] == before.attributes["history"]
+    assert coordinator.data.writes == 18
+
+    buttons, *_topics = async_build_dashboard(hass, entry)["views"][2]["sections"]
+    assert [card["entity"] for card in buttons["cards"]] == [span, detail]
+    for card in buttons["cards"]:
+        assert card["features"] == [{"type": "select-options", "style": "buttons"}]
+
+
+async def test_selection_survives_a_restart(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """The page opens the way it was left. An unknown value is ignored."""
+    mock_restore_cache(
+        hass,
+        [
+            State("select.nibe_startwert_automatik_zeitraum_im_verlauf", "month"),
+            State("select.nibe_startwert_automatik_umfang_im_verlauf", "everything"),
+        ],
+    )
+    await setup(hass, entry)
+    span = hass.states.get(entity_id(hass, entry, "select", "history_span"))
+    detail = hass.states.get(entity_id(hass, entry, "select", "history_detail"))
+    assert span is not None
+    assert detail is not None
+    assert (span.state, detail.state) == ("month", "main")
+
+
+async def test_key_charts_and_all_charts(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """With "key charts", every question shows one chart for each time span."""
+    add_extras(hass, entry, "de")
+    await setup(hass, entry)
+    history = questions(async_build_dashboard(hass, entry)["views"][2]["sections"])
+    key_charts: dict[str, list[str]] = {}
+    for section in history:
+        for span in SPANS:
+            few = as_selected(section["cards"], span, "main")
+            everything = as_selected(section["cards"], span, "all")
+            titles = [card["title"] for card in few if card["type"] in CHARTS]
+            assert len(titles) == 1
+            key_charts.setdefault(span, []).extend(titles)
+            # "All charts" only adds charts, it takes none away.
+            assert [card for card in few if card not in everything] == []
+            assert len(everything) > len(few)
+            # A key chart takes the whole row.
+            for card in few:
+                if card["type"] in CHARTS:
+                    assert card["grid_options"]["columns"] == "full"
+    assert key_charts["day"] == [
+        "Temperaturen",
+        "Verdichter und Außentemperatur",
+        "Strom (pro Stunde)",
+        "Vorlauf und Rücklauf",
+    ]
+    assert key_charts["month"] == key_charts["year"]
+    assert key_charts["year"] == [
+        "Temperaturen (Ø)",
+        "Verdichter (Hz) und Außentemperatur (°C)",
+        "Strom",
+        "Vorlauf und Rücklauf (Ø)",
+    ]
+    # No key of the builders reaches the frontend, which would refuse the card.
+    text = str(history)
+    assert "'main'" not in text
+    assert "'tall'" not in text
+
+
+async def test_headings_show_the_current_values(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """Next to each question stands what the heat pump reports right now."""
+    add_extras(hass, entry, "de")
+    await setup(hass, entry)
+    history = questions(async_build_dashboard(hass, entry)["views"][2]["sections"])
+    badges = [
+        [badge["entity"] for badge in section["cards"][0]["badges"]]
+        for section in history
+    ]
+    assert badges == [
+        ["sensor.room", ENTITIES["outdoor_raw"]],
+        [ENTITIES["frequency"], entity_id(hass, entry, "sensor", "cold_today")],
+        [entity_id(hass, entry, "sensor", "energy_today")],
+        [ENTITIES["supply_actual"], ENTITIES["return_line"]],
+    ]
+    for section in history:
+        for badge in section["cards"][0]["badges"]:
+            assert hass.states.get(badge["entity"]) is not None
+            assert badge["show_state"] is True
+
+
+def test_one_time_span_at_a_time() -> None:
+    """Charts get the condition of their time span, and the headings go."""
+    day = {"type": "heading", "heading": "Tag", "icon": "mdi:calendar-today"}
+    month = {"type": "heading", "heading": "Monat", "icon": "mdi:calendar-month"}
+    note = {"type": "markdown", "content": "Normal ist"}
+    section = {
+        "type": "grid",
+        "cards": [
+            {"type": "heading", "heading": "Frage", "icon": "mdi:help"},
+            day,
+            *_charts([_main(chart("A")), chart("B"), chart("C")]),
+            month,
+            *_charts([chart("D")]),
+            note,
+        ],
+    }
+    built = _one_span(section, "select.span", "select.detail", EMPTY)
+    assert built is not None
+    question, missing, *cards, last = built["cards"]
+    assert question["heading"] == "Frage"
+    assert last == note
+    assert [card["title"] for card in cards] == ["A", "B", "C", "D"]
+    assert [selections(card) for card in cards] == [
+        {"span": "day"},
+        {"span": "day", "detail": "all"},
+        {"span": "day", "detail": "all"},
+        # Without a marked chart, the first one is the key chart.
+        {"span": "month"},
+    ]
+    # The year has no chart here, and the page says so instead of staying empty.
+    assert missing["content"] == EMPTY
+    assert selections(missing) == {"span": "year"}
+
+    # Without the selections, everything stays below each other, as before.
+    plain = _one_span(section, None, None, EMPTY)
+    assert plain is not None
+    assert [card["type"] for card in plain["cards"]].count("heading") == 3
+    assert "visibility" not in str(plain)
+    assert "main" not in str(plain["cards"])
+    assert _one_span(None, "select.span", "select.detail", EMPTY) is None
+
+
+@pytest.mark.parametrize("count", range(1, 9))
+@pytest.mark.parametrize("marked", [0, 1, 2])
+def test_charts_fill_rows(count: int, marked: int) -> None:
+    """Key charts take a row, the others pair up. No row ends early."""
+    given = [
+        _main(chart(str(index))) if index < marked else chart(str(index))
+        for index in range(count)
+    ]
+    built = _charts(given)
+    used = 0
+    for card in built:
+        width = card["grid_options"]["columns"]
+        used = 0 if width == "full" else (used + width) % 24
+        assert width in ("full", 12)
+    assert used == 0
+    assert sum(1 for card in built if card.get("main")) == max(1, min(marked, count))
+    assert _charts([None]) == []
+
+
+def test_tall_chart() -> None:
+    """Two units give two graphs in one card, which get more rows."""
+    tall, normal = _charts([_main({**chart("A"), "tall": True}), _main(chart("B"))])
+    assert tall["grid_options"]["rows"] > normal["grid_options"]["rows"]
+    assert "tall" not in tall
+
+
+def test_buttons_without_entities() -> None:
+    """If a selection was turned off, its buttons are left out."""
+    names = ("Zeitraum", "Umfang")
+    assert _span_switch(None, None, names) is None
+    alone = _span_switch("select.span", None, names)
+    assert alone is not None
+    (tile,) = alone["cards"]
+    assert tile["grid_options"] == {"columns": "full"}
+    both = _span_switch("select.span", "select.detail", names)
+    assert both is not None
+    assert [card["name"] for card in both["cards"]] == list(names)
+
+
+async def test_history_without_the_selections(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """With both selections turned off, the page shows everything, as before 1.31."""
+    await setup(hass, entry)
+    registry = er.async_get(hass)
+    for key in ("history_span", "history_detail"):
+        registry.async_update_entity(
+            entity_id(hass, entry, "select", key),
+            disabled_by=er.RegistryEntryDisabler.USER,
+        )
+    history = async_build_dashboard(hass, entry)["views"][2]["sections"]
+    assert "visibility" not in str(history)
+    assert history == questions(history)
+    spans = [
+        card["heading"] for card in history[0]["cards"][1:] if card["type"] == "heading"
+    ]
+    assert spans == [
+        "Letzte 24 Stunden",
+        "Letzte 30 Tage (pro Tag)",
+        "Letzte 12 Monate (pro Monat)",
+    ]
+
+
+async def test_status_card(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """The overview starts with the own card, which gets every text from here."""
+    add_extras(hass, entry, "de")
+    await setup(hass, entry)
+    first = async_build_dashboard(hass, entry)["views"][0]["sections"][0]
+    # Over the whole page and without a panel
+    assert (first["column_span"], first["background"]) == (3, False)
+    (card,) = first["cards"]
+    assert card["type"] == HERO_CARD
+    assert card["entity"] == entity_id(hass, entry, "sensor", "summary")
+    assert card["frequency"] == ENTITIES["frequency"]
+    assert card["defrost"] == ENTITIES["defrost"]
+    assert [chip["name"] for chip in card["chips"]] == [
+        "Draußen",
+        "Im Haus",
+        "Verdichter",
+        "Vorlauf",
+    ]
+    assert all(hass.states.get(chip["entity"]) for chip in card["chips"])
+    # Everything the card can say: the four levels and the texts it asks for by name
+    levels = {"good", "notice", "problem", "unknown"}
+    assert set(card["labels"]) == levels | set(re.findall(r"labels\.(\w+)", CODE))
+
+
+async def test_status_card_with_the_required_sources(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """Without the optional sources, the card has fewer values and still works."""
+    hass.config_entries.async_update_entry(
+        entry, data={key: ENTITIES[key] for key in REQUIRED_ENTITIES}
+    )
+    await setup(hass, entry)
+    (card,) = async_build_dashboard(hass, entry)["views"][0]["sections"][0]["cards"]
+    assert card["frequency"] is None
+    assert [chip["name"] for chip in card["chips"]] == ["Draußen", "Vorlauf"]
+    assert _hero(None, GERMAN, frequency=None, defrost=None, chips=()) is None
+
+
+async def test_card_and_theme_are_offered(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    hass_client: ClientSessionGenerator,
+) -> None:
+    """The browser can load the card, and the pages find their theme."""
+    await setup(hass, entry)
+    client = await hass_client()
+    response = await client.get(DASHBOARD_CARDS_URL)
+    assert response.status == 200
+    assert "nibe-gm-hero" in await response.text()
+    urls = hass.data[DATA_EXTRA_MODULE_URL].urls
+    assert [url for url in urls if url.startswith(DASHBOARD_CARDS_URL)] != []
+
+    assert hass.data[THEMES][DASHBOARD_THEME] == THEME
+    views = async_build_dashboard(hass, entry)["views"]
+    assert [view["theme"] for view in views] == [DASHBOARD_THEME] * 4
+
+    # A reload of the integration registers nothing twice.
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    urls = hass.data[DATA_EXTRA_MODULE_URL].urls
+    assert len([url for url in urls if url.startswith(DASHBOARD_CARDS_URL)]) == 1
+
+    # Reloading the themes of Home Assistant keeps the one of the dashboard.
+    hass.data[THEMES] = {"Eigenes": {"primary-color": "red"}}
+    hass.bus.async_fire("themes_updated")
+    await hass.async_block_till_done()
+    assert set(hass.data[THEMES]) == {"Eigenes", DASHBOARD_THEME}
+
+    # Removing the integration takes both away again, for the next page load.
+    assert await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert set(hass.data[THEMES]) == {"Eigenes"}
+    urls = hass.data[DATA_EXTRA_MODULE_URL].urls
+    assert [url for url in urls if url.startswith(DASHBOARD_CARDS_URL)] == []
+
+
+async def test_control_runs_without_the_look(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """If Home Assistant refuses the card or the theme, only the look is missing."""
+    with patch(
+        "custom_components.nibe_gm.dashboard.add_extra_js_url",
+        side_effect=KeyError("frontend_extra_module_url"),
+    ):
+        await setup(hass, entry)
+    assert "Could not add the look of the dashboard" in caplog.text
+    assert entry.state is ConfigEntryState.LOADED
+    assert hass.states.get(entity_id(hass, entry, "sensor", "status")) is not None
+    assert len(async_build_dashboard(hass, entry)["views"]) == 4
+
+
+def test_card_is_safe() -> None:
+    """The card sets texts as plain text and loads or runs nothing."""
+    code = CODE
+    for word in ("innerHTML", "outerHTML", "insertAdjacentHTML", "eval(", "fetch("):
+        assert word not in code
+    assert "Function(" not in code
+    # The only address is the name of the SVG format, which is never loaded.
+    assert set(re.findall(r"https?://[^\"']+", code)) == {"http://www.w3.org/2000/svg"}
+    # People who turned animations off in their system get none.
+    assert "prefers-reduced-motion" in code

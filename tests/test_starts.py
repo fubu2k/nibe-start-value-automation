@@ -21,6 +21,7 @@ from custom_components.nibe_gm.history import CompressorTracker, StartKind
 
 from .conftest import ENTITIES, HeatPump
 from .test_control import setup, value
+from .test_dashboard import as_selected
 
 T0 = datetime(2026, 12, 1, tzinfo=UTC)
 
@@ -126,8 +127,20 @@ async def test_history_view(
         ENTITIES["supply_calc"],
         ENTITIES["return_line"],
     ]
-    assert len(day["Verdichterfrequenz"]["entities"]) == 2
+    # Compressor and outdoor temperature share a card, so the two can be compared.
+    together = day["Verdichter und Außentemperatur"]
+    assert [row["entity"] for row in together["entities"]] == [
+        ENTITIES["frequency"],
+        ENTITIES["frequency_requested"],
+        ENTITIES["outdoor_raw"],
+    ]
     for block, days in ((month, 30), (year, 365)):
+        both = block["Verdichter (Hz) und Außentemperatur (°C)"]
+        assert [row["entity"] for row in both["entities"]] == [
+            ENTITIES["frequency"],
+            ENTITIES["outdoor_raw"],
+        ]
+        assert both["stat_types"] == ["mean"]
         chart = block["Verdichterfrequenz (Ø, Max)"]
         assert chart["type"] == "statistics-graph"
         assert chart["days_to_show"] == days
@@ -211,17 +224,19 @@ async def test_rows_are_filled(
     await setup(hass, entry)
     blocks = 0
     for view in async_build_dashboard(hass, entry)["views"][1:]:
+        # The history page has two columns, the others three.
+        span = 2 if view["path"] == "verlauf" else 3
         for section in view["sections"]:
-            assert section["column_span"] == 3
+            assert section["column_span"] == span
             blocks += 1
             used = 0
-            for card in section["cards"]:
+            for card in as_selected(section["cards"], "day", "all"):
                 columns = card.get("grid_options", {}).get("columns", "full")
                 if card["type"] == "heading" or columns == "full":
-                    assert used % 36 == 0, card
+                    assert used % (12 * span) == 0, card
                     used = 0
                 else:
-                    assert used % 36 + columns <= 36, card
+                    assert used % (12 * span) + columns <= 12 * span, card
                     used += columns
-            assert used % 36 == 0, section["cards"][0]
+            assert used % (12 * span) == 0, section["cards"][0]
     assert blocks > 10

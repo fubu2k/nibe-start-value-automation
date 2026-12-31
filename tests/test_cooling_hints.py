@@ -247,9 +247,9 @@ async def test_hints_on_the_overview(
     assert shown(hass, entry) == [CURVE, ABORTS]
 
     (card,) = [
-        card for card in page(config, 0, "on")[0]["cards"] if "show_empty" in card
+        card for card in page(config, 0, "on")[1]["cards"] if "show_empty" in card
     ]
-    assert card not in page(config, 0, "off")[0]["cards"]
+    assert card not in page(config, 0, "off")[1]["cards"]
     text = Template(card["content"], hass).async_render(parse_result=False)
     assert text.startswith(f"**💡 {CURVE}**\n\nDas Wasser soll")
     assert f"**💡 {ABORTS}**\n\n75 % der Kühlläufe" in text
@@ -271,7 +271,7 @@ async def test_hints_on_the_overview(
     await change_options(hass, entry, language="en")
     english = async_build_dashboard(hass, entry)
     (card,) = [
-        card for card in page(english, 0, "on")[0]["cards"] if "show_empty" in card
+        card for card in page(english, 0, "on")[1]["cards"] if "show_empty" in card
     ]
     assert_english(Template(card["content"], hass).async_render(parse_result=False))
 

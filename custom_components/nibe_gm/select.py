@@ -7,10 +7,11 @@ from typing import override
 from homeassistant.components.select import SelectEntity, SelectEntityDescription
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.restore_state import RestoreEntity
 
 from .compare import CompareZone
 from .const import PAUSE_DAYS, PAUSE_OFF, VIEWS
-from .coordinator import NibeGmConfigEntry
+from .coordinator import NibeGmConfigEntry, NibeGmCoordinator
 from .entity import NibeGmEntity
 
 PARALLEL_UPDATES = 0
@@ -19,6 +20,17 @@ PAUSE = SelectEntityDescription(
     key="pause", translation_key="pause", options=[PAUSE_OFF, *PAUSE_DAYS]
 )
 VIEW = SelectEntityDescription(key="view", translation_key="view", options=list(VIEWS))
+
+# The time span that the page "History" shows
+SPANS = ("day", "month", "year")
+SPAN = SelectEntityDescription(
+    key="history_span", translation_key="history_span", options=list(SPANS)
+)
+# How much the page "History" shows: the key chart of every question, or all
+DETAILS = ("main", "all")
+DETAIL = SelectEntityDescription(
+    key="history_detail", translation_key="history_detail", options=list(DETAILS)
+)
 
 COMPARE = SelectEntityDescription(
     key="compare", translation_key="compare", options=list(CompareZone)
@@ -32,7 +44,11 @@ async def async_setup_entry(
 ) -> None:
     """Set up the selection."""
     coordinator = entry.runtime_data
-    entities: list[SelectEntity] = [NibeGmPauseSelect(coordinator, PAUSE)]
+    entities: list[SelectEntity] = [
+        NibeGmPauseSelect(coordinator, PAUSE),
+        NibeGmDisplaySelect(coordinator, SPAN),
+        NibeGmDisplaySelect(coordinator, DETAIL),
+    ]
     if coordinator.evaluates_cooling:
         entities.append(NibeGmViewSelect(coordinator, VIEW))
     if coordinator.evaluates_zones:
@@ -86,3 +102,32 @@ class NibeGmViewSelect(NibeGmEntity, SelectEntity):
     async def async_select_option(self, option: str) -> None:
         """Change the view."""
         await self.coordinator.async_set_view(option)
+
+
+class NibeGmDisplaySelect(NibeGmEntity, SelectEntity, RestoreEntity):
+    """Chooses what the page "History" shows: the time span or how many charts.
+
+    This is a setting of the display. It changes nothing at the heat pump.
+    """
+
+    def __init__(
+        self, coordinator: NibeGmCoordinator, description: SelectEntityDescription
+    ) -> None:
+        """Start with the first option."""
+        super().__init__(coordinator, description)
+        options = description.options or []
+        self._attr_current_option = options[0] if options else None
+
+    @override
+    async def async_added_to_hass(self) -> None:
+        """Take over the selection from before the restart."""
+        await super().async_added_to_hass()
+        last = await self.async_get_last_state()
+        if last is not None and last.state in self.options:
+            self._attr_current_option = last.state
+
+    @override
+    async def async_select_option(self, option: str) -> None:
+        """Change the selection."""
+        self._attr_current_option = option
+        self.async_write_ha_state()

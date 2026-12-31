@@ -25,6 +25,7 @@ from custom_components.nibe_gm.const import (
 )
 from custom_components.nibe_gm.logic import CheckResult
 from custom_components.nibe_gm.number import NUMBERS
+from custom_components.nibe_gm.select import DETAILS, SPANS
 from custom_components.nibe_gm.sensor import (
     CHANGES_SENSOR,
     COOLING_SENSORS as COOLING_FIGURES,
@@ -296,7 +297,15 @@ def test_translations_are_complete() -> None:
     assert set(entities["binary_sensor"]) == {
         item.key for item in (*BINARY_SENSORS, *COOLING_SENSORS)
     }
-    assert set(entities["select"]) == {"compare", "pause", "view"}
+    assert set(entities["select"]) == {
+        "compare",
+        "pause",
+        "view",
+        "history_span",
+        "history_detail",
+    }
+    assert set(entities["select"]["history_span"]["state"]) == set(SPANS)
+    assert set(entities["select"]["history_detail"]["state"]) == set(DETAILS)
     assert set(entities["select"]["compare"]["state"]) == set(CompareZone)
     assert set(entities["select"]["view"]["state"]) == set(VIEWS)
     assert set(languages["de"]["selector"]["cooling"]["options"]) == set(COOLING_MODES)

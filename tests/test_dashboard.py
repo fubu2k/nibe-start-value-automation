@@ -45,21 +45,72 @@ def entities_in(node: Any) -> Iterator[str]:
                 yield from entities_in(item)
 
 
+# The options of the selection "time span" and what the tests call them
+DAY, MONTH, YEAR = "day", "month", "year"
+SPAN_NAMES = (DAY, MONTH, YEAR)
+
+SELECT = "select."
+NO_CHART = "keine Grafik"
+CHARTS = ("history-graph", "statistics-graph")
+
+
+def selections(card: dict[str, Any]) -> dict[str, str]:
+    """Return the time span and the amount that a card of the history page needs."""
+    return {
+        "span" if condition["state"] in SPAN_NAMES else "detail": condition["state"]
+        for condition in card.get("visibility", [])
+        if condition["entity"].startswith(SELECT)
+    }
+
+
+def as_selected(
+    cards: list[dict[str, Any]], span: str, detail: str
+) -> list[dict[str, Any]]:
+    """Return the cards that show with a time span and an amount of charts."""
+    chosen = {"span": span, "detail": detail}
+    return [
+        card
+        for card in cards
+        if all(chosen[key] == value for key, value in selections(card).items())
+    ]
+
+
+def questions(sections: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Return the history page without the buttons at its top."""
+    return [section for section in sections if section["cards"][0]["type"] == "heading"]
+
+
 def assert_no_gaps(sections: list[dict[str, Any]]) -> None:
-    """Check that all cards fill their rows with three, two and one column."""
+    """Check that all cards fill their rows, whatever is selected.
+
+    Pages have three, two or one column. The history page has two at most.
+    """
     for section in sections:
-        for columns in (36, 24, 12):
-            used = 0
-            for card in section["cards"]:
-                width = card.get("grid_options", {}).get("columns", "full")
-                width = columns if width == "full" else min(width, columns)
-                assert used + width <= columns, card
-                used = (used + width) % columns
-            assert used == 0
-        # No heading of a time span without a chart below it
-        kinds = [card["type"] for card in section["cards"][1:]]
-        assert ("heading", "heading") not in pairwise(kinds)
-        assert ("heading", "markdown") not in pairwise(kinds)
+        cards = section["cards"]
+        has_charts = any(card["type"] in CHARTS for card in cards)
+        # The sections of the history page span its two columns.
+        narrow = has_charts or section.get("column_span") == 2
+        for span in SPAN_NAMES:
+            for detail in ("main", "all"):
+                visible = as_selected(cards, span, detail)
+                for columns in (24, 12) if narrow else (36, 24, 12):
+                    used = 0
+                    for card in visible:
+                        width = card.get("grid_options", {}).get("columns", "full")
+                        width = columns if width == "full" else min(width, columns)
+                        assert used + width <= columns, card
+                        used = (used + width) % columns
+                    assert used == 0
+                # No heading of a time span without a chart below it
+                kinds = [card["type"] for card in visible[1:]]
+                assert ("heading", "heading") not in pairwise(kinds)
+                assert ("heading", "markdown") not in pairwise(kinds)
+                # Every question keeps at least one chart, or says that it has none.
+                if has_charts:
+                    assert any(
+                        card["type"] in CHARTS or NO_CHART in card.get("content", "")
+                        for card in visible
+                    ), (span, detail)
 
 
 async def test_dashboard_over_websocket(
@@ -81,7 +132,7 @@ async def test_dashboard_over_websocket(
     response = await client.receive_json()
     assert response["success"]
     config = response["result"]
-    assert [len(view["sections"]) for view in config["views"]] == [3, 10, 3, 5]
+    assert [len(view["sections"]) for view in config["views"]] == [4, 11, 4, 5]
     used = set(entities_in(config))
     assert {item for item in used if hass.states.get(item) is None} == set()
     assert set(ENTITIES.values()) - used == {
@@ -133,7 +184,7 @@ async def test_minimal_dashboard(
     assert "Automatik" in headings
     assert all(hass.states.get(item) for item in entities_in(config))
 
-    history = config["views"][2]["sections"]
+    history = questions(config["views"][2]["sections"])
     assert [section["cards"][0]["heading"] for section in history] == [
         "Ist es warm genug?",
         "Läuft sie ruhig?",
@@ -143,7 +194,7 @@ async def test_minimal_dashboard(
     titles = [card.get("title") for card in history[1]["cards"]]
     assert "Startwert" in titles
     assert "Gradminuten und Startwert" not in titles
-    assert_no_gaps(history)
+    assert_no_gaps(config["views"][2]["sections"])
 
 
 def charts_by_question(
@@ -151,25 +202,16 @@ def charts_by_question(
 ) -> dict[str, dict[str, dict[str, dict[str, Any]]]]:
     """Return the charts of the history page by question, time span and title."""
     result: dict[str, dict[str, dict[str, dict[str, Any]]]] = {}
-    for section in config["views"][2]["sections"]:
+    for section in questions(config["views"][2]["sections"]):
         question, *cards = section["cards"]
         assert question["heading_style"] == "title"
         spans = result.setdefault(question["heading"], {})
         for card in cards:
-            if card["type"] == "heading":
-                charts = spans.setdefault(card["heading"], {})
-            elif card["type"] != "markdown":
-                charts[card["title"]] = card
+            if card["type"] in CHARTS:
+                spans.setdefault(selections(card)["span"], {})[card["title"]] = card
         # Every question ends with a sentence about what is normal.
         assert cards[-1]["type"] == "markdown"
     return result
-
-
-DAY, MONTH, YEAR = (
-    "Letzte 24 Stunden",
-    "Letzte 30 Tage (pro Tag)",
-    "Letzte 12 Monate (pro Monat)",
-)
 
 
 async def test_history_by_question(
@@ -192,7 +234,7 @@ async def test_history_by_question(
     for spans in charts.values():
         assert list(spans) == [DAY, MONTH, YEAR]
     # One short text below the charts of each question
-    for section in config["views"][2]["sections"]:
+    for section in questions(config["views"][2]["sections"]):
         kinds = [card["type"] for card in section["cards"]]
         assert kinds.count("markdown") == 1
 
@@ -200,6 +242,14 @@ async def test_history_by_question(
         return [row["name"] for row in card["entities"]]
 
     # Counters that start at 0 every day are bars per hour, not a rising line.
+    # The time spans have no headings of their own, the buttons at the top name them.
+    kinds = [
+        card["type"]
+        for section in questions(config["views"][2]["sections"])
+        for card in section["cards"][1:]
+    ]
+    assert "heading" not in kinds
+
     for title in ("Starts nach Art (pro Stunde)", "Abtauungen (pro Stunde)"):
         card = calm[DAY][title]
         assert card["type"] == "statistics-graph"

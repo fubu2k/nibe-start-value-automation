@@ -44,7 +44,8 @@ Home Assistant Marketplace (HACS before 2026.11).
 | `cooling_hints.py` | Hints for cooling with menu numbers, no Home Assistant imports. Only shown, never written. |
 | `ratings.py` | Traffic light, sentences and guide values, no Home Assistant imports |
 | `texts.py` | German and English side by side |
-| `dashboard_config.py`, `dashboard.py` | Builds the dashboard and shows it in the sidebar |
+| `dashboard_config.py`, `dashboard.py` | Builds the dashboard and shows it in the sidebar. `dashboard.py` also offers the own card and the theme. |
+| `frontend/nibe-gm-cards.js` | The own cards of the dashboard, plain JavaScript without dependencies. Only shows, never writes. |
 | `dashboard_history.py`, `dashboard_cooling.py` | The History page, and cooling on the other three pages |
 | `dashboard_cards.py`, `dashboard_texts.py` | Building blocks for cards, longer texts and tables |
 | `config_flow.py`, `migration.py` | Setup, options, import from an old automation |
@@ -109,16 +110,23 @@ Dashboard:
 
 - Four pages: **Overview** for everyone, **Details** the full table and every reading, **History** charts with short explanations,
   **Settings** everything that can be changed. Keep it that way.
-- Only cards that Home Assistant brings along, no extra downloads.
+- Cards that Home Assistant brings along, plus the own cards in `frontend/nibe-gm-cards.js`. No downloads, no card from
+  another project and no library. An own card gets every text from the dashboard configuration (so both languages stay
+  in Python), sets it as plain text (never `innerHTML`), loads nothing, writes nothing and respects
+  `prefers-reduced-motion`. Use an own card only where the cards of Home Assistant cannot do it. Tables and charts stay
+  with Home Assistant.
+- The look comes from the theme in `dashboard.py`. No colors or sizes in single cards of Home Assistant.
 - The History page answers questions, not a list of readings. Build each one with `_question`: the charts for 24 hours,
-  30 days and 12 months, then a few simple sentences about what is normal.
+  30 days and 12 months, then a few simple sentences about what is normal. The page shows one time span at a time and,
+  by default, only the key chart of each question. Mark that chart with `_main`. It bundles what belongs together.
+  Do not show more at once: too much on one page helps nobody.
 - Charts for 30 days and 12 months need a sensor with a `state_class`. myUplink gives none for the water flow and the
   pump speed. Use an own sensor, or look the source up with `averaged`, which leaves out sensors without one.
 - No empty spaces: build topics with `_topic`, tiles with `_row` and charts with `_charts`. They fill every row
-  on a computer and a phone. The small tiles of the overview use `_pairs`.
+  on a computer, a tablet and a phone. The small tiles of the overview use `_pairs`.
 - Cards without a source are left out, also if a sensor needs two sources and one is missing. The dashboard must also
   work with the required entities alone.
-- Look at the result on a computer **and** a phone, in German **and** English.
+- Look at the result on a computer, a tablet **and** a phone, in German **and** English, light **and** dark.
 
 ## 5. Checks before every pull request
 

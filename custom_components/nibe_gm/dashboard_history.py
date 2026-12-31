@@ -28,9 +28,12 @@ from .dashboard_cards import (
     Card,
     _heading,
     _history,
+    _main,
     _note,
+    _one_span,
     _question,
     _shown_if,
+    _span_switch,
     _statistics_many,
 )
 from .texts import Texts
@@ -147,21 +150,25 @@ def _warm_question(own: _HistorySources, t: Texts) -> Card | None:
             t("Ist es warm genug?", "Is it warm enough?"),
             "mdi:home-thermometer",
             "title",
+            (own.source(CONF_ROOM), "deep-orange"),
+            (own.source(CONF_OUTDOOR), "teal"),
         ),
         [
             (
                 _day_heading(t),
                 [
-                    _history(
-                        t("Temperaturen", "Temperatures"),
-                        24,
-                        (own.source(CONF_ROOM), room_name, "deep-orange"),
-                        (
-                            own.source(CONF_REFERENCE_ROOM),
-                            reference_name,
-                            "deep-purple",
-                        ),
-                        (own.source(CONF_OUTDOOR), outdoor_name, "teal"),
+                    _main(
+                        _history(
+                            t("Temperaturen", "Temperatures"),
+                            24,
+                            (own.source(CONF_ROOM), room_name, "deep-orange"),
+                            (
+                                own.source(CONF_REFERENCE_ROOM),
+                                reference_name,
+                                "deep-purple",
+                            ),
+                            (own.source(CONF_OUTDOOR), outdoor_name, "teal"),
+                        )
                     ),
                     _history(
                         t("Warmwasser", "Hot water"),
@@ -183,6 +190,20 @@ def _warm_question(own: _HistorySources, t: Texts) -> Card | None:
                 (
                     heading,
                     [
+                        _main(
+                            _lines(
+                                t("Temperaturen (Ø)", "Temperatures (Ø)"),
+                                days,
+                                period,
+                                (own.averaged(CONF_ROOM), room_name, "deep-orange"),
+                                (
+                                    own.averaged(CONF_REFERENCE_ROOM),
+                                    reference_name,
+                                    "deep-purple",
+                                ),
+                                (own.averaged(CONF_OUTDOOR), outdoor_name, "teal"),
+                            )
+                        ),
                         _lines(
                             t("Raumtemperatur (Ø)", "Room temperature (Ø)"),
                             days,
@@ -228,21 +249,35 @@ def _calm_question(own: _HistorySources, t: Texts) -> Card | None:
     )
     return _question(
         _heading(
-            t("Läuft sie ruhig?", "Does it run calmly?"), "mdi:sine-wave", "title"
+            t("Läuft sie ruhig?", "Does it run calmly?"),
+            "mdi:sine-wave",
+            "title",
+            (own.source(CONF_FREQUENCY), "green"),
+            (own.sensor("cold_today"), "blue"),
         ),
         [
             (
                 _day_heading(t),
                 [
-                    _history(
-                        t("Verdichterfrequenz", "Compressor frequency"),
-                        24,
-                        (own.source(CONF_FREQUENCY), t("Ist", "Actual"), "green"),
-                        (
-                            own.source(CONF_FREQUENCY_REQUESTED),
-                            t("Soll", "Requested"),
-                            "amber",
-                        ),
+                    _main(
+                        _history(
+                            t(
+                                "Verdichter und Außentemperatur",
+                                "Compressor and outdoor temperature",
+                            )
+                            if own.source(CONF_FREQUENCY)
+                            or own.source(CONF_FREQUENCY_REQUESTED)
+                            else t("Außentemperatur", "Outdoor temperature"),
+                            24,
+                            (own.source(CONF_FREQUENCY), t("Ist", "Actual"), "green"),
+                            (
+                                own.source(CONF_FREQUENCY_REQUESTED),
+                                t("Soll", "Requested"),
+                                "amber",
+                            ),
+                            (own.source(CONF_OUTDOOR), t("Außen", "Outdoor"), "teal"),
+                            tall=True,
+                        )
                     ),
                     _history(
                         t(
@@ -293,6 +328,28 @@ def _calm_question(own: _HistorySources, t: Texts) -> Card | None:
                 (
                     heading,
                     [
+                        _main(
+                            _lines(
+                                t(
+                                    "Verdichter (Hz) und Außentemperatur (°C)",
+                                    "Compressor (Hz) and outdoor temperature (°C)",
+                                ),
+                                days,
+                                period,
+                                (
+                                    own.averaged(CONF_FREQUENCY),
+                                    t("Verdichter", "Compressor"),
+                                    "green",
+                                ),
+                                (
+                                    own.averaged(CONF_OUTDOOR),
+                                    t("Außen", "Outdoor"),
+                                    "teal",
+                                ),
+                            )
+                        )
+                        if own.averaged(CONF_FREQUENCY)
+                        else None,
                         _lines(
                             t(
                                 "Verdichterfrequenz (Ø, Max)",
@@ -356,15 +413,18 @@ def _electricity_question(own: _HistorySources, t: Texts) -> Card | None:
             t("Wie viel Strom braucht sie?", "How much electricity does it need?"),
             "mdi:lightning-bolt",
             "title",
+            (own.sensor("energy_today"), "amber"),
         ),
         [
             (
                 _day_heading(t),
                 [
-                    _bars(
-                        t("Strom (pro Stunde)", "Electricity (per hour)"),
-                        *PER_HOUR,
-                        *power,
+                    _main(
+                        _bars(
+                            t("Strom (pro Stunde)", "Electricity (per hour)"),
+                            *PER_HOUR,
+                            *power,
+                        )
                     ),
                     _history(
                         t(
@@ -384,7 +444,7 @@ def _electricity_question(own: _HistorySources, t: Texts) -> Card | None:
                 (
                     heading,
                     [
-                        _bars(t("Strom", "Electricity"), days, period, *power),
+                        _main(_bars(t("Strom", "Electricity"), days, period, *power)),
                         _lines(
                             t(
                                 "Arbeitszahl (Ø, Schätzung)",
@@ -438,17 +498,21 @@ def _heat_flow_question(own: _HistorySources, t: Texts) -> Card | None:
             t("Fließt die Wärme gut?", "Does the heat flow well?"),
             "mdi:waves-arrow-right",
             "title",
+            (own.source(CONF_SUPPLY), "red"),
+            (own.source(CONF_RETURN), "blue"),
         ),
         [
             (
                 _day_heading(t),
                 [
-                    _history(
-                        t("Vorlauf und Rücklauf", "Supply and return"),
-                        24,
-                        (own.source(CONF_SUPPLY), supply_name, "red"),
-                        (own.source(CONF_SUPPLY_CALC), target_name, "orange"),
-                        (own.source(CONF_RETURN), return_name, "blue"),
+                    _main(
+                        _history(
+                            t("Vorlauf und Rücklauf", "Supply and return"),
+                            24,
+                            (own.source(CONF_SUPPLY), supply_name, "red"),
+                            (own.source(CONF_SUPPLY_CALC), target_name, "orange"),
+                            (own.source(CONF_RETURN), return_name, "blue"),
+                        )
                     ),
                     _history(
                         t("Spreizung (Ø heute)", "Supply minus return (Ø today)"),
@@ -479,13 +543,15 @@ def _heat_flow_question(own: _HistorySources, t: Texts) -> Card | None:
                 (
                     heading,
                     [
-                        _lines(
-                            t("Vorlauf und Rücklauf (Ø)", "Supply and return (Ø)"),
-                            days,
-                            period,
-                            (own.averaged(CONF_SUPPLY), supply_name, "red"),
-                            (own.averaged(CONF_SUPPLY_CALC), target_name, "orange"),
-                            (own.averaged(CONF_RETURN), return_name, "blue"),
+                        _main(
+                            _lines(
+                                t("Vorlauf und Rücklauf (Ø)", "Supply and return (Ø)"),
+                                days,
+                                period,
+                                (own.averaged(CONF_SUPPLY), supply_name, "red"),
+                                (own.averaged(CONF_SUPPLY_CALC), target_name, "orange"),
+                                (own.averaged(CONF_RETURN), return_name, "blue"),
+                            )
                         ),
                         _lines(
                             t("Spreizung (Ø)", "Supply minus return (Ø)"),
@@ -907,6 +973,9 @@ def _history_view(
     cooling_view: str | None,
     schedule: Card | None,
     t: Texts,
+    *,
+    span: str | None = None,
+    detail: str | None = None,
 ) -> list[Card | None]:
     """Build the history page, one topic per question.
 
@@ -914,23 +983,41 @@ def _history_view(
     "Cooling view active" decides which ones show. Without it there is no
     condition at all.
     """
+    empty = t(
+        "Für diesen Zeitraum gibt es hier keine Grafik.",
+        "There is no chart here for this time span.",
+    )
+    switch = _span_switch(
+        span, detail, (t("Zeitraum", "Time span"), t("Umfang", "How much"))
+    )
     heating = [
-        _warm_question(own, t),
-        _calm_question(own, t),
-        _electricity_question(own, t),
-        _heat_flow_question(own, t),
+        _one_span(question, span, detail, empty)
+        for question in (
+            _warm_question(own, t),
+            _calm_question(own, t),
+            _electricity_question(own, t),
+            _heat_flow_question(own, t),
+        )
     ]
     if cooling_view is None:
-        return heating
+        return [switch, *heating]
     cooling = [
-        _cool_question(own, t),
-        _calm_cooling_question(own, t),
-        _cooling_electricity_question(own, t),
-        _cold_flow_question(own, t),
+        *(
+            _one_span(question, span, detail, empty)
+            for question in (
+                _cool_question(own, t),
+                _calm_cooling_question(own, t),
+                _cooling_electricity_question(own, t),
+                _cold_flow_question(own, t),
+            )
+        ),
         schedule,
     ]
     return [
-        section and _shown_if(section, cooling_view, on=on)
-        for sections, on in ((heating, False), (cooling, True))
-        for section in sections
+        switch,
+        *(
+            section and _shown_if(section, cooling_view, on=on)
+            for sections, on in ((heating, False), (cooling, True))
+            for section in sections
+        ),
     ]

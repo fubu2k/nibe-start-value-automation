@@ -434,18 +434,34 @@ async def test_overview(
         "Verlauf",
         "Einstellungen",
     ]
-    rendered = [
-        Template(card["content"], hass).async_render(parse_result=False)
-        for section in views[0]["sections"]
-        for card in section["cards"]
-        if card["type"] == "markdown"
-    ]
-    assert rendered[0].startswith("## 🟢 Alles gut")
-    assert "| Raumtemperatur | 22,4 °C | Wunsch 21,0 °C | ⚠️ |" in rendered[1]
-    assert "Sparschwein" in rendered[2]
-    assert "Erdwärme (Sole/Wasser)" in rendered[3]
-    # Every value that is off is explained below the light and comes first.
-    assert "**Raumtemperatur: 22,4 °C** · Wunsch 21,0 °C. Ein Grad" in rendered[0]
-    assert "**Nebenbei:**" in rendered[0]
-    first = next(line for line in rendered[1].splitlines() if "°C" in line)
+
+    def rendered(view: int) -> list[str]:
+        return [
+            Template(card["content"], hass).async_render(parse_result=False)
+            for section in views[view]["sections"]
+            for card in section["cards"]
+            if card["type"] == "markdown"
+        ]
+
+    # The traffic light is the own card at the top. It gets its texts from here
+    # and reads the level, the sentences and the rows from the sensor.
+    (light,) = views[0]["sections"][0]["cards"]
+    assert light["type"] == "custom:nibe-gm-hero"
+    assert light["labels"]["good"] == "Alles gut"
+    assert light["labels"]["aside_good"] == "Nebenbei:"
+    summary = hass.states.get(light["entity"])
+    assert summary is not None
+    assert summary.state == "good"
+    # Every value that is off is explained below the light.
+    (odd,) = [row for row in summary.attributes["checks"] if row["icon"] == "⚠️"]
+    assert (odd["name"], odd["value"]) == ("Raumtemperatur", "22,4 °C")
+    assert odd["guide"] == "Wunsch 21,0 °C"
+    assert odd["hint"].startswith("Ein Grad")
+
+    table, explained = rendered(0)
+    assert "| Raumtemperatur | 22,4 °C | Wunsch 21,0 °C | ⚠️ |" in table
+    assert "Sparschwein" in explained
+    # The sources of the guide values are at the end of the details.
+    assert "Erdwärme (Sole/Wasser)" in rendered(1)[-1]
+    first = next(line for line in table.splitlines() if "°C" in line)
     assert first.startswith("| Raumtemperatur")

@@ -48,6 +48,8 @@ In scope:
 - the integration in `custom_components/nibe_gm`, above all: writes that skip a safety check or the lock time, more writes
   than intended, values outside the allowed range, wrong handling of data from other automations or from the settings,
   private data in logs or diagnostics,
+- the card that the integration loads in the browser (`custom_components/nibe_gm/frontend`): text from an entity or a
+  setting that runs as code there, or anything it loads from outside,
 - the workflows in `.github/workflows`.
 
 Not in scope:

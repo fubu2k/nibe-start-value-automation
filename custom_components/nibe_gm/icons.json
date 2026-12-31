@@ -48,6 +48,12 @@
       },
       "compare": {
         "default": "mdi:scale-balance"
+      },
+      "history_span": {
+        "default": "mdi:calendar-range"
+      },
+      "history_detail": {
+        "default": "mdi:chart-multiple"
       }
     },
     "sensor": {

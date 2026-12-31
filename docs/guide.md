@@ -174,9 +174,19 @@ New setups start with 19 rarely used entities turned off, for example the values
 
 ![Details view with simulated values](details.png)
 
+## The look of the dashboard
+
+- **Status card:** the card at the top of the overview is a card of its own (`nibe-gm-hero`). The integration serves it itself from `/nibe_gm/nibe-gm-cards.js`. It needs no download, loads nothing from the internet and writes nothing. It reads the sensor *Summary* and the values shown in it. After an update, reload the page in the browser once.
+- **Theme:** the four pages use the theme *NIBE dashboard*, which the integration adds to Home Assistant: round cards without a frame, a soft shadow and a color gradient in the background, for the light and the dark design. It only applies to this dashboard, unless you choose it for everything in your profile. Home Assistant has no official way for this. If it ever changes, the dashboard keeps working with the normal look.
+- **Animations:** the color of the status card moves slowly, the fan turns while the compressor runs, and a value that changes fades in. With *reduce motion* turned on in your system, nothing moves.
+
 ## The History page
 
 Four questions, each with charts for the last 24 hours, 30 days and 12 months, and below them a few simple sentences about what is normal.
+
+- **Buttons at the top:** *Time span* chooses which of the three time spans the page shows. *How much* chooses between *Key charts* (one chart for each question) and *All charts*. Both are entities of the integration (*Time span of the history*, *Detail of the history*). They apply to all devices at once, survive a restart and only change the display. If you turn them off, the page shows all time spans below each other.
+- **Compressor and outdoor temperature:** for 24 hours, the card has two graphs with the same time axis. For 30 days and 12 months, both are lines in one chart. Its axis has no unit, because hertz and degrees share it. The title names both.
+- **A tap on an entry of the legend** hides or shows its line.
 
 ![Charts that show how calmly the heat pump runs, with simulated values](history.png)
 
