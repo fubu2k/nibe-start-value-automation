@@ -37,12 +37,28 @@ _COOLING_SCHEDULE = """\
 {% for time in state_attr(entity, 'cooling') or [] -%}
 | {{ loop.index }} | **{{ time }}** | **{{ pauses[loop.index0] }}** |
 {% endfor %}
-[[**Das stellst du selbst am Display ein**, für jeden Tag gleich: Trag die \
-**Pausen** ein (<<menu>>). Die Integration schreibt und schaltet nichts.||\
-**You enter this on the display yourself**, the same for every day: enter the \
-**pauses** (<<menu>>). The integration writes and switches nothing.]]
+[[**Das stellst du selbst am Display ein**, für jeden Tag gleich. \
+<<enter>> Die Integration schreibt und schaltet nichts.||\
+**You enter this on the display yourself**, the same for every day. \
+<<enter>> The integration writes and switches nothing.]]
 
 {{ state_attr(entity, 'reason') or '' }}"""
+
+
+def _what_to_enter(t: Texts) -> str:
+    """Say what to enter. For the S series, the manual leaves the meaning open."""
+    menu = MENUS["cooling_schedule"]
+    pauses = t(
+        f"Trag die **Pausen** ein (Menü {menu.classic}).",
+        f"Enter the **pauses** (menu {menu.classic}).",
+    )
+    if t.series is Series.CLASSIC:
+        return pauses
+    check = t(
+        f"S-Serie (Menü {menu.s}): Lies zuerst den Hinweis unter dieser Karte.",
+        f"S series (menu {menu.s}): read the note below this card first.",
+    )
+    return check if t.series is Series.S else f"{pauses} {check}"
 
 
 def _why_pauses(t: Texts) -> Card | None:
@@ -66,10 +82,14 @@ def _why_pauses(t: Texts) -> Card | None:
         if t.series is not Series.S
         else None,
         t(
-            f"Bei der S-Serie legst du in Menü {menu.s} einen Modus an, der das Kühlen "
-            "sperrt, und gibst ihm die Zeiten der Pausen.",
-            f"On the S series, you create a mode in menu {menu.s} that blocks cooling, "
-            "and give it the times of the pauses.",
+            f"Bei der S-Serie legst du in Menü {menu.s} einen Modus mit eigenen "
+            "Zeiten an. Ob er das Kühlen sperrt oder erlaubt, erklärt das Handbuch "
+            "der VVM S320 nicht. **Das ist für die S-Serie nicht bestätigt.** Schau "
+            "vorher in dein Handbuch oder frag deinen Heizungsbauer.",
+            f"On the S series, you create a mode with its own times in menu {menu.s}. "
+            "The manual of the VVM S320 does not explain whether it blocks or allows "
+            "cooling. **This is not confirmed for the S series.** Look in your manual "
+            "first or ask your heating installer.",
         )
         if t.series is not Series.CLASSIC
         else None,
@@ -97,7 +117,7 @@ def _cooling_schedule(
         ),
         _template(
             entity,
-            _COOLING_SCHEDULE.replace("<<menu>>", t.menu("cooling_schedule")),
+            _COOLING_SCHEDULE.replace("<<enter>>", _what_to_enter(t)),
             t,
         ),
         _why_pauses(t),

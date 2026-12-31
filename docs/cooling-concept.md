@@ -204,7 +204,7 @@ The card shows:
 7. Both the times for cooling and the times of the pause. The NIBE manual is not clear about whether a period in menu
    1.3.2 allows or blocks cooling. Checked again on 2026-12-24: pages 31 and 32 of the user manual UHB EN 2028-7
    contradict each other. The manuals of the VVM 310, VVM 500 and SMO 40 say that it blocks cooling. For the S
-   series it is menu 6.2.
+   series it is menu 6.2. Its manual does not explain what a period means, so the card says that this is not confirmed.
 
 The rule with its points and two examples is in the [guide](guide.md#recommended-cooling-schedule). It lives in
 `cooling_schedule.py`, without Home Assistant imports. The sums per hour are kept for at most 14 days with cooling.

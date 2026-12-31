@@ -13,7 +13,7 @@
 - Explanations, hints, forms and push messages speak of NIBE heat pumps in general. A model is only named where a value comes from its manual, for example the minimum water flow of the F2040-8.
 - **Fixed: some hints only named the menu of the VVM 320,** for example for legionella protection, the schedule for hot water and the minimum supply temperature for cooling.
 - The factory setting for the start of the additional heat is 700 DM on the VVM, but 400 DM on the SMO 40 and F1255. The form says so now. Check your value there.
-- The card with the cooling schedule explains the pauses for both menus.
+- The card with the cooling schedule names the menus of both series. For the S series, it says that the NIBE manual does not explain whether a period blocks or allows cooling.
 
 Good to know: nothing changes in what is written to the heat pump and when. Your settings stay as they are. Other models than the VVM 320 E with F2040 are still not tested on a real system, so please report what you find.
 
