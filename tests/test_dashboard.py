@@ -16,7 +16,11 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
-from custom_components.nibe_gm.const import DASHBOARD_URL_PATH, DOMAIN
+from custom_components.nibe_gm.const import (
+    DASHBOARD_URL_PATH,
+    DOMAIN,
+    REQUIRED_ENTITIES,
+)
 from custom_components.nibe_gm.dashboard_cards import _charts
 from custom_components.nibe_gm.dashboard_config import async_build_dashboard
 from custom_components.nibe_gm.diagnostics import async_get_config_entry_diagnostics
@@ -109,7 +113,7 @@ async def test_minimal_dashboard(
     hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
 ) -> None:
     """Without optional entities their cards and headings are missing."""
-    required = list(ENTITIES)[:10]
+    required = list(REQUIRED_ENTITIES)
     hass.config_entries.async_update_entry(
         entry, data={key: ENTITIES[key] for key in required}
     )

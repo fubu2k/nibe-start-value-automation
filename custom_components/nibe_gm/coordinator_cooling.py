@@ -58,6 +58,7 @@ from .const import (
     ENERGY_LIMITS,
     ISSUE_COOLING_SOURCE,
     ISSUE_DEW_SOURCE,
+    ISSUE_SOURCE,
     MYUPLINK_DOMAIN,
     POWER_LIMITS,
     VIEW_AUTO,
@@ -301,9 +302,15 @@ class CoolingCoordinator(ReadingsCoordinator):
 
     @callback
     def _async_check_cooling_sources(self) -> None:
-        """Name the entities to turn on if a source for cooling is missing."""
+        """Name the entities to turn on if a source is missing."""
         missing = self.cooling_missing() if self.evaluates_cooling else {}
         self._async_name_missing(ISSUE_COOLING_SOURCE, missing.values())
+        selected = [
+            entity_id
+            for entity_id in (*self.entities.values(), self.weather, self.pv_surplus)
+            if entity_id
+        ]
+        self._async_name_missing(ISSUE_SOURCE, filter(self._source_gone, selected))
         # Empty unless cooling is evaluated and both sensors are selected
         self._async_name_missing(
             ISSUE_DEW_SOURCE, filter(self._source_gone, self.dew_sources.values())
@@ -413,6 +420,7 @@ class CoolingCoordinator(ReadingsCoordinator):
             cooling=self._runs.running,
             other_mode=switched,
             detected=seen is not None and timedelta(0) <= now - seen <= COOLING_RECENT,
+            unseen=self.live(CONF_PRIORITY) is None,
         )
         if event is not None or sorted_now:
             self._save_later()

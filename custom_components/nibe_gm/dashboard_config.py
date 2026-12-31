@@ -57,6 +57,7 @@ from .dashboard_cards import (
     _pairs,
     _row,
     _section,
+    _sentences,
     _template,
     _tile,
     _topic,
@@ -469,7 +470,7 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 source(CONF_NUMBER_OF_STARTS), t("Zähler", "Counter"), color="orange"
             ),
         ),
-        _note(
+        _sentences(
             t(
                 "Gemeint ist ein ganzer Lauf: vom Anspringen aus dem Stillstand "
                 "bis zum Abschalten. Kurze Unterbrechungen durch Abtauen oder "
@@ -482,22 +483,32 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 f"{_minutes(settings.runtime_min, t)}, better "
                 f"{_minutes(settings.runtime_good, t)}.",
             )
+            if source(CONF_NUMBER_OF_STARTS)
+            else None,
         ),
-        _note(
+        _sentences(
             t(
                 "Kaltstart: Der Verdichter stand still und springt neu an. Die "
                 "Übersicht bewertet nur diese Starts. Ø heißt: Schnitt der letzten "
-                "14 Tage. „Beim Heizen“ sind Läufe, die mit Heizen beginnen. Nur sie "
-                "hängen vom Startwert ab, deshalb zählt für das Ziel ihre Laufzeit. "
-                "„Mit Warmwasser“ sind Läufe, die mit Warmwasser beginnen.",
+                "14 Tage.",
                 "Cold start: the compressor was standing still and starts "
                 "again. The overview only rates these starts. Ø means the average of "
-                "the last 14 days. “While heating” are runs that begin with heating. "
+                "the last 14 days.",
+            )
+            if source(CONF_NUMBER_OF_STARTS)
+            else None,
+            t(
+                "„Beim Heizen“ sind Läufe, die mit Heizen beginnen. Nur sie "
+                "hängen vom Startwert ab, deshalb zählt für das Ziel ihre Laufzeit. "
+                "„Mit Warmwasser“ sind Läufe, die mit Warmwasser beginnen.",
+                "“While heating” are runs that begin with heating. "
                 "Only they depend on the start value, so their runtime counts for the "
                 "target. “With hot water” are runs that begin with hot water.",
             )
+            if source(CONF_NUMBER_OF_STARTS) and sensor("runtime_heating")
+            else None,
         ),
-        _note(
+        _sentences(
             t(
                 "Im Feldtest des Fraunhofer ISE kamen 9 von 10 Anlagen auf weniger "
                 "als 5.500 Starts im Jahr, gemessen in Bestandshäusern. "
@@ -510,6 +521,8 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 "only count the cold starts. Your value is projected from the "
                 "last 14 days. In winter it is therefore rather too high.",
             )
+            if sensor("cold_per_year")
+            else None,
         ),
     )
     defrosts = _topic(
@@ -583,7 +596,7 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 "earliest and stops after 8 minutes 20 seconds at the latest.",
             )
         ),
-        _note(
+        _sentences(
             t(
                 "Warmstart: Der Verdichter war gerade erst warm, zum Beispiel "
                 "direkt nach einer Abtauung oder beim Wechsel zwischen Warmwasser "
@@ -594,6 +607,8 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 "and heating. The heat pump counts this as a start, but it "
                 "is not a new run.",
             )
+            if source(CONF_NUMBER_OF_STARTS)
+            else None,
         ),
     )
     frequency_topic = _topic(
@@ -624,20 +639,31 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 sensor("very_high_hot_water_today"), t(">75 Hz Wasser", ">75 Hz water")
             ),
         ),
-        _note(
+        _sentences(
             t(
-                "Die Frequenz in Hertz (Hz) zeigt, wie schnell der Verdichter läuft. "
+                "Die Frequenz in Hertz (Hz) zeigt, wie schnell der Verdichter läuft.",
+                "The frequency in hertz (Hz) shows how fast the compressor runs.",
+            )
+            if source(CONF_FREQUENCY)
+            else None,
+            t(
                 "Ein hoher Anteil bis 30 Hz heißt: Der Verdichter läuft ruhig und "
                 "sparsam. Bei Frost hebt die F2040 ihre Mindestfrequenz um 10 bis "
                 "30 Hz an. Dann sinkt dieser Anteil von selbst, das ist "
                 "kein Fehler.",
-                "The frequency in hertz (Hz) shows how fast the compressor runs. "
                 "A high share up to 30 Hz means the compressor runs calmly "
                 "and economically. In frost, the F2040 raises its minimum "
                 "frequency by 10 to 30 Hz. This share then drops by itself, "
                 "which is not a fault.",
             )
+            if sensor("share_low")
+            else None,
         ),
+    )
+    # Without their second source, the tiles would stay unknown.
+    spread, flow = (
+        sensor(key) if source(CONF_FREQUENCY) else None
+        for key in ("spread_today", "flow_today")
     )
     circuit = _topic(
         _heading(t("Heizkreis", "Heating circuit"), "mdi:water-pump", "title"),
@@ -656,8 +682,7 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 source(CONF_RETURN), t("Rücklauf (BT3)", "Return (BT3)"), color="blue"
             ),
             _tile(
-                # Without its second source, the tile would stay unknown.
-                sensor("spread_today") if source(CONF_FREQUENCY) else None,
+                spread,
                 t("Spreizung heute", "Supply − return today"),
                 color="purple",
             ),
@@ -668,8 +693,7 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 color="cyan",
             ),
             _tile(
-                # Without its second source, the tile would stay unknown.
-                sensor("flow_today") if source(CONF_FREQUENCY) else None,
+                flow,
                 t("Ø heute", "Ø today"),
                 icon="mdi:waves-arrow-right",
                 color="cyan",
@@ -681,7 +705,7 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 color="cyan",
             ),
         ),
-        _note(
+        _sentences(
             t(
                 "Die Spreizung ist der Unterschied zwischen dem warmen Wasser, das "
                 "zur Heizung fließt, und dem kühleren Wasser, das zurückkommt. An "
@@ -698,25 +722,38 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 "have to be hotter, and that costs electricity. What matters is that "
                 "enough water flows.",
             )
+            if spread
+            else None,
         ),
-        _note(
+        _sentences(
             t(
-                "Spreizung und Durchfluss werden nur beim Heizen gemessen. Bei der "
-                "Spreizung zählen die ersten 15 Minuten nach einem Start, einer "
-                "Abtauung oder nach Warmwasser nicht mit. Viel Leistung heißt hier: "
-                f"ab {settings.high_output_from:.0f} Hz, das ist unser eigener Wert. "
-                "Mindestdurchfluss beim Heizen: "
-                f"{t.number(settings.flow_min)} l/min. Beide Werte änderst du in den "
-                "Einstellungen der Integration. Alle Verläufe stehen unter "
-                "„Verlauf“.",
-                "Supply minus return and the flow are only measured while heating. "
-                "For supply minus return, the first 15 minutes after a start, a "
-                "defrost or hot water do not count. High output means from "
-                f"{settings.high_output_from:.0f} Hz here, which is our own value. "
-                "Minimum flow while heating: "
-                f"{t.number(settings.flow_min)} l/min. You change both values in the "
-                "settings of the integration. You find all charts under “History”.",
+                "Die Spreizung wird nur beim Heizen gemessen. Die ersten 15 Minuten "
+                "nach einem Start, einer Abtauung oder nach Warmwasser zählen nicht "
+                "mit. Viel Leistung heißt hier: "
+                f"ab {settings.high_output_from:.0f} Hz, das ist unser eigener Wert.",
+                "Supply minus return is only measured while heating. The first 15 "
+                "minutes after a start, a defrost or hot water do not count. High "
+                f"output means from {settings.high_output_from:.0f} Hz here, which is "
+                "our own value.",
             )
+            if spread
+            else None,
+            t(
+                "Der Durchschnitt des Durchflusses zählt nur das Heizen. "
+                f"Mindestens nötig: {t.number(settings.flow_min)} l/min.",
+                "The average flow only counts heating. Minimum: "
+                f"{t.number(settings.flow_min)} l/min.",
+            )
+            if flow
+            else None,
+            t(
+                "Die Grenzwerte änderst du in den Einstellungen der Integration. "
+                "Alle Verläufe stehen unter „Verlauf“.",
+                "You change the limits in the settings of the integration. You find "
+                "all charts under “History”.",
+            )
+            if spread or flow
+            else None,
         ),
     )
     temperatures = _topic(
@@ -859,32 +896,36 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 color="amber",
             ),
         ),
-        _note(
+        _sentences(
             t(
                 "Warmwasser braucht mehr Strom pro kWh Wärme als Heizen, weil es "
                 "heißer werden muss. Legionellen sind Bakterien, die sich in warmem "
                 "Wasser vermehren. Zum Schutz wird der Speicher regelmäßig stark "
-                "aufgeheizt. Dabei hilft der Heizstab. „Kurz nach einem Lauf“ zählt "
-                "Starts für Warmwasser höchstens 30 Minuten nach dem Ende eines "
-                "Laufs. Sie hätten in diesen Lauf gepasst.",
+                "aufgeheizt. Dabei hilft der Heizstab.",
                 "Hot water needs more electricity per kWh of heat than "
                 "heating, because it has to get hotter. Legionella are bacteria "
                 "that multiply in warm water. As a protection, the tank is heated "
                 "up strongly at regular intervals. The immersion heater helps with "
-                "that. “Soon after a run” counts starts for hot water at most 30 "
+                "that.",
+            ),
+            t(
+                "„Kurz nach einem Lauf“ zählt "
+                "Starts für Warmwasser höchstens 30 Minuten nach dem Ende eines "
+                "Laufs. Sie hätten in diesen Lauf gepasst.",
+                "“Soon after a run” counts starts for hot water at most 30 "
                 "minutes after the end of a run. They would have fitted into that "
                 "run.",
             )
-            + (
-                t(
-                    f" Unter {settings.hot_water_min:.0f} °C oben im Speicher kommt "
-                    "eine Warnung.",
-                    " You get a warning when the top of the tank is below "
-                    f"{settings.hot_water_min:.0f} °C.",
-                )
-                if source(CONF_HOT_WATER_TOP)
-                else ""
+            if sensor("hot_water_soon_today")
+            else None,
+            t(
+                f"Unter {settings.hot_water_min:.0f} °C oben im Speicher kommt "
+                "eine Warnung.",
+                "You get a warning when the top of the tank is below "
+                f"{settings.hot_water_min:.0f} °C.",
             )
+            if source(CONF_HOT_WATER_TOP)
+            else None,
         ),
     )
     zone_tables = _zone_tables(

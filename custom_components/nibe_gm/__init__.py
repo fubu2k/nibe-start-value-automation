@@ -35,6 +35,7 @@ from .const import (
     CONF_COMPARE_VALUE,
     CONF_COOLING_START,
     CONF_FREQUENCY,
+    CONF_INITIAL_WRITES,
     CONF_REFERENCE_ROOM,
     CONF_REFERENCE_ROOM_TARGET,
     CONF_ROOM,
@@ -47,13 +48,19 @@ from .const import (
     ISSUE_DEW_SOURCE,
     ISSUE_FOREIGN,
     ISSUE_SELF_DISABLED,
+    ISSUE_SOURCE,
     OLD_TIME_KEYS,
     SERVICE_GET_DASHBOARD,
     STORAGE_KEY,
     STORAGE_VERSION,
 )
-from .coordinator import NibeGmConfigEntry, NibeGmCoordinator, kept_after_removal
-from .coordinator_data import shows_degree_minutes
+from .coordinator import (
+    NibeGmConfigEntry,
+    NibeGmCoordinator,
+    kept_after_removal,
+    worth_keeping,
+)
+from .coordinator_data import start_value_error
 from .dashboard_config import async_build_dashboard
 from .sensor import (
     COOLING_SENSORS,
@@ -108,10 +115,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: NibeGmConfigEntry) -> bool:
     """Set up the integration."""
-    if shows_degree_minutes(hass, entry.data[CONF_START_VALUE]):
-        raise ConfigEntryError(
-            translation_domain=DOMAIN, translation_key="degree_minutes_selected"
-        )
+    if error := start_value_error(hass, entry.data[CONF_START_VALUE]):
+        raise ConfigEntryError(translation_domain=DOMAIN, translation_key=error)
     coordinator = NibeGmCoordinator(hass, entry)
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
@@ -274,7 +279,8 @@ async def async_remove_entry(hass: HomeAssistant, entry: NibeGmConfigEntry) -> N
         _LOGGER.warning("The stored data cannot be read and stays: %s", err)
     else:
         data = stored if isinstance(stored, dict) else {}
-        if stored is None or data.get("last_attempt", "") is None:
+        initial = int(entry.data.get(CONF_INITIAL_WRITES, 0))
+        if stored is None or not worth_keeping(data, initial):
             await store.async_remove()
         else:
             await store.async_save(kept_after_removal(data))
@@ -284,5 +290,6 @@ async def async_remove_entry(hass: HomeAssistant, entry: NibeGmConfigEntry) -> N
         ISSUE_DEW_SOURCE,
         ISSUE_FOREIGN,
         ISSUE_SELF_DISABLED,
+        ISSUE_SOURCE,
     ):
         ir.async_delete_issue(hass, DOMAIN, issue_id)

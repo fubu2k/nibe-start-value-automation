@@ -130,7 +130,8 @@
       "degree_minutes_selected": "These are the running degree minutes. They must never be written. Choose the start value for the compressor (menu 4.9.3).",
       "not_a_number": "Please enter a number.",
       "stages_not_ascending": "The start values must ascend, for example −300, −220, −150.",
-      "thresholds_too_close": "The thresholds are too close together. The gap must be more than twice the buffer."
+      "thresholds_too_close": "The thresholds are too close together. The gap must be more than twice the buffer.",
+      "start_value_above_zero": "This entity allows values above zero. The start value for the compressor is always below zero, so these are probably the running degree minutes. They must never be written. Choose the start value (menu 4.9.3). If it is the start value of your heat pump after all, please report it on GitHub."
     },
     "abort": {
       "reconfigure_successful": "The entities were changed."
@@ -190,7 +191,7 @@
       },
       "extras": {
         "title": "Sources, evaluation and weather forecast",
-        "description": "All sources are optional. Suggestions come from your heat pump. New sources re-evaluate the last 10 days from the history of Home Assistant, except for the reference room.\n\nAfter you select a weather entity, the switch \"Weather forecast\" appears. It is **off** at first. The forecast can only bring a colder zone forward, never delay it.",
+        "description": "All sources are optional. Suggestions come from your heat pump. If you add electricity, room, additional heat, heat output or the alarm number, the evaluation per start value is calculated again from the last 10 days in the history of Home Assistant. Older days are dropped.\n\nAfter you select a weather entity, the switch \"Weather forecast\" appears. It is **off** at first. The forecast can only bring a colder zone forward, never delay it.",
         "data": {
           "pump_type": "Heat pump type",
           "evaluate_zones": "Evaluation per start value",
@@ -331,7 +332,8 @@
       "thresholds_too_close": "The thresholds are too close together. The gap must be more than twice the buffer.",
       "invalid_actions": "Home Assistant cannot read these actions. Check the spelling and the indentation.",
       "runtime_order": "\"Good from\" must be at least as large as \"at least\".",
-      "dew_point_sources": "The dew point needs both sensors from the same room: humidity and temperature. Select both or clear both fields."
+      "dew_point_sources": "The dew point needs both sensors from the same room: humidity and temperature. Select both or clear both fields.",
+      "entity_missing": "This entity does not exist or is disabled."
     }
   },
   "entity": {
@@ -803,6 +805,12 @@
     },
     "compare_value_unfit": {
       "message": "The second value does not fit. It has to be between the start values of the neighboring zones and different from the normal start value."
+    },
+    "start_value_above_zero": {
+      "message": "The entity selected as start value allows values above zero. The start value for the compressor is always below zero, so these are probably the running degree minutes. They must never be written. Choose the start value (menu 4.9.3) under \"Reconfigure\". If it is the start value of your heat pump after all, please report it on GitHub."
+    },
+    "between_steps": {
+      "message": "Please choose a value in steps of {step}, for example −220."
     }
   },
   "issues": {
@@ -825,6 +833,10 @@
     "dew_source_missing": {
       "title": "A sensor for the dew point is missing",
       "description": "These entities are selected for the dew point, but they are turned off or no longer exist:\n\n{entities}\n\nWhile one of them is missing, there is no dew point and no warning if the floor can get damp. Turn the entity on again: Settings → Devices & services → Entities, and show the disabled ones there. Or choose other sensors in the settings of this integration under \"Cooling\". If you do not need the dew point, clear both fields there. The message then disappears."
+    },
+    "source_missing": {
+      "title": "A source is missing",
+      "description": "These entities are selected as a source, but they are disabled or no longer exist:\n\n{entities}\n\nAs long as they are missing, the figures that need them stay empty, and the dashboard shows an error in their place. If the automation needs one of them, it writes nothing.\n\nEnable the entity again: Settings → Devices & services → Entities, and show the disabled ones there. If you do not need a source, choose another one or clear its field: under \"Reconfigure\" or in the settings of this integration under \"Sources, evaluation and weather forecast\" or \"Cooling\". This message then disappears."
     }
   },
   "title": "NIBE Start Value Automation",

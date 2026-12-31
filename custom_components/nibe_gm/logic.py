@@ -53,6 +53,7 @@ from .const import (
     READING_LIMITS,
     SETTLE_GAP,
     SETTLE_RANGE,
+    STAGE_STEP,
 )
 
 # A bigger change within a day points to broken data.
@@ -240,6 +241,15 @@ def stage_errors(options: Mapping[str, Any]) -> dict[str, str]:
     return {}
 
 
+def between_steps(key: str, value: object) -> bool:
+    """Return whether a new start value lies between two steps of the slider."""
+    return (
+        key in (*_STAGES, CONF_COMPARE_VALUE)
+        and isinstance(value, (int, float))
+        and value % STAGE_STEP != 0
+    )
+
+
 def compute_target(temperature: float, current: int, settings: Settings) -> int:
     """Return the target start value: hysteresis, at most one stage per change.
 
@@ -404,6 +414,8 @@ class Snapshot:
     last_attempt: datetime | None
     minimum: float | None
     maximum: float | None
+    # Steps in which the start value can be changed, None if unknown
+    step: float | None = None
     # Expected outdoor temperature, None if the forecast is off or unusable
     forecast: float | None = None
     # Safety beyond the connectivity: alarm, outdated readings, utility lock
@@ -454,7 +466,7 @@ def evaluate(snap: Snapshot, settings: Settings) -> Evaluation:
         or snap.compressor_status is None
         or snap.defrost is None
     ):
-        return Evaluation(CheckResult.STALE if snap.stale else CheckResult.MISSING_DATA)
+        return Evaluation(_why_unknown(snap))
 
     # The forecast can only bring a colder stage forward. It never delays one, and
     # all safety checks keep using the measured values.
@@ -464,6 +476,39 @@ def evaluate(snap: Snapshot, settings: Settings) -> Evaluation:
     target = compute_target(temperature, snap.current, settings)
     result = _first_blocker(snap, settings, target)
     return Evaluation(result or CheckResult.READY, target)
+
+
+def _why_unknown(snap: Snapshot) -> CheckResult:
+    """Return why there is no target while readings are missing."""
+    if snap.stale:
+        return CheckResult.STALE
+    if (
+        snap.nibe_avg is not None
+        and snap.heating_stop is not None
+        and snap.outdoor is not None
+        and min(snap.nibe_avg, snap.outdoor) >= snap.heating_stop
+        and None
+        not in (snap.current, snap.priority, snap.compressor_status, snap.defrost)
+        and snap.protection_known
+        and not (snap.alarm or snap.blocked)
+    ):
+        # Only our own average is missing. In summer that is no news, because
+        # nothing is due anyway.
+        return CheckResult.ABOVE_HEATING_STOP
+    return CheckResult.MISSING_DATA
+
+
+def _on_a_step(snap: Snapshot, target: int) -> bool:
+    """Return whether the heat pump can take this value.
+
+    The steps are counted from zero or from the lowest value.
+    """
+    if not snap.step or snap.step < 0 or snap.minimum is None:
+        return True
+    return any(
+        math.isclose(steps, round(steps), abs_tol=1e-6)
+        for steps in (target / snap.step, (target - snap.minimum) / snap.step)
+    )
 
 
 def _first_blocker(
@@ -508,6 +553,7 @@ def _first_blocker(
         # They must never be written.
         or snap.degree_minutes
         or not snap.minimum <= target <= snap.maximum
+        or not _on_a_step(snap, target)
     ):
         return CheckResult.OUT_OF_RANGE
     # Only standby (10) and heating (30) are allowed.

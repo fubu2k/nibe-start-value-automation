@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import Any, override
 
 import probatio as vol
@@ -97,6 +97,7 @@ from .const import (
     COOLING_RUNTIME_GOOD_RANGE,
     COOLING_STARTS_MAX_RANGE,
     COOLING_SUPPLY_MIN_RANGE,
+    COOLING_UNUSED,
     DEFAULT_OPTIONS,
     DEW_ENTITIES,
     DOMAIN,
@@ -121,9 +122,10 @@ from .const import (
     T_HIGH_RANGE,
     T_LOW_RANGE,
     UNIT_DEGREE_MINUTES,
+    WRITES_MAX,
 )
 from .coordinator_cooling import async_detect_cooling, async_heat_pump_device
-from .coordinator_data import parse_number, plausible_reading, shows_degree_minutes
+from .coordinator_data import parse_number, plausible_reading, start_value_error
 from .coordinator_messages import async_create_notify_script
 from .logic import repaired, stage_errors
 from .migration import Imported, async_import_settings
@@ -157,7 +159,7 @@ STAGES_SCHEMA = vol.Schema(
     }
 )
 INITIAL_STAGES_SCHEMA = STAGES_SCHEMA.extend(
-    {vol.Required(CONF_INITIAL_WRITES, default=0): _number(0, 100000, 1)}
+    {vol.Required(CONF_INITIAL_WRITES, default=0): _number(0, WRITES_MAX, 1)}
 )
 TIMING_SCHEMA = vol.Schema(
     {
@@ -317,6 +319,10 @@ REQUIRED_SCHEMA = _entity_schema(REQUIRED_ENTITIES, vol.Required)
 OPTIONAL_SCHEMA = _entity_schema(OPTIONAL_ENTITIES, vol.Optional)
 
 
+# Their state is a word by nature.
+WITHOUT_NUMBER = (BINARY_SENSOR_DOMAIN, "input_boolean", "switch", WEATHER_DOMAIN)
+
+
 def _shows_text(state: State | None) -> bool:
     """Return whether an entity shows a text where a number is needed."""
     return (
@@ -324,6 +330,18 @@ def _shows_text(state: State | None) -> bool:
         and state.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN)
         and parse_number(state) is None
     )
+
+
+def _entity_error(hass: HomeAssistant, key: str, entity_id: str) -> str | None:
+    """Return what is wrong with an entity, None if it can be used."""
+    state = hass.states.get(entity_id)
+    if state is None:
+        return "entity_missing"
+    if key == CONF_START_VALUE and (error := start_value_error(hass, entity_id)):
+        return error
+    if entity_id.partition(".")[0] not in WITHOUT_NUMBER and _shows_text(state):
+        return "entity_not_a_number"
+    return None
 
 
 @callback
@@ -443,19 +461,8 @@ class NibeGmConfigFlow(ConfigFlow, domain=DOMAIN):
         return {
             key: error
             for key, entity_id in user_input.items()
-            if (error := self._entity_error(key, entity_id)) is not None
+            if (error := _entity_error(self.hass, key, entity_id)) is not None
         }
-
-    def _entity_error(self, key: str, entity_id: str) -> str | None:
-        """Return what is wrong with an entity, None if it can be used."""
-        state = self.hass.states.get(entity_id)
-        if state is None:
-            return "entity_missing"
-        if key == CONF_START_VALUE and shows_degree_minutes(self.hass, entity_id):
-            return "degree_minutes_selected"
-        if entity_id.partition(".")[0] != BINARY_SENSOR_DOMAIN and _shows_text(state):
-            return "entity_not_a_number"
-        return None
 
     @override
     async def async_step_user(
@@ -466,7 +473,13 @@ class NibeGmConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None and not (errors := self._missing(user_input)):
             self._data = dict(user_input)
             return await self.async_step_statistics()
-        return self._show_entities("user", REQUIRED_SCHEMA, user_input or {}, errors)
+        return self._show_entities(
+            "user",
+            REQUIRED_SCHEMA,
+            user_input or {},
+            errors,
+            suggest=user_input is None,
+        )
 
     async def async_step_statistics(
         self, user_input: dict[str, Any] | None = None
@@ -477,7 +490,11 @@ class NibeGmConfigFlow(ConfigFlow, domain=DOMAIN):
             self._data.update(user_input)
             return await self.async_step_stages()
         return self._show_entities(
-            "statistics", OPTIONAL_SCHEMA, user_input or {}, errors
+            "statistics",
+            OPTIONAL_SCHEMA,
+            user_input or {},
+            errors,
+            suggest=user_input is None,
         )
 
     async def async_step_stages(
@@ -576,6 +593,30 @@ class NibeGmOptionsFlow(OptionsFlowWithReload):
 
     # Sources for cooling that the form showed filled in or suggested
     _cooling_offered: frozenset[str] = frozenset()
+    # The same for the other sources
+    _extras_offered: frozenset[str] = frozenset()
+
+    def _source_errors(
+        self, user_input: Mapping[str, Any], keys: Iterable[str]
+    ) -> dict[str, str]:
+        """Return an error for every source that cannot be used.
+
+        A saved source that is gone for now does not keep other changes from being
+        saved. It is named under "Repairs". Sources that are only listed in the
+        diagnostics may show a text.
+        """
+        errors: dict[str, str] = {}
+        for key in keys:
+            if not (entity_id := user_input.get(key)):
+                continue
+            error = _entity_error(self.hass, key, entity_id)
+            saved = self.config_entry.options.get(key) == entity_id
+            unread = key in COOLING_UNUSED and error == "entity_not_a_number"
+            if unread or (saved and error == "entity_missing"):
+                continue
+            if error is not None:
+                errors[key] = error
+        return errors
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
@@ -643,16 +684,16 @@ class NibeGmOptionsFlow(OptionsFlowWithReload):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Change the evaluation and the weather forecast."""
-        errors = {
-            key: "entity_not_a_number"
-            for key, entity_id in (user_input or {}).items()
-            if key in EXTRA_ENTITIES
-            and key not in (CONF_ALARM, CONF_BLOCK)
-            and _shows_text(self.hass.states.get(entity_id))
-        }
+        errors = self._source_errors(user_input or {}, (CONF_WEATHER, *EXTRA_ENTITIES))
         if user_input is not None and not errors:
-            # A cleared field is missing in the input and has to be removed.
-            cleared = dict.fromkeys((CONF_WEATHER, *EXTRA_ENTITIES))
+            # A cleared field is missing in the input and has to stay empty. A field
+            # that was never filled is not stored, so that it can still be suggested
+            # once its entity is turned on in myUplink.
+            cleared = dict.fromkeys(
+                key
+                for key in (CONF_WEATHER, *EXTRA_ENTITIES)
+                if key in self.config_entry.options or key in self._extras_offered
+            )
             return self._save({**cleared, **user_input})
         # Suggest only what has never been set. A cleared field stays empty.
         start = er.async_get(self.hass).async_get(
@@ -665,6 +706,9 @@ class NibeGmOptionsFlow(OptionsFlowWithReload):
             ).items()
             if key not in self.config_entry.options
         }
+        # Keep what was offered when the form comes back with an error.
+        if user_input is None:
+            self._extras_offered = frozenset(suggestions)
         values = {**DEFAULT_OPTIONS, **suggestions, **self.config_entry.options}
         return self.async_show_form(
             step_id="extras",
@@ -693,6 +737,10 @@ class NibeGmOptionsFlow(OptionsFlowWithReload):
             # The dew point needs the humidity and the temperature of one room.
             errors["base"] = "dew_point_sources"
         elif user_input is not None:
+            errors = self._source_errors(
+                user_input, (*COOLING_ENTITIES, *DEW_ENTITIES, CONF_PV_SURPLUS)
+            )
+        if user_input is not None and not errors:
             # A cleared field is missing in the input and has to stay empty.
             # A field that was never filled is not stored: its entity may still
             # be turned off in myUplink and is taken over once it is turned on.

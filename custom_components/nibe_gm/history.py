@@ -134,6 +134,27 @@ class StepHistory:
             begin = max(begin, self._samples[-1][0] + max(self._spacing, SAME_REPORT))
         self.add(begin, None)
 
+    def forget_still(self, begin: datetime) -> None:
+        """Mark the readings since a moment as unknown, if they stood still.
+
+        A short gap leaves the same value behind twice. Only another value is a new
+        reading.
+        """
+        samples = list(self._samples)
+        before = [item for item in samples if item[0] <= begin]
+        # The beginning can be older than the history. Then its oldest value counts.
+        candidates = (*reversed(before), *samples)
+        held = next((value for _, value in candidates if value is not None), None)
+        moved = [
+            item
+            for item in samples[len(before) :]
+            if item[1] is not None and item[1] != held
+        ]
+        self._samples = deque(before)
+        self.interrupt(begin)
+        for timestamp, value in moved:
+            self.add(timestamp, value)
+
     def segments(
         self, start: datetime, end: datetime
     ) -> Iterator[tuple[datetime, datetime, float]]:
@@ -826,31 +847,41 @@ class CompressorTracker:
             ]
 
     def resolve_pending(
-        self, now: datetime, *, cooling: bool, other_mode: bool, detected: bool = False
+        self,
+        now: datetime,
+        *,
+        cooling: bool,
+        other_mode: bool,
+        detected: bool = False,
+        unseen: bool = False,
     ) -> bool:
-        """Sort the waiting starts. Return True if one got its kind.
+        """Sort the waiting starts. Return True if one does not wait any more.
 
         A start belongs to cooling as soon as a cooling run is seen ("cooling").
         The run can also be over before myUplink reports it. Then the start
         belongs to cooling if the heat pump is in cooling mode or cooled a moment
         ago ("detected"), once the readings had time to settle. It is a cold
         start if the heat pump heats or makes hot water instead, or if nothing
-        showed up in time.
+        showed up in time. If nobody sees the heat pump at the end of the wait
+        ("unseen"), the start keeps no kind.
         """
         kinds: dict[datetime, StartKind] = {}
         waiting: list[datetime] = []
+        before = len(self.pending)
         for timestamp in self.pending:
             age = now - timestamp
             settled = age >= COOLING_SETTLE
             if cooling or (detected and settled and not other_mode):
                 kinds[timestamp] = StartKind.COOLING
+            elif unseen and age >= COOLING_PENDING:
+                continue
             elif age >= COOLING_PENDING or (other_mode and settled):
                 kinds[timestamp] = StartKind.COLD
             else:
                 waiting.append(timestamp)
         self.pending = waiting
         self._sort(kinds)
-        return bool(kinds)
+        return len(waiting) < before
 
     def resolve_recorded(self, now: datetime) -> None:
         """Sort the waiting starts while recorded readings are evaluated.

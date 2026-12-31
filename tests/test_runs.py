@@ -173,10 +173,15 @@ def test_only_heating_runs_are_rated() -> None:
     first = rows["Laufzeit, wenn Warmwasser zuerst dran ist (Ø 9 Tage)"]
     assert first.level is None
     assert first.value == "40 min"
-    # Without a finished run for heating, all runs count as before.
+    # In summer there are only runs for hot water. They are never rated.
     split = RunSplit(Runs(0.0, None), Runs(1.0, None), 1.2)
     rows = {row.name: row for row in checks(Values(run_length=30, run_split=split))}
+    assert not [name for name in rows if name.startswith("Laufzeit")]
+    # If nobody knows what the runs began with, all of them count as before.
+    split = RunSplit(Runs(0.0, None), Runs(0.0, None), 1.2)
+    rows = {row.name: row for row in checks(Values(run_length=30, run_split=split))}
     assert "Laufzeit pro Kaltstart (Ø 14 Tage)" in rows
+    split = RunSplit(Runs(0.0, None), Runs(1.0, None), 1.2)
     english = checks(Values(run_split=split), ENGLISH)
     assert english[0].name == "Starts for hot water (Ø 1 day)"
 

@@ -44,14 +44,14 @@ More details:
 - The supply temperature (the water that flows to the heating) may be at most 5 K (degrees) away from its target while the compressor runs. The 6-hour average has to be less than 6 K away from the NIBE average. Otherwise nothing is written.
 - The lock is saved before the write, and that takes a moment. **Right before the command, all checks run once more.** If a defrost or hot water has begun in between, nothing is sent and nothing is counted.
 - Readings are old if the heat pump has reported nothing for 30 minutes. Only sources of the same integration as the start value count for this. An outdoor sensor of another integration cannot hide a stuck myUplink.
-- Readings can also stand still while myUplink goes on reporting them. If outdoor temperature, supply temperature and degree minutes have not changed for more than 3 hours, nothing is written. This needs the degree minutes as a source. The traffic light tells you, there is no push message. After a restart of Home Assistant, the 3 hours begin again. The 3 hours are our own value: on the reference system, the longest time without any change was 1 hour 40 minutes in ten winter days.
+- Readings can also stand still while myUplink goes on reporting them. If outdoor temperature, supply temperature and degree minutes have not changed for more than 3 hours, nothing is written. This needs the degree minutes as a source. The outdoor temperature of that time does not count for the 6-hour average either, so *Check now* does not use it once the readings move again. The traffic light tells you, there is no push message. A restart of Home Assistant does not start the 3 hours again. The 3 hours are our own value: on the reference system, the longest time without any change was 1 hour 40 minutes in ten winter days.
 - Temperatures that Home Assistant reports in °F are converted to °C, and a water flow in m³/h, l/h or gal/min to l/min.
 - The 6-hour average needs at least **3 hours of real readings**. After a longer outage, nothing is written. If the heat pump is offline for more than 5 minutes, or myUplink reports nothing new for 30 minutes, its last values no longer count as readings (both are our own values).
 - If you use an **outdoor sensor of its own** (not the one of the heat pump), nothing is written once it has reported nothing for **3 hours** (our own value). After a restart of Home Assistant, the 3 hours begin again. Some sensors only report changes and look silent in steady weather, see [Outdoor sensor](#outdoor-sensor).
-- The **running degree minutes** cannot be selected as start value. They must never be written.
-- It only writes values that the heat pump allows (minimum and maximum of the number entity).
+- The **running degree minutes** cannot be selected as start value. They must never be written. An entity that allows values above zero is refused as well, unless its number in myUplink shows that it is the start value.
+- It only writes values that the heat pump allows (minimum, maximum and step of the number entity). The sliders only take steps of 10 DM, also from a script.
 - *Check now* runs **all** checks. This is different from running the actions of an automation by hand.
-- After two errors in a row, the automation turns itself off and also reports it under *Repairs*. If the heat pump reports the new value after the waiting time after all, it does not count as an error any more. Only if the automation has already turned itself off, you still have to turn it on again.
+- After two errors in a row, the automation turns itself off and also reports it under *Repairs*. If the heat pump reports the new value after the waiting time after all, it does not count as an error any more. Only if the automation has already turned itself off, you still have to turn it on again. If somebody changed the value in between and ours arrives within 30 minutes after the waiting time (our own value), it is not counted a second time. The error stays then, because nobody knows for sure whose value it is.
 
 The **Status** sensor shows what is stopping a write right now, for example "Heating water, will try later" or "Waiting for the next allowed change".
 
@@ -69,7 +69,7 @@ The overview shows five key values and every value that is off: runtime, cold st
 |---|---|---|
 | Cold starts per day | up to 12 ✅, up to 20 ⚠️, above that ❗ | our own target, fixed |
 | Cold starts per year (projected) | below 5,500 ✅, up to 8,000 ⚠️, above that ❗ | 5,500: Fraunhofer ISE, 9 out of 10 systems stay below this, measured in existing houses. 8,000: our own value, fixed |
-| Runtime while heating ([what counts](#runs-for-heating-and-for-hot-water)) | Below 10 minutes always ❗ (such short runs need more electricity and put strain on the compressor). From 1 hour ✅. In cold weather below 45 minutes ❗. In mild weather only ⚠️ below 1 hour, because short runs are hard to avoid then | our own targets. 45 minutes and 1 hour are adjustable, the 10 minutes are fixed |
+| Runtime while heating ([what counts](#runs-for-heating-and-for-hot-water)) | Below 10 minutes always ❗ (such short runs need more electricity and put strain on the compressor). From 1 hour ✅. In cold weather below 45 minutes ❗. In mild weather only ⚠️ below 1 hour, because short runs are hard to avoid then. While the outdoor average is missing after an outage, the milder rule applies | our own targets. 45 minutes and 1 hour are adjustable, the 10 minutes are fixed |
 | Electricity today so far | for information only. Next to it: what a whole day used on earlier days with a similar outdoor temperature. Never a warning, because the day is not over and hot water differs every day | our own comparison. At least 3 earlier days, at most 2 °C warmer or colder: our own values, fixed |
 | Defrosts per day | for information only, depends on the weather | |
 | Longest defrost | about, for information only. ⚠️ only if there were at least 4 defrosts in 14 days and more than half of them were measured with 8 minutes or longer | the F2040 stops after 8:20 at the latest: NIBE technical manual F2040. 4 defrosts, half of them and 8 minutes: our own values |
@@ -98,7 +98,7 @@ For orientation only, not as a rating: the performance factor says how much heat
 A run goes from a cold start to the next cold start, without the time in which the compressor stood still. A defrost in between does not end it. The integration sorts every run by what it began with:
 
 - **Heating:** the degree minutes reached the start value. Only these runs depend on the start value, so only they are rated.
-- **Hot water:** the tank was too cold. These runs are shown for information only.
+- **Hot water:** the tank was too cold. These runs are shown for information only. If there are only runs like that, as in summer, no runtime is rated.
 
 A run counts as hot water if the heat pump made hot water within 3 minutes after the start. myUplink often reports this a little late. A start is matched to a run if it was reported at most 10 minutes after the compressor began to turn. If readings are missing for more than 5 minutes during a run, its length is unknown and it is left out of the average. That also applies while Home Assistant was off for more than 5 minutes. The same applies to a run that began during an outage or a restart of Home Assistant: it counts as a start, but nobody knows when it really began. The 3, 10 and 5 minutes are our own values. The name of each row says how many days the average is based on.
 
@@ -287,7 +287,9 @@ Under *Configure → Sources, evaluation and weather forecast* you can add more 
 | Heat pump alarm, number of the active alarm | write protection, display and push message | "Alarm", "Alarms" |
 | Utility lock | write protection | your own entity |
 
-If you have added the degree minutes, the table also shows the lowest value for each start value. When you add a source, the integration evaluates the last 10 days again, except for the reference room. If you only rename a source entity, everything stays.
+If you have added the degree minutes, the table also shows the lowest value for each start value. When you add a source, the integration evaluates the last 10 days again. This only happens for sources that the table reads: degree minutes, electricity, room, additional heat, heat output and number of the alarm. If you only rename a source entity, everything stays.
+
+If a source is turned off or deleted, you find a message under *Settings → Repairs* that names it. Its place on the dashboard stays, so that you notice.
 
 If you remove a source, the sensors that need it are removed with the next start of the integration. Their history stays in Home Assistant, and they come back when you add the source again.
 
@@ -385,7 +387,7 @@ Without the evaluation of cooling, everything is counted as before.
 | Margin to the dew point | at least 2 K | our own value, fixed. Trade sources name 1 to 2 K |
 | Cooling degree days | average outdoor temperature of the day minus 21 °C, only on days with an average of 24 °C or more | Eurostat, data set *nrg_chdd* |
 
-The three adjustable values are under *Configure → Cooling*. The sensors show them as attributes, and the overview shows them next to your values. The [hints](#hints-for-cooling) are measured against them.
+The four adjustable values are under *Configure → Cooling*. The sensors show them as attributes, and the overview shows them next to your values. The [hints](#hints-for-cooling) are measured against them.
 
 ### Hints for cooling
 
@@ -550,7 +552,7 @@ Choose them under *Configure → Monitoring and push messages*. They are sent wi
 | Message | When |
 |---|---|
 | Heat pump alarm | alarm active for more than 5 minutes, plus a message when it ends |
-| No new readings | nothing new for one hour |
+| No new readings | nothing new for one hour, or the heat pump has been offline for one hour (our own value) |
 | Additional heat outside legionella protection | additional heat on for 15 minutes, but not while the hot water is heated up against legionella |
 | Additional heat about to start | degree minutes less than 100 DM above the point where the additional heat starts, for 10 minutes |
 | Hot water too cold | top of the tank (BT7) below the minimum for 2 hours |
@@ -611,7 +613,7 @@ Without a reference room, only the room temperature counts, usually the room sen
 
 ### Change log
 
-The last 100 writes with time, old and new start value, outdoor temperature, whether the forecast decided, and the result. The Settings view shows the last 30.
+The last 100 writes with time, old and new start value, outdoor temperature, the forecast if it decided, and the result. The Settings view shows the last 30.
 
 Changes that did not come from the integration are listed too (✋), for example from the app, the display, a script or another system. They also count as EEPROM writes, because they wear out the memory just the same. The integration compares the value once a minute, so it can miss a change that is undone right away. If it happens at least twice in 7 days while the automation is on, you find a message under *Repairs*. The 2 and the 7 days are our own values.
 

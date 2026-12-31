@@ -304,8 +304,9 @@ def test_runs_with_starts_that_wait_or_come_late() -> None:
     assert short.heating.minutes == round((4 + 60) / 2)
     # Two starts never share the beginning of one block.
     starts = [(at(6), 1, StartKind.COLD), (at(6 + 5 / 60), 1, StartKind.COLD)]
+    # One start is left without a run, so nothing can be said.
     two = split_runs(frequency, mode, starts, T0, at(7))
-    assert two is None or two.heating.per_day >= 0
+    assert two is None
 
 
 async def test_readings_are_unknown_while_home_assistant_was_off(

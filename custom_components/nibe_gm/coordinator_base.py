@@ -17,6 +17,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from homeassistant.components.number import (
     ATTR_MAX,
     ATTR_MIN,
+    ATTR_STEP,
     DOMAIN as NUMBER_DOMAIN,
 )
 from homeassistant.components.recorder import get_instance, history
@@ -109,6 +110,7 @@ from .const import (
     OUTDOOR_STALE_AFTER,
     PAUSE_OFF,
     POWER_LIMITS,
+    READING_LIMITS,
     REFERENCE_ROOM_WINDOW,
     REFRESH_COOLDOWN,
     REQUIRED_ENTITIES,
@@ -119,6 +121,7 @@ from .const import (
     STORAGE_SAVE_DELAY,
     STORAGE_VERSION,
     ZONE_KEYS,
+    ZONE_OPTIONAL_KEYS,
     ZONES_BACKFILL,
 )
 from .coordinator_data import (
@@ -138,6 +141,7 @@ from .history import (
     cut,
     defrost_signal,
     restore_items,
+    stored_number,
     stored_time,
     without_downtimes,
 )
@@ -163,6 +167,11 @@ _LOGGER = logging.getLogger(__name__)
 # Longer than any lock, so more is not worth storing
 LOCK_PASSED_MAX = timedelta(days=7).total_seconds()
 SCOPE_PUMP, SCOPE_OUTDOOR = "pump", "outdoor"
+# The heat pump goes on reporting, but the same readings for hours. Nothing is
+# written then. Once they move again, the 6-hour average leaves that time out. In
+# summer, readings can stand still by themselves, so the evaluations keep it.
+SCOPE_FROZEN = "frozen"
+SCOPES = (SCOPE_PUMP, SCOPE_OUTDOOR, SCOPE_FROZEN)
 # Not part of the coordinator, so that it survives a reload of the integration
 LOCK_TIMER: HassKey[float | None] = HassKey(f"{DOMAIN}_lock_timer")
 
@@ -205,6 +214,8 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
     _known_start: float | None = None
     # When the last write was confirmed since this start
     _confirmed_at: datetime | None = None
+    # Notices a start counter that kept its value during an outage
+    _kept: KeptCounter
     # When a fast reading of the heat pump last had another number
     _moved_at: datetime | None = None
     _fresh_readings: Mapping[str, float] = MappingProxyType({})
@@ -579,13 +590,20 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
             self._downtimes,
             GAP_AFTER,
         )
-        scope = self._scope(key)
+        scopes = self._scopes(key)
         for silent, begin, end in self._silences:
-            if silent == scope:
+            if silent in scopes:
                 readings = cut(readings, begin, end)
-        if (since := self._silent_since.get(scope)) is not None:
+        if (since := self._silent_since.get(self._scope(key))) is not None:
             readings = cut(readings, since, None)
         return readings
+
+    def _scopes(self, key: str) -> tuple[str, ...]:
+        """Return everything whose silence leaves a gap in the history of a source."""
+        scope = self._scope(key)
+        if key == CONF_OUTDOOR and scope == SCOPE_PUMP:
+            return (scope, SCOPE_FROZEN)
+        return (scope,)
 
     def _restarted_at(self) -> datetime | None:
         """Return when Home Assistant began to record this time."""
@@ -673,6 +691,12 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
             result[SCOPE_PUMP] = now - age
         if (age := self._outdoor_age(now)) > OUTDOOR_STALE_AFTER:
             result[SCOPE_OUTDOOR] = now - age
+        if (
+            self._scope(CONF_OUTDOOR) == SCOPE_PUMP
+            and self._frozen(now)
+            and self._moved_at is not None
+        ):
+            result[SCOPE_FROZEN] = self._moved_at
         return result
 
     @callback
@@ -683,16 +707,16 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         evaluation as if they were real readings.
         """
         current = self._standstill(now)
-        for scope in (SCOPE_PUMP, SCOPE_OUTDOOR):
+        for scope in SCOPES:
             since, known = current.get(scope), self._silent_since.get(scope)
             histories = [
                 (key, readings)
                 for key, (readings, _keep) in self._histories.items()
-                if key in self.entities and self._scope(key) == scope
+                if key in self.entities and scope in self._scopes(key)
             ]
             if since is not None and known is None and now - since > GAP_AFTER:
                 self._silent_since = {**self._silent_since, scope: since}
-                for _key, readings in histories:
+                for _key, readings in histories if scope != SCOPE_FROZEN else ():
                     readings.interrupt(since)
             elif since is None and known is not None:
                 self._silent_since = {
@@ -706,7 +730,9 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
                     (scope, known, now),
                 )[-DOWNTIMES_MAX:]
                 for key, readings in histories:
-                    readings.add(now, self.value(key))
+                    if scope == SCOPE_FROZEN:
+                        readings.forget_still(known)
+                    readings.add(now, self.live(key))
             else:
                 continue
             self._save_later()
@@ -716,6 +742,7 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         return {
             SCOPE_PUMP: self.entities.get(CONF_START_VALUE),
             SCOPE_OUTDOOR: self.entities.get(CONF_OUTDOOR),
+            SCOPE_FROZEN: self.entities.get(CONF_OUTDOOR),
         }
 
     def _silence_as_dict(self) -> dict[str, Any]:
@@ -723,6 +750,9 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         return {
             # Another sensor was not silent only because the one before was.
             "sources": self._silence_sources(),
+            # Otherwise a reload would take frozen readings for new ones.
+            "moved": self._moved_at.isoformat() if self._moved_at else None,
+            "readings": dict(self._fresh_readings),
             "over": [
                 [scope, begin.isoformat(), end.isoformat()]
                 for scope, begin, end in self._silences
@@ -741,7 +771,7 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
 
         def scope(value: Any) -> str:
             """Return a known name or raise an error."""
-            if value not in (SCOPE_PUMP, SCOPE_OUTDOOR):
+            if value not in SCOPES:
                 raise ValueError("Unknown source")
             return str(value)
 
@@ -751,6 +781,8 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
             for name, entity_id in self._silence_sources().items()
             if isinstance(sources, dict) and sources.get(name) != entity_id
         ]
+
+        self._restore_moved(stored)
 
         def items(key: str) -> list[Any]:
             """Return a stored list without the sources that were replaced."""
@@ -779,6 +811,28 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
                 lambda item: (scope(item[0]), stored_time(item[1])),
             )
         )
+
+    def _restore_moved(self, stored: dict[str, Any]) -> None:
+        """Take over when a fast reading last had another number.
+
+        If the readings are different now, "_frozen" notices that by itself.
+        """
+        # These keys are missing in data stored before version 1.22.3.
+        if stored.get("moved") is None:
+            return
+        try:
+            moved = stored_time(stored["moved"])
+            readings = {
+                key: stored_number(stored["readings"][key], READING_LIMITS[key][1])
+                for key in FRESH_KEYS
+                if key in stored["readings"]
+            }
+        except KeyError, TypeError, ValueError:
+            _LOGGER.warning("Stored data about the last readings is damaged")
+            return
+        # The clock may have been ahead.
+        self._moved_at = min(moved, dt_util.utcnow())
+        self._fresh_readings = readings
 
     def _is_on(self, key: str) -> bool:
         """Return True if a binary source is on."""
@@ -823,7 +877,9 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         self._fresh_readings = {**self._fresh_readings, **readings}
         if moved or self._moved_at is None:
             self._moved_at = now
-        return CONF_DEGREE_MINUTES in readings and now - self._moved_at > FROZEN_AFTER
+        # Once noticed, it only ends with another number.
+        known = CONF_DEGREE_MINUTES in readings or SCOPE_FROZEN in self._silent_since
+        return known and now - self._moved_at > FROZEN_AFTER
 
     def has_alarm(self) -> bool:
         """Return True if the heat pump reports an alarm.
@@ -956,22 +1012,33 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         """Return every source the evaluation per start value reads.
 
         The reference room is only shown. As a source of the evaluation it would
-        discard the days counted so far when it is added or changed.
+        discard the days counted so far when it is added or changed. The same
+        goes for every other source that it does not read.
         """
-        optional = (CONF_DEGREE_MINUTES, *EXTRA_ENTITIES)
         return [
             *ZONE_KEYS,
-            *(
-                key
-                for key in optional
-                if key in self.entities and key != CONF_REFERENCE_ROOM
-            ),
+            *(key for key in ZONE_OPTIONAL_KEYS if key in self.entities),
         ]
 
     def _zone_sources(self) -> str:
         """Return a fingerprint of the optional sources of the evaluation."""
         keys = [key for key in self._zone_keys() if key not in ZONE_KEYS]
         return ",".join(f"{key}={self.entities[key]}" for key in keys)
+
+    def _same_zone_sources(self) -> bool:
+        """Return whether the stored evaluation comes from the same sources.
+
+        Up to version 1.22.2, sources that it never read were part of them.
+        """
+        stored = [
+            part
+            for part in self._zones.sources.split(",")
+            if part.partition("=")[0] in ZONE_OPTIONAL_KEYS
+        ]
+        if ",".join(stored) != self._zone_sources():
+            return False
+        self._zones.sources = self._zone_sources()
+        return True
 
     @callback
     def async_source_renamed(self, old: str, new: str) -> None:
@@ -1081,7 +1148,9 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
             _LOGGER.debug("No forecast available: %s", err)
         finally:
             self._forecast_known = True
-        self.async_refresh_data()
+        # Not called right here: an error in the figures must not stop the check
+        # that waits for the forecast.
+        self.hass.loop.call_soon(self.async_refresh_data)
 
     def _parse_forecast(
         self, weather: str, response: Any
@@ -1195,6 +1264,7 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
             last_attempt=lock_end - self.settings.lock if lock_end else None,
             minimum=parse_attribute(start_state, ATTR_MIN),
             maximum=parse_attribute(start_state, ATTR_MAX),
+            step=parse_attribute(start_state, ATTR_STEP),
             forecast=self._expected_temperature(now),
             alarm=self.has_alarm(),
             stale=self._data_age(now) > STALE_AFTER,

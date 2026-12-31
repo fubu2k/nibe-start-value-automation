@@ -259,6 +259,12 @@ def _note(text: str) -> Card:
     }
 
 
+def _sentences(*sentences: str | None) -> Card | None:
+    """Build an explanation from the sentences whose tiles are really there."""
+    text = " ".join(item for item in sentences if item)
+    return _note(text) if text else None
+
+
 def _with_macro(entity: str | None, template: str, t: Texts) -> Card | None:
     """Build a markdown card with the number format macro."""
     return _template(entity, _MACRO + template, t)
@@ -279,7 +285,7 @@ _MACRO = """\
 {%- macro show(value, digits=1) -%}
 {%- if value is none -%}–
 {%- elif digits == 0 -%}{{ value | round(0) | int }}
-{%- else -%}{{ value | round(digits) | string | replace('.', '[[,||.]]') }}
+{%- else -%}{{ (value | round(digits) + 0) | string | replace('.', '[[,||.]]') }}
 {%- endif -%}
 {%- endmacro -%}
 """

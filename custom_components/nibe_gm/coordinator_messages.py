@@ -91,6 +91,9 @@ async def async_create_notify_script(
 class MessagesCoordinator(CoolingCoordinator):
     """Adds the push messages."""
 
+    # Since when the heat pump has not delivered anything, also across a restart
+    _gone_since: datetime | None = None
+
     async def _async_setup_notifications(self) -> None:
         """Prepare the notifications. Errors here never stop the control."""
         # Since when the reading for a message is missing
@@ -116,6 +119,30 @@ class MessagesCoordinator(CoolingCoordinator):
             elif self.number(key) is None or self.silent(key):
                 return True
         return False
+
+    def _gone_for(self, now: datetime) -> timedelta:
+        """Return for how long the heat pump has not delivered anything new.
+
+        Offline, myUplink can go on reporting the last values. Then the time since
+        the connection was lost counts. It only ends with a connection and fresh
+        readings: a failed poll or a restart of Home Assistant in between does not
+        make it a new outage.
+        """
+        age = self._data_age(now)
+        connectivity = self._state(CONF_CONNECTIVITY)
+        if self._is_on(CONF_CONNECTIVITY) and age <= STALE_AFTER:
+            self._gone_since = None
+            return age
+        if self._gone_since is not None and self._gone_since <= now:
+            return now - self._gone_since
+        if connectivity is not None and connectivity.state == STATE_OFF:
+            self._gone_since = min(now - age, connectivity.last_changed)
+        elif age > STALE_AFTER:
+            self._gone_since = now - age
+        else:
+            # Only the sensor for the connection says nothing. The readings go on.
+            return age
+        return now - self._gone_since
 
     def _alert_conditions(
         self, now: datetime
@@ -155,7 +182,8 @@ class MessagesCoordinator(CoolingCoordinator):
             and (charging is None or charging >= self.legionella_temp - LEGIONELLA_BAND)
         )
         top = self.number(CONF_HOT_WATER_TOP)
-        connected = self._is_on(CONF_CONNECTIVITY)
+        connectivity = self._state(CONF_CONNECTIVITY)
+        offline = connectivity is not None and connectivity.state == STATE_OFF
         code = self._alarm_code()
         dew, margin = self._dew_point(self.number(CONF_SUPPLY))
         cooling = self._cooling_tick is not None and self._cooling_tick.active
@@ -201,19 +229,26 @@ class MessagesCoordinator(CoolingCoordinator):
                 ),
             ),
             "stale": (
-                known(
-                    connected and self._data_age(now) > STALE_AFTER, CONF_CONNECTIVITY
-                ),
+                known(self._gone_for(now) > STALE_AFTER, CONF_CONNECTIVITY),
                 self.texts("⚠️ Nibe: keine neuen Messwerte", "⚠️ Nibe: no new readings"),
-                (
+                self.texts(
+                    "Seit über einer Stunde kommen keine neuen Werte von der "
+                    "Wärmepumpe. ",
+                    "No new values from the heat pump for more than an hour. ",
+                )
+                + (
                     self.texts(
-                        "Seit über einer Stunde kommen keine neuen Werte von myUplink. "
-                        "Die GM-Automatik schreibt solange nichts. Prüfe myUplink und "
-                        "das Internet.",
-                        "No new values from myUplink for more than an hour. "
-                        "Until they come back, the automation writes nothing. "
-                        "Check myUplink and your internet.",
+                        "myUplink meldet sie als offline. ",
+                        "myUplink reports it as offline. ",
                     )
+                    if offline
+                    else ""
+                )
+                + self.texts(
+                    "Die GM-Automatik schreibt solange nichts. Prüfe myUplink und "
+                    "das Internet.",
+                    "Until this is over, the automation writes nothing. "
+                    "Check myUplink and your internet.",
                 ),
             ),
             "add_heat": (
@@ -345,6 +380,7 @@ class MessagesCoordinator(CoolingCoordinator):
                 name: moment.isoformat() for name, moment in self._alert_since.items()
             },
             "sent": sorted(self._alerts_sent),
+            "gone": self._gone_since.isoformat() if self._gone_since else None,
         }
 
     def _restore_alerts(self, data: Any) -> None:
@@ -361,6 +397,11 @@ class MessagesCoordinator(CoolingCoordinator):
             for name in (sent if isinstance(sent, list) else ())
             if isinstance(name, str) and name in ALERT_DELAYS
         }
+        try:
+            self._gone_since = stored_time(data["gone"])
+        except KeyError, TypeError, ValueError:
+            # Not offline, or stored before version 1.22.3
+            self._gone_since = None
         since = data.get("since")
         for name, moment in since.items() if isinstance(since, dict) else ():
             if name in self._alerts_sent or name == "defrost":

@@ -17,7 +17,7 @@ from homeassistant.config_entries import SOURCE_USER
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.helpers.template import Template
 
-from custom_components.nibe_gm.const import DOMAIN
+from custom_components.nibe_gm.const import DOMAIN, REQUIRED_ENTITIES
 from custom_components.nibe_gm.dashboard_config import async_build_dashboard
 from custom_components.nibe_gm.logic import CheckResult
 from custom_components.nibe_gm.ratings import PUMP_TYPES, Values, checks, summary
@@ -306,7 +306,7 @@ async def test_title_of_new_entry(
     hass.config.language = language
     flow = hass.config_entries.flow
     result = await flow.async_init(DOMAIN, context={"source": SOURCE_USER})
-    required = {key: ENTITIES[key] for key in list(ENTITIES)[:10]}
+    required = {key: ENTITIES[key] for key in REQUIRED_ENTITIES}
     result = await flow.async_configure(result["flow_id"], required)
     result = await flow.async_configure(result["flow_id"], {})
     stages = {"stage_warm": -300, "stage_mild": -220, "stage_cold": -150}

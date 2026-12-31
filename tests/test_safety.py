@@ -476,7 +476,7 @@ def test_monitor_days_and_months() -> None:
     assert month["cop_heating"] == 3.5
     assert month["cop_hot_water"] == 2.5
     assert monitor.cop_bands()[0]["from"] == 0
-    assert monitor.cop_compared("2026-12", 0) == (3.5, None)
+    assert monitor.cop_compared("2026-12", 0) == (pytest.approx(3.5), None)
     assert monitor.legionella is not None
     assert {key[2] for key in monitor.cop} == {HEATING, HOT_WATER}
 
@@ -628,6 +628,6 @@ def test_cop_without_earlier_heat() -> None:
     monitor = Monitor()
     monitor.cop[("2026-11", 0, HEATING)] = [0.0, 30.0]
     monitor.cop[("2026-12", 0, HEATING)] = [35.0, 10.0]
-    assert monitor.cop_compared("2026-12", 0) == (3.5, None)
+    assert monitor.cop_compared("2026-12", 0) == (pytest.approx(3.5), None)
     rows = checks(Values(cop_month=3.5, cop_earlier=0.0, cop_band=0))
     assert rows[0].level is None

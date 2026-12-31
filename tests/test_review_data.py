@@ -96,9 +96,9 @@ async def test_form_refuses_the_degree_minutes(hass: HomeAssistant) -> None:
 
     refused = {"start_value": "degree_minutes_selected"}
     assert await errors(degree_minutes(hass)) == refused
-    # Another model with another ID: the range gives it away.
+    # Another model with another ID: the range speaks against it, but nobody knows.
     hass.states.async_set("number.other", "-120", {"min": -3000, "max": 3000})
-    assert await errors("number.other") == refused
+    assert await errors("number.other") == {"start_value": "start_value_above_zero"}
 
 
 async def test_setup_refuses_the_degree_minutes(

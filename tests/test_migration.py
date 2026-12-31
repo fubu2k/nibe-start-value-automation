@@ -14,7 +14,11 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.setup import async_setup_component
 
-from custom_components.nibe_gm.const import DEFAULT_OPTIONS, DOMAIN
+from custom_components.nibe_gm.const import (
+    DEFAULT_OPTIONS,
+    DOMAIN,
+    REQUIRED_ENTITIES,
+)
 from custom_components.nibe_gm.logic import Settings
 from custom_components.nibe_gm.migration import (
     _clean,
@@ -26,7 +30,7 @@ from .conftest import ENTITIES, START, HeatPump
 
 # Shortened copy of the hand-written automation the blueprint came from
 OLD_AUTOMATION: dict[str, Any] = {
-    "id": "1794674694918",
+    "id": "1700000000000",
     "alias": "Nibe – GM-Startwert Verdichter nach Außentemperatur",
     "triggers": [
         {"trigger": "time", "at": "00:00:00"},
@@ -107,7 +111,7 @@ async def test_setup_takes_over_old_automation(hass: HomeAssistant) -> None:
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": SOURCE_USER}
     )
-    required = {key: ENTITIES[key] for key in list(ENTITIES)[:10]}
+    required = {key: ENTITIES[key] for key in REQUIRED_ENTITIES}
     result = await hass.config_entries.flow.async_configure(result["flow_id"], required)
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     assert result["step_id"] == "stages"

@@ -15,6 +15,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.template import Template
 
+from custom_components.nibe_gm.const import REQUIRED_ENTITIES
 from custom_components.nibe_gm.dashboard_config import async_build_dashboard
 from custom_components.nibe_gm.sensor import COOLING_SENSORS
 
@@ -344,7 +345,7 @@ async def test_only_start_cooling(
     hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
 ) -> None:
     """With the required entities alone, charts without a source are left out."""
-    required = list(ENTITIES)[:10]
+    required = list(REQUIRED_ENTITIES)
     hass.config_entries.async_update_entry(
         entry, data={key: ENTITIES[key] for key in required}
     )
