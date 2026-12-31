@@ -278,6 +278,68 @@ def compressor_day(
     return CompressorDay(runtime, low, peak, heating, hot_water)
 
 
+@dataclass(slots=True)
+class DayTotals:
+    """Keeps the totals since midnight from falling during the day.
+
+    After an outage, the last readings before it count as unknown, so a total gets
+    a little smaller. After a bigger fall, Home Assistant would take that for a new day
+    of the counter and add everything a second time to its long-term statistics.
+    """
+
+    day: str = ""
+    at: datetime | None = None
+    # The source belongs to it, because another one starts with its own total.
+    highest: dict[str, tuple[str, float]] = field(default_factory=dict)
+
+    def begin(self, day: str, now: datetime) -> None:
+        """Start again on a new day, or if the clock was ahead before."""
+        if day != self.day or (self.at is not None and self.at - now > CLOCK_JUMP):
+            self.day, self.highest = day, {}
+        self.at = now
+
+    def keep(self, key: str, source: str, value: float | None) -> float | None:
+        """Return the highest total of this day so far, None without a reading."""
+        if value is None:
+            return None
+        known, before = self.highest.get(key, ("", 0.0))
+        if known == source:
+            value = max(value, before)
+        self.highest[key] = (source, value)
+        return value
+
+    def forget(self, entity_id: str) -> None:
+        """Forget a source without recorded readings.
+
+        After a restart, its total really begins at zero again.
+        """
+        self.highest = {
+            key: item
+            for key, item in self.highest.items()
+            if item[0].split(" ")[0] != entity_id
+        }
+
+    def as_dict(self) -> dict[str, Any]:
+        """Return the totals in a form that can be stored."""
+        return {
+            "day": self.day,
+            "at": self.at.isoformat() if self.at else None,
+            "highest": {key: list(item) for key, item in self.highest.items()},
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> Self:
+        """Restore the totals. Raise an error if they are unusable."""
+        return cls(
+            str(data["day"]),
+            None if data["at"] is None else stored_time(data["at"]),
+            {
+                str(key): (str(source), stored_number(value))
+                for key, (source, value) in data["highest"].items()
+            },
+        )
+
+
 def frequency_mean_max(
     frequency: StepHistory, start: datetime, end: datetime
 ) -> tuple[float | None, float | None]:
@@ -387,7 +449,12 @@ def without_downtimes(
     def mark(saved: datetime, restart: datetime) -> None:
         """Add the mark if there was a reading before the stop."""
         if result and result[-1][0] < restart:
-            since = max(saved, result[-1][0])
+            last = result[-1][0]
+            if len(result) > 1:
+                # Right after the last reading. Any closer, it would replace it. The
+                # first one may only stand for the beginning of the window.
+                last += SAME_REPORT
+            since = max(saved, last)
             if restart - since > shortest:
                 result.append((since, None))
 

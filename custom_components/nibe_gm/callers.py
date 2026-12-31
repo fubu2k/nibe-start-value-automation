@@ -6,22 +6,31 @@ commands themselves are noted when they are sent. This only listens.
 
 from __future__ import annotations
 
-from collections.abc import Collection
-from datetime import datetime
+from collections.abc import Collection, Mapping
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Any
 
 from homeassistant.components.automation import (
     DOMAIN as AUTOMATION_DOMAIN,
     EVENT_AUTOMATION_TRIGGERED,
 )
+from homeassistant.components.number import ATTR_STEP, ATTR_VALUE
 from homeassistant.components.script import (
     DOMAIN as SCRIPT_DOMAIN,
     EVENT_SCRIPT_STARTED,
 )
+from homeassistant.components.select import ATTR_OPTION
 from homeassistant.const import (
     ATTR_DOMAIN,
     ATTR_NAME,
+    ATTR_SERVICE,
     ATTR_SERVICE_DATA,
     EVENT_CALL_SERVICE,
+    SERVICE_TURN_OFF,
+    SERVICE_TURN_ON,
+    STATE_OFF,
+    STATE_ON,
 )
 from homeassistant.core import (
     CALLBACK_TYPE,
@@ -41,11 +50,48 @@ from homeassistant.util import dt as dt_util
 
 from .activity import Actor
 from .const import CALL_RECENT
+from .coordinator_data import parse_number
 
 type Who = tuple[Actor, str | None]
 
 # So many runs of automations and scripts are remembered (our own value).
 RUNS_KEPT = 1000
+
+
+@dataclass(frozen=True, slots=True)
+class Call:
+    """A command that waits for its change."""
+
+    time: datetime
+    who: Who
+    # What it asked for, None if the command does not say it, for example "toggle"
+    wanted: str | None
+
+    def fits(self, state: State) -> bool | None:
+        """Return whether the entity has what was asked for, None if unknown."""
+        if self.wanted is None:
+            return None
+        if self.wanted == state.state:
+            return True
+        value = parse_number(state)
+        try:
+            wanted = float(self.wanted)
+        except ValueError:
+            return False
+        if value is None:
+            return False
+        # The heat pump may round to its own step.
+        step = state.attributes.get(ATTR_STEP)
+        nearly = step / 2 if isinstance(step, int | float) else 0.0
+        return abs(wanted - value) <= nearly
+
+
+def _wanted(service: str, data: Mapping[str, Any]) -> str | None:
+    """Return the state a command asks for, None if it does not say it."""
+    if service in (SERVICE_TURN_ON, SERVICE_TURN_OFF):
+        return STATE_ON if service == SERVICE_TURN_ON else STATE_OFF
+    value = data.get(ATTR_VALUE, data.get(ATTR_OPTION))
+    return None if value is None else str(value)
 
 
 class Callers:
@@ -57,7 +103,7 @@ class Callers:
         # Names of automations and scripts by the ID of the context of their run.
         # A run with a long wait still has the same one at its end.
         self._runs: dict[str, str] = {}
-        self._calls: dict[str, list[tuple[datetime, Who]]] = {}
+        self._calls: dict[str, list[Call]] = {}
         self.watched: Collection[str] = ()
         # The context of our own last command. It is no change by somebody else.
         self.own: Context | None = None
@@ -98,13 +144,18 @@ class Callers:
             # Home Assistant refuses such a command itself.
             return
         now = dt_util.utcnow()
+        call = Call(
+            now,
+            self.who(event.context),
+            _wanted(event.data[ATTR_SERVICE], event.data[ATTR_SERVICE_DATA]),
+        )
         for entity_id in possible & (target.referenced | target.indirectly_referenced):
             calls = [
-                call
-                for call in self._calls.get(entity_id, ())
-                if now - call[0] <= CALL_RECENT
+                item
+                for item in self._calls.get(entity_id, ())
+                if now - item.time <= CALL_RECENT
             ]
-            self._calls[entity_id] = [*calls, (now, self.who(event.context))]
+            self._calls[entity_id] = [*calls, call]
 
     def who(self, context: Context | None) -> Who:
         """Return who is behind a command, and the name of an automation."""
@@ -116,17 +167,20 @@ class Callers:
         return (Actor.USER if context.user_id else Actor.AUTOMATION), None
 
     def who_changed(self, state: State) -> Who:
-        """Return who changed an entity of another integration, as far as known."""
-        calls = self._calls.pop(state.entity_id, [])
-        for time, who in reversed(calls):
-            if time <= state.last_changed:
-                if state.last_changed - time <= CALL_RECENT:
+        """Return who changed an entity of another integration, as far as known.
+
+        Several commands can wait at the same time. The newest one that asked for
+        this value counts, otherwise the newest one that does not say its value. A
+        command for another value still waits for its own change.
+        """
+        calls = self._calls.get(state.entity_id, [])
+        for wanted in (True, None):
+            for index, call in reversed(list(enumerate(calls))):
+                age = state.last_changed - call.time
+                if timedelta(0) <= age <= CALL_RECENT and call.fits(state) is wanted:
                     # Later commands are still waiting for their change.
-                    self._calls[state.entity_id] = [
-                        call for call in calls if call[0] > time
-                    ]
-                    return who
-                break
+                    self._calls[state.entity_id] = calls[index + 1 :]
+                    return call.who
         if self._name(state.context) or state.context.user_id:
             return self.who(state.context)
         return Actor.OUTSIDE, None

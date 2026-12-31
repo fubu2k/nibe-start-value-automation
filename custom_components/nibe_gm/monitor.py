@@ -604,6 +604,16 @@ class Monitor:
             days=WEEK_DAYS if span >= WEEK_DAYS - 1 else max(math.floor(span), 1),
         )
 
+    @property
+    def days_recorded(self) -> int:
+        """Return how many days have readings.
+
+        A look at the recorder also creates days about which it knows nothing.
+        """
+        return sum(
+            1 for day in self.days.values() if day.values or day.gm_min is not None
+        )
+
     def usual_energy(self, today: date) -> UsualEnergy | None:
         """Return the electricity of earlier days with weather like today.
 

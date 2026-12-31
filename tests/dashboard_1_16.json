@@ -1355,13 +1355,23 @@
      },
      {
       "type": "statistics-graph",
-      "title": "Verdichter (Hz) und Außentemperatur (°C)",
+      "title": "Verdichter (Ø)",
       "entities": [
        {
         "entity": "sensor.wp_frequency",
         "name": "Verdichter",
         "color": "green"
-       },
+       }
+      ],
+      "grid_options": {
+       "columns": "full",
+       "rows": 6
+      }
+     },
+     {
+      "type": "statistics-graph",
+      "title": "Außentemperatur zum Vergleich (Ø)",
+      "entities": [
        {
         "entity": "sensor.wp_outdoor",
         "name": "Außen",
@@ -1445,13 +1455,23 @@
      },
      {
       "type": "statistics-graph",
-      "title": "Verdichter (Hz) und Außentemperatur (°C)",
+      "title": "Verdichter (Ø)",
       "entities": [
        {
         "entity": "sensor.wp_frequency",
         "name": "Verdichter",
         "color": "green"
-       },
+       }
+      ],
+      "grid_options": {
+       "columns": "full",
+       "rows": 6
+      }
+     },
+     {
+      "type": "statistics-graph",
+      "title": "Außentemperatur zum Vergleich (Ø)",
+      "entities": [
        {
         "entity": "sensor.wp_outdoor",
         "name": "Außen",

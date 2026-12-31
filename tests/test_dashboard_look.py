@@ -15,7 +15,7 @@ from pytest_homeassistant.common import MockConfigEntry, mock_restore_cache
 from pytest_homeassistant.typing import ClientSessionGenerator
 
 from homeassistant.components.frontend import DATA_EXTRA_MODULE_URL
-from homeassistant.config_entries import ConfigEntryState
+from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
 from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import entity_registry as er
 
@@ -120,7 +120,11 @@ async def test_selection_survives_a_restart(
 async def test_key_charts_and_all_charts(
     hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
 ) -> None:
-    """With "key charts", every question shows one chart for each time span."""
+    """With "key charts", every question shows its most important chart.
+
+    The compressor and the outdoor temperature are two, because one chart of the
+    long-term statistics has only one unit.
+    """
     add_extras(hass, entry, "de")
     await setup(hass, entry)
     history = questions(async_build_dashboard(hass, entry)["views"][2]["sections"])
@@ -130,7 +134,9 @@ async def test_key_charts_and_all_charts(
             few = as_selected(section["cards"], span, "main")
             everything = as_selected(section["cards"], span, "all")
             titles = [card["title"] for card in few if card["type"] in CHARTS]
-            assert len(titles) == 1
+            assert len(titles) == (
+                2 if "Verdichter (Ø)" in titles and span != "day" else 1
+            )
             key_charts.setdefault(span, []).extend(titles)
             # "All charts" only adds charts, it takes none away.
             assert [card for card in few if card not in everything] == []
@@ -148,7 +154,8 @@ async def test_key_charts_and_all_charts(
     assert key_charts["month"] == key_charts["year"]
     assert key_charts["year"] == [
         "Temperaturen (Ø)",
-        "Verdichter (Hz) und Außentemperatur (°C)",
+        "Verdichter (Ø)",
+        "Außentemperatur zum Vergleich (Ø)",
         "Strom",
         "Vorlauf und Rücklauf (Ø)",
     ]
@@ -373,6 +380,58 @@ async def test_card_and_theme_are_offered(
     assert [url for url in urls if url.startswith(DASHBOARD_CARDS_URL)] == []
 
 
+async def test_look_without_our_own_dashboard(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """A copy of the dashboard needs card and theme, but not a disabled entry."""
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "show_dashboard": False}
+    )
+    await setup(hass, entry)
+
+    def offered() -> tuple[bool, bool]:
+        """Return whether the theme and the card are there."""
+        urls = hass.data[DATA_EXTRA_MODULE_URL].urls
+        return DASHBOARD_THEME in hass.data[THEMES], any(
+            url.startswith(DASHBOARD_CARDS_URL) for url in urls
+        )
+
+    assert offered() == (True, True)
+    await hass.config_entries.async_set_disabled_by(
+        entry.entry_id, ConfigEntryDisabler.USER
+    )
+    await hass.async_block_till_done()
+    assert offered() == (False, False)
+    await hass.config_entries.async_set_disabled_by(entry.entry_id, None)
+    await hass.async_block_till_done()
+    assert offered() == (True, True)
+
+
+async def test_own_averages_are_bars_per_month(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """A line with the single point of the first month would show nothing."""
+    add_extras(hass, entry, "de")
+    await setup(hass, entry)
+    charts = {
+        (card["title"], card["period"]): card
+        for section in async_build_dashboard(hass, entry)["views"][2]["sections"]
+        for card in section["cards"]
+        if card["type"] == "statistics-graph"
+    }
+    for title in (
+        "Laufzeit pro Kaltstart",
+        "Arbeitszahl (Ø, Schätzung)",
+        "Spreizung (Ø)",
+        "Durchfluss beim Heizen (Ø)",
+    ):
+        assert charts[title, "month"]["chart_type"] == "bar"
+        assert charts[title, "month"]["stat_types"] == ["mean"]
+        assert charts[title, "day"]["chart_type"] == "line"
+    # Home Assistant knows the sources for longer.
+    assert charts["Temperaturen (Ø)", "month"]["chart_type"] == "line"
+
+
 async def test_control_runs_without_the_look(
     hass: HomeAssistant,
     pump: HeatPump,
@@ -420,6 +479,8 @@ def test_card_in_action() -> None:
     )
     shown = json.loads(result.stdout)
 
+    # The space bar works as well, without scrolling the page.
+    assert shown["keys"] == {"Enter": [1, True], " ": [1, True], "a": [0, False]}
     running = shown["running"]
     assert (running["level"], running["title"]) == ("good", "GOOD")
     assert (running["mode"], running["icon"]) == ("RUNNING", "mdi:fan")

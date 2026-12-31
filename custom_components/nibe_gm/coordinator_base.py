@@ -140,6 +140,7 @@ from .coordinator_data import (
 from .history import (
     SAME_REPORT,
     CompressorTracker,
+    DayTotals,
     KeptCounter,
     Reading,
     StepHistory,
@@ -217,10 +218,15 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
     _late_failed: bool = False
     # Start value of the heat pump as far as known, to notice changes from outside
     _known_start: float | None = None
+    # Start values the heat pump reported since the last look. There can be several
+    # within a minute, and each one is a write.
+    _start_reports: tuple[State, ...] = ()
     # When something was written within the last 24 hours, also from outside
     _recent_writes: tuple[datetime, ...] = ()
-    # When the last write was confirmed since this start
+    # When the last write was confirmed
     _confirmed_at: datetime | None = None
+    # Totals since midnight, so that they never fall during the day
+    _totals: DayTotals
     # Notices a start counter that kept its value during an outage
     _kept: KeptCounter
     # When a fast reading of the heat pump last had another number
@@ -578,9 +584,20 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
             target = self._histories[key][0]
             if states:
                 target.clear()
+            self._forget_unrecorded(key, states)
             self._fill(key, target, states)
             target.add(now, self.live(key))
         self.async_refresh_data()
+
+    def _forget_unrecorded(self, key: str, states: Sequence[State]) -> None:
+        """Forget the total of a source whose recorded readings begin today.
+
+        The recorder is off, leaves the source out or started a new database. The
+        total since midnight then really begins again, and the old one would stand
+        still until the new one has caught up.
+        """
+        if not states or states[0].last_updated > dt_util.start_of_local_day():
+            self._totals.forget(self.entities.get(key, ""))
 
     def _fill(self, key: str, target: StepHistory, states: Sequence[State]) -> None:
         """Fill a history from the recorder."""

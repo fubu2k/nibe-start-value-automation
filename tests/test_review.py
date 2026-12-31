@@ -360,7 +360,8 @@ async def test_readings_are_unknown_while_home_assistant_was_off(
     )
     assert running(target) == [60]
     # A crash: the data was saved 15 minutes before the last reading.
-    assert running(fill(3.25, 0.1, 4, 3)) == [60]
+    # That reading is real, so it stays and counts for its minute.
+    assert running(fill(3.25, 0.1, 4, 3)) == [61]
     # Off for longer than the window: the recorder reports the old reading for
     # the beginning of the window. Nobody knows whether it still held.
     assert running(fill(9, 0.1, 5)) == []

@@ -1,5 +1,34 @@
 # Changelog
 
+## 1.32.0
+
+**In short:** a review of the whole code and a look at the dashboard on a real system found some mistakes. They are fixed here. The most important ones are about counting changes that somebody else makes to the start value.
+
+**Protection of the heat pump**
+- **Fixed: several changes from outside within one minute counted as one or not at all,** for example if somebody changed the start value and changed it back right away. Now each one counts. So there are never more than two writes in 24 hours, also in this case.
+- **Fixed: a change by hand could be taken for a late confirmation.** If a write was never confirmed and somebody set the same value days later, that change was not counted. A write can now arrive up to 6 hours late. After that, the same value is a change from outside, unless the heat pump was not reachable in between and comes back with our value.
+- **Fixed: after a reload right behind a write, the old value could count as a change from outside.** myUplink sometimes shows it for a short time.
+- **Fixed: changes from outside during a write of our own could be lost** if the integration was reloaded in that moment. They are kept now.
+
+**Figures**
+- **Fixed: values "today" fell a little after an outage** (runtime, electricity from a power sensor, additional heat). After a bigger fall, Home Assistant could then add the whole day a second time to its long-term statistics. Values that are already wrong there stay as they are.
+- **Fixed: a start right before a crash of Home Assistant could be missing.**
+- **Fixed: *Long-term monitoring* showed 11 days right after the setup.** Now it only counts days with readings.
+- **Fixed: the runtime per cold start was too high for 14 days** after you turned off the evaluation of cooling.
+- **Fixed: a warning next to a value that looks fine.** The rating now uses the same rounded value that you see. A value exactly at the limit is fine.
+
+**Change log**
+- **Fixed: if you changed two settings quickly one after the other, the second one could be listed as "from outside".** A change from outside that comes first no longer takes the place of your command either.
+
+**Dashboard**
+- **Compressor and outdoor temperature are two charts now for 30 days and 12 months,** below each other. Before, both were in one chart, which labeled the temperature with "Hz".
+- **Fixed: empty charts for 12 months in the first month after the setup** (runtime per cold start, performance factor, supply minus return, flow). They are bars now, because a line needs two months.
+- Numbers and their units stay on one line in the table of the overview.
+- The status card and the look also work if you turned off the dashboard in the sidebar and use your own copy. If you disable the integration, both go away.
+- The space bar opens a value of the status card as well, not only the enter key.
+
+The rules for writing did not change: the lock time, the 24 hours and all checks are the same. They only see more of what happened. Reload the page in your browser once after the update.
+
 ## 1.31.0
 
 **In short:** the dashboard has a new look and a much shorter page *History*. The change log on the page *Settings* now shows everything that was changed, and by whom.

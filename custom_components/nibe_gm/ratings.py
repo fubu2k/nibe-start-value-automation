@@ -517,6 +517,15 @@ def _defrost_length(values: Values, longest: float, t: Texts) -> Check:
     )
 
 
+def _difference(value: float, target: float) -> float:
+    """Return how far a value is from its target, both as the table shows them.
+
+    Otherwise a value could look fine and still get a warning. The limit itself is
+    fine as well.
+    """
+    return round(round(value, 1) - round(target, 1), 1)
+
+
 def curve_advice(
     room_7d: float | None,
     room_target: float,
@@ -531,14 +540,14 @@ def curve_advice(
     """
     if room_7d is None:
         return None
-    diff = room_7d - room_target
-    if diff <= -CURVE_STEP:
+    diff = _difference(room_7d, room_target)
+    if diff < -CURVE_STEP:
         return CurveAdvice.RAISE
-    if diff < CURVE_STEP:
+    if diff <= CURVE_STEP:
         return CurveAdvice.OK
     if (
         reference_room is not None
-        and reference_room - reference_room_target < -ROOM_GOOD
+        and _difference(reference_room, reference_room_target) < -ROOM_GOOD
     ):
         return CurveAdvice.SPREAD_HEAT
     return CurveAdvice.LOWER
@@ -577,7 +586,7 @@ def _comfort(values: Values, t: Texts) -> list[Check]:
     rows = []
     if values.room is not None:
         room = values.room
-        diff = room - values.room_target
+        diff = _difference(room, values.room_target)
         rows.append(
             Check(
                 t("Raumtemperatur", "Room temperature"),
@@ -674,7 +683,7 @@ def _reference_room(
     It never gets worse than a notice, so it does not change the traffic light.
     """
     target = values.reference_room_target
-    diff = room - target
+    diff = _difference(room, target)
     if abs(diff) <= ROOM_GOOD:
         level, hint = Level.GOOD, ""
     elif diff > 0:

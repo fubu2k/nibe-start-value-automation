@@ -358,7 +358,7 @@ def test_reference_room() -> None:
         (22.0, 22.0, CurveAdvice.LOWER, "um 1 senken prüfen"),
         # Too cool in a warm house: lowering would make it worse.
         (22.0, 21.9, CurveAdvice.SPREAD_HEAT, "Verteile zuerst die Wärme besser"),
-        (21.5, 20.0, CurveAdvice.SPREAD_HEAT, "Verteile zuerst die Wärme besser"),
+        (21.6, 20.0, CurveAdvice.SPREAD_HEAT, "Verteile zuerst die Wärme besser"),
         # Too cool in a cool house or in a house that fits
         (20.0, 20.0, CurveAdvice.RAISE, "um 1 anheben prüfen"),
         (21.0, 20.0, CurveAdvice.OK, ""),
@@ -394,6 +394,20 @@ def test_heating_curve_with_reference_room(
         assert room_hint.endswith("Warte nach jedem Schritt ein bis zwei Tage.")
     # Comfort never colors the light here.
     assert describe(rows=rows)[0] is Level.GOOD
+
+
+def test_the_limit_and_what_the_table_shows() -> None:
+    """A value that looks fine next to its target gets no warning."""
+    curve = "Heizkurve (Raum Ø 7 Tage)"
+    for room in (20.46, 20.5, 21.5, 21.54):
+        assert rate(room_7d=room) == {curve: "✅"}
+    for room in (20.44, 21.56):
+        assert rate(room_7d=room) == {curve: "⚠️"}
+    name = "Referenzraum (Ø 24 h)"
+    assert rate(reference_room=22.04, reference_room_target=21.0) == {name: "✅"}
+    assert rate(reference_room=22.06, reference_room_target=21.0) == {name: "⚠️"}
+    assert rate(room=22.04)["Raumtemperatur"] == "✅"
+    assert rate(room=22.06)["Raumtemperatur"] == "⚠️"
 
 
 def test_no_curve_advice_without_room() -> None:
@@ -459,7 +473,7 @@ async def test_overview(
     assert odd["hint"].startswith("Ein Grad")
 
     table, explained = rendered(0)
-    assert "| Raumtemperatur | 22,4 °C | Wunsch 21,0 °C | ⚠️ |" in table
+    assert "| Raumtemperatur | 22,4&nbsp;°C | Wunsch 21,0 °C | ⚠️ |" in table
     assert "Sparschwein" in explained
     # The sources of the guide values are at the end of the details.
     assert "Erdwärme (Sole/Wasser)" in rendered(1)[-1]

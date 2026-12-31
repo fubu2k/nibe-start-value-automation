@@ -120,7 +120,8 @@ Dashboard:
 - The History page answers questions, not a list of readings. Build each one with `_question`: the charts for 24 hours,
   30 days and 12 months, then a few simple sentences about what is normal. The page shows one time span at a time and,
   by default, only the key chart of each question. Mark that chart with `_main`. Without a mark, the first chart is
-  the key chart. It bundles what belongs together.
+  the key chart. It bundles what belongs together. Two charts are only marked if they have different units, because a
+  statistics graph has one unit only.
   Do not show more at once: too much on one page helps nobody.
 - Charts for 30 days and 12 months need a sensor with a `state_class`. myUplink gives none for the water flow and the
   pump speed. Use an own sensor, or look the source up with `averaged`, which leaves out sensors without one.

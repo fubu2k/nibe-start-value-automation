@@ -135,12 +135,14 @@ async def test_history_view(
         ENTITIES["outdoor_raw"],
     ]
     for block, days in ((month, 30), (year, 365)):
-        both = block["Verdichter (Hz) und Außentemperatur (°C)"]
-        assert [row["entity"] for row in both["entities"]] == [
-            ENTITIES["frequency"],
-            ENTITIES["outdoor_raw"],
-        ]
-        assert both["stat_types"] == ["mean"]
+        # The statistics graph writes the unit of the first line on its axis.
+        for title, key in (
+            ("Verdichter (Ø)", "frequency"),
+            ("Außentemperatur zum Vergleich (Ø)", "outdoor_raw"),
+        ):
+            (row,) = block[title]["entities"]
+            assert row["entity"] == ENTITIES[key]
+            assert block[title]["stat_types"] == ["mean"]
         chart = block["Verdichterfrequenz (Ø, Max)"]
         assert chart["type"] == "statistics-graph"
         assert chart["days_to_show"] == days
