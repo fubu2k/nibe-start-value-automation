@@ -480,7 +480,8 @@ def test_recorded_readings_of_the_same_moment() -> None:
     """Their order does not depend on the order in which they were read."""
     keys = ["supply_actual", "defrost", "alarm_count", "priority", "number_of_starts"]
     events = [(T0, key, 1.0) for key in keys]
-    assert sorted(events[::-1], key=_event_order) == events
+    mixed = [events[k] for k in (4, 0, 3, 1, 2)]
+    assert sorted(mixed, key=_event_order) == events
     later = (T0 + timedelta(seconds=1), "outdoor_raw", 1.0)
     assert sorted([later, *events], key=_event_order) == [*events, later]
 
