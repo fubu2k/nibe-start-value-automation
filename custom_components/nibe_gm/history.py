@@ -142,7 +142,9 @@ class StepHistory:
         """
         samples = list(self._samples)
         before = [item for item in samples if item[0] <= begin]
-        held = next((value for _, value in reversed(before) if value is not None), None)
+        # The beginning can be older than the history. Then its oldest value counts.
+        candidates = (*reversed(before), *samples)
+        held = next((value for _, value in candidates if value is not None), None)
         moved = [
             item
             for item in samples[len(before) :]

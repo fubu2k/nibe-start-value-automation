@@ -169,6 +169,61 @@ async def test_short_outage_while_the_readings_stand_still(
     assert coordinator.last_result is CheckResult.MISSING_DATA
 
 
+@pytest.mark.parametrize("gap", ["reload", "two outages", "degree minutes"])
+async def test_long_time_without_movement(
+    hass: HomeAssistant,
+    now: datetime,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    gap: str,
+) -> None:
+    """The old outdoor temperature stays out, also if its beginning is long gone."""
+    pump = await registered_pump(hass)
+    await setup(hass, entry)
+    await switch(hass, entry, "turn_on")
+    await move(hass, freezer, pump, 12)
+    old = {**STATES, "degree_minutes": "-61"}
+
+    async def outage(hours: float, *keys: str) -> None:
+        for key in keys:
+            pump.set(key, "unavailable")
+        await pass_hours(hass, freezer, hours, pump.poll)
+        for key in keys:
+            pump.set(key, old[key])
+
+    if gap == "reload":
+        await pass_hours(hass, freezer, 8, pump.poll)
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        await setup(hass, entry)
+        await pass_hours(hass, freezer, 0.5, pump.poll)
+    elif gap == "two outages":
+        await pass_hours(hass, freezer, 3.5, pump.poll)
+        await outage(1 / 12, *ENTITIES)
+        await pass_hours(hass, freezer, 7, pump.poll)
+        await outage(1 / 12, *ENTITIES)
+        await pass_hours(hass, freezer, 1, pump.poll)
+    else:
+        await pass_hours(hass, freezer, 4, pump.poll)
+        await outage(3.5, "degree_minutes")
+        assert value(hass, entry, "status") == "stale"
+    pump.set("outdoor_raw", "-9.0")
+    pump.set("nibe_avg", "-6.0")
+    pump.set("degree_minutes", "-200")
+    await pass_hours(hass, freezer, 0.25, pump.poll)
+    await press(hass, entry)
+    assert pump.writes == []
+    assert entry.runtime_data.last_result is CheckResult.MISSING_DATA
+
+
+def test_missing_average_in_summer_does_not_hide_an_alarm() -> None:
+    """Only a gap in our own average is no news."""
+    warm = replace(GOOD, mean=None, outdoor=20.0, nibe_avg=20.0)
+    assert evaluate(warm, SETTINGS).result is CheckResult.ABOVE_HEATING_STOP
+    for change in ({"alarm": True}, {"blocked": True}, {"protection_known": False}):
+        broken = replace(warm, **change)
+        assert evaluate(broken, SETTINGS).result is CheckResult.MISSING_DATA
+
+
 async def test_summer_with_readings_that_stand_still(
     hass: HomeAssistant,
     now: datetime,
@@ -385,25 +440,22 @@ async def test_start_value_of_an_unknown_model(
 # --- B: figures and messages ---------------------------------------------------
 
 
-@pytest.mark.parametrize("how", ["off", "unavailable"])
 async def test_message_while_the_heat_pump_is_offline(
     hass: HomeAssistant,
     pump: HeatPump,
     entry: MockConfigEntry,
     freezer: FrozenDateTimeFactory,
-    how: str,
 ) -> None:
     """After an hour, not earlier, and only once."""
     calls = notifications(hass)
     with_options(hass, entry, notify_actions=NOTIFY, alerts=["stale"])
     await setup(hass, entry)
-    pump.set("connectivity", how)
+    pump.set("connectivity", "off")
     await pass_hours(hass, freezer, 11 / 12, pump.poll)
     assert calls == []
     await pass_hours(hass, freezer, 0.25, pump.poll)
     assert len(calls) == 1
-    offline = "myUplink meldet sie als offline" in calls[0].data["message"]
-    assert offline is (how == "off")
+    assert "myUplink meldet sie als offline" in calls[0].data["message"]
     # A failed poll and a restart of Home Assistant do not begin a new outage.
     pump.set("connectivity", "unavailable")
     await pass_hours(hass, freezer, 1 / 12, pump.poll)
@@ -421,6 +473,27 @@ async def test_message_while_the_heat_pump_is_offline(
     pump.set("connectivity", "off")
     await pass_hours(hass, freezer, 1.25, pump.poll)
     assert len(calls) == 2
+
+
+@pytest.mark.parametrize("all_gone", [False, True])
+async def test_message_while_myuplink_is_unavailable(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    all_gone: bool,
+) -> None:
+    """As long as the readings go on, a missing connection sensor is no outage."""
+    calls = notifications(hass)
+    with_options(hass, entry, notify_actions=NOTIFY, alerts=["stale"])
+    await setup(hass, entry)
+    for key in ENTITIES if all_gone else ("connectivity",):
+        pump.set(key, "unavailable")
+    # An unavailable entity is not reported again and again.
+    with patch.dict(ENTITIES, clear=all_gone):
+        await pass_hours(hass, freezer, 2, pump.poll)
+    assert len(calls) == all_gone
+    assert not any("offline" in call.data["message"] for call in calls)
 
 
 async def test_message_with_a_connection_that_fails_again_and_again(

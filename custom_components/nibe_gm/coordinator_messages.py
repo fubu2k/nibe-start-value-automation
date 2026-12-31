@@ -133,10 +133,15 @@ class MessagesCoordinator(CoolingCoordinator):
         if self._is_on(CONF_CONNECTIVITY) and age <= STALE_AFTER:
             self._gone_since = None
             return age
-        if self._gone_since is None or self._gone_since > now:
+        if self._gone_since is not None and self._gone_since <= now:
+            return now - self._gone_since
+        if connectivity is not None and connectivity.state == STATE_OFF:
+            self._gone_since = min(now - age, connectivity.last_changed)
+        elif age > STALE_AFTER:
             self._gone_since = now - age
-            if connectivity is not None and connectivity.state != STATE_ON:
-                self._gone_since = min(now - age, connectivity.last_changed)
+        else:
+            # Only the sensor for the connection says nothing. The readings go on.
+            return age
         return now - self._gone_since
 
     def _alert_conditions(

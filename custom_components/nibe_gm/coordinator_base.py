@@ -877,7 +877,9 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         self._fresh_readings = {**self._fresh_readings, **readings}
         if moved or self._moved_at is None:
             self._moved_at = now
-        return CONF_DEGREE_MINUTES in readings and now - self._moved_at > FROZEN_AFTER
+        # Once noticed, it only ends with another number.
+        known = CONF_DEGREE_MINUTES in readings or SCOPE_FROZEN in self._silent_since
+        return known and now - self._moved_at > FROZEN_AFTER
 
     def has_alarm(self) -> bool:
         """Return True if the heat pump reports an alarm.

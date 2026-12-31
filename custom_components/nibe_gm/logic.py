@@ -489,6 +489,8 @@ def _why_unknown(snap: Snapshot) -> CheckResult:
         and min(snap.nibe_avg, snap.outdoor) >= snap.heating_stop
         and None
         not in (snap.current, snap.priority, snap.compressor_status, snap.defrost)
+        and snap.protection_known
+        and not (snap.alarm or snap.blocked)
     ):
         # Only our own average is missing. In summer that is no news, because
         # nothing is due anyway.
