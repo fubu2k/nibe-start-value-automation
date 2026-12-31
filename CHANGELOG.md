@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.22.2
+
+**In short:** small fixes from the code review of 1.22.1. Nothing here leads to more writes.
+
+- An outdoor sensor of its own that only reports changes, for example a template or an MQTT sensor, can look silent in steady weather. The traffic light, the README and the guide now say what to do then.
+- **Fixed: starts that myUplink reported a moment after an outage** could still count as cold starts, with a rate per day that was too high.
+- **Fixed: a compressor stop in the very last report before an outage** was forgotten.
+- A comparison that waits has its own text for a pause. Before, it told you to turn on an automation that was already on.
+- The form for the sources under *Configure* also says so if a sensor shows text instead of a number.
+- If you press *Reset evaluation* because of the alarm number (see 1.22.1): the days of a running comparison are deleted as well.
+
 ## 1.22.1
 
 **In short:** a review of the whole code found rare cases in which the automation could write a wrong value, and figures that were wrong after an outage or a longer pause. Nothing here leads to more writes.

@@ -299,6 +299,7 @@ The sliders and times are on the dashboard under *Settings*. Everything else is 
 | The setup form does not find an entity | It is still turned off in myUplink. Turn it on ([list](#set-up)), wait a minute and open the form again. |
 | Nothing is written | Look at the sensor *Status*. It names the reason, for example hot water, defrost, lock time or old readings. Most reasons end by themselves. Is the switch *Automation* on, and is no pause active? |
 | Status stays at "Heat pump offline" or "Readings outdated, no change" | Check in the myUplink app whether the heat pump is online. Then reload the myUplink integration under *Devices & services*. |
+| Status stays at "Outdoor sensor reports nothing, no change" | You use an outdoor sensor of your own, and it has been silent for more than 3 hours. Check its battery and its connection. If both are fine, it probably only reports changes: see [Outdoor sensor](docs/guide.md#outdoor-sensor). |
 | The traffic light says the lock time could not be saved | Home Assistant cannot write its files. Check the free disk space and the log. Nothing was sent to the heat pump. |
 | The automation turned itself off | The heat pump did not confirm a new value several times in a row. Home Assistant shows this under *Settings → Repairs*. Check the start value in myUplink or on the display, then turn the switch *Automation* on again. |
 | *Repairs* warns about a second automation | Another automation also uses the start value. Turn it off. Only one may write. |

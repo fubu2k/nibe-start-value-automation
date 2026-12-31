@@ -132,6 +132,7 @@ from .coordinator_data import (
 from .history import (
     SAME_REPORT,
     CompressorTracker,
+    KeptCounter,
     Reading,
     StepHistory,
     cut,
@@ -636,6 +637,17 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         """Return whether a source only shows what it reported long ago."""
         return self._scope(key) in self._silent_since
 
+    def was_silent(self, key: str, moment: datetime) -> bool:
+        """Return whether a source stands still or did so a moment ago.
+
+        myUplink reports its sources one after the other when it is back.
+        """
+        scope = self._scope(key)
+        return scope in self._silent_since or any(
+            item == scope and abs(moment - end) <= GAP_RECENT
+            for item, _begin, end in self._silences
+        )
+
     def live(self, key: str) -> float | None:
         """Return the current value of a source, None if it stands still."""
         return None if self.silent(key) else self.value(key)
@@ -902,6 +914,7 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         signals: dict[str, float | None] = {}
         gap: datetime | None = None
         code_known = False
+        counter = KeptCounter()
         for timestamp, _order, key, value in sorted(events, key=itemgetter(0, 1)):
             tracker.resolve_running(timestamp)
             tracker.resolve_recorded(timestamp)
@@ -925,7 +938,9 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
                 tracker.update_count(
                     timestamp,
                     value,
-                    classify=known,
+                    classify=counter.seen(
+                        timestamp, value, tracker.last_count, known=known
+                    ),
                     cooling=_recorded_cooling(signals),
                     gapless=gap is None or timestamp - gap > GAP_RECENT,
                     standstill=self._frequency.last_valid(timestamp - SAME_REPORT) == 0,
@@ -978,6 +993,8 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
             self._monitor.charging_source = new
         if self._monitor.energy_source == old:
             self._monitor.energy_source = new
+        if self._monitor.cold_source == old:
+            self._monitor.cold_source = new
 
     def _monitor_keys(self) -> list[str]:
         """Return the numeric sources the monitor reads."""

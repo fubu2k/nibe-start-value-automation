@@ -38,6 +38,7 @@ from .history import (
     MAX_ENERGY_STEP,
     SAME_REPORT,
     CompressorTracker,
+    KeptCounter,
     StepHistory,
     defrost_signal,
     restore_items,
@@ -351,7 +352,7 @@ def replay(
     position = 0
     now = start
     # Before its first reading, the sensor for the alarm number was not there yet.
-    has_code = False
+    has_code, counter = False, KeptCounter()
     frequency = StepHistory(end - start)
     gap: datetime | None = None
     while now <= end:
@@ -388,6 +389,7 @@ def replay(
             elif key == CONF_COMPRESSOR_STATUS:
                 tracker.update_status(timestamp, value)
             elif key == CONF_NUMBER_OF_STARTS:
+                known = counter.seen(timestamp, value, tracker.last_count, known=known)
                 tracker.update_count(
                     timestamp,
                     value,

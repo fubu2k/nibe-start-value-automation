@@ -1248,12 +1248,14 @@ _STATUS_TEXTS: dict[CheckResult, tuple[Level, tuple[str, str]]] = {
             (
                 "Der Außenfühler hat seit über 3 Stunden nichts gemeldet. Die "
                 "Automatik ändert solange nichts. Prüfe den Fühler, zum Beispiel "
-                "seine Batterie."
+                "seine Batterie. Meldet er nur Änderungen? Dann hilft die Anleitung "
+                "unter „Außenfühler“ („Outdoor sensor“)."
             ),
             (
                 "The outdoor sensor has reported nothing for more than 3 hours. Until "
                 "it does, the automation changes nothing. Check the sensor, for "
-                "example its battery."
+                "example its battery. Does it only report changes? Then the part "
+                "“Outdoor sensor” of the guide helps."
             ),
         ),
     ),

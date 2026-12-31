@@ -270,6 +270,8 @@ async def test_no_write_without_enough_history(
     await press(hass, entry)
     assert value(hass, entry, "last_result") == "missing_data"
     freezer.tick(timedelta(hours=3))
+    # The heat pump reports before the check looks, as in every other minute.
+    pump.poll()
     async_fire_time_changed(hass)
     await hass.async_block_till_done(wait_background_tasks=True)
     assert value(hass, entry, "outdoor_mean") == "0.0"

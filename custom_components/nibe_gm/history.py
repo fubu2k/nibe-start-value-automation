@@ -16,6 +16,7 @@ from .const import (
     FREQUENCY_LOW,
     FREQUENCY_PEAK,
     FREQUENCY_VERY_HIGH,
+    GAP_RECENT,
     SAMPLES_MAX,
     STARTS_WINDOW,
     STORED_SUM_MAX,
@@ -129,7 +130,8 @@ class StepHistory:
     def interrupt(self, begin: datetime) -> None:
         """Mark the readings as unknown since a moment, until the next one."""
         if self._samples:
-            begin = max(begin, self._samples[-1][0])
+            # Right after the last reading. Any closer, it would replace it.
+            begin = max(begin, self._samples[-1][0] + max(self._spacing, SAME_REPORT))
         self.add(begin, None)
 
     def segments(
@@ -299,6 +301,25 @@ def energy_between(
     return total
 
 
+@dataclass(slots=True)
+class KeptCounter:
+    """Notices a start counter that kept its value during an outage.
+
+    myUplink reports the starts of that time a moment later. Nobody saw them, so
+    they have no kind, as in the live evaluation.
+    """
+
+    back: datetime | None = None
+
+    def seen(
+        self, timestamp: datetime, value: float, last: int | None, *, known: bool
+    ) -> bool:
+        """Return whether the reading before this one was a real one."""
+        if not known and round(value) == last:
+            self.back = timestamp
+        return known and (self.back is None or timestamp - self.back > GAP_RECENT)
+
+
 type Reading = tuple[datetime, float | None]
 
 
@@ -310,7 +331,10 @@ def cut(
     The recorder only knows changes. So the last value applies again from "end" on,
     unless a new one arrived right then. Without "end", it goes on until now.
     """
-    before = [item for item in readings if item[0] < begin]
+    before = [item for item in readings if item[0] <= begin]
+    if before:
+        # Right after the last reading. Any closer, it would replace it.
+        begin = max(begin, before[-1][0] + SAME_REPORT)
     held = [item for item in readings if end is None or item[0] < end]
     if not held:
         return readings
