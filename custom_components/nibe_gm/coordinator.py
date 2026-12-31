@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable, Collection, Coroutine
+from collections.abc import Awaitable, Callable, Collection, Coroutine, Sequence
 from dataclasses import replace
 from datetime import datetime, timedelta
 from functools import partial
@@ -295,7 +295,10 @@ class NibeGmCoordinator(MessagesCoordinator):
 
         self._note_downtime()
         for key, (target, keep) in self._histories.items():
-            self._fill(key, target, await self._async_recorded(key, keep))
+            recorded = await self._async_recorded(key, keep)
+            self._fill(key, target, recorded)
+            if not recorded:
+                self._totals.forget(self.entities.get(key, ""))
         if stored is None or self._tracker.classified_since is None:
             # Data of version 1.4 and older has no kinds for recorded starts.
             await self._async_seed_tracker()
@@ -408,6 +411,10 @@ class NibeGmCoordinator(MessagesCoordinator):
         if self._check_task is not None and not self._check_task.done():
             self._check_task.cancel()
             await asyncio.wait([self._check_task])
+            if self.last_result is not CheckResult.WAITING:
+                # Nothing was sent, so what came in during the check counts now.
+                # Otherwise it is stored until the confirmation is clear.
+                self._count_last_reports()
         if self._script is not None:
             await self._script.async_stop()
         # Saving right away also drops a pending delayed save. Otherwise it
@@ -455,6 +462,9 @@ class NibeGmCoordinator(MessagesCoordinator):
             stored.get("known_start"), self._stored_start_value, lambda: None
         )
         # These keys are missing in data stored before version 1.32.
+        self._start_reports = self._restore_part(
+            stored.get("start_reports"), self._stored_reports, tuple
+        )
         if "totals" in stored:
             self._totals = self._restore_part(
                 stored["totals"], DayTotals.from_dict, DayTotals
@@ -536,6 +546,26 @@ class NibeGmCoordinator(MessagesCoordinator):
         if value is None or source != self.entities[CONF_START_VALUE]:
             return None
         return stored_number(value)
+
+    def _stored_reports(self, data: Any) -> tuple[State, ...]:
+        """Return the start values that nobody has looked at before the restart."""
+        if data is None:
+            return ()
+        source, reports = data
+        if source != self.entities[CONF_START_VALUE]:
+            return ()
+        result = []
+        for value, moment in reports:
+            time = stored_time(moment)
+            result.append(
+                State(
+                    source,
+                    str(stored_number(value)),
+                    last_changed=time,
+                    last_updated=time,
+                )
+            )
+        return tuple(result[-REPORTS_MAX:])
 
     def _restore_control(self, stored: dict[str, Any]) -> None:
         """Take over the state of the automation.
@@ -640,6 +670,14 @@ class NibeGmCoordinator(MessagesCoordinator):
             "alerts": self._alerts_as_dict(),
             # With its source, because another heat pump has another value
             "known_start": [self.entities[CONF_START_VALUE], self._known_start],
+            # What came in while a write waits for its confirmation
+            "start_reports": [
+                self.entities[CONF_START_VALUE],
+                [
+                    [self._plausible(CONF_START_VALUE, state), str(state.last_changed)]
+                    for state in self._start_reports
+                ],
+            ],
             "confirmed_at": (
                 self._confirmed_at.isoformat() if self._confirmed_at else None
             ),
@@ -873,6 +911,7 @@ class NibeGmCoordinator(MessagesCoordinator):
         week = dt_util.start_of_local_day(
             today.date() - timedelta(days=today.weekday())
         )
+        self._totals.begin(today.date().isoformat(), now)
         snapshot = self._snapshot(now)
         # First of all, because it sorts the starts that wait for their kind.
         cooling_active, cooling_season = self._cooling(now, snapshot)
@@ -1094,9 +1133,9 @@ class NibeGmCoordinator(MessagesCoordinator):
 
     def _total(self, key: str, source: str, value: float | None) -> float | None:
         """Return a total since midnight that never falls during the day."""
-        origin = f"{self.entities.get(source)} {self._factors.get(source)}"
-        today = dt_util.now().date().isoformat()
-        return self._totals.keep(today, key, origin, value)
+        kind = self.energy_kind if source == CONF_ENERGY else None
+        origin = f"{self.entities.get(source)} {self._factors.get(source)} {kind}"
+        return self._totals.keep(key, origin, value)
 
     def _follow_outage(self, now: datetime, result: CheckResult) -> None:
         """Remember since when the connection to the heat pump is gone."""
@@ -1783,13 +1822,34 @@ class NibeGmCoordinator(MessagesCoordinator):
         self.last_result = result
         if change is not None:
             change["result"] = result
-            if result is CheckResult.NOT_CONFIRMED:
+            if result is CheckResult.CHANGED:
+                self._count_before_arrival(change)
+            else:
                 # Some sources show the new value at once. That was no late arrival.
                 self._start_reports = tuple(
                     state
                     for state in self._start_reports
                     if self._plausible(CONF_START_VALUE, state) != change["to"]
                 )
+
+    def _count_before_arrival(self, change: dict[str, Any]) -> None:
+        """Count what somebody else changed before our own write arrived.
+
+        Those changes began with the old value, and the first report of our value
+        is our own write. What comes after it is counted in the next minute.
+        """
+        values = [
+            self._plausible(CONF_START_VALUE, state) for state in self._start_reports
+        ]
+        arrived = values.index(change["to"]) if change["to"] in values else len(values)
+        before = self._start_reports[:arrived]
+        self._start_reports = self._start_reports[arrived:]
+        known: float = change["from"]
+        for state, value in zip(before, values, strict=False):
+            if value is not None and value != known:
+                self._log_foreign_write(known, value, state, dt_util.utcnow())
+                known = value
+        self._known_start = change["to"]
 
     def _arrived_late(self, value: float) -> bool:
         """End a series of errors once the heat pump reports the value after all.
@@ -1877,10 +1937,11 @@ class NibeGmCoordinator(MessagesCoordinator):
         """
         reports, self._start_reports = self._start_reports, ()
         state = self._state(CONF_START_VALUE)
-        self._give_up_write()
-        for report in (*reports, state):
+        everything = [item for item in (*reports, state) if item is not None]
+        self._give_up_write(everything)
+        for report in everything:
             value = self._plausible(CONF_START_VALUE, report)
-            if report is None or value is None or self._arrived_late(value):
+            if value is None or self._arrived_late(value):
                 continue
             if value == self._known_start:
                 continue
@@ -1891,18 +1952,20 @@ class NibeGmCoordinator(MessagesCoordinator):
                 self._known_start = value
                 self._log_foreign_write(known, value, report, now)
 
-    def _give_up_write(self) -> None:
+    def _give_up_write(self, reports: Sequence[State]) -> None:
         """Go on with the old value if a write never arrived.
 
         Otherwise somebody who sets the same value later would not be noticed.
         """
         change = self._untouched_write()
+        values = (self._plausible(CONF_START_VALUE, state) for state in reports)
+        first = next((value for value in values if value is not None), None)
         if (
             change is not None
             and change["result"] == CheckResult.NOT_CONFIRMED
             and self._unconfirmed_write() is None
             and self._known_start == change["to"]
-            and self.number(CONF_START_VALUE) == change["from"]
+            and first == change["from"]
         ):
             self._known_start = change["from"]
 

@@ -288,15 +288,18 @@ class DayTotals:
     """
 
     day: str = ""
+    at: datetime | None = None
     # The source belongs to it, because another one starts with its own total.
     highest: dict[str, tuple[str, float]] = field(default_factory=dict)
 
-    def keep(
-        self, day: str, key: str, source: str, value: float | None
-    ) -> float | None:
-        """Return the highest total of this day so far, None without a reading."""
-        if day != self.day:
+    def begin(self, day: str, now: datetime) -> None:
+        """Start again on a new day, or if the clock was ahead before."""
+        if day != self.day or (self.at is not None and self.at - now > CLOCK_JUMP):
             self.day, self.highest = day, {}
+        self.at = now
+
+    def keep(self, key: str, source: str, value: float | None) -> float | None:
+        """Return the highest total of this day so far, None without a reading."""
         if value is None:
             return None
         known, before = self.highest.get(key, ("", 0.0))
@@ -305,10 +308,22 @@ class DayTotals:
         self.highest[key] = (source, value)
         return value
 
+    def forget(self, entity_id: str) -> None:
+        """Forget a source without recorded readings.
+
+        After a restart, its total really begins at zero again.
+        """
+        self.highest = {
+            key: item
+            for key, item in self.highest.items()
+            if item[0].split(" ")[0] != entity_id
+        }
+
     def as_dict(self) -> dict[str, Any]:
         """Return the totals in a form that can be stored."""
         return {
             "day": self.day,
+            "at": self.at.isoformat() if self.at else None,
             "highest": {key: list(item) for key, item in self.highest.items()},
         }
 
@@ -317,6 +332,7 @@ class DayTotals:
         """Restore the totals. Raise an error if they are unusable."""
         return cls(
             str(data["day"]),
+            None if data["at"] is None else stored_time(data["at"]),
             {
                 str(key): (str(source), stored_number(value))
                 for key, (source, value) in data["highest"].items()

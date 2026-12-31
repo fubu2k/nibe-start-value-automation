@@ -8,6 +8,7 @@
 - **Fixed: several changes from outside within one minute counted as one or not at all,** for example if somebody changed the start value and changed it back right away. Now each one counts. So there are never more than two writes in 24 hours, also in this case.
 - **Fixed: a change by hand could be taken for a late confirmation.** If a write was never confirmed and somebody set the same value days later, that change was not counted. A write can now arrive up to 6 hours late. After that, the same value is a change from outside.
 - **Fixed: after a reload right behind a write, the old value could count as a change from outside.** myUplink sometimes shows it for a short time.
+- **Fixed: changes from outside during a write of our own could be lost** if the integration was reloaded in that moment. They are kept now.
 
 **Figures**
 - **Fixed: values "today" fell a little after an outage** (runtime, electricity from a power sensor, additional heat). Home Assistant then added the whole day a second time to its long-term statistics. Values that are already wrong there stay as they are.

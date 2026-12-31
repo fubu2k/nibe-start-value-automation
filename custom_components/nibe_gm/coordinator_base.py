@@ -584,6 +584,8 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
             target = self._histories[key][0]
             if states:
                 target.clear()
+            else:
+                self._totals.forget(self.entities.get(key, ""))
             self._fill(key, target, states)
             target.add(now, self.live(key))
         self.async_refresh_data()
