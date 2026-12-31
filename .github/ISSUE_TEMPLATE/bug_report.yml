@@ -37,7 +37,7 @@ body:
     id: pump
     attributes:
       label: Heat pump
-      placeholder: VVM 320 E with F2040
+      placeholder: VVM 320 E with F2040, or VVM S320 with S2125
     validations:
       required: true
   - type: textarea

@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.33.0
+
+**In short:** the integration now names the menus of your heat pump, for the VVM, SMO and F series as well as for the S series. The texts are no longer written for the VVM 320 and F2040 only.
+
+**Menus**
+- **New: a table *Menus of your heat pump* on the page *Settings*.** It shows the most important settings, their menu numbers and what can be selected, with the factory settings if NIBE names them. All of it comes from NIBE manuals.
+- **New: the right menu numbers for your series.** NIBE uses two different menus. The start value, for example, is in menu 4.9.3 on a VVM 320 and in menu 7.1.10.3 on a VVM S320. The integration recognizes the series by the model or the register. If it cannot, it shows both numbers.
+- **New setting *Menus of your heat pump*** under *Configure → Dashboard, language and guide values*. There you can choose the series yourself.
+
+**Texts**
+- Explanations, hints, forms and push messages speak of NIBE heat pumps in general. A model is only named where a value comes from its manual, for example the minimum water flow of the F2040-8.
+- **Fixed: some hints only named the menu of the VVM 320,** for example for legionella protection, the schedule for hot water and the minimum supply temperature for cooling.
+- The factory setting for the start of the additional heat is 700 DM on the VVM, but 400 DM on the SMO 40 and F1255. The form says so now. Check your value there.
+- The card with the cooling schedule explains the pauses for both menus.
+
+Good to know: nothing changes in what is written to the heat pump and when. Your settings stay as they are. Other models than the VVM 320 E with F2040 are still not tested on a real system, so please report what you find.
+
 ## 1.32.0
 
 **In short:** a review of the whole code and a look at the dashboard on a real system found some mistakes. They are fixed here. The most important ones are about counting changes that somebody else makes to the start value.

@@ -101,8 +101,8 @@ def test_each_hint_alone(title: str, changes: dict[str, Any]) -> None:
     assert hint["title"] == title
     assert hint["text"]
     text = " ".join(hint["steps"])
-    assert re.search(r"(VVM 320|F2040): Menü \d", text)
-    assert re.search(r"S-Serie: Menü \d", text)
+    assert re.search(r"(\(|VVM 320: |F2040: )Menü \d", text)
+    assert re.search(r"(S-Serie|VVM S320/S1155): Menü \d", text)
     # Times belong to the card with the schedule.
     assert "Uhr" not in everything(hint)
 

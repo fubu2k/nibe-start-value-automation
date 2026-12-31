@@ -5,7 +5,7 @@
         "title": "Control entities",
         "description": "Entities detected from {app} are already filled in. These matching entities are still disabled. Enable them in {app} first if they are missing here:\n\n{disabled}",
         "data": {
-          "start_value": "Compressor start value (menu 4.9.3)",
+          "start_value": "Compressor start value (menu 4.9.3, S series: 7.1.10.3)",
           "heating_stop": "Stop heating",
           "outdoor_raw": "Current outdoor temperature",
           "nibe_avg": "Average outdoor temperature (BT1)",
@@ -17,7 +17,7 @@
           "supply_calc": "Calculated supply, climate system 1"
         },
         "data_description": {
-          "start_value": "The number entity for menu 4.9.3, with Modbus “DM start heating”. This is the only value this integration writes.",
+          "start_value": "The number entity for menu 4.9.3 (S series: 7.1.10.3), with Modbus “DM start heating”. This is the only value this integration writes.",
           "heating_stop": "Outdoor temperature from which the heat pump stops heating. Above it, nothing is written.",
           "outdoor_raw": "The current value of the outdoor sensor. The integration builds its own 6-hour average from it.",
           "nibe_avg": "The average the heat pump calculates itself. It is only used for comparison: if the own average is far off, nothing is written.",
@@ -77,7 +77,7 @@
         "title": "Control entities",
         "description": "This shows what you have chosen so far. Empty fields stay empty. These matching entities are still disabled. Enable them in {app} first if you want to choose them:\n\n{disabled}",
         "data": {
-          "start_value": "Compressor start value (menu 4.9.3)",
+          "start_value": "Compressor start value (menu 4.9.3, S series: 7.1.10.3)",
           "heating_stop": "Stop heating",
           "outdoor_raw": "Current outdoor temperature",
           "nibe_avg": "Average outdoor temperature (BT1)",
@@ -89,7 +89,7 @@
           "supply_calc": "Calculated supply, climate system 1"
         },
         "data_description": {
-          "start_value": "The number entity for menu 4.9.3, with Modbus “DM start heating”. This is the only value this integration writes.",
+          "start_value": "The number entity for menu 4.9.3 (S series: 7.1.10.3), with Modbus “DM start heating”. This is the only value this integration writes.",
           "heating_stop": "Outdoor temperature from which the heat pump stops heating. Above it, nothing is written.",
           "outdoor_raw": "The current value of the outdoor sensor. The integration builds its own 6-hour average from it.",
           "nibe_avg": "The average the heat pump calculates itself. It is only used for comparison: if the own average is far off, nothing is written.",
@@ -127,11 +127,11 @@
     "error": {
       "entity_missing": "This entity does not exist or is disabled.",
       "entity_not_a_number": "This entity shows text instead of a number. Choose the one with numbers. Some readings exist twice, and the entity with numbers then often ends with \"raw\". You may have to turn it on first.",
-      "degree_minutes_selected": "These are the running degree minutes. They must never be written. Choose the start value for the compressor (menu 4.9.3).",
+      "degree_minutes_selected": "These are the running degree minutes. They must never be written. Choose the start value for the compressor (menu 4.9.3, S series: 7.1.10.3).",
       "not_a_number": "Please enter a number.",
       "stages_not_ascending": "The start values must ascend, for example −300, −220, −150.",
       "thresholds_too_close": "The thresholds are too close together. The gap must be more than twice the buffer.",
-      "start_value_above_zero": "This entity allows values above zero. The start value for the compressor is always below zero, so these are probably the running degree minutes. They must never be written. Choose the start value (menu 4.9.3). If it is the start value of your heat pump after all, please report it on GitHub.",
+      "start_value_above_zero": "This entity allows values above zero. The start value for the compressor is always below zero, so these are probably the running degree minutes. They must never be written. Choose the start value (menu 4.9.3, S series: 7.1.10.3). If it is the start value of your heat pump after all, please report it on GitHub.",
       "connectivity_needed": "This sensor is missing. It shows whether the heat pump can be reached. Turn it on in myUplink. Only with the integration “Nibe Heat Pump” (Modbus, NibeGW) the field may stay empty.",
       "not_the_start_value": "This is not the compressor start value but another value of the heat pump. Choose “DM start heating” (register 47206, 40098 for the S series).",
       "between_steps": "Please choose a value in steps of 10, for example −220."
@@ -236,7 +236,7 @@
         "title": "Monitoring and push messages",
         "description": "Push messages use the actions under \"Notification\". Each message comes once per event.",
         "data": {
-          "add_heat_diff": "Start difference additional heat (menu 4.9.3)",
+          "add_heat_diff": "Start difference additional heat (menu 4.9.3, S series: 7.1.10.3)",
           "room_target": "Desired room temperature",
           "reference_room_target": "Desired temperature in the reference room",
           "hot_water_min": "Hot water top at least",
@@ -245,7 +245,7 @@
           "alerts": "Push messages"
         },
         "data_description": {
-          "add_heat_diff": "The additional heat starts this far below the start value. NIBE default: 700 DM. If the heat pump reports the value (entity “start diff additional heat”), that one counts. Otherwise, this one does. If you changed it on the heat pump, enter it here.",
+          "add_heat_diff": "The additional heat starts this far below the start value. The factory setting is 700 DM for the VVM and 400 DM for the SMO 40 and F1255. On the S series it is called “Relative DM start additional heat”, look it up on the display there. If the heat pump reports the value (entity “start diff additional heat”), that one counts. Otherwise, this one does. If you changed it on the heat pump, enter it here.",
           "room_target": "For the rating of the room temperature and the heating curve hint.",
           "reference_room_target": "Only applies if you selected a reference room under \"Sources, evaluation and weather forecast\".",
           "hot_water_min": "If the top of the tank is colder for more than 2 hours, you get a push message. Default 38 °C, which is our own target.",
@@ -259,15 +259,15 @@
         "description": "Some NIBE heat pumps can also cool through the underfloor heating. Here you decide whether the integration evaluates this. It only reads for it: it writes nothing to the heat pump and switches nothing.\n\nAll sources are optional. Entities detected from {app} are already filled in. These matching entities are still disabled. Enable them in {app} first if you want to use them:\n\n{disabled}",
         "data": {
           "cooling": "Evaluate cooling",
-          "cooling_start": "Start cooling (VVM 320: menu 4.9.2)",
+          "cooling_start": "Start cooling (menu 4.9.2, S series: 7.1.10.2)",
           "cooling_supply_calc": "Calculated supply temperature for cooling",
-          "cooling_active_start": "Start active cooling (VVM 320: menu 1.9.5)",
+          "cooling_active_start": "Start active cooling (menu 1.9.5, S series: 7.1.10.3)",
           "cooling_energy": "Cooling energy meter",
           "cooling_hours": "Operating hours of cooling",
           "cooling_curve": "Cooling curve",
           "cooling_offset": "Cooling offset",
           "cooling_switch_time": "Time between heating and cooling",
-          "cooling_supply_min": "Minimum supply temperature for cooling (VVM 320: menu 1.9.3.2)",
+          "cooling_supply_min": "Minimum supply temperature for cooling (menu 1.9.3.2, S series: 1.30.5)",
           "cooling_flow_min": "Minimum water flow while cooling",
           "cooling_runtime_good": "Target: minutes per cooling run (own target)",
           "cooling_starts_max": "Target: cooling starts per day at most (own target)",
@@ -287,7 +287,7 @@
           "cooling_curve": "The selected cooling curve (parameter 48731). 0 means your own curve. It is shown on “Details”, and the hints use it to name the right menu.",
           "cooling_offset": "Offset of the cooling curve (parameter 48739). It is shown on “Details”. The integration does not change the value.",
           "cooling_switch_time": "How long the heat pump waits at least between heating and cooling (parameter 47335). It is shown on “Details”.",
-          "cooling_supply_min": "The water to the floor must not get colder than this, otherwise the floor can get damp. Home Assistant does not get the value, so you enter it here. Factory setting of the VVM 320: 18 °C. A cooling run that ends at most 0.3 K above it counts as a \"stop at the limit\". The integration does not change the value on the heat pump.",
+          "cooling_supply_min": "The water to the floor must not get colder than this, otherwise the floor can get damp. Home Assistant does not get the value, so you enter it here. Factory setting of the VVM 310, 320 and 500 and the SMO 40: 18 °C. A cooling run that ends at most 0.3 K above it counts as a \"stop at the limit\". The integration does not change the value on the heat pump.",
           "cooling_flow_min": "At least this much water has to flow while cooling. Default 9.0 l/min: this is the value for the F2040-8 from the NIBE installer manual F2040 (0.15 l/s), more than while heating. For other outdoor units, look it up in their own manual. The sensor \"Flow while cooling today\" shows it as an attribute.",
           "cooling_runtime_good": "A cooling run should last at least this long on average. Default 60 minutes. This is our own target, not a value from NIBE. Short runs need more electricity and put strain on the compressor.",
           "cooling_starts_max": "The compressor should start for cooling at most this often per day. Default 10 starts. This is our own target, not a value from NIBE.",
@@ -313,6 +313,7 @@
         "data": {
           "show_dashboard": "Show dashboard in the sidebar",
           "language": "Language of the dashboard and push messages",
+          "series": "Menus of your heat pump",
           "runtime_min": "Runtime per cold start: at least",
           "runtime_good": "Runtime per cold start: good from",
           "flow_min": "Minimum water flow while heating",
@@ -323,6 +324,7 @@
         "data_description": {
           "show_dashboard": "Shows the page of the heat pump in the sidebar. Turn it off if you build your own dashboard.",
           "language": "Entity names and forms always follow the language of your Home Assistant profile. Languages other than German get English.",
+          "series": "NIBE uses two different menus. The menu numbers on the dashboard and in push messages follow this choice. \"Automatic\" recognizes the series by the model or the register. If that does not work, both numbers are shown. It changes nothing on the heat pump.",
           "runtime_min": "Below this the overview shows ❗ in cold weather and only ⚠️ in mild weather. Default 45 minutes.",
           "runtime_good": "From here the overview shows ✅. Default 60 minutes.",
           "flow_min": "At least this much water has to flow while heating. Default 7.2 l/min. Values from the NIBE installer manual F2040 (IHB 231846-8): F2040-6 5.4 / F2040-8 7.2 / F2040-12 9.0 / F2040-16 15.0 l/min. For other outdoor units, look in their own manual.",
@@ -819,7 +821,7 @@
   },
   "exceptions": {
     "degree_minutes_selected": {
-      "message": "The running degree minutes are selected as start value. They must never be written. Choose the start value for the compressor (menu 4.9.3) under \"Reconfigure\"."
+      "message": "The running degree minutes are selected as start value. They must never be written. Choose the start value for the compressor (menu 4.9.3, S series: 7.1.10.3) under \"Reconfigure\"."
     },
     "not_a_number": {
       "message": "Please enter a number."
@@ -840,7 +842,7 @@
       "message": "The second value does not fit. It has to be between the start values of the neighboring zones and different from the normal start value."
     },
     "start_value_above_zero": {
-      "message": "The entity selected as start value allows values above zero. The start value for the compressor is always below zero, so these are probably the running degree minutes. They must never be written. Choose the start value (menu 4.9.3) under \"Reconfigure\". If it is the start value of your heat pump after all, please report it on GitHub."
+      "message": "The entity selected as start value allows values above zero. The start value for the compressor is always below zero, so these are probably the running degree minutes. They must never be written. Choose the start value (menu 4.9.3, S series: 7.1.10.3) under \"Reconfigure\". If it is the start value of your heat pump after all, please report it on GitHub."
     },
     "between_steps": {
       "message": "Please choose a value in steps of {step}, for example −220."
@@ -884,6 +886,13 @@
         "en": "English"
       }
     },
+    "series": {
+      "options": {
+        "auto": "Automatic",
+        "classic": "VVM, SMO and F series (start value in menu 4.9.3)",
+        "s": "S series, e.g. VVM S320, SMO S40, S1255 (start value in menu 7.1.10.3)"
+      }
+    },
     "alerts": {
       "options": {
         "alarm": "Heat pump alarm",
@@ -898,7 +907,7 @@
     },
     "pump_type": {
       "options": {
-        "air_water": "Air to water (outdoor unit, e.g. F2040)",
+        "air_water": "Air to water (outdoor unit, e.g. F2040, F2120, S2125)",
         "brine_water": "Ground source (brine to water)",
         "water_water": "Ground water (water to water)"
       }

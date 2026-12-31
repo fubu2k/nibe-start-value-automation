@@ -251,14 +251,15 @@ class MessagesCoordinator(CoolingCoordinator):
                     f"Das Wasser zum Fußboden ist nur {self.texts.number(margin)} K "
                     f"wärmer als der Taupunkt im Raum ({self.texts.number(dew)} °C). "
                     f"Unter {DEW_POINT_MARGIN:.0f} K kann der Boden feucht werden. "
-                    "Stell den Mindestvorlauf für die Kühlung höher (VVM 320: Menü "
-                    "1.9.3.2) oder lüfte bei schwülem Wetter weniger.",
+                    "Stell den Mindestvorlauf für die Kühlung höher "
+                    f"({self.texts.menu('min_supply_cooling')}) oder lüfte bei "
+                    "schwülem Wetter weniger.",
                     f"The water to the floor is only {self.texts.number(margin)} K "
-                    f"warmer than the dew point in the room "
-                    f"({self.texts.number(dew)} °C). Below {DEW_POINT_MARGIN:.0f} K "
-                    "the floor can get damp. Raise the minimum supply temperature "
-                    "for cooling (VVM 320: menu 1.9.3.2) or air the house less in "
-                    "humid weather.",
+                    f"warmer than the dew point in the room ({self.texts.number(dew)} "
+                    f"°C). Below {DEW_POINT_MARGIN:.0f} K the floor can get damp. "
+                    "Raise the minimum supply temperature for cooling "
+                    f"({self.texts.menu('min_supply_cooling')}) or air the house less "
+                    "in humid weather.",
                 ),
             ),
             "alarm": (

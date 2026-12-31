@@ -698,14 +698,13 @@ async def test_card_in_both_languages(
         in text
     )
     for part in (
-        "Menü 1.3.2 die **Pausen** ein",
-        "Menü 6.2",
+        "Trag die **Pausen** ein (Menü 1.3.2, S-Serie: Menü 6.2)",
         "schreibt und schaltet nichts",
         "NIBE",
     ):
         assert part in text
     notes = " ".join(item["content"] for item in german["cards"][2:])
-    for part in ("nicht eindeutig", "wieder Wärme auf", "weniger Abbrüche"):
+    for part in ("nicht eindeutig", "S-Serie", "wieder Wärme auf", "weniger Abbrüche"):
         assert part in notes
     assert "Nachts kühlen" not in notes
     assert "PV" not in notes

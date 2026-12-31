@@ -20,16 +20,16 @@ from .dashboard_cards import (
     _heading,
     _note,
     _row,
+    _sentences,
     _shown_if,
     _template,
     _tile,
     _topic,
 )
 from .dashboard_texts import _VALUE_MACRO
+from .menus import MENUS, Series
 from .texts import Texts
 
-# Menus of the cooling schedule: user manual VVM 320 (UHB EN 2028-7), pages 31 and
-# 32, and installer manual VVM S320 (IHB DE 2327-1), page 51
 _COOLING_SCHEDULE = """\
 | | [[Kühlen||Cool]] | [[Pause danach||Pause after it]] |
 |:--|:--|:--|
@@ -37,14 +37,49 @@ _COOLING_SCHEDULE = """\
 {% for time in state_attr(entity, 'cooling') or [] -%}
 | {{ loop.index }} | **{{ time }}** | **{{ pauses[loop.index0] }}** |
 {% endfor %}
-[[**Das stellst du selbst am Display ein**, für jeden Tag gleich. VVM 320: Trag im \
-Menü 1.3.2 die **Pausen** ein. S-Serie: Menü 6.2. Die Integration schreibt und \
-schaltet nichts.||\
-**You enter this on the display yourself**, the same for every day. VVM 320: enter the \
-**pauses** in menu 1.3.2. S series: menu 6.2. The integration writes and switches \
-nothing.]]
+[[**Das stellst du selbst am Display ein**, für jeden Tag gleich: Trag die \
+**Pausen** ein (<<menu>>). Die Integration schreibt und schaltet nichts.||\
+**You enter this on the display yourself**, the same for every day: enter the \
+**pauses** (<<menu>>). The integration writes and switches nothing.]]
 
 {{ state_attr(entity, 'reason') or '' }}"""
+
+
+def _why_pauses(t: Texts) -> Card | None:
+    """Say why the pauses are entered, for the menus of the heat pump.
+
+    Sources: user manuals VVM 310 (UHB DE 2235-1), VVM 500 (UHB DE 2321-2), SMO 40
+    (UHB EN 1918-6) and VVM 320 (UHB EN 2028-7, pages 31 and 32), installer manual
+    VVM S320 (IHB DE 2327-1, page 51).
+    """
+    menu = MENUS["cooling_schedule"]
+    return _sentences(
+        t("**Warum die Pausen?**", "**Why the pauses?**"),
+        t(
+            f"Bei VVM und SMO sperren die Zeiten in Menü {menu.classic} das Kühlen. So "
+            "steht es in den Handbüchern der VVM 310, VVM 500 und SMO 40. Das der VVM "
+            "320 ist nicht eindeutig, eine VVM 320 E im Betrieb macht es aber genauso.",
+            f"On the VVM and SMO, the times in menu {menu.classic} block cooling. The "
+            "manuals of the VVM 310, VVM 500 and SMO 40 say so. The one of the VVM "
+            "320 is not clear, but a VVM 320 E in use does the same.",
+        )
+        if t.series is not Series.S
+        else None,
+        t(
+            f"Bei der S-Serie legst du in Menü {menu.s} einen Modus an, der das Kühlen "
+            "sperrt, und gibst ihm die Zeiten der Pausen.",
+            f"On the S series, you create a mode in menu {menu.s} that blocks cooling, "
+            "and give it the times of the pauses.",
+        )
+        if t.series is not Series.CLASSIC
+        else None,
+        t(
+            "Schau am nächsten Tag nach: Kühlt deine Wärmepumpe genau in den Pausen, "
+            "trag stattdessen die Kühlzeiten ein.",
+            "Check the next day: if your heat pump cools during the pauses instead, "
+            "enter the times for cooling.",
+        ),
+    )
 
 
 def _cooling_schedule(
@@ -60,22 +95,12 @@ def _cooling_schedule(
             "mdi:calendar-clock",
             "title",
         ),
-        _template(entity, _COOLING_SCHEDULE, t),
-        _note(
-            t(
-                "**Warum die Pausen?** Das Handbuch der VVM 320 ist nicht eindeutig: "
-                "Einmal ist Kühlen in den Zeiten von Menü 1.3.2 erlaubt, einmal "
-                "gesperrt. An einer VVM 320 E im Betrieb sperren sie das Kühlen. "
-                "Deshalb trägst du die Pausen ein. Schau am nächsten Tag nach: Kühlt "
-                "deine Wärmepumpe genau in den Pausen, trag stattdessen die Kühlzeiten "
-                "ein.",
-                "**Why the pauses?** The manual of the VVM 320 is not clear: in one "
-                "place, the times in menu 1.3.2 allow cooling, in another they block "
-                "it. On a VVM 320 E in use, they block it. That is why you enter the "
-                "pauses. Check the next day: if your heat pump cools during the pauses "
-                "instead, enter the times for cooling.",
-            )
+        _template(
+            entity,
+            _COOLING_SCHEDULE.replace("<<menu>>", t.menu("cooling_schedule")),
+            t,
         ),
+        _why_pauses(t),
         _note(
             t(
                 "**Was bringt eine Pause?** In der Pause nimmt der Fußboden wieder "
@@ -222,9 +247,11 @@ def _cooling_overview(
     if sensor("cooling_flow_today"):
         notes += (
             " [[Der Mindestdurchfluss kommt aus deinen Einstellungen. Voreingestellt "
-            "ist der Wert der F2040-8 aus dem NIBE-Handbuch.||"
+            "ist der Wert der F2040-8 aus dem NIBE-Handbuch. Hast du ein anderes "
+            "Außengerät, trag seinen Wert ein.||"
             "The minimum water flow comes from your settings. The default is the "
-            "value of the F2040-8 from the NIBE manual.]]"
+            "value of the F2040-8 from the NIBE manual. If you have another outdoor "
+            "unit, enter its value.]]"
         )
     table = {
         "type": "markdown",

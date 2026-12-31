@@ -231,7 +231,9 @@ def test_minimum_flow() -> None:
     assert row.hint == (
         "Es fließt zu wenig Wasser. Prüfe Schmutzfilter und Ventile. Lass die "
         "Heizungspumpe auf Automatik. Bleibt es dabei, frag deinen Heizungsbauer "
-        "nach den Pumpeneinstellungen (VVM 320: Menü 5.1.14 und 5.11.1.2)."
+        "nach den Pumpeneinstellungen (Art des Heizsystems: Menü 5.1.14, S-Serie: "
+        "Menü 7.1.6.2. Pumpendrehzahl bei VVM 320: Menü 5.11.1.2, VVM S320/S1155: "
+        "Menü 7.1.2.2)."
     )
 
 
@@ -419,7 +421,7 @@ def test_heating_curve_menu() -> None:
     """The menu number is named for both NIBE series."""
     for room in (20.0, 22.0):
         (row,) = checks(Values(room_7d=room))
-        assert "Heizkurve (VVM 320: Menü 1.9.1.1, S-Serie: Menü 1.30.1)" in row.hint
+        assert "Heizkurve (Menü 1.9.1.1, S-Serie: Menü 1.30.1)" in row.hint
 
 
 @pytest.mark.parametrize("reference", [22.0, 22.5, 23.0, 24.0])

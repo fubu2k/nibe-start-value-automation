@@ -83,6 +83,7 @@ from .const import (
     CONF_PRIORITY,
     CONF_PUMP_TYPE,
     CONF_REFERENCE_ROOM,
+    CONF_SERIES,
     CONF_START_VALUE,
     CONF_SUPPLY,
     CONF_SUPPLY_CALC,
@@ -118,6 +119,7 @@ from .const import (
     REFRESH_COOLDOWN,
     REQUIRED_ENTITIES,
     RUNTIME_KEEP,
+    SERIES_AUTO,
     STALE_AFTER,
     STARTS_WINDOW,
     STORAGE_KEY,
@@ -131,6 +133,7 @@ from .const import (
 )
 from .coordinator_data import (
     NibeGmData,
+    detect_series,
     parse_attribute,
     parse_number,
     plausible_reading,
@@ -159,6 +162,7 @@ from .logic import (
     expected_temperature,
     plausible,
 )
+from .menus import Series
 from .monitor import (
     MildDefrosts,
     Monitor,
@@ -984,12 +988,21 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         )
 
     @property
+    def series(self) -> Series | None:
+        """Return which menus the texts name: as selected, else as detected."""
+        choice = self.config_entry.options.get(CONF_SERIES, SERIES_AUTO)
+        if choice in list(Series):
+            return Series(choice)
+        return detect_series(self.hass, self.entities.get(CONF_START_VALUE))
+
+    @property
     def texts(self) -> Texts:
         """Return the texts in the configured language."""
         return select_texts(
             self.config_entry.options,
             self.hass.config.language,
             local=self._platform(CONF_START_VALUE) == MODBUS_DOMAIN,
+            series=self.series,
         )
 
     @property

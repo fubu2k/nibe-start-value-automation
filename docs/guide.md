@@ -87,7 +87,7 @@ The overview shows five key values and every value that is off: runtime, cold st
 | Hot water at the top of the tank (BT7) | at least 38 °C (adjustable) | our own target |
 | Starts for hot water (average of up to 14 days) | for information only, depends on how much hot water you use | |
 | Runtime if hot water goes first | for information only. The start value has no influence on these runs | |
-| Hot water soon after a run (up to 7 days) | ⚠️ from 3 times on. Counts starts for hot water at most 30 minutes after the end of a run. Restarts after a defrost do not count. Does not change the traffic light. A schedule for hot water (VVM 320: menu 2.3) or a more economical comfort mode (menu 2.2) can help | our own values, fixed |
+| Hot water soon after a run (up to 7 days) | ⚠️ from 3 times on. Counts starts for hot water at most 30 minutes after the end of a run. Restarts after a defrost do not count. Does not change the traffic light. A schedule for hot water (menu 2.3, S series: 6.2) or a more economical comfort mode (menu 2.2) can help | our own values, fixed |
 | Legionella protection | at least every 14 days (adjustable). ⚠️ *not detected yet* if no heat-up was found although there are readings of BT6 for more than 14 full days, or more than your interval if it is longer. Then check menu 2.9.1 and the selected sensor. Does not change the traffic light | our own targets |
 | Additional heat | 0 hours | our own target, fixed |
 
@@ -153,7 +153,7 @@ Supply minus return is the difference between the warm water that flows to the h
 
 For any other outdoor unit, enter the value from its own manual.
 
-**If too little water flows**, go through these steps in this order. The menus are those of the VVM 320 (NIBE installer manual IHB 231357), other indoor units have different ones. Steps 2 to 4 are best done together with your heating installer.
+**If too little water flows**, go through these steps in this order. The menus are those of the VVM 320 (NIBE installer manual IHB 231357). On the VVM S320 and the S1155 they are 7.1.6.2 instead of 5.1.14 and 7.1.2.2 instead of 5.11.1.2. On the VVM 310 and VVM 500, menu 5.11.1.2 is another pump, the charge pump. Look in the manual of your heat pump if you are not sure. Steps 2 to 4 are best done together with your heating installer.
 
 1. Clean the dirt filter, open the valves and the heating circuits, and bleed the system.
 2. Check the type of the heating system in menu 5.1.14. The factory setting is *radiator*. With underfloor heating, choose *floor heat.*
@@ -324,7 +324,7 @@ Some NIBE heat pumps can also cool through the underfloor heating. The integrati
 
 **When is cooling evaluated?** You choose it under *Configure → Cooling → Evaluate cooling*:
 
-- *Automatic* (default): as soon as the entity for *Start cooling* (myUplink parameter 47374, menu 4.9.2 on the VVM 320) is turned on in myUplink. The integration follows at once. It also counts if a source for *Start cooling* is saved in the form. The form fills in the entity it found, so saving the form selects it. If you turn a saved entity off in myUplink later, the entities for cooling stay: *Cooling season* is unavailable and *Settings → Repairs* names the entity. If you never saved the form, the entities for cooling disappear instead.
+- *Automatic* (default): as soon as the entity for *Start cooling* (myUplink parameter 47374, menu 4.9.2, S series: 7.1.10.2) is turned on in myUplink. The integration follows at once. It also counts if a source for *Start cooling* is saved in the form. The form fills in the entity it found, so saving the form selects it. If you turn a saved entity off in myUplink later, the entities for cooling stay: *Cooling season* is unavailable and *Settings → Repairs* names the entity. If you never saved the form, the entities for cooling disappear instead.
 - *On*: always. *Off*: never.
 
 Without the evaluation there are no entities and no hints about cooling.
@@ -352,7 +352,7 @@ The 0.5 K, 3 minutes, 24 hours and 72 hours are our own values.
 - **Source not selected:** its sensor does not exist. Without *Start cooling*, there is no sensor *Cooling season*.
 - **Source selected, but turned off or gone:** its sensor is unavailable, and *Settings → Repairs* names the entity to turn on. This also applies to *Automatic*. Its cards and charts are left out until the source is back. The recorded values stay.
 
-**Minimum supply temperature for cooling:** myUplink does not report this value (menu 1.9.3.2 on the VVM 320), so you enter it in the form. The default of 18 °C is the factory setting of the VVM 320. The stops at the limit are measured against it. The integration does not change it on the heat pump.
+**Minimum supply temperature for cooling:** myUplink does not report this value (menu 1.9.3.2, S series: 1.30.5), so you enter it in the form. The default of 18 °C is the factory setting of the VVM 310, VVM 320, VVM 500 and SMO 40. The stops at the limit are measured against it. The integration does not change it on the heat pump.
 
 ### Figures for cooling
 
@@ -389,14 +389,14 @@ Without the evaluation of cooling, everything is counted as before.
 
 **A stop at the limit** is a cooling run that ends with the compressor stopping while the supply was at most 0.3 K above the *Minimum supply temperature for cooling*. After the stop the supply warms up at once, so the coldest reading of the last 5 minutes of the run counts. A run that hands over to hot water is no stop at the limit. Many stops at the limit mean that the floor cannot take up the cold fast enough: the water gets too cold and the heat pump switches off.
 
-**Dew point.** Air always holds some water. On a surface that is colder than the dew point, this water settles. The integration works out the dew point from the humidity and the temperature of one room (Magnus formula). *Supply margin to the dew point* is the supply temperature minus the dew point. The push message *Dew point too close* comes if the margin stays below 2 K for 10 minutes while the heat pump cools. It then helps to raise the minimum supply temperature for cooling (VVM 320: menu 1.9.3.2, S series: menu 1.30.5). Choose a room that is cooled and where the air is rather damp. If one of the two sensors is turned off or gone, there is no dew point and no warning. *Settings → Repairs* then names it.
+**Dew point.** Air always holds some water. On a surface that is colder than the dew point, this water settles. The integration works out the dew point from the humidity and the temperature of one room (Magnus formula). *Supply margin to the dew point* is the supply temperature minus the dew point. The push message *Dew point too close* comes if the margin stays below 2 K for 10 minutes while the heat pump cools. It then helps to raise the minimum supply temperature for cooling (menu 1.9.3.2, S series: menu 1.30.5). Choose a room that is cooled and where the air is rather damp. If one of the two sensors is turned off or gone, there is no dew point and no warning. *Settings → Repairs* then names it.
 
 | Value | Guide value | Source |
 |---|---|---|
 | Runtime per cooling start | at least 60 minutes (adjustable) | our own target |
 | Cooling starts per day | at most 10 (adjustable) | our own target |
 | Water flow while cooling | at least 9.0 l/min (adjustable) | NIBE installer manual F2040 (IHB EN 1848-8, page 65), value of the F2040-8: 0.15 l/s. For the other sizes it says 0.11 (F2040-6), 0.20 (F2040-12) and 0.32 l/s (F2040-16). Times 60 gives l/min |
-| Minimum supply temperature for cooling | 18 °C (adjustable) | factory setting of the VVM 320 |
+| Minimum supply temperature for cooling | 18 °C (adjustable) | factory setting of the VVM 310, VVM 320, VVM 500 and SMO 40 |
 | Stop at the limit | at most 0.3 K above the minimum supply, coldest reading of the last 5 minutes | our own values, fixed |
 | Spread while cooling | only counted once a run has lasted 5 minutes, because supply and return have to settle first | our own value, fixed |
 | Margin to the dew point | at least 2 K | our own value, fixed. Trade sources name 1 to 2 K |
@@ -431,13 +431,13 @@ In the cooling view, the block *Cooling* on the overview shows a hint if somethi
 
 **The menus:**
 
-| Setting | VVM 320 | S series |
+| Setting | VVM, SMO | S series |
 |---|---|---|
 | Cooling curve | 1.9.1.2 | 1.30.2 |
 | Own cooling curve (only with curve 0) | 1.9.7.2 | 1.30.7 |
 | Minimum supply temperature for cooling | 1.9.3.2 | 1.30.5 |
 | Start active cooling | 1.9.5 | 7.1.10.3 |
-| Speed of the heating pump while cooling | 5.11.1.2 | 7.1.2.2 |
+| Speed of the heating pump while cooling | 5.11.1.2 (only VVM 320) | 7.1.2.2 (VVM S320 and S1155) |
 | Start cooling | 4.9.2 | 7.1.10.2 |
 | Operating mode | 4.2 | 4.1 |
 | Cooling schedule | 1.3.2 | 6.2 |
@@ -457,7 +457,7 @@ The sensor *Recommended cooling schedule* and the card on the page *History* sug
 
 **Where to enter them:**
 
-- **VVM 320: menu 1.3.2.** It takes up to two periods per day. The user manual (UHB EN 2028-7) is not clear about what a period means. On page 31, it is a time in which cooling is allowed. On page 32, it is a time in which cooling is blocked. On our reference system, a VVM 320 E, a period **blocks** cooling. So enter the **pauses**. Other software versions could differ, so look at the chart *Compressor frequency* the next day. If the heat pump cooled during the pauses instead, enter the times for cooling. The card names both.
+- **VVM and SMO: menu 1.3.2.** It takes up to two periods per day. A period **blocks** cooling: this is what the user manuals of the VVM 310 (UHB DE 2235-1), VVM 500 (UHB DE 2321-2) and SMO 40 (UHB EN 1918-6) say. The one of the VVM 320 (UHB EN 2028-7) is not clear about what a period means. On page 31, it is a time in which cooling is allowed. On page 32, it is a time in which cooling is blocked. On our reference system, a VVM 320 E, a period **blocks** cooling. So enter the **pauses**. Other software versions could differ, so look at the chart *Compressor frequency* the next day. If the heat pump cooled during the pauses instead, enter the times for cooling. The card names both.
 - **S series: menu 6.2** (installer manual VVM S320, IHB DE 2327-1, page 51). There you create a mode and give it its times. The manual names cooling and blocking as settings of a mode, but does not explain them for cooling.
 
 **First suggestion:** cool from 8:00 to 12:00 and from 18:00 to 22:00, pause in between and at night. This is our own suggestion, not one from NIBE. It comes from one house with underfloor heating, in which more than 5 hours of cooling in one go made the floor too cold and the runs too short.
@@ -480,7 +480,7 @@ The two periods with the most points win. Each one lasts at least 2 hours and at
 
 - It only changes after at least 7 days with cooling since the last change, and only if other times are better by at least 2 points. A sentence says why.
 - An hour that was given up because of many stops at the limit stays rated like that until the end of the year, unless new runs show something else. Without this, it would come back as soon as you pause there.
-- If more than half of the rated hours in the suggestion are bad (short runs or stops at the limit), the integration looks at when it goes wrong. If a period only goes wrong after 2 hours or more, it is made shorter. If it goes wrong right at the beginning, other times hardly help. The suggestion then stays, and the card says to check the cooling curve first (VVM 320: menu 1.9.1.2, S series: menu 1.30.2).
+- If more than half of the rated hours in the suggestion are bad (short runs or stops at the limit), the integration looks at when it goes wrong. If a period only goes wrong after 2 hours or more, it is made shorter. If it goes wrong right at the beginning, other times hardly help. The suggestion then stays, and the card says to check the cooling curve first (menu 1.9.1.2, S series: menu 1.30.2).
 - It survives a restart. If you change a setting so that the suggestion no longer fits, it starts with the first suggestion again and needs 7 new days.
 
 **What counts:**
@@ -599,7 +599,7 @@ If you already have your own automation for cold hot water, turn one of the two 
 
 ### Margin to the additional heat
 
-The additional heat starts when the degree minutes fall a certain amount below the start value of the compressor. The NIBE default is 700 DM (menu 4.9.3). The integration shows this point, the margin right now and the smallest margin of the day. If the smallest margin is below 300 DM, the heat pump could hardly keep up with the heating. This can happen on very cold days. If it happens more often, check the dirt filter and the heating curve or ask your heating installer. Another start value does not help here, because the point where the additional heat starts moves along with it. If you changed the 700 DM on your heat pump, enter your number in the settings as well.
+The additional heat starts when the degree minutes fall a certain amount below the start value of the compressor. The factory setting is 700 DM on the VVM and 400 DM on the SMO 40 and F1255 (menu 4.9.3, S series: menu 7.1.10.3, *Relative DM start additional heat*). The integration shows this point, the margin right now and the smallest margin of the day. If the smallest margin is below 300 DM, the heat pump could hardly keep up with the heating. This can happen on very cold days. If it happens more often, check the dirt filter and the heating curve or ask your heating installer. Another start value does not help here, because the point where the additional heat starts moves along with it. If your heat pump has another number than 700 DM, enter it in the settings as well.
 
 The smallest margin of the day is worked out with the start value that applied at that moment. So it does not shrink when the automation changes the start value during the day.
 
@@ -616,7 +616,7 @@ With the sensors BT6 (charging) and BT7 (top), the integration shows how often a
 
 ### Heating curve
 
-If you added a room temperature, the integration compares the 7-day average with the temperature you want. If it is more than half a degree too warm, it suggests to check lowering the heating curve by 1. If it is too cold, it suggests raising it by 1. You find the heating curve on the heat pump (VVM 320: menu 1.9.1.1, S series: menu 1.30.1). The integration never changes the heating curve itself.
+If you added a room temperature, the integration compares the 7-day average with the temperature you want. If it is more than half a degree too warm, it suggests to check lowering the heating curve by 1. If it is too cold, it suggests raising it by 1. You find the heating curve on the heat pump (menu 1.9.1.1, S series: menu 1.30.1). The integration never changes the heating curve itself.
 
 ### Reference room
 
@@ -674,7 +674,7 @@ Raw pressure and refrigerant values, Smart Price Adaption and noise measurement.
 The heat pump does not need the internet. It keeps heating with the last start value, and everything on the display works. The integration writes nothing in that time, also not with *Check now* or after restarts of Home Assistant.
 
 - After one hour you get the push message *No new readings*, once per outage.
-- After one day, the overview says which start value fits which weather. Then you can set it on the display yourself (VVM 320: menu 4.9.3). When the connection is back, this counts as a change from outside.
+- After one day, the overview says which start value fits which weather. Then you can set it on the display yourself (menu 4.9.3, S series: menu 7.1.10.3). When the connection is back, this counts as a change from outside.
 - When the connection is back, the integration first collects 3 hours of outdoor temperatures. By itself it only writes after the new value has fitted for 6 hours. All other checks apply too.
 - Starts from the time of the outage count for the day on which the connection came back, without a kind. The averages per day leave the time out.
 
@@ -716,6 +716,21 @@ This project used to be a blueprint. The integration replaces it, and the bluepr
 Go to *Configure → Dashboard, language and guide values* and choose *Same as Home Assistant*, *Deutsch* or *English*. This sets the language of the dashboard texts, the ratings and the push messages for everyone at home.
 
 Names of entities and the settings forms always follow the language in your own Home Assistant profile. If your Home Assistant uses another language, you get English.
+
+## Menus of your heat pump
+
+NIBE uses two different menus. Texts, hints and push messages name the numbers of yours. The table *Menus of your heat pump* on the page *Settings* shows the most important settings and what can be selected. The rows for cooling only show while cooling is evaluated.
+
+| Menus | Heat pumps | Start value |
+|---|---|---|
+| VVM, SMO and F series | VVM 225 to 500, SMO 20/40, F series | menu 4.9.3 |
+| S series | VVM S320 and other VVM S, SMO S30/S40, S1155, S1255 and others | menu 7.1.10.3 |
+
+**How the series is recognized:** with myUplink by the name of the model, with a local connection by the register of the start value. If neither says it, both numbers are shown. You can choose the series under *Configure → Dashboard, language and guide values*. This only changes the texts, nothing on the heat pump.
+
+**Sources:** NIBE manuals of the VVM 225, VVM 310, VVM 320, VVM 500, SMO 40, F1255, VVM S320, SMO S40 and S1155. The document numbers are in `menus.py`. For other models of a series, the numbers were not checked one by one. Ranges and factory settings can differ with the model and the software version.
+
+**Numbers that do not fit every model** name the model: menu 5.11.1.2 sets the speed of the heating pump on the VVM 320, but of the charge pump on the VVM 310 and VVM 500. The SMO S40 has no menu 7.1.2.2.
 
 ## Your own version of the dashboard
 

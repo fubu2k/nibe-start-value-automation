@@ -21,7 +21,7 @@ This is a hobby project. You get an answer as soon as possible, but without a gu
 version before you publish details.
 
 **Is the heat pump behaving strangely right now?** Turn off the switch *Automation* first and set the start value (menu
-4.9.3) on the display. The heat pump keeps heating without the integration.
+4.9.3, S series: 7.1.10.3) on the display. The heat pump keeps heating without the integration.
 
 ## Supported versions
 
