@@ -26,6 +26,7 @@ from custom_components.nibe_gm.dashboard_config import async_build_dashboard
 from custom_components.nibe_gm.diagnostics import async_get_config_entry_diagnostics
 
 from .conftest import ENTITIES, HeatPump
+from .test_control import entity_id
 from .test_languages import add_extras
 
 
@@ -46,8 +47,8 @@ def entities_in(node: Any) -> Iterator[str]:
 
 
 # The options of the selection "time span" and what the tests call them
-DAY, MONTH, YEAR = "day", "month", "year"
-SPAN_NAMES = (DAY, MONTH, YEAR)
+DAY, WEEK, MONTH, YEAR = "day", "week", "month", "year"
+SPAN_NAMES = (DAY, WEEK, MONTH, YEAR)
 
 SELECT = "select."
 NO_CHART = "keine Grafik"
@@ -217,7 +218,7 @@ def charts_by_question(
 async def test_history_by_question(
     hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
 ) -> None:
-    """Four questions, each with the same three time spans."""
+    """Four questions, each with the same four time spans."""
     add_extras(hass, entry, "de")
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
@@ -232,7 +233,7 @@ async def test_history_by_question(
     ]
     warm, calm, electricity, flow = charts.values()
     for spans in charts.values():
-        assert list(spans) == [DAY, MONTH, YEAR]
+        assert list(spans) == [DAY, WEEK, MONTH, YEAR]
     # One short text below the charts of each question
     for section in questions(config["views"][2]["sections"]):
         kinds = [card["type"] for card in section["cards"]]
@@ -257,17 +258,20 @@ async def test_history_by_question(
         assert card["stat_types"] == ["change"]
         assert card["days_to_show"] == 1
 
-    for span, days, period in ((MONTH, 30, "day"), (YEAR, 365, "month")):
+    for span, days, period, step in (
+        (MONTH, 30, "day", "(pro Tag)"),
+        (YEAR, 365, "month", "(pro Monat)"),
+    ):
         added = (
             warm[span]["Raumtemperatur (Ø)"],
             flow[span]["Spreizung (Ø)"],
             flow[span]["Durchfluss beim Heizen (Ø)"],
-            electricity[span]["Strom"],
+            electricity[span][f"Strom {step}"],
         )
         for card in added:
             assert (card["days_to_show"], card["period"]) == (days, period)
         assert names(added[0]) == ["Raum", "Referenzraum"]
-        assert names(added[3]) == ["Gesamt", "Davon Warmwasser"]
+        assert names(added[3])[:2] == ["Gesamt", "Davon Warmwasser"]
         # The sensors keep the statistics that the charts ask for.
         for card in added:
             for row in card["entities"]:
@@ -281,6 +285,29 @@ async def test_history_by_question(
         # myUplink reports the pump speed without a state class.
         assert "Heizungspumpe (Ø)" not in flow[span]
     assert "Heizungspumpe" in flow[DAY]
+
+
+async def test_additional_heat_and_hot_water_over_time(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """Both can cost a lot of electricity, so every time span shows them."""
+    add_extras(hass, entry, "de")
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    config = async_build_dashboard(hass, entry)
+    questions_by_name = charts_by_question(config)
+    electricity = questions_by_name["Wie viel Strom braucht sie?"]
+    heater = entity_id(hass, entry, "sensor", "add_heat_energy_today")
+    for charts in electricity.values():
+        rows = next(iter(charts.values()))["entities"]
+        assert [row["name"] for row in rows][-1] == "Heizstab"
+        assert rows[-1]["entity"] == heater
+    # The sentence about it is there in both versions of the text.
+    assert "Er sollte fast immer bei 0 liegen." in str(config["views"][2])
+    warm = questions_by_name["Ist es warm genug?"]
+    for span in (MONTH, YEAR):
+        chart = warm[span]["Warmwasser oben (tiefster und höchster Wert)"]
+        assert chart["stat_types"] == ["min", "max"]
 
 
 async def test_long_term_charts_need_a_state_class(
@@ -319,7 +346,7 @@ async def test_long_term_charts_need_a_state_class(
     [
         ("energy", ("Arbeitszahl",)),
         ("frequency", ("Spreizung", "Durchfluss beim Heizen", "Laufzeit")),
-        ("number_of_starts", ("Laufzeit", "Starts nach Art")),
+        ("number_of_starts", ("Laufzeit pro", "Starts nach Art")),
     ],
 )
 async def test_no_empty_charts_without_a_second_source(
@@ -358,7 +385,7 @@ async def test_no_cards_for_a_removed_source(
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     calm = charts_by_question(async_build_dashboard(hass, entry))["Läuft sie ruhig?"]
-    assert "Starts nach Art" in calm[MONTH]
+    assert "Starts nach Art (pro Tag)" in calm[MONTH]
     assert "Beim Heizen Ø" in str(async_build_dashboard(hass, entry)["views"][1])
 
     assert await hass.config_entries.async_unload(entry.entry_id)
@@ -372,8 +399,8 @@ async def test_no_cards_for_a_removed_source(
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     calm = charts_by_question(async_build_dashboard(hass, entry))["Läuft sie ruhig?"]
-    assert "Starts nach Art" not in calm[MONTH]
-    assert "Abtauungen" in calm[MONTH]
+    assert "Starts nach Art (pro Tag)" not in calm[MONTH]
+    assert "Abtauungen (pro Tag)" in calm[MONTH]
     # Runs are only sorted with the start counter, so these tiles are left out.
     details = str(async_build_dashboard(hass, entry)["views"][1])
     assert "Beim Heizen Ø" not in details

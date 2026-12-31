@@ -70,7 +70,7 @@ The start value only decides when a run for heating begins. That is why the over
 - **Automation** turns everything on or off.
 - **Pause** stops the automation for 1 to 30 days, for example while a technician is there. Then it carries on by itself.
 - **Check now** sets a better fitting start value right away, if all safety checks allow it.
-- **EEPROM writes** counts how often a value was written to the heat pump, also by you in the app or by another system. The tile next to it, **EEPROM in 24 h**, shows the last 24 hours. If there were two already, the automation writes nothing.
+- **EEPROM writes** counts how often a value was written to the heat pump, also by you, for example in the app, or by another system. The tile next to it, **EEPROM in 24 h**, shows the last 24 hours. If there were two already, the automation writes nothing.
 
 ### 4. When does it change something?
 
@@ -96,11 +96,11 @@ A new setup uses the room sensor of your heat pump (BT50) by itself if it is tur
 
 ![Charts that show how calmly the heat pump runs](docs/history.png)
 
-The page answers four questions. With the buttons at the top you choose the time span: the last 24 hours, 30 days or 12 months. *Key charts* shows the most important chart for each question, *All charts* shows the others too.
+The page answers four questions. With the buttons at the top you choose the time span: the last 24 hours, 7 days, 30 days or 12 months. *Key charts* shows the most important chart for each question, *All charts* shows the others too.
 
 - **Is it warm enough?** Rooms, outdoor temperature and hot water.
-- **Does it run calmly?** The compressor together with the outdoor temperature, so you see whether it only works harder when it gets colder. A few wide blocks are good, many narrow ones are not. *All charts* adds the starts, the runtime and the defrosts.
-- **How much electricity does it need?** Total, the part for hot water and the performance factor.
+- **Does it run calmly?** The compressor together with the outdoor temperature, so you see whether it only works harder when it gets colder. For 24 hours and 7 days, a few wide blocks are good, many narrow ones are not. For 30 days and 12 months, you see how many hours it ran. *All charts* adds the starts, the runtime and the defrosts.
+- **How much electricity does it need?** Total, the part for hot water, the additional heat (an electric heater that should almost never run) and the performance factor.
 - **Does the heat flow well?** Supply and return, their difference, the water flow and the heating pump.
 
 A few simple sentences below each question say what is normal.

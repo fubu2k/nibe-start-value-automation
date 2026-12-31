@@ -135,7 +135,7 @@ async def test_key_charts_and_all_charts(
             everything = as_selected(section["cards"], span, "all")
             titles = [card["title"] for card in few if card["type"] in CHARTS]
             assert len(titles) == (
-                2 if "Verdichter (Ø)" in titles and span != "day" else 1
+                2 if titles[0].startswith("Laufzeit des Verdichters") else 1
             )
             key_charts.setdefault(span, []).extend(titles)
             # "All charts" only adds charts, it takes none away.
@@ -151,12 +151,20 @@ async def test_key_charts_and_all_charts(
         "Strom (pro Stunde)",
         "Vorlauf und Rücklauf",
     ]
-    assert key_charts["month"] == key_charts["year"]
+    assert key_charts["week"] == [
+        "Temperaturen",
+        "Verdichter und Außentemperatur",
+        "Strom (pro Tag)",
+        "Vorlauf und Rücklauf",
+    ]
+    assert key_charts["month"] == [
+        title.replace("pro Monat", "pro Tag") for title in key_charts["year"]
+    ]
     assert key_charts["year"] == [
         "Temperaturen (Ø)",
-        "Verdichter (Ø)",
+        "Laufzeit des Verdichters (pro Monat)",
         "Außentemperatur zum Vergleich (Ø)",
-        "Strom",
+        "Strom (pro Monat)",
         "Vorlauf und Rücklauf (Ø)",
     ]
     # No key of the builders reaches the frontend, which would refuse the card.
@@ -206,7 +214,7 @@ def test_one_time_span_at_a_time() -> None:
     }
     built = _one_span(section, "select.span", "select.detail", EMPTY)
     assert built is not None
-    question, missing, *cards, last = built["cards"]
+    question, no_week, no_year, *cards, last = built["cards"]
     assert question["heading"] == "Frage"
     assert last == note
     assert [card["title"] for card in cards] == ["A", "B", "C", "D"]
@@ -217,9 +225,10 @@ def test_one_time_span_at_a_time() -> None:
         # Without a marked chart, the first one is the key chart.
         {"span": "month"},
     ]
-    # The year has no chart here, and the page says so instead of staying empty.
-    assert missing["content"] == EMPTY
-    assert selections(missing) == {"span": "year"}
+    # Two time spans have no chart here, and the page says so instead of staying empty.
+    assert no_week["content"] == no_year["content"] == EMPTY
+    assert selections(no_week) == {"span": "week"}
+    assert selections(no_year) == {"span": "year"}
 
     # Without the selections, everything stays below each other, as before.
     plain = _one_span(section, None, None, EMPTY)
@@ -288,6 +297,7 @@ async def test_history_without_the_selections(
     ]
     assert spans == [
         "Letzte 24 Stunden",
+        "Letzte 7 Tage",
         "Letzte 30 Tage (pro Tag)",
         "Letzte 12 Monate (pro Monat)",
     ]
@@ -302,7 +312,8 @@ async def test_status_card(
     first = async_build_dashboard(hass, entry)["views"][0]["sections"][0]
     # Over the whole page and without a panel
     assert (first["column_span"], first["background"]) == (3, False)
-    (card,) = first["cards"]
+    # The second one is the help for an alarm.
+    card, _alarm = first["cards"]
     assert card["type"] == HERO_CARD
     assert card["entity"] == entity_id(hass, entry, "sensor", "summary")
     assert card["frequency"] == ENTITIES["frequency"]
@@ -335,7 +346,9 @@ async def test_status_card_with_the_required_sources(
         entry, data={key: ENTITIES[key] for key in REQUIRED_ENTITIES}
     )
     await setup(hass, entry)
-    (card,) = async_build_dashboard(hass, entry)["views"][0]["sections"][0]["cards"]
+    card, _alarm = async_build_dashboard(hass, entry)["views"][0]["sections"][0][
+        "cards"
+    ]
     assert card["frequency"] is None
     assert [chip["name"] for chip in card["chips"]] == ["Draußen", "Vorlauf"]
     assert _hero(None, GERMAN, frequency=None, defrost=None, chips=()) is None

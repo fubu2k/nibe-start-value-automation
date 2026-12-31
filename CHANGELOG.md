@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.33.0
+
+**In short:** if the heat pump reports an alarm, you now see in simple words what you can check yourself. The page *History* has a new view for 7 days and no longer shows an average of the compressor.
+
+**Alarm of the heat pump**
+- **New: help for an alarm,** at the top of the overview and in the push message. It says what the alarm means, what you can check step by step, and when to call the service. For the alarm numbers of a NIBE outdoor unit of the F series, the help fits the number, for example *High pressure* or *Fan fault*. For all others there is a general list: the text on the display, filters, the grille of the outdoor unit, heating circuits, water pressure, fuses.
+- The push message for an alarm is not new. You turn it on under *Configure → Monitoring and push messages*. The integration only shows the help. It does not reset an alarm and writes nothing while one is active.
+
+**History**
+- **New: 7 days.** It shows the real course like *24 hours*, and electricity, starts, defrosts and runtime per day.
+- **Changed: no average of the compressor any more.** For 30 days and 12 months, you now see how many hours it ran, and under *All charts* its highest frequency. The average counted the breaks as 0 and said little. The runtime is only known since the setup of the integration.
+- **New: the additional heat in the chart for electricity.** It should be at 0 almost all the time. This needs the sources for the additional heat and for the electricity.
+- **New: hot water for 30 days and 12 months,** with the lowest and the highest value.
+- Titles now say whether a bar is the total of one hour, one day or one month.
+
+**Texts**
+- Texts now fit every NIBE heat pump and no longer only the F2040. Minimum water flows are different for each model, so look yours up in the manual. The default values did not change.
+- "From outside" in the change log can be the app, the website, the display or another system.
+
+The rules for writing did not change.
+
 ## 1.32.0
 
 **In short:** a review of the whole code and a look at the dashboard on a real system found some mistakes. They are fixed here. The most important ones are about counting changes that somebody else makes to the start value.

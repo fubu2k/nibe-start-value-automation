@@ -416,10 +416,11 @@ def test_no_curve_advice_without_room() -> None:
 
 
 def test_heating_curve_menu() -> None:
-    """The menu number is named for both NIBE series."""
+    """The hint fits every heat pump, so it names no menu number."""
     for room in (20.0, 22.0):
         (row,) = checks(Values(room_7d=room))
-        assert "Heizkurve (VVM 320: Menü 1.9.1.1, S-Serie: Menü 1.30.1)" in row.hint
+        assert "Heizkurve um 1" in row.hint
+        assert "Menü" not in row.hint
 
 
 @pytest.mark.parametrize("reference", [22.0, 22.5, 23.0, 24.0])
@@ -459,7 +460,7 @@ async def test_overview(
 
     # The traffic light is the own card at the top. It gets its texts from here
     # and reads the level, the sentences and the rows from the sensor.
-    (light,) = views[0]["sections"][0]["cards"]
+    light, _alarm = views[0]["sections"][0]["cards"]
     assert light["type"] == "custom:nibe-gm-hero"
     assert light["labels"]["good"] == "Alles gut"
     assert light["labels"]["aside_good"] == "Nebenbei:"
@@ -472,7 +473,9 @@ async def test_overview(
     assert odd["guide"] == "Wunsch 21,0 °C"
     assert odd["hint"].startswith("Ein Grad")
 
-    table, explained = rendered(0)
+    # The first one is the help for an alarm, which is empty without one.
+    alarm, table, explained = rendered(0)
+    assert alarm == ""
     assert "| Raumtemperatur | 22,4&nbsp;°C | Wunsch 21,0 °C | ⚠️ |" in table
     assert "Sparschwein" in explained
     # The sources of the guide values are at the end of the details.

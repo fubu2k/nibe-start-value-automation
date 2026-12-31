@@ -278,7 +278,7 @@ def test_a_local_connection_never_mentions_myuplink(language: str) -> None:
         assert "uplink" not in text.lower()
         assert "<<" not in text + cloud(*pair)
         mentioned += "myUplink" in cloud(*pair)
-    assert mentioned == 4
+    assert mentioned == 3
     args = (12, (-300, -220, -150), (5.0, 2.5))
     assert "uplink" not in ratings.long_outage(*args, local).lower()
     text = ratings.long_outage(*args, cloud)

@@ -54,6 +54,7 @@ from homeassistant.util.unit_conversion import (
     TemperatureConverter,
 )
 
+from .alarm_help import AlarmHelp, alarm_help
 from .compare import (
     Comparison,
 )
@@ -93,6 +94,7 @@ from .const import (
     DOWNTIMES_MAX,
     ENERGY_LIMITS,
     EXTRA_ENTITIES,
+    EXTRA_PARAMETER_IDS,
     FAHRENHEIT_KEYS,
     FORECAST_MAX_AGE,
     FORECAST_REFRESH,
@@ -966,6 +968,26 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         if code is None or code <= 0 or round(code) == ALARM_CODE_DEFROST:
             return None
         return round(code)
+
+    def _alarm_help(self) -> AlarmHelp | None:
+        """Return what the user can do about an alarm, None without an alarm.
+
+        Only the parameter 45001 carries the numbers of the F series. The S series
+        and an own sensor can mean something else with the same number.
+        """
+        if not self.has_alarm():
+            return None
+        code = self._alarm_code()
+        entity_id = self.entities.get(CONF_ALARM_COUNT)
+        entry = er.async_get(self.hass).async_get(entity_id) if entity_id else None
+        return alarm_help(
+            code,
+            f_series=entry is not None
+            and entry.platform in (MYUPLINK_DOMAIN, MODBUS_DOMAIN)
+            and entry.unique_id.endswith(f"-{EXTRA_PARAMETER_IDS[CONF_ALARM_COUNT]}"),
+            outdoor_unit=self.pump_type == "air_water",
+            t=self.texts,
+        )
 
     def _protection_known(self) -> bool:
         """Return whether every selected sensor for a protection says something.

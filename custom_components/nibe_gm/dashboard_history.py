@@ -130,7 +130,8 @@ def _averages(
     """Build the average of each step of one of our own sensors.
 
     Our sensors only know the time since the setup. A line needs two points, so in
-    the first month the chart would look empty. Bars show it from the beginning.
+    the first month the chart would look empty. Bars show it from the beginning. The
+    few steps of 7 days are bars too.
     """
     return _statistics_many(
         title,
@@ -138,7 +139,7 @@ def _averages(
         days=days,
         period=period,
         stat_types=["mean"],
-        chart_type="bar" if period == "month" else "line",
+        chart_type="bar" if period == "month" or days == WEEK_DAYS else "line",
     )
 
 
@@ -361,7 +362,11 @@ def _calm_question(own: _HistorySources, t: Texts) -> Card | None:
         "Defrosts in damp, cold weather are normal.",
     )
     runtime_title = t("Laufzeit des Verdichters", "Runtime of the compressor")
-    runtime = (own.sensor("runtime_today"), t("Laufzeit", "Runtime"), "green")
+    runtime = (
+        own.sensor_if("runtime_today", CONF_FREQUENCY),
+        t("Laufzeit", "Runtime"),
+        "green",
+    )
     return _question(
         t,
         _heading(
@@ -461,7 +466,7 @@ def _calm_question(own: _HistorySources, t: Texts) -> Card | None:
                                 ),
                             )
                         )
-                        if own.sensor("runtime_today")
+                        if runtime[0]
                         else None,
                         _statistics_many(
                             t(
@@ -529,7 +534,7 @@ def _electricity_question(own: _HistorySources, t: Texts) -> Card | None:
         ),
         # The meter of the user may or may not include it, so no "of this"
         (
-            own.sensor("add_heat_energy_today"),
+            own.sensor_if("add_heat_energy_today", CONF_ENERGY),
             t("Heizstab", "Additional heat"),
             "purple",
         ),
@@ -550,6 +555,12 @@ def _electricity_question(own: _HistorySources, t: Texts) -> Card | None:
             "An kalten Tagen braucht die Wärmepumpe mehr Strom, das ist normal.",
             "On cold days the heat pump needs more electricity, which is normal.",
         )
+    )
+    factor_title = t("Arbeitszahl (Ø, Schätzung)", "Performance factor (Ø, estimate)")
+    factor = (
+        own.sensor_if("cop_today", CONF_ENERGY),
+        t("Arbeitszahl", "Performance factor"),
+        "green",
     )
     return _question(
         t,
@@ -589,19 +600,7 @@ def _electricity_question(own: _HistorySources, t: Texts) -> Card | None:
                     heading,
                     [
                         _main(_bars(t("Strom", "Electricity"), days, period, *power)),
-                        _averages(
-                            t(
-                                "Arbeitszahl (Ø, Schätzung)",
-                                "Performance factor (Ø, estimate)",
-                            ),
-                            days,
-                            period,
-                            (
-                                own.sensor_if("cop_today", CONF_ENERGY),
-                                t("Arbeitszahl", "Performance factor"),
-                                "green",
-                            ),
-                        ),
+                        _averages(factor_title, days, period, factor),
                     ],
                 )
                 for heading, days, period in _long_spans(t)
@@ -616,10 +615,11 @@ def _electricity_question(own: _HistorySources, t: Texts) -> Card | None:
                     " The additional heat is an electric heater. It should be at 0 "
                     "almost all the time.",
                 )
-                if own.sensor("add_heat_energy_today")
+                if own.sensor_if("add_heat_energy_today", CONF_ENERGY)
                 else ""
             )
         ),
+        week=[_averages(factor_title, WEEK_DAYS, "day", factor)],
     )
 
 

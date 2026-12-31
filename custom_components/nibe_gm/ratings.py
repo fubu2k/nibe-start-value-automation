@@ -1211,12 +1211,12 @@ def checks(values: Values, t: Texts = GERMAN) -> list[Check]:
                 t("kein Alarm", "no alarm"),
                 Level.PROBLEM,
                 t(
-                    "Die Wärmepumpe meldet einen Alarm. Schau <<in die myUplink-App "
-                    "oder aufs|auf ihr>> Display. Die Automatik schreibt solange "
+                    "Die Wärmepumpe meldet einen Alarm. Was du selbst prüfen kannst, "
+                    "steht oben auf der Übersicht. Die Automatik schreibt solange "
                     "nichts.",
-                    "The heat pump reports an alarm. Look at <<the myUplink app "
-                    "or the|its>> display. Until it is solved, the automation "
-                    "writes nothing.",
+                    "The heat pump reports an alarm. What you can check yourself is "
+                    "at the top of the overview. Until it is solved, the "
+                    "automation writes nothing.",
                 ),
             )
         )
@@ -1320,12 +1320,12 @@ _STATUS_TEXTS: dict[CheckResult, tuple[Level, tuple[str, str]]] = {
             (
                 (
                     "Die Wärmepumpe meldet einen Alarm. Die Automatik ändert solange "
-                    "nichts. Details stehen <<in der myUplink-App und |>>am Display."
+                    "nichts. Unten steht, was du selbst prüfen kannst."
                 ),
                 (
                     "The heat pump reports an alarm. Until it is solved, the "
-                    "automation changes nothing. You find details <<in the "
-                    "myUplink app and |>>on the display."
+                    "automation changes nothing. Below you find what you can "
+                    "check yourself."
                 ),
             )
         ),

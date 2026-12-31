@@ -13,6 +13,12 @@
       "grid_options": {
        "columns": "full"
       }
+     },
+     {
+      "type": "markdown",
+      "grid_options": {
+       "columns": "full"
+      }
      }
     ]
    },
@@ -1117,6 +1123,51 @@
       }
      },
      {
+      "type": "history-graph",
+      "title": "Temperaturen",
+      "entities": [
+       {
+        "entity": "sensor.room",
+        "name": "Raum",
+        "color": "deep-orange"
+       },
+       {
+        "entity": "sensor.bath",
+        "name": "Referenzraum",
+        "color": "deep-purple"
+       },
+       {
+        "entity": "sensor.wp_outdoor",
+        "name": "Außen",
+        "color": "teal"
+       }
+      ],
+      "grid_options": {
+       "columns": "full",
+       "rows": 6
+      }
+     },
+     {
+      "type": "history-graph",
+      "title": "Warmwasser",
+      "entities": [
+       {
+        "entity": "sensor.bt7",
+        "name": "Oben (BT7)",
+        "color": "red"
+       },
+       {
+        "entity": "sensor.bt6",
+        "name": "Laden (BT6)",
+        "color": "orange"
+       }
+      ],
+      "grid_options": {
+       "columns": "full",
+       "rows": 6
+      }
+     },
+     {
       "type": "statistics-graph",
       "title": "Temperaturen (Ø)",
       "entities": [
@@ -1134,6 +1185,21 @@
         "entity": "sensor.wp_outdoor",
         "name": "Außen",
         "color": "teal"
+       }
+      ],
+      "grid_options": {
+       "columns": "full",
+       "rows": 6
+      }
+     },
+     {
+      "type": "statistics-graph",
+      "title": "Warmwasser oben (tiefster und höchster Wert)",
+      "entities": [
+       {
+        "entity": "sensor.bt7",
+        "name": "Oben (BT7)",
+        "color": "red"
        }
       ],
       "grid_options": {
@@ -1194,6 +1260,21 @@
         "entity": "sensor.wp_outdoor",
         "name": "Außen",
         "color": "teal"
+       }
+      ],
+      "grid_options": {
+       "columns": "full",
+       "rows": 6
+      }
+     },
+     {
+      "type": "statistics-graph",
+      "title": "Warmwasser oben (tiefster und höchster Wert)",
+      "entities": [
+       {
+        "entity": "sensor.bt7",
+        "name": "Oben (BT7)",
+        "color": "red"
        }
       ],
       "grid_options": {
@@ -1354,24 +1435,14 @@
       }
      },
      {
-      "type": "statistics-graph",
-      "title": "Verdichter (Ø)",
+      "type": "history-graph",
+      "title": "Verdichter und Außentemperatur",
       "entities": [
        {
         "entity": "sensor.wp_frequency",
-        "name": "Verdichter",
+        "name": "Ist",
         "color": "green"
-       }
-      ],
-      "grid_options": {
-       "columns": "full",
-       "rows": 6
-      }
-     },
-     {
-      "type": "statistics-graph",
-      "title": "Außentemperatur zum Vergleich (Ø)",
-      "entities": [
+       },
        {
         "entity": "sensor.wp_outdoor",
         "name": "Außen",
@@ -1380,17 +1451,22 @@
       ],
       "grid_options": {
        "columns": "full",
-       "rows": 6
+       "rows": 9
       }
      },
      {
-      "type": "statistics-graph",
-      "title": "Verdichterfrequenz (Ø, Max)",
+      "type": "history-graph",
+      "title": "Gradminuten und Startwert",
       "entities": [
        {
-        "entity": "sensor.wp_frequency",
-        "name": "Frequenz",
-        "color": "green"
+        "entity": "sensor.nibe_startwert_automatik_gradminuten_langzeit",
+        "name": "Gradminuten",
+        "color": "blue"
+       },
+       {
+        "entity": "number.wp_start_compressor",
+        "name": "Startwert",
+        "color": "red"
        }
       ],
       "grid_options": {
@@ -1400,7 +1476,7 @@
      },
      {
       "type": "statistics-graph",
-      "title": "Starts nach Art",
+      "title": "Starts nach Art (pro Tag)",
       "entities": [
        {
         "entity": "sensor.nibe_startwert_automatik_kaltstarts_heute",
@@ -1425,22 +1501,7 @@
      },
      {
       "type": "statistics-graph",
-      "title": "Laufzeit pro Kaltstart",
-      "entities": [
-       {
-        "entity": "sensor.nibe_startwert_automatik_laufzeit_pro_kaltstart",
-        "name": "Laufzeit",
-        "color": "green"
-       }
-      ],
-      "grid_options": {
-       "columns": 12,
-       "rows": 6
-      }
-     },
-     {
-      "type": "statistics-graph",
-      "title": "Abtauungen",
+      "title": "Abtauungen (pro Tag)",
       "entities": [
        {
         "entity": "sensor.nibe_startwert_automatik_abtauungen_heute",
@@ -1455,11 +1516,26 @@
      },
      {
       "type": "statistics-graph",
-      "title": "Verdichter (Ø)",
+      "title": "Laufzeit des Verdichters (pro Tag)",
       "entities": [
        {
-        "entity": "sensor.wp_frequency",
-        "name": "Verdichter",
+        "entity": "sensor.nibe_startwert_automatik_laufzeit_heute",
+        "name": "Laufzeit",
+        "color": "green"
+       }
+      ],
+      "grid_options": {
+       "columns": 12,
+       "rows": 6
+      }
+     },
+     {
+      "type": "statistics-graph",
+      "title": "Laufzeit des Verdichters (pro Tag)",
+      "entities": [
+       {
+        "entity": "sensor.nibe_startwert_automatik_laufzeit_heute",
+        "name": "Laufzeit",
         "color": "green"
        }
       ],
@@ -1485,7 +1561,7 @@
      },
      {
       "type": "statistics-graph",
-      "title": "Verdichterfrequenz (Ø, Max)",
+      "title": "Höchste Verdichterfrequenz",
       "entities": [
        {
         "entity": "sensor.wp_frequency",
@@ -1500,7 +1576,7 @@
      },
      {
       "type": "statistics-graph",
-      "title": "Starts nach Art",
+      "title": "Starts nach Art (pro Tag)",
       "entities": [
        {
         "entity": "sensor.nibe_startwert_automatik_kaltstarts_heute",
@@ -1540,7 +1616,107 @@
      },
      {
       "type": "statistics-graph",
-      "title": "Abtauungen",
+      "title": "Abtauungen (pro Tag)",
+      "entities": [
+       {
+        "entity": "sensor.nibe_startwert_automatik_abtauungen_heute",
+        "name": "Abtauungen",
+        "color": "light-blue"
+       }
+      ],
+      "grid_options": {
+       "columns": 12,
+       "rows": 6
+      }
+     },
+     {
+      "type": "statistics-graph",
+      "title": "Laufzeit des Verdichters (pro Monat)",
+      "entities": [
+       {
+        "entity": "sensor.nibe_startwert_automatik_laufzeit_heute",
+        "name": "Laufzeit",
+        "color": "green"
+       }
+      ],
+      "grid_options": {
+       "columns": "full",
+       "rows": 6
+      }
+     },
+     {
+      "type": "statistics-graph",
+      "title": "Außentemperatur zum Vergleich (Ø)",
+      "entities": [
+       {
+        "entity": "sensor.wp_outdoor",
+        "name": "Außen",
+        "color": "teal"
+       }
+      ],
+      "grid_options": {
+       "columns": "full",
+       "rows": 6
+      }
+     },
+     {
+      "type": "statistics-graph",
+      "title": "Höchste Verdichterfrequenz",
+      "entities": [
+       {
+        "entity": "sensor.wp_frequency",
+        "name": "Frequenz",
+        "color": "green"
+       }
+      ],
+      "grid_options": {
+       "columns": 12,
+       "rows": 6
+      }
+     },
+     {
+      "type": "statistics-graph",
+      "title": "Starts nach Art (pro Monat)",
+      "entities": [
+       {
+        "entity": "sensor.nibe_startwert_automatik_kaltstarts_heute",
+        "name": "Kalt",
+        "color": "blue"
+       },
+       {
+        "entity": "sensor.nibe_startwert_automatik_warmstarts_nach_abtauung_heute",
+        "name": "Nach Abtauung",
+        "color": "orange"
+       },
+       {
+        "entity": "sensor.nibe_startwert_automatik_warmstarts_durch_umschaltung_heute",
+        "name": "Umschaltung",
+        "color": "grey"
+       }
+      ],
+      "grid_options": {
+       "columns": 12,
+       "rows": 6
+      }
+     },
+     {
+      "type": "statistics-graph",
+      "title": "Laufzeit pro Kaltstart",
+      "entities": [
+       {
+        "entity": "sensor.nibe_startwert_automatik_laufzeit_pro_kaltstart",
+        "name": "Laufzeit",
+        "color": "green"
+       }
+      ],
+      "grid_options": {
+       "columns": 12,
+       "rows": 6
+      }
+     },
+     {
+      "type": "statistics-graph",
+      "title": "Abtauungen (pro Monat)",
       "entities": [
        {
         "entity": "sensor.nibe_startwert_automatik_abtauungen_heute",
@@ -1583,6 +1759,11 @@
         "entity": "sensor.nibe_startwert_automatik_warmwasser_strom_heute",
         "name": "Davon Warmwasser",
         "color": "red"
+       },
+       {
+        "entity": "sensor.nibe_startwert_automatik_zusatzheizung_energie_heute",
+        "name": "Heizstab",
+        "color": "purple"
        }
       ],
       "grid_options": {
@@ -1607,7 +1788,7 @@
      },
      {
       "type": "statistics-graph",
-      "title": "Strom",
+      "title": "Strom (pro Tag)",
       "entities": [
        {
         "entity": "sensor.nibe_startwert_automatik_strom_heute",
@@ -1618,6 +1799,11 @@
         "entity": "sensor.nibe_startwert_automatik_warmwasser_strom_heute",
         "name": "Davon Warmwasser",
         "color": "red"
+       },
+       {
+        "entity": "sensor.nibe_startwert_automatik_zusatzheizung_energie_heute",
+        "name": "Heizstab",
+        "color": "purple"
        }
       ],
       "grid_options": {
@@ -1642,7 +1828,7 @@
      },
      {
       "type": "statistics-graph",
-      "title": "Strom",
+      "title": "Strom (pro Tag)",
       "entities": [
        {
         "entity": "sensor.nibe_startwert_automatik_strom_heute",
@@ -1653,6 +1839,51 @@
         "entity": "sensor.nibe_startwert_automatik_warmwasser_strom_heute",
         "name": "Davon Warmwasser",
         "color": "red"
+       },
+       {
+        "entity": "sensor.nibe_startwert_automatik_zusatzheizung_energie_heute",
+        "name": "Heizstab",
+        "color": "purple"
+       }
+      ],
+      "grid_options": {
+       "columns": "full",
+       "rows": 6
+      }
+     },
+     {
+      "type": "statistics-graph",
+      "title": "Arbeitszahl (Ø, Schätzung)",
+      "entities": [
+       {
+        "entity": "sensor.nibe_startwert_automatik_arbeitszahl_heute_schatzung",
+        "name": "Arbeitszahl",
+        "color": "green"
+       }
+      ],
+      "grid_options": {
+       "columns": "full",
+       "rows": 6
+      }
+     },
+     {
+      "type": "statistics-graph",
+      "title": "Strom (pro Monat)",
+      "entities": [
+       {
+        "entity": "sensor.nibe_startwert_automatik_strom_heute",
+        "name": "Gesamt",
+        "color": "amber"
+       },
+       {
+        "entity": "sensor.nibe_startwert_automatik_warmwasser_strom_heute",
+        "name": "Davon Warmwasser",
+        "color": "red"
+       },
+       {
+        "entity": "sensor.nibe_startwert_automatik_zusatzheizung_energie_heute",
+        "name": "Heizstab",
+        "color": "purple"
        }
       ],
       "grid_options": {
@@ -1725,6 +1956,61 @@
         "entity": "sensor.nibe_startwert_automatik_spreizung_beim_heizen_heute",
         "name": "Spreizung",
         "color": "purple"
+       }
+      ],
+      "grid_options": {
+       "columns": "full",
+       "rows": 6
+      }
+     },
+     {
+      "type": "history-graph",
+      "title": "Durchfluss",
+      "entities": [
+       {
+        "entity": "sensor.wp_flow",
+        "name": "Durchfluss BF1",
+        "color": "cyan"
+       }
+      ],
+      "grid_options": {
+       "columns": 12,
+       "rows": 6
+      }
+     },
+     {
+      "type": "history-graph",
+      "title": "Heizungspumpe",
+      "entities": [
+       {
+        "entity": "sensor.wp_pump",
+        "name": "Pumpe GP1",
+        "color": "grey"
+       }
+      ],
+      "grid_options": {
+       "columns": 12,
+       "rows": 6
+      }
+     },
+     {
+      "type": "history-graph",
+      "title": "Vorlauf und Rücklauf",
+      "entities": [
+       {
+        "entity": "sensor.wp_supply",
+        "name": "Vorlauf Ist",
+        "color": "red"
+       },
+       {
+        "entity": "sensor.wp_supply_calc",
+        "name": "Vorlauf Soll",
+        "color": "orange"
+       },
+       {
+        "entity": "sensor.wp_return",
+        "name": "Rücklauf",
+        "color": "blue"
        }
       ],
       "grid_options": {

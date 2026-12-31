@@ -27,6 +27,7 @@ from .test_dashboard import (
     DAY,
     MONTH,
     SELECT,
+    WEEK,
     YEAR,
     assert_no_gaps,
     entities_in,
@@ -228,7 +229,7 @@ async def test_history_in_the_cooling_view(
         "Fließt die Kälte gut ab?",
     ]
     for spans in questions.values():
-        assert list(spans) == [DAY, MONTH, YEAR]
+        assert list(spans) == [DAY, WEEK, MONTH, YEAR]
     cool, calm, electricity, flow = questions.values()
 
     def rows(card: dict[str, Any]) -> list[str]:
@@ -256,11 +257,22 @@ async def test_history_in_the_cooling_view(
     assert rows(calm[DAY]["Verdichterfrequenz"])[0] == ENTITIES["frequency"]
     assert rows(calm[DAY]["Gradminuten"]) == [own("degree_minutes"), ACTIVE_START]
 
-    for span, days, period in ((MONTH, 30, "day"), (YEAR, 365, "month")):
+    # The requested frequency would cover the actual one over 7 days.
+    assert len(rows(calm[DAY]["Verdichterfrequenz"])) == 2
+    assert rows(calm[WEEK]["Verdichterfrequenz"]) == [ENTITIES["frequency"]]
+    assert calm[WEEK]["Gradminuten"]["hours_to_show"] == 168
+
+    for span, days, period, step in (
+        (MONTH, 30, "day", "(pro Tag)"),
+        (YEAR, 365, "month", "(pro Monat)"),
+    ):
         expected = {
-            "Kühlstarts und Abbrüche": (calm, ["starts_today", "aborts_today"]),
+            f"Kühlstarts und Abbrüche {step}": (calm, ["starts_today", "aborts_today"]),
             "Laufzeit pro Kühlstart": (calm, ["runtime_per_start"]),
-            "Kälte und Strom": (electricity, ["cold_today", "electricity_today"]),
+            f"Kälte und Strom {step}": (
+                electricity,
+                ["cold_today", "electricity_today"],
+            ),
             "Arbeitszahl Kühlen (Ø, Schätzung)": (electricity, ["performance"]),
             "Kühlgradtage (Ø pro Tag)": (cool, ["degree_days"]),
             "Spreizung beim Kühlen (Ø)": (flow, ["spread_today"]),
@@ -320,7 +332,7 @@ async def test_block_on_the_overview(
     assert "| Durchfluss heute | – | mind. 9,0 l/min |" in text
     assert "| Abstand zum Taupunkt | 3,2 K | mind. 2 K |" in text
     assert "unsere eigenen, keine Vorgabe von NIBE" in text
-    assert "F2040-8 aus dem NIBE-Handbuch" in text
+    assert "ein Wert aus einem NIBE-Handbuch" in text
 
     await change_options(
         hass,
@@ -440,7 +452,7 @@ async def test_one_meter_missing(
         await hass.async_block_till_done()
     config = async_build_dashboard(hass, entry)
     electricity = charts(page(config, 2, "on"))["Wie viel Strom braucht sie?"]
-    assert list(electricity[MONTH]) == [title]
+    assert list(electricity[MONTH]) == [f"{title} (pro Tag)"]
 
 
 async def test_source_turned_off_or_view_sensor_turned_off(
