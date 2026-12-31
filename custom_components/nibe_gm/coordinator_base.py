@@ -40,7 +40,6 @@ from homeassistant.core import (
 )
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.debounce import Debouncer
-from homeassistant.helpers.entity import entity_sources
 from homeassistant.helpers.script import Script
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
@@ -101,7 +100,6 @@ from .const import (
     FROZEN_AFTER,
     GAP_AFTER,
     GAP_RECENT,
-    HELPER_PLATFORMS,
     MEAN_MIN_COVERAGE,
     MEAN_WINDOW,
     METER_MONTHS,
@@ -654,26 +652,13 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         """Return the current value of a source, None if it stands still."""
         return None if self.silent(key) else self.value(key)
 
-    def _made_by_helper(self, entity_id: str) -> bool:
-        """Return whether a helper works out this value, for example a template.
-
-        A template from the configuration file is often not in the registry.
-        """
-        source = entity_sources(self.hass).get(entity_id)
-        domain = source["domain"] if source else self._platform(CONF_OUTDOOR)
-        return domain in HELPER_PLATFORMS
-
     def _outdoor_age(self, now: datetime) -> timedelta:
         """Return how old the reading of an outdoor sensor of its own is.
 
         The one of the heat pump is part of "_data_age".
         """
         state = self._state(CONF_OUTDOOR)
-        if (
-            state is None
-            or self._scope(CONF_OUTDOOR) != SCOPE_OUTDOOR
-            or self._made_by_helper(state.entity_id)
-        ):
+        if state is None or self._scope(CONF_OUTDOOR) != SCOPE_OUTDOOR:
             return timedelta(0)
         return now - state.last_reported
 

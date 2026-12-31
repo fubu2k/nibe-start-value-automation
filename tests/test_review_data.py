@@ -1125,49 +1125,6 @@ async def test_late_source_during_an_outage(
     assert coordinator._heat.last_valid(dt_util.utcnow()) is None
 
 
-@pytest.mark.parametrize(("helper", "status"), [(True, False), (False, True)])
-async def test_outdoor_sensor_that_only_reports_changes(
-    hass: HomeAssistant,
-    entry: MockConfigEntry,
-    freezer: FrozenDateTimeFactory,
-    helper: bool,
-    status: bool,
-) -> None:
-    """A template sensor says nothing in steady weather, and nothing is wrong."""
-    er.async_get(hass).async_get_or_create(
-        "number", "myuplink", "x-47206", suggested_object_id="wp_start_compressor"
-    )
-    hass.states.async_set("sensor.garden", "0.0", {"unit_of_measurement": "°C"})
-    if helper:
-        outdoor = "sensor.rounded"
-        assert await async_setup_component(
-            hass,
-            "template",
-            {
-                "template": {
-                    "sensor": {
-                        "name": "Rounded",
-                        "state": "{{ states('sensor.garden') | float | round(0) }}",
-                    }
-                }
-            },
-        )
-        await hass.async_block_till_done()
-    else:
-        outdoor = "sensor.garden"
-    assert hass.states.get(outdoor) is not None
-    pump = HeatPump(hass)
-    data = {**entry.data, "outdoor_raw": outdoor}
-    hass.config_entries.async_update_entry(entry, data=data)
-    assert await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
-    await switch(hass, entry, "turn_on")
-    await pass_hours(hass, freezer, 4, pump.poll)
-    assert (value(hass, entry, "status") == "outdoor_stale") is status
-    if helper:
-        assert entry.runtime_data.data.mean == 0
-
-
 def test_recorded_starts_reported_after_an_outage() -> None:
     """The counter kept its value, so the starts after it have no kind."""
     base = {
@@ -1205,3 +1162,38 @@ async def test_clock_that_was_ahead(
     assert not coordinator.was_silent("number_of_starts", now)
     coordinator._silences = (("pump", now - DAY, now - HOUR / 12),)
     assert coordinator.was_silent("number_of_starts", now)
+
+
+async def test_template_as_outdoor_sensor_during_an_outage(
+    hass: HomeAssistant, entry: MockConfigEntry, freezer: FrozenDateTimeFactory
+) -> None:
+    """It repeats the last value of the heat pump, which is no reading either."""
+    registry = er.async_get(hass)
+    for key, entity_id in ENTITIES.items():
+        domain, name = entity_id.split(".")
+        registry.async_get_or_create(
+            domain, "myuplink", f"x-{key}", suggested_object_id=name
+        )
+    await async_setup_component(hass, "number", {})
+    pump = HeatPump(hass)
+    pump.set("outdoor_raw", "3.0")
+    pump.set("nibe_avg", "5.0")
+    source = ENTITIES["outdoor_raw"]
+    state = f"{{{{ states('{source}') | float | round(0) }}}}"
+    config = {"template": {"sensor": {"name": "Rounded", "state": state}}}
+    assert await async_setup_component(hass, "template", config)
+    await hass.async_block_till_done()
+    data = {**entry.data, "outdoor_raw": "sensor.rounded"}
+    hass.config_entries.async_update_entry(entry, data=data)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    await switch(hass, entry, "turn_on")
+    pump.set("connectivity", "off")
+    await pass_hours(hass, freezer, 10, pump.poll)
+    pump.set("connectivity", "on")
+    pump.set("outdoor_raw", "9.0")
+    pump.set("nibe_avg", "7.0")
+    await pass_hours(hass, freezer, 0.1, pump.poll)
+    await press(hass, entry)
+    assert entry.runtime_data.data.mean is None
+    assert pump.writes == []

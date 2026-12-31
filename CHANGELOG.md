@@ -4,7 +4,7 @@
 
 **In short:** small fixes from the code review of 1.22.1. Nothing here leads to more writes.
 
-- **Fixed: a template sensor as outdoor sensor looked broken in steady weather.** It only reports changes, so after 3 hours with the same temperature nothing was written and the traffic light turned red. Helpers (template, group, min/max, statistics, filter) are left out of this check now. A dead sensor behind such a helper is not noticed, so better choose the sensor itself.
+- An outdoor sensor of its own that only reports changes, for example a template or an MQTT sensor, can look silent in steady weather. The traffic light, the README and the guide now say what to do then.
 - **Fixed: starts that myUplink reported a moment after an outage** could still count as cold starts, with a rate per day that was too high.
 - **Fixed: a compressor stop in the very last report before an outage** was forgotten.
 - A comparison that waits has its own text for a pause. Before, it told you to turn on an automation that was already on.

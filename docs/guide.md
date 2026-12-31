@@ -47,7 +47,7 @@ More details:
 - Readings can also stand still while myUplink goes on reporting them. If outdoor temperature, supply temperature and degree minutes have not changed for more than 3 hours, nothing is written. This needs the degree minutes as a source. The traffic light tells you, there is no push message. After a restart of Home Assistant, the 3 hours begin again. The 3 hours are our own value: on the reference system, the longest time without any change was 1 hour 40 minutes in ten winter days.
 - Temperatures that Home Assistant reports in °F are converted to °C, and a water flow in m³/h, l/h or gal/min to l/min.
 - The 6-hour average needs at least **3 hours of real readings**. After a longer outage, nothing is written. If the heat pump is offline for more than 5 minutes, or myUplink reports nothing new for 30 minutes, its last values no longer count as readings (both are our own values).
-- If you use an **outdoor sensor of its own** (not the one of the heat pump), nothing is written once it has reported nothing for **3 hours** (our own value). After a restart of Home Assistant, the 3 hours begin again. Helpers (template, group, min/max, statistics, filter) are left out: they only report changes, so in steady weather they would look broken. If you use one, a dead sensor behind it is **not noticed**. Better choose the sensor itself.
+- If you use an **outdoor sensor of its own** (not the one of the heat pump), nothing is written once it has reported nothing for **3 hours** (our own value). After a restart of Home Assistant, the 3 hours begin again. Some sensors only report changes and look silent in steady weather, see [Outdoor sensor](#outdoor-sensor).
 - The **running degree minutes** cannot be selected as start value. They must never be written.
 - It only writes values that the heat pump allows (minimum and maximum of the number entity).
 - *Check now* runs **all** checks. This is different from running the actions of an automation by hand.
@@ -528,6 +528,20 @@ The clock of Home Assistant can be wrong, for example right after a start. That 
 The target value stays visible. The traffic light in the overview shows the reason. If the connection to the heat pump is gone, the light only turns red after **10 minutes** (our own value), because short interruptions are common. Nothing is written from the first second on.
 
 The alarm number **183** is no alarm. It means that a defrost is running. Nothing is written then either.
+
+### Outdoor sensor
+
+This part is only for you if you chose an outdoor sensor that does not belong to the heat pump. The sensor of the heat pump needs nothing.
+
+The outdoor temperature decides which start value is set. So the integration has to know that the sensor is still alive. If it has reported nothing for 3 hours, nothing is written, and the traffic light turns red.
+
+- **Check the battery and the connection first.**
+- **Some sensors only report when the temperature changes.** If it stays the same for 3 hours, for example in fog, they look silent although they are fine. As soon as the temperature changes, they are back. The 6-hour average then needs up to 3 hours of new readings.
+    - **Template, group and other helpers:** choose the real sensor behind the helper instead.
+    - **MQTT:** set `force_update: true` for the sensor. It then reports every message, also with the same temperature.
+    - **Or choose the outdoor sensor of the heat pump.** It reports every few minutes.
+
+There is no exception for such sensors. The integration cannot tell steady weather from an empty battery, and a wrong temperature would lead to a wrong start value.
 
 ### Push messages
 
