@@ -63,6 +63,7 @@ HEATING_LIMIT = 15.0
 HEATING, HOT_WATER, IDLE = "heating", "hot_water", "idle"
 # Only used while cooling is evaluated. Without it, cooling counts as idle.
 COOLING = "cooling"
+MODES = (HEATING, HOT_WATER, IDLE, COOLING)
 DEFROST_WINDOW = timedelta(days=14)
 MONTHS_KEPT = 24
 MIN_REFERENCE_KWH = 2.0
@@ -152,6 +153,10 @@ DAY_FIELDS = (
     "cool_target_s",
     "cool_dew_s",
     "cool_warm_s",
+    # Electricity and cooling energy of times without the other one, since
+    # 1.22.1. Both are part of the sums above, but not of the performance factor.
+    "cool_energy_alone",
+    "cool_cold_alone",
 )
 
 
@@ -165,6 +170,18 @@ def mode_of(priority: float | None) -> str:
     if priority is None:
         return IDLE
     return {30: HEATING, 20: HOT_WATER}.get(round(priority), IDLE)
+
+
+def _covers(elapsed: float | None, seconds: float) -> bool:
+    """Return whether the step of a meter belongs to this look alone.
+
+    Otherwise the meter was gone before and counted for longer.
+    """
+    return (
+        elapsed is not None
+        and 0 < elapsed <= MAX_GAP.total_seconds()
+        and seconds <= elapsed + METER_SLACK
+    )
 
 
 def _cop(row: dict[str, float], mode: str) -> float | None:
@@ -375,7 +392,10 @@ class Monitor:
     defrost_unseen: bool = False
     # The same for cooling
     cooling_since: datetime | None = None
+    # The last reading of the counter for the cooling energy, and its entity
     last_cold: float | None = None
+    last_cold_at: datetime | None = None
+    cold_source: str | None = None
 
     # --- Updates -------------------------------------------------------------
 
@@ -400,7 +420,7 @@ class Monitor:
             mode = COOLING
         gap = previous is None or not timedelta(0) < now - previous <= MAX_GAP
         energy = self._meter(now, local, previous, mode, readings)
-        cold = self._cold_step(cooling)
+        cold = self._cold_step(now, local, previous, cooling)
         if previous is None or gap:
             self.last_mode = None
             # What happened in between is unknown, so the settling starts again.
@@ -432,8 +452,7 @@ class Monitor:
         else:
             self.heating_since = None
         if cooling is not None:
-            if cold:
-                day.add("cool_cold", cold)
+            self._add_cold(day, cold, energy, mode)
             self._add_cooling(day, previous, now, readings, cooling)
         charging = readings.get(CONF_HOT_WATER_CHARGING)
         if charging is not None:
@@ -692,14 +711,53 @@ class Monitor:
         day.add("cool_spread", (back - supply) * seconds)
         day.add("cool_spread_s", seconds)
 
-    def _cold_step(self, cooling: CoolingTick | None) -> float | None:
-        """Return the cooling energy of the last tick in kWh."""
-        meter = None if cooling is None else cooling.cold_meter
-        previous, self.last_cold = self.last_cold, meter
-        if meter is None or previous is None:
+    def _cold_step(
+        self,
+        now: datetime,
+        local: datetime,
+        previous: datetime | None,
+        cooling: CoolingTick | None,
+    ) -> float | None:
+        """Return the cooling energy of this look in kWh, None if it is unknown.
+
+        The last reading stays during an outage and a restart, as for the
+        electricity. What was made in between is added to the days, but stays out
+        of the performance factor.
+        """
+        if cooling is None:
+            self.last_cold = self.last_cold_at = None
             return None
-        step = meter - previous
-        return step if 0 <= step <= MAX_ENERGY_STEP else None
+        if (meter := cooling.cold_meter) is None:
+            return None
+        before, self.last_cold = self.last_cold, meter
+        since, self.last_cold_at = self.last_cold_at, now
+        if (
+            before is None
+            or since is None
+            or not (timedelta(0) < now - since <= MISSED_ENERGY_GAP)
+            or not 0 <= meter - before <= MAX_ENERGY_STEP
+        ):
+            return None
+        step, seconds = meter - before, (now - since).total_seconds()
+        elapsed = None if previous is None else (now - previous).total_seconds()
+        if _covers(elapsed, seconds):
+            return step
+        for day, share in self._shares(local, seconds):
+            day.add("cool_cold", step * share)
+            day.add("cool_cold_alone", step * share)
+        return None
+
+    @staticmethod
+    def _add_cold(
+        day: Day, cold: float | None, energy: float | None, mode: str
+    ) -> None:
+        """Add the cooling energy of one look and mark what has no counterpart."""
+        if cold:
+            day.add("cool_cold", cold)
+            if energy is None:
+                day.add("cool_cold_alone", cold)
+        elif cold is None and energy is not None and mode == COOLING:
+            day.add("cool_energy_alone", energy)
 
     def cooling_run(
         self, local: datetime, *, started: bool, ended: bool, aborted: bool
@@ -744,11 +802,7 @@ class Monitor:
         """Return the electricity of this look, None if it is added as missed."""
         step = self._energy_step(now, mode, readings)
         elapsed = None if previous is None else (now - previous).total_seconds()
-        if (
-            elapsed is not None
-            and 0 < elapsed <= MAX_GAP.total_seconds()
-            and step.seconds <= elapsed + METER_SLACK
-        ):
+        if _covers(elapsed, step.seconds):
             return step.energy
         # The meter was gone for longer than this look covers, also for a minute.
         # So this is not the electricity of this minute and gets no mode of its own.
@@ -791,6 +845,23 @@ class Monitor:
             self.last_energy = self.last_energy_at = self.last_energy_mode = None
             self.energy_source = source
 
+    def set_cold_source(self, source: str | None) -> None:
+        """Do the same for the counter of the cooling energy."""
+        if source != self.cold_source:
+            self.last_cold = self.last_cold_at = None
+            self.cold_source = source
+
+    def _shares(self, local: datetime, seconds: float) -> list[tuple[Day, float]]:
+        """Return the days of a time span that ends now, with their share of it."""
+        midnight = local.replace(hour=0, minute=0, second=0, microsecond=0)
+        today = min((local - midnight).total_seconds(), seconds) / seconds
+        yesterday = (midnight - timedelta(hours=12)).date()
+        return [
+            (self.days.setdefault(date_.isoformat(), Day()), share)
+            for date_, share in ((local.date(), today), (yesterday, 1 - today))
+            if share > 0
+        ]
+
     def _add_missed(self, local: datetime, step: MeterStep) -> None:
         """Add the electricity of an outage or a restart, with its time.
 
@@ -800,19 +871,15 @@ class Monitor:
         """
         if step.energy is None or step.seconds <= 0:
             return
-        midnight = local.replace(hour=0, minute=0, second=0, microsecond=0)
-        today = min((local - midnight).total_seconds(), step.seconds) / step.seconds
         kind = step.before if step.before == self.last_energy_mode else None
         extra = {HOT_WATER: "hw_energy", COOLING: "cool_energy"}.get(kind or "")
-        yesterday = (midnight - timedelta(hours=12)).date()
-        for date_, share in ((local.date(), today), (yesterday, 1 - today)):
-            if share <= 0:
-                continue
-            day = self.days.setdefault(date_.isoformat(), Day())
+        for day, share in self._shares(local, step.seconds):
             day.add("energy", step.energy * share)
             day.add("energy_s", step.seconds * share)
             if extra is not None:
                 day.add(extra, step.energy * share)
+            if extra == "cool_energy":
+                day.add("cool_energy_alone", step.energy * share)
 
     def defrost(
         self,
@@ -866,9 +933,13 @@ class Monitor:
     # --- Evaluation ----------------------------------------------------------
 
     def recent(self, today: date, count: int) -> list[Day]:
-        """Return the last days before today that have readings."""
-        keys = sorted(key for key in self.days if key < today.isoformat())
-        return [self.days[key] for key in keys[-count:]]
+        """Return the days with readings among the last days before today.
+
+        After a longer pause there are fewer of them, or none. Days from before
+        the pause say nothing about now.
+        """
+        dates = (today - timedelta(days=back) for back in range(count, 0, -1))
+        return [day for date_ in dates if (day := self.days.get(date_.isoformat()))]
 
     def mean_of(self, today: date, count: int, key: str) -> float | None:
         """Return the time-weighted mean of a value over the last days."""
@@ -1111,6 +1182,12 @@ class Monitor:
             ),
             "energy_source": self.energy_source,
             "last_mode": self.last_energy_mode,
+            "last_cold": (
+                [self.last_cold, self.last_cold_at.isoformat()]
+                if self.last_cold is not None and self.last_cold_at is not None
+                else None
+            ),
+            "cold_source": self.cold_source,
         }
 
     @classmethod
@@ -1119,6 +1196,8 @@ class Monitor:
         legionella = data.get("legionella")
         source = data.get("charging_source")
         meter = data.get("energy_source")
+        cold = data.get("cold_source")
+        mode = data.get("last_mode")
         return cls(
             days=dict(restore_items("days", data["days"].items(), _restore_day)),
             cop=dict(restore_items("performance", data["cop"], _restore_cop)),
@@ -1134,7 +1213,11 @@ class Monitor:
             # These keys are missing in data stored before version 1.21.
             defrost_unseen=data.get("defrost_unseen") is True,
             energy_source=meter if isinstance(meter, str) else None,
-            **_restore_meter(data.get("last_energy"), data.get("last_mode")),
+            **_restore_meter("last_energy", data.get("last_energy")),
+            last_energy_mode=mode if mode in MODES else None,
+            # These keys are missing in data stored before version 1.22.1.
+            cold_source=cold if isinstance(cold, str) else None,
+            **_restore_meter("last_cold", data.get("last_cold")),
         )
 
 
@@ -1146,20 +1229,13 @@ def _optional(value: Any, limit: float) -> float | None:
     return None if value is None else stored_number(value, limit)
 
 
-def _restore_meter(meter: Any, mode: Any) -> dict[str, Any]:
-    """Return the last reading of the meter and the mode, if they are usable."""
-    result: dict[str, Any] = {}
-    if mode in (HEATING, HOT_WATER, IDLE, COOLING):
-        result["last_energy_mode"] = mode
+def _restore_meter(name: str, reading: Any) -> dict[str, Any]:
+    """Return the last reading of a meter and its time, if they are usable."""
     try:
-        value, moment = meter
-        result |= {
-            "last_energy": stored_number(value),
-            "last_energy_at": stored_time(moment),
-        }
+        value, moment = reading
+        return {name: stored_number(value), f"{name}_at": stored_time(moment)}
     except TypeError, ValueError:
-        return result
-    return result
+        return {}
 
 
 def _restore_day(item: tuple[str, Any]) -> tuple[str, Day]:

@@ -126,6 +126,8 @@
     },
     "error": {
       "entity_missing": "This entity does not exist or is disabled.",
+      "entity_not_a_number": "This entity shows text instead of a number. Choose the one with numbers. In myUplink it often has the same name and ends with \"raw\". You may have to enable it there first.",
+      "degree_minutes_selected": "These are the running degree minutes. They must never be written. Choose the start value for the compressor (menu 4.9.3).",
       "not_a_number": "Please enter a number.",
       "stages_not_ascending": "The start values must ascend, for example −300, −220, −150.",
       "thresholds_too_close": "The thresholds are too close together. The gap must be more than twice the buffer."
@@ -448,6 +450,7 @@
           "out_of_range": "Target not allowed by the heat pump",
           "waiting": "Waiting for the heat pump to confirm",
           "stale": "Readings outdated, no change",
+          "outdoor_stale": "Outdoor sensor reports nothing, no change",
           "alarm": "Heat pump alarm, no change",
           "blocked": "Utility lock, no change",
           "changed": "Start value changed",
@@ -476,6 +479,7 @@
           "out_of_range": "Target not allowed by the heat pump",
           "waiting": "Waiting for the heat pump to confirm",
           "stale": "Readings outdated, no change",
+          "outdoor_stale": "Outdoor sensor reports nothing, no change",
           "alarm": "Heat pump alarm, no change",
           "blocked": "Utility lock, no change",
           "changed": "Start value changed",
@@ -778,6 +782,9 @@
     }
   },
   "exceptions": {
+    "degree_minutes_selected": {
+      "message": "The running degree minutes are selected as start value. They must never be written. Choose the start value for the compressor (menu 4.9.3) under \"Reconfigure\"."
+    },
     "not_a_number": {
       "message": "Please enter a number."
     },

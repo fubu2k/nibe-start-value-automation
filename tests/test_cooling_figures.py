@@ -324,19 +324,21 @@ def test_monitor_sums_for_cooling() -> None:
     assert day.get("spread_s") == day.get("flow_s") == 0
     assert {key[2] for key in monitor.cop} == {"hot_water"}
 
-    # A gap in the readings starts the settling again and adds nothing.
+    # A gap in the readings starts the settling again. The counter went on, but
+    # what it counted in between stays out of the performance factor.
     late = T0 + timedelta(hours=3)
     tick = CoolingTick(active=True, running=True, cold_meter=510)
     monitor.tick(late, late.astimezone(), dict(SUMMER), 55.0, cooling=tick)
     assert monitor.cooling_since is None
     assert day.get("cool_runtime") == 30 * 60
-    assert day.get("cool_cold") == 4
+    assert day.get("cool_cold") == 10
+    assert day.get("cool_cold_alone") == 6
     # A counter that jumps or runs backwards is ignored.
     for step, meter in enumerate((400.0, 1000.0, None), start=1):
         moment = late + step * MINUTE
         tick = CoolingTick(active=False, running=False, cold_meter=meter)
         monitor.tick(moment, moment.astimezone(), dict(SUMMER), 55.0, cooling=tick)
-    assert day.get("cool_cold") == 4
+    assert day.get("cool_cold") == 10
 
 
 def test_same_values_without_cooling() -> None:

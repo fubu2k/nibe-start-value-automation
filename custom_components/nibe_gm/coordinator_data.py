@@ -8,14 +8,30 @@ from enum import StrEnum
 import math
 from typing import Any
 
+from homeassistant.components.number import ATTR_MAX
 from homeassistant.const import (
     ATTR_UNIT_OF_MEASUREMENT,
+    UnitOfTemperature,
+    UnitOfVolumeFlowRate,
 )
 from homeassistant.core import (
+    HomeAssistant,
     State,
+)
+from homeassistant.helpers import entity_registry as er
+from homeassistant.util.unit_conversion import (
+    TemperatureConverter,
+    VolumeFlowRateConverter,
 )
 
 from .const import (
+    CONF_FLOW,
+    CONF_START_VALUE,
+    CONVERTED_KEYS,
+    DEGREE_MINUTES_IDS,
+    FAHRENHEIT_KEYS,
+    MYUPLINK_DOMAIN,
+    PARAMETER_IDS,
     VIEW_AUTO,
 )
 from .cooling import (
@@ -31,6 +47,7 @@ from .history import (
 )
 from .logic import (
     CheckResult,
+    plausible,
 )
 from .monitor import (
     HotWaterStarts,
@@ -188,3 +205,44 @@ def unit_of(state: State | None) -> str | None:
     """Return the unit of a state. Anything but a text counts as no unit."""
     unit = state.attributes.get(ATTR_UNIT_OF_MEASUREMENT) if state else None
     return unit if isinstance(unit, str) else None
+
+
+def shows_degree_minutes(hass: HomeAssistant, entity_id: str) -> bool:
+    """Return whether an entity is the running degree minutes, not the start value.
+
+    myUplink offers both as a number that can be written, and its number tells them
+    apart. For other models, the range does: a start value is always below zero.
+    myUplink shows a range up to 30000 if the heat pump names none, so the range
+    says nothing about a start value whose number is known.
+    """
+    entry = er.async_get(hass).async_get(entity_id)
+    if entry is not None and entry.platform == MYUPLINK_DOMAIN:
+        parameter = entry.unique_id.rpartition("-")[2]
+        if parameter in DEGREE_MINUTES_IDS:
+            return True
+        if parameter == PARAMETER_IDS[CONF_START_VALUE]:
+            return False
+    maximum = parse_attribute(hass.states.get(entity_id), ATTR_MAX)
+    return maximum is not None and maximum > 0
+
+
+# Some integrations write "l/h" instead of "L/h".
+_FLOW_UNITS = {str(unit).lower(): unit for unit in VolumeFlowRateConverter.VALID_UNITS}
+
+
+def plausible_reading(key: str, state: State | None) -> float | None:
+    """Return the number of a state, None if it cannot be real."""
+    value = parse_number(state)
+    if value is None or key in CONVERTED_KEYS:
+        # The unit decides how big energy and power may be, see "_convert".
+        return value
+    unit = unit_of(state)
+    if key in FAHRENHEIT_KEYS and unit == UnitOfTemperature.FAHRENHEIT:
+        # Home Assistant shows temperatures in °F with US units.
+        value = TemperatureConverter.convert(value, unit, UnitOfTemperature.CELSIUS)
+    elif key == CONF_FLOW and (known := _FLOW_UNITS.get(str(unit).lower())):
+        # myUplink reports l/min. Other flow sensors often use m³/h or l/h.
+        value = VolumeFlowRateConverter.convert(
+            value, known, UnitOfVolumeFlowRate.LITERS_PER_MINUTE
+        )
+    return plausible(key, value)

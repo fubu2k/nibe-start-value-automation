@@ -126,6 +126,8 @@
     },
     "error": {
       "entity_missing": "Diese Entität gibt es nicht oder sie ist deaktiviert.",
+      "entity_not_a_number": "Diese Entität zeigt Text statt einer Zahl. Wähle die mit Zahlen. In myUplink heißt sie oft genauso und endet auf „raw“. Vielleicht musst du sie dort erst einschalten.",
+      "degree_minutes_selected": "Das sind die laufenden Gradminuten. Sie dürfen nie geschrieben werden. Wähle den Startwert für den Verdichter (Menü 4.9.3).",
       "not_a_number": "Bitte gib eine Zahl ein.",
       "stages_not_ascending": "Die Startwerte müssen aufsteigen, zum Beispiel −300, −220, −150.",
       "thresholds_too_close": "Die Schwellen liegen zu nah beieinander. Ihr Abstand muss größer sein als der doppelte Puffer."
@@ -448,6 +450,7 @@
           "out_of_range": "Zielwert von der Wärmepumpe nicht erlaubt",
           "waiting": "Wartet auf Bestätigung der Wärmepumpe",
           "stale": "Messwerte veraltet, keine Änderung",
+          "outdoor_stale": "Außenfühler meldet nichts, keine Änderung",
           "alarm": "Alarm der Wärmepumpe, keine Änderung",
           "blocked": "Sperrzeit des Netzbetreibers, keine Änderung",
           "changed": "Startwert geändert",
@@ -476,6 +479,7 @@
           "out_of_range": "Zielwert von der Wärmepumpe nicht erlaubt",
           "waiting": "Wartet auf Bestätigung der Wärmepumpe",
           "stale": "Messwerte veraltet, keine Änderung",
+          "outdoor_stale": "Außenfühler meldet nichts, keine Änderung",
           "alarm": "Alarm der Wärmepumpe, keine Änderung",
           "blocked": "Sperrzeit des Netzbetreibers, keine Änderung",
           "changed": "Startwert geändert",
@@ -778,6 +782,9 @@
     }
   },
   "exceptions": {
+    "degree_minutes_selected": {
+      "message": "Als Startwert sind die laufenden Gradminuten ausgewählt. Sie dürfen nie geschrieben werden. Wähle unter „Neu konfigurieren“ den Startwert für den Verdichter (Menü 4.9.3)."
+    },
     "not_a_number": {
       "message": "Bitte gib eine Zahl ein."
     },

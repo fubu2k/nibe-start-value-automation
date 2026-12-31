@@ -174,6 +174,7 @@ async def test_forecast_brings_stage_forward(
     # Without a usable forecast the measured mean decides alone again.
     weather.fails = True
     freezer.tick(timedelta(hours=3, minutes=1))
+    pump.poll()
     async_fire_time_changed(hass)
     await hass.async_block_till_done(wait_background_tasks=True)
     assert value(hass, entry, "decision_basis") == "forecast_missing"

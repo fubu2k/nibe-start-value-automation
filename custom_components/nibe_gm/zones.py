@@ -36,7 +36,9 @@ from .const import (
 from .history import (
     DEFROST_ON,
     MAX_ENERGY_STEP,
+    SAME_REPORT,
     CompressorTracker,
+    StepHistory,
     defrost_signal,
     restore_items,
     stored_number,
@@ -348,7 +350,9 @@ def replay(
     ordered = sorted(events, key=lambda event: event[0])
     position = 0
     now = start
-    has_code = any(key == CONF_ALARM_COUNT for _timestamp, key, _value in ordered)
+    # Before its first reading, the sensor for the alarm number was not there yet.
+    has_code = False
+    frequency = StepHistory(end - start)
     gap: datetime | None = None
     while now <= end:
         while position < len(ordered) and ordered[position][0] <= now:
@@ -360,8 +364,11 @@ def replay(
             if value is None or back:
                 # Until the readings are back, as in the live evaluation
                 gap = timestamp
+            if key == CONF_FREQUENCY:
+                frequency.add(timestamp, value)
             if value is None:
                 continue
+            has_code = has_code or key == CONF_ALARM_COUNT
             if key in (CONF_DEFROST, CONF_ALARM_COUNT):
                 signal = defrost_signal(
                     readings.get(CONF_DEFROST),
@@ -386,8 +393,12 @@ def replay(
                     value,
                     classify=known,
                     gapless=gap is None or timestamp - gap > GAP_RECENT,
+                    standstill=frequency.last_valid(timestamp - SAME_REPORT) == 0,
                 )
-                for _ in range(tracker.new_cold_starts(timestamp)):
+                cold = tracker.new_cold_starts(timestamp)
+                if cold and not known and monitor is not None:
+                    monitor.unseen_start = timestamp
+                for _ in range(cold):
                     result.add_start(timestamp)
         result.tick(now, readings)
         missed = tracker.resolve_running(now)

@@ -113,7 +113,7 @@ class MessagesCoordinator(CoolingCoordinator):
                 state = self._state(key)
                 if state is None or state.state not in (STATE_ON, STATE_OFF):
                     return True
-            elif self.number(key) is None:
+            elif self.number(key) is None or self.silent(key):
                 return True
         return False
 
@@ -127,7 +127,18 @@ class MessagesCoordinator(CoolingCoordinator):
         """
 
         def known(condition: bool, *keys: str) -> bool | None:
-            """Return the condition, None if it is not met and a source is silent."""
+            """Return the condition, None if it is not met and a source is silent.
+
+            The last value of a source that stands still proves nothing. An alarm
+            and the connection itself are different: they stay true.
+            """
+            if any(
+                key in self.entities
+                and key not in (CONF_ALARM, CONF_ALARM_COUNT, CONF_CONNECTIVITY)
+                and self.silent(key)
+                for key in keys
+            ):
+                return None
             return None if not condition and self._unknown(*keys) else condition
 
         gm = self.number(CONF_DEGREE_MINUTES)

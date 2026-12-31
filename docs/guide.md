@@ -46,7 +46,9 @@ More details:
 - Readings are old if the heat pump has reported nothing for 30 minutes. Only sources of the same integration as the start value count for this. An outdoor sensor of another integration cannot hide a stuck myUplink.
 - Readings can also stand still while myUplink goes on reporting them. If outdoor temperature, supply temperature and degree minutes have not changed for more than 3 hours, nothing is written. This needs the degree minutes as a source. The traffic light tells you, there is no push message. After a restart of Home Assistant, the 3 hours begin again. The 3 hours are our own value: on the reference system, the longest time without any change was 1 hour 40 minutes in ten winter days.
 - Temperatures that Home Assistant reports in °F are converted to °C.
-- The 6-hour average needs at least **3 hours of real readings**. After a longer outage, nothing is written.
+- The 6-hour average needs at least **3 hours of real readings**. After a longer outage, nothing is written. If the heat pump is offline for more than 5 minutes, or myUplink reports nothing new for 30 minutes, its last values no longer count as readings (both are our own values).
+- If you use an **outdoor sensor of its own** (not the one of the heat pump), nothing is written once it has reported nothing for **3 hours** (our own value).
+- The **running degree minutes** cannot be selected as start value. They must never be written.
 - It only writes values that the heat pump allows (minimum and maximum of the number entity).
 - *Check now* runs **all** checks. This is different from running the actions of an automation by hand.
 - After two errors in a row, the automation turns itself off and also reports it under *Repairs*. If the heat pump reports the new value after the waiting time after all, it does not count as an error any more. Only if the automation has already turned itself off, you still have to turn it on again.
@@ -108,6 +110,7 @@ You can change the guide values for the runtime, the minimum water flow, the lim
 - **Up to +10 °C**, the overview only shows them. ⚠️ appears only with more than 3 defrosts above +7 °C **on the same day**. Defrosts above +10 °C count here too.
 - **Above +10 °C**, frost is rare. One defrost is still fine, ⚠️ appears from the second one within 14 days on. You can change the +10 °C under *Configure → Dashboard, language and guide values*.
 - The overview looks at the last 14 days. A ⚠️ can therefore stay for up to 14 days after the last unusual day.
+- **Averages per day** (cold starts, defrosts, runs) leave out gaps of more than 3 hours without readings, because nobody saw the starts of that time. They need readings for at least half a day in total. Both are our own values.
 - **If you see ⚠️:** check whether leaves or dirt are stuck to the fins of the outdoor unit and whether the air can flow freely. If it stays like this, ask your heating installer.
 
 The +7 °C, the 3 defrosts per day, the 2 defrosts and the 14 days are our own values, NIBE does not name any.
@@ -349,7 +352,7 @@ They only exist while cooling is evaluated. All of them have long-term statistic
 | Mean frequency while cooling today | Compressor frequency while it cools | sensor for the frequency |
 | Cooling energy today | Counter of the heat pump (parameter 44302) | *Cooling energy meter* under *Configure → Cooling* |
 | Cooling electricity today | Everything the heat pump uses while it cools | electricity meter |
-| Cooling performance factor (7 days, estimate) | Cooling energy divided by cooling electricity. Only from 1 kWh of electricity on | both of the above |
+| Cooling performance factor (7 days, estimate) | Cooling energy divided by cooling electricity. Only times with a reading of both count, and only from 1 kWh of electricity on | both of the above |
 | Cooling degree days yesterday | How much cooling the day needed | |
 | Minimum supply temperature for cooling | The value from your settings. It is not read from the heat pump. The chart of the supply needs it for its line | |
 | Dew point in the room, Supply margin to the dew point | See below | humidity and temperature of one room |
@@ -509,6 +512,7 @@ The automation writes nothing while
 
 - the heat pump reports an **alarm** (only if you chose the alarm sensor in the sources),
 - there have been no new readings for more than **30 minutes**, even though myUplink says it is connected, or they have **not changed for more than 3 hours**,
+- an outdoor sensor that does not belong to the heat pump has reported nothing for more than **3 hours**,
 - your **electricity grid operator blocks** the heat pump (only with your own entity for this, see below),
 - a sensor you chose for the alarm, the alarm number or the utility lock is **unavailable or unknown**. It could hide an alarm. The status then shows *Readings missing*,
 - Home Assistant **cannot save the lock time**, for example because the disk is full. The integration reads the saved file again before it writes.
@@ -568,7 +572,7 @@ With the sensors BT6 (charging) and BT7 (top), the integration shows how often a
 
 - **Heating electricity per degree day:** Degree days measure how cold a month was (20 °C inside, heating below 15 °C outside, VDI 3807). Dividing the heating electricity by them makes months with different weather comparable. Lower is better. Only complete days count. The electricity for hot water is left out, because it hardly depends on the weather. In a well-insulated house it would otherwise make up a large part of the value. Everything the heat pump uses while it makes hot water counts as hot water, also the immersion heater. Standby electricity counts as heating. Your electricity meter should report a new value at least every 15 minutes, better every 5. The integration counts each step for what the heat pump is doing at that moment, so with a meter that only reports once an hour, part of the hot water can end up under heating. A sensor for the power in kW does not have this problem if it reports often. Until version 1.15.1, hot water was included, so the values were higher. Days from that time are corrected if a sensor for the compressor frequency was selected. Only hot water made by the immersion heater alone is still included for these days. Without a sensor for the frequency, they still include all hot water.
 - **Performance factor per month**, separate for heating and hot water (each needs at least 1 kWh of electricity in the month, our own value), plus a table by outdoor temperature (in steps of 3 degrees). This is an **estimate to show trends**. Only the current month is rated, against earlier months in the same temperature range.
-- **Electricity during an outage:** if myUplink cannot be reached or Home Assistant restarts, the meter goes on counting. When it is back, the integration adds the difference to the day, but only up to 6 hours later. After that, nobody knows on which day the electricity was used. It counts as hot water or cooling if the heat pump did that before and after. An outage over midnight is shared between the two days by its time. It does not go into the performance factor, because the heat of that time is unknown. If you choose another meter, the count starts again with it. This needs a meter in kWh. The 6 hours are our own value.
+- **Electricity during an outage:** if myUplink cannot be reached or Home Assistant restarts, the meter goes on counting. When it is back, the integration adds the difference to the day, but only up to 6 hours later. After that, nobody knows on which day the electricity was used. It counts as hot water or cooling if the heat pump did that before and after. An outage over midnight is shared between the two days by its time. The meter for the cooling energy is treated the same way. Neither goes into a performance factor, also not into the one of today, because the heat of that time is unknown. If you choose another meter, the count starts again with it. This needs a meter in kWh. The 6 hours are our own value.
 - On its first start, the integration fills the tables with the last 10 days from the history. After that it keeps days for a little over a year and months for two years.
 
 ### Heating curve

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime, timedelta
 from functools import partial
 import logging
@@ -68,6 +68,7 @@ from .const import (
     CONF_DEGREE_MINUTES,
     CONF_ENERGY,
     CONF_EVALUATE_ZONES,
+    CONF_FLOW,
     CONF_FREQUENCY,
     CONF_HEAT_OUTPUT,
     CONF_HEATING_STOP,
@@ -105,6 +106,7 @@ from .const import (
     METER_REFRESH,
     MYUPLINK_DOMAIN,
     OPTIONAL_ENTITIES,
+    OUTDOOR_STALE_AFTER,
     PAUSE_OFF,
     POWER_LIMITS,
     REFERENCE_ROOM_WINDOW,
@@ -123,12 +125,20 @@ from .coordinator_data import (
     NibeGmData,
     parse_attribute,
     parse_number,
+    plausible_reading,
+    shows_degree_minutes,
     unit_of,
 )
 from .history import (
+    SAME_REPORT,
     CompressorTracker,
+    Reading,
     StepHistory,
+    cut,
     defrost_signal,
+    restore_items,
+    stored_time,
+    without_downtimes,
 )
 from .logic import (
     CheckResult,
@@ -151,8 +161,36 @@ _LOGGER = logging.getLogger(__name__)
 
 # Longer than any lock, so more is not worth storing
 LOCK_PASSED_MAX = timedelta(days=7).total_seconds()
+SCOPE_PUMP, SCOPE_OUTDOOR = "pump", "outdoor"
 # Not part of the coordinator, so that it survives a reload of the integration
 LOCK_TIMER: HassKey[float | None] = HassKey(f"{DOMAIN}_lock_timer")
+
+
+def _recorded_cooling(signals: Mapping[str, float | None]) -> bool | None:
+    """Tell whether a recorded start can belong to cooling, as "_cooling_hint".
+
+    The two readings are only there while cooling is evaluated.
+    """
+    average = signals.get(CONF_NIBE_AVG)
+    stop = signals.get(CONF_HEATING_STOP)
+    return (
+        False if average is not None and stop is not None and average > stop else None
+    )
+
+
+def _replay_defrost(
+    tracker: CompressorTracker,
+    timestamp: datetime,
+    signals: Mapping[str, float | None],
+    *,
+    has_code: bool,
+) -> None:
+    """Feed a recorded defrost signal into the tracker if it says something."""
+    signal = defrost_signal(
+        signals.get(CONF_DEFROST), signals.get(CONF_ALARM_COUNT), has_code=has_code
+    )
+    if signal is not None:
+        tracker.update_defrost(timestamp, signal)
 
 
 class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
@@ -177,6 +215,16 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
     _saved_at: datetime | None = None
     # When Home Assistant was off: from the last save to the restart
     _downtimes: tuple[tuple[datetime, datetime], ...] = ()
+    # Sources that stand still since when, and earlier times like that. Both with
+    # "pump" for myUplink or "outdoor" for an outdoor sensor of its own.
+    _silent_since: Mapping[str, datetime] = MappingProxyType({})
+    _silences: tuple[tuple[str, datetime, datetime], ...] = ()
+    # Evaluations that still have to be filled from the recorder. They are not
+    # stored, or the next start would take them for complete.
+    _unfilled: frozenset[str] = frozenset()
+    # Whether the heat pump has left the second value since the last comparison
+    _second_left: bool = False
+    evaluates_cooling: bool
 
     def __init__(self, hass: HomeAssistant, entry: NibeGmConfigEntry) -> None:
         """Initialize the coordinator."""
@@ -384,24 +432,11 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
     @staticmethod
     def _plausible(key: str, state: State | None) -> float | None:
         """Return the number of a state, None if it cannot be real."""
-        value = parse_number(state)
-        if key in CONVERTED_KEYS:
-            # The unit decides how big these may be, see "_convert".
-            return value
-        if (
-            value is not None
-            and key in FAHRENHEIT_KEYS
-            and unit_of(state) == UnitOfTemperature.FAHRENHEIT
-        ):
-            # Home Assistant shows temperatures in °F with US units.
-            value = TemperatureConverter.convert(
-                value, UnitOfTemperature.FAHRENHEIT, UnitOfTemperature.CELSIUS
-            )
-        return plausible(key, value)
+        return plausible_reading(key, state)
 
     def _reading(self, key: str, state: State | None) -> float | None:
         """Return a state as a plausible reading in kWh, kW or its own unit."""
-        return self._convert(key, self._plausible(key, state))
+        return self._convert(key, self._plausible(key, state), state)
 
     def value(self, key: str) -> float | None:
         """Return the current value of a source in kWh, kW or its own unit."""
@@ -409,8 +444,14 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
             return self.number(key)
         return self._reading(key, self._state(key))
 
-    def _convert(self, key: str, value: float | None) -> float | None:
-        """Convert energy to kWh and power to kW. Unknown units give None."""
+    def _convert(
+        self, key: str, value: float | None, state: State | None
+    ) -> float | None:
+        """Convert energy to kWh and power to kW. Unknown units give None.
+
+        Every state is read with its own unit. Somebody can change it at any time,
+        and the recorder still knows the states from before.
+        """
         if (
             value is None
             or key not in self._histories
@@ -426,14 +467,25 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         factor = self._factors.get(key)
         if factor is None:
             return None
-        metered = key == CONF_ENERGY and self.energy_kind == "energy"
+        kind = self.energy_kind if key == CONF_ENERGY else "power"
+        if unit_of(state) is not None:
+            own = self._unit_in(key, state)
+            if own is None or own[1] != kind:
+                return None
+            factor = own[0]
+        metered = kind == "energy"
         low, high = ENERGY_LIMITS if metered else POWER_LIMITS
         converted = value * factor
         return converted if low <= converted <= high else None
 
     def _unit(self, key: str) -> tuple[float, str] | None:
         """Return the factor to kWh or kW and the kind, None if no unit fits."""
-        unit = unit_of(self._state(key))
+        return self._unit_in(key, self._state(key))
+
+    @staticmethod
+    def _unit_in(key: str, state: State | None) -> tuple[float, str] | None:
+        """Return the same for a given state."""
+        unit = unit_of(state)
         if key == CONF_ENERGY and unit in EnergyConverter.VALID_UNITS:
             factor = EnergyConverter.convert(1, unit, UnitOfEnergy.KILO_WATT_HOUR)
             return factor, "energy"
@@ -506,24 +558,33 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
             if states:
                 target.clear()
             self._fill(key, target, states)
-            target.add(now, self.value(key))
+            target.add(now, self.live(key))
         self.async_refresh_data()
 
     def _fill(self, key: str, target: StepHistory, states: Sequence[State]) -> None:
-        """Fill a history from the recorder.
+        """Fill a history from the recorder."""
+        for moment, value in self._marked(key, states):
+            target.add(moment, value)
 
-        Nothing is recorded while Home Assistant is off. Without a mark, the last
-        reading before would count for all of that time.
+    def _marked(self, key: str, states: Iterable[State]) -> list[Reading]:
+        """Return recorded readings with a mark where nobody saw the heat pump.
+
+        Nothing is recorded while Home Assistant is off, and an offline heat pump
+        leaves its last values behind. Without a mark, the last reading before
+        would count for all of that time.
         """
-        waiting = list(self._downtimes)
-        last: datetime | None = None
-        for state in states:
-            while waiting and state.last_updated >= waiting[0][1]:
-                self._mark_downtime(target, last, waiting.pop(0))
-            target.add(state.last_updated, self._reading(key, state))
-            last = state.last_updated
-        for downtime in waiting:
-            self._mark_downtime(target, last, downtime)
+        readings = without_downtimes(
+            ((state.last_updated, self._reading(key, state)) for state in states),
+            self._downtimes,
+            GAP_AFTER,
+        )
+        scope = self._scope(key)
+        for silent, begin, end in self._silences:
+            if silent == scope:
+                readings = cut(readings, begin, end)
+        if (since := self._silent_since.get(scope)) is not None:
+            readings = cut(readings, since, None)
+        return readings
 
     def _restarted_at(self) -> datetime | None:
         """Return when Home Assistant began to record this time."""
@@ -553,22 +614,159 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         )
         self._downtimes = tuple(recent[-DOWNTIMES_MAX:])
 
-    @staticmethod
-    def _mark_downtime(
-        target: StepHistory, last: datetime | None, downtime: tuple[datetime, datetime]
-    ) -> None:
-        """Mark the readings as unknown from the stop to the restart.
+    # --- Readings that stand still ---------------------------------------------
 
-        After a clean stop, the data was saved at that moment. After a crash, the
-        last recorded reading is closer to it. A reading from before the stop that
-        the recorder reports for the beginning of the window is unknown as well.
+    def _platform(self, key: str) -> str | None:
+        """Return the integration a source belongs to, if the registry knows it."""
+        entry = er.async_get(self.hass).async_get(self.entities.get(key, ""))
+        return entry.platform if entry else None
+
+    def _scope(self, key: str) -> str:
+        """Return with what a source falls silent: heat pump, outdoor sensor, alone.
+
+        myUplink keeps the last values while the heat pump is offline. A source of
+        another integration goes on reporting then.
         """
-        saved, restart = downtime
-        if last is None or last >= restart:
+        pump = self._platform(CONF_START_VALUE)
+        if pump is None or self._platform(key) == pump:
+            return SCOPE_PUMP
+        return SCOPE_OUTDOOR if key == CONF_OUTDOOR else ""
+
+    def silent(self, key: str) -> bool:
+        """Return whether a source only shows what it reported long ago."""
+        return self._scope(key) in self._silent_since
+
+    def live(self, key: str) -> float | None:
+        """Return the current value of a source, None if it stands still."""
+        return None if self.silent(key) else self.value(key)
+
+    def _outdoor_age(self, now: datetime) -> timedelta:
+        """Return how old the reading of an outdoor sensor of its own is.
+
+        The one of the heat pump is part of "_data_age".
+        """
+        state = self._state(CONF_OUTDOOR)
+        if state is None or self._scope(CONF_OUTDOOR) != SCOPE_OUTDOOR:
+            return timedelta(0)
+        return now - state.last_reported
+
+    def _standstill(self, now: datetime) -> dict[str, datetime]:
+        """Return what stands still right now, and since when."""
+        result: dict[str, datetime] = {}
+        age = self._data_age(now)
+        connectivity = self._state(CONF_CONNECTIVITY)
+        if connectivity is not None and connectivity.state == STATE_OFF:
+            result[SCOPE_PUMP] = connectivity.last_changed
+        elif age > STALE_AFTER:
+            result[SCOPE_PUMP] = now - age
+        if (age := self._outdoor_age(now)) > OUTDOOR_STALE_AFTER:
+            result[SCOPE_OUTDOOR] = now - age
+        return result
+
+    @callback
+    def _follow_silence(self, now: datetime) -> None:
+        """Stop counting the last values of a source that stands still.
+
+        Otherwise they would go into the 6-hour average, the runtimes and the
+        evaluation as if they were real readings.
+        """
+        current = self._standstill(now)
+        for scope in (SCOPE_PUMP, SCOPE_OUTDOOR):
+            since, known = current.get(scope), self._silent_since.get(scope)
+            histories = [
+                (key, readings)
+                for key, (readings, _keep) in self._histories.items()
+                if key in self.entities and self._scope(key) == scope
+            ]
+            if since is not None and known is None and now - since > GAP_AFTER:
+                self._silent_since = {**self._silent_since, scope: since}
+                for _key, readings in histories:
+                    readings.interrupt(since)
+            elif since is None and known is not None:
+                self._silent_since = {
+                    key: item
+                    for key, item in self._silent_since.items()
+                    if key != scope
+                }
+                recent = now - RUNTIME_KEEP
+                self._silences = (
+                    *(item for item in self._silences if item[2] >= recent),
+                    (scope, known, now),
+                )[-DOWNTIMES_MAX:]
+                for key, readings in histories:
+                    readings.add(now, self.value(key))
+            else:
+                continue
+            self._save_later()
+
+    def _silence_sources(self) -> dict[str, str | None]:
+        """Return the entities that stand for the heat pump and the outdoor sensor."""
+        return {
+            SCOPE_PUMP: self.entities.get(CONF_START_VALUE),
+            SCOPE_OUTDOOR: self.entities.get(CONF_OUTDOOR),
+        }
+
+    def _silence_as_dict(self) -> dict[str, Any]:
+        """Return when sources stood still, in a form that can be stored."""
+        return {
+            # Another sensor was not silent only because the one before was.
+            "sources": self._silence_sources(),
+            "over": [
+                [scope, begin.isoformat(), end.isoformat()]
+                for scope, begin, end in self._silences
+            ],
+            "since": [
+                [scope, since.isoformat()]
+                for scope, since in self._silent_since.items()
+            ],
+        }
+
+    def _restore_silence(self, stored: Any) -> None:
+        """Take over when sources stood still. Damaged parts are left out."""
+        if not isinstance(stored, dict):
+            # This key is missing in data stored before version 1.22.1.
             return
-        since = max(saved, last)
-        if restart - since > GAP_AFTER:
-            target.add(since, None)
+
+        def scope(value: Any) -> str:
+            """Return a known name or raise an error."""
+            if value not in (SCOPE_PUMP, SCOPE_OUTDOOR):
+                raise ValueError("Unknown source")
+            return str(value)
+
+        sources = stored.get("sources")
+        replaced = [
+            name
+            for name, entity_id in self._silence_sources().items()
+            if isinstance(sources, dict) and sources.get(name) != entity_id
+        ]
+
+        def items(key: str) -> list[Any]:
+            """Return a stored list without the sources that were replaced."""
+            value = stored.get(key)
+            return [
+                item
+                for item in (value if isinstance(value, list) else [])
+                if not (isinstance(item, list) and item and item[0] in replaced)
+            ]
+
+        self._silences = tuple(
+            restore_items(
+                "silence",
+                items("over"),
+                lambda item: (
+                    scope(item[0]),
+                    stored_time(item[1]),
+                    stored_time(item[2]),
+                ),
+            )
+        )
+        self._silent_since = dict(
+            restore_items(
+                "silence",
+                items("since"),
+                lambda item: (scope(item[0]), stored_time(item[1])),
+            )
+        )
 
     def _is_on(self, key: str) -> bool:
         """Return True if a binary source is on."""
@@ -593,15 +791,8 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
 
     def _own_fresh_keys(self) -> list[str]:
         """Return the fast readings that come from the heat pump itself."""
-        registry = er.async_get(self.hass)
-
-        def platform(key: str) -> str | None:
-            """Return the integration a source belongs to, if the registry knows."""
-            entry = registry.async_get(self.entities.get(key, ""))
-            return entry.platform if entry else None
-
-        pump = platform(CONF_START_VALUE)
-        return [key for key in FRESH_KEYS if pump and platform(key) == pump]
+        pump = self._platform(CONF_START_VALUE)
+        return [key for key in FRESH_KEYS if pump and self._platform(key) == pump]
 
     def _frozen(self, now: datetime) -> bool:
         """Return whether the heat pump reports the same readings for hours.
@@ -674,8 +865,10 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
             dt_util.utcnow() - span,
             None,
             entity_id,
-            # A temperature needs its unit, it can be in °F.
-            key not in FAHRENHEIT_KEYS,
+            # These can have different units, so the attributes are needed.
+            key not in FAHRENHEIT_KEYS
+            and key not in CONVERTED_KEYS
+            and key != CONF_FLOW,
         )
         return result.get(entity_id, [])
 
@@ -686,8 +879,12 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         recorded start gets its kind just like a live one.
         """
         events: list[tuple[datetime, int, str, float | None]] = []
+        cooling_keys = (
+            (CONF_NIBE_AVG, CONF_HEATING_STOP) if self.evaluates_cooling else ()
+        )
         for order, key in enumerate(
             (
+                *cooling_keys,
                 CONF_DEFROST,
                 CONF_ALARM_COUNT,
                 CONF_PRIORITY,
@@ -696,14 +893,18 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
             )
         ):
             events.extend(
-                (state.last_updated, order, key, self._reading(key, state))
-                for state in await self._async_recorded(key, STARTS_WINDOW)
+                (moment, order, key, value)
+                for moment, value in self._marked(
+                    key, await self._async_recorded(key, STARTS_WINDOW)
+                )
             )
         tracker = CompressorTracker()
         signals: dict[str, float | None] = {}
         gap: datetime | None = None
+        code_known = False
         for timestamp, _order, key, value in sorted(events, key=itemgetter(0, 1)):
             tracker.resolve_running(timestamp)
+            tracker.resolve_recorded(timestamp)
             known = signals.get(key) is not None or key not in signals
             signals[key] = value
             if not known:
@@ -712,24 +913,24 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
             if value is None:
                 gap = timestamp
             elif key in (CONF_DEFROST, CONF_ALARM_COUNT):
-                signal = defrost_signal(
-                    signals.get(CONF_DEFROST),
-                    signals.get(CONF_ALARM_COUNT),
-                    has_code=CONF_ALARM_COUNT in self.entities,
-                )
-                if signal is not None:
-                    tracker.update_defrost(timestamp, signal)
+                code_known = code_known or key == CONF_ALARM_COUNT
+                # Before its first reading, the sensor was not there yet.
+                _replay_defrost(tracker, timestamp, signals, has_code=code_known)
             elif key == CONF_PRIORITY:
                 tracker.update_mode(timestamp, value)
+                tracker.resolve_recorded(timestamp)
             elif key == CONF_COMPRESSOR_STATUS:
                 tracker.update_status(timestamp, value)
-            else:
+            elif key == CONF_NUMBER_OF_STARTS:
                 tracker.update_count(
                     timestamp,
                     value,
                     classify=known,
+                    cooling=_recorded_cooling(signals),
                     gapless=gap is None or timestamp - gap > GAP_RECENT,
+                    standstill=self._frequency.last_valid(timestamp - SAME_REPORT) == 0,
                 )
+        tracker.resolve_recorded(dt_util.utcnow())
         tracker.resolve_running(dt_util.utcnow())
         if tracker.classified_since is None:
             # Nothing recorded: classification starts with the first reading.
@@ -763,6 +964,11 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
 
         The readings are the same, so nothing has to be evaluated again.
         """
+        # What is stored next belongs to the new entity ID.
+        self.entities = {
+            key: new if entity_id == old else entity_id
+            for key, entity_id in self.entities.items()
+        }
         parts = (part.partition("=") for part in self._zones.sources.split(","))
         self._zones.sources = ",".join(
             f"{key}={new if entity_id == old else entity_id}" if sign else key
@@ -782,10 +988,12 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         """Evaluate the recorded days, so the first result is there at once."""
         keys = set(self._monitor_keys()) | set(self._zone_keys())
         events: list[ZoneEvent] = [
-            (state.last_updated, key, self._reading(key, state))
+            (moment, key, value)
             for key in keys
             if key in self.entities and key != CONF_REFERENCE_ROOM
-            for state in await self._async_recorded(key, ZONES_BACKFILL)
+            for moment, value in self._marked(
+                key, await self._async_recorded(key, ZONES_BACKFILL)
+            )
         ]
         now = dt_util.utcnow()
         seeded = Monitor(
@@ -973,6 +1181,10 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
             forecast=self._expected_temperature(now),
             alarm=self.has_alarm(),
             stale=self._data_age(now) > STALE_AFTER,
+            outdoor_stale=self._outdoor_age(now) > OUTDOOR_STALE_AFTER,
+            degree_minutes=shows_degree_minutes(
+                self.hass, self.entities[CONF_START_VALUE]
+            ),
             frozen=self._frozen(now),
             blocked=self._is_on(CONF_BLOCK),
             protection_known=self._protection_known(),

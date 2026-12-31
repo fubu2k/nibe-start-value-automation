@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING
 
@@ -333,13 +334,23 @@ class CoolingCoordinator(ReadingsCoordinator):
         """Return whether cooling is running and whether it is cooling season."""
         if not self.evaluates_cooling:
             return None, None
+        if self.silent(CONF_PRIORITY):
+            # Only the last values from before are left. They say nothing.
+            snapshot = replace(
+                snapshot,
+                priority=None,
+                compressor_status=None,
+                supply=None,
+                defrost=None,
+                nibe_avg=None,
+            )
         readings = CoolingReadings(
             priority=snapshot.priority,
-            frequency=self.number(CONF_FREQUENCY),
+            frequency=self.live(CONF_FREQUENCY),
             has_frequency=CONF_FREQUENCY in self.entities,
             compressor_status=snapshot.compressor_status,
             supply=snapshot.supply,
-            return_line=self.number(CONF_RETURN),
+            return_line=self.live(CONF_RETURN),
             defrost=snapshot.defrost,
             outdoor_avg=snapshot.nibe_avg,
             heating_stop=snapshot.heating_stop,
@@ -413,7 +424,7 @@ class CoolingCoordinator(ReadingsCoordinator):
             active=active is True,
             # Without a reading of the compressor, no runtime is added.
             running=self._runs.running and compressor is True,
-            cold_meter=self._cold_meter(),
+            cold_meter=None if self.silent(CONF_PRIORITY) else self._cold_meter(),
             target=self._cooling_number(CONF_COOLING_SUPPLY_CALC),
             dew_close=margin is not None and margin < DEW_POINT_MARGIN,
             warm=(
@@ -546,7 +557,15 @@ class CoolingCoordinator(ReadingsCoordinator):
         today = dt_util.now().date()
         starts = [0] * COOLING_DAYS
         sums = dict.fromkeys(
-            ("cool_runtime", "cool_ends", "cool_aborts", "cool_cold", "cool_energy"),
+            (
+                "cool_runtime",
+                "cool_ends",
+                "cool_aborts",
+                "cool_cold",
+                "cool_energy",
+                "cool_cold_alone",
+                "cool_energy_alone",
+            ),
             0.0,
         )
         for offset in range(COOLING_DAYS):
@@ -569,6 +588,9 @@ class CoolingCoordinator(ReadingsCoordinator):
         def per_start(seconds: float, count: int) -> float | None:
             return round(seconds / count / 60) if count else None
 
+        # Only times with a reading of both belong into the performance factor.
+        cold = sums["cool_cold"] - sums["cool_cold_alone"]
+        used = sums["cool_energy"] - sums["cool_energy_alone"]
         metered = self.cooling_source_available(CONF_COOLING_ENERGY)
         electricity = self.energy_kind is not None
         degree_days = None if yesterday is None else yesterday.cooling_degree_days
@@ -594,9 +616,7 @@ class CoolingCoordinator(ReadingsCoordinator):
             # The counter of the cooling energy counts in coarse steps. Over
             # several days the steps matter less.
             performance=(
-                round(sums["cool_cold"] / sums["cool_energy"], 1)
-                if metered and sums["cool_energy"] >= 1 and sums["cool_cold"] > 0
-                else None
+                round(cold / used, 1) if metered and used >= 1 and cold > 0 else None
             ),
             degree_days=None if degree_days is None else round(degree_days, 1),
             supply_min=self.settings.cooling_supply_min,
