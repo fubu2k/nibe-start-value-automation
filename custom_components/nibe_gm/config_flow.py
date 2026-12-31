@@ -16,7 +16,7 @@ from homeassistant.config_entries import (
     OptionsFlowWithReload,
 )
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant, State, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.selector import (
@@ -317,6 +317,15 @@ REQUIRED_SCHEMA = _entity_schema(REQUIRED_ENTITIES, vol.Required)
 OPTIONAL_SCHEMA = _entity_schema(OPTIONAL_ENTITIES, vol.Optional)
 
 
+def _shows_text(state: State | None) -> bool:
+    """Return whether an entity shows a text where a number is needed."""
+    return (
+        state is not None
+        and state.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN)
+        and parse_number(state) is None
+    )
+
+
 @callback
 def async_detect_entities(hass: HomeAssistant) -> tuple[dict[str, str], list[str]]:
     """Find the myUplink entities by parameter ID.
@@ -343,10 +352,8 @@ def async_detect_entities(hass: HomeAssistant) -> tuple[dict[str, str], list[str
     for key, item in best.items():
         state = hass.states.get(item.entity_id)
         if (
-            state is not None
-            and key != CONF_CONNECTIVITY
-            and state.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN)
-            and parse_number(state) is None
+            key != CONF_CONNECTIVITY
+            and _shows_text(state)
             and item.unique_id in numbers
         ):
             # Some models show the operating mode as text, next to its number.
@@ -446,11 +453,7 @@ class NibeGmConfigFlow(ConfigFlow, domain=DOMAIN):
             return "entity_missing"
         if key == CONF_START_VALUE and shows_degree_minutes(self.hass, entity_id):
             return "degree_minutes_selected"
-        if (
-            entity_id.partition(".")[0] != BINARY_SENSOR_DOMAIN
-            and state.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN)
-            and parse_number(state) is None
-        ):
+        if entity_id.partition(".")[0] != BINARY_SENSOR_DOMAIN and _shows_text(state):
             return "entity_not_a_number"
         return None
 
@@ -640,7 +643,14 @@ class NibeGmOptionsFlow(OptionsFlowWithReload):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Change the evaluation and the weather forecast."""
-        if user_input is not None:
+        errors = {
+            key: "entity_not_a_number"
+            for key, entity_id in (user_input or {}).items()
+            if key in EXTRA_ENTITIES
+            and key not in (CONF_ALARM, CONF_BLOCK)
+            and _shows_text(self.hass.states.get(entity_id))
+        }
+        if user_input is not None and not errors:
             # A cleared field is missing in the input and has to be removed.
             cleared = dict.fromkeys((CONF_WEATHER, *EXTRA_ENTITIES))
             return self._save({**cleared, **user_input})
@@ -658,7 +668,10 @@ class NibeGmOptionsFlow(OptionsFlowWithReload):
         values = {**DEFAULT_OPTIONS, **suggestions, **self.config_entry.options}
         return self.async_show_form(
             step_id="extras",
-            data_schema=self.add_suggested_values_to_schema(EXTRAS_SCHEMA, values),
+            data_schema=self.add_suggested_values_to_schema(
+                EXTRAS_SCHEMA, user_input or values
+            ),
+            errors=errors,
         )
 
     async def async_step_monitoring(

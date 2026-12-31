@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from freezegun.api import FrozenDateTimeFactory
 import pytest
@@ -18,9 +20,11 @@ from homeassistant.config_entries import SOURCE_USER, ConfigEntryState
 from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
+from homeassistant.util import dt as dt_util
 
 from custom_components.nibe_gm.compare import CompareZone, Comparison, describe
 from custom_components.nibe_gm.const import DOMAIN
+from custom_components.nibe_gm.coordinator import NibeGmCoordinator
 from custom_components.nibe_gm.coordinator_data import plausible_reading
 from custom_components.nibe_gm.history import (
     CompressorTracker,
@@ -31,13 +35,16 @@ from custom_components.nibe_gm.history import (
     unseen_time,
     without_downtimes,
 )
-from custom_components.nibe_gm.logic import CheckResult
+from custom_components.nibe_gm.logic import _NO_NEWS, CheckResult
+from custom_components.nibe_gm.monitor import Monitor
+from custom_components.nibe_gm.ratings import _shown_status
 from custom_components.nibe_gm.texts import ENGLISH, GERMAN
 from custom_components.nibe_gm.zones import replay
 
 from .conftest import ENTITIES, HeatPump
 from .test_config_flow import OPTIONAL, REQUIRED, STAGES, suggested
 from .test_control import press, setup, switch, value
+from .test_cooling_figures import COLD as METER, COOLING_DAY, START_COOLING, register
 from .test_robustness import with_options
 from .test_safety import NOTIFY, notifications
 
@@ -646,13 +653,332 @@ async def test_waiting_comparison_while_off(
 ) -> None:
     """The text says why the comparison does not begin."""
     item = Comparison(CompareZone.MILD, -300, -250, None)
-    text = describe(item, None, T0, running=True, works=False, t=GERMAN)
-    assert "aus oder pausiert" in text
+    text = describe(item, None, T0, running=True, on=False, t=GERMAN)
+    assert "Automatik ist aus" in text
     assert "beginnt von selbst" not in text
-    text = describe(item, None, T0, running=True, works=False, t=ENGLISH)
-    assert "off or paused" in text
+    text = describe(item, None, T0, running=True, paused=True, t=ENGLISH)
+    assert "is paused" in text
     coordinator = await setup(hass, entry)
     await coordinator.async_set_comparison("mild")
-    assert "aus oder pausiert" in coordinator.data.compare_text
+    assert "Automatik ist aus" in coordinator.data.compare_text
     await switch(hass, entry, "turn_on")
-    assert "aus oder pausiert" not in coordinator.data.compare_text
+    assert "beginnt von selbst" in coordinator.data.compare_text
+    await coordinator.async_set_pause("1_day")
+    assert "macht Pause" in coordinator.data.compare_text
+
+
+# --- The wiring in the running integration -----------------------------------------
+
+
+async def test_old_readings_stay_out_after_a_reload(
+    recorder_mock: Recorder,
+    hass: HomeAssistant,
+    now: datetime,
+    freezer: FrozenDateTimeFactory,
+    entry: MockConfigEntry,
+) -> None:
+    """The recorder still knows the values from the outage, but not that it was one."""
+    freezer.move_to(now - 7 * HOUR)
+    pump = HeatPump(hass)
+    pump.set("outdoor_raw", "9.0")
+    pump.set("nibe_avg", "4.0")
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    await switch(hass, entry, "turn_on")
+    freezer.move_to(now - 5.5 * HOUR)
+    pump.set("connectivity", "off")
+    await pass_hours(hass, freezer, 2, pump.poll)
+    await async_wait_recording_done(hass)
+    # Reloaded in the middle of the outage: nothing is known for its time.
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    coordinator = entry.runtime_data
+    assert set(coordinator._silent_since) == {"pump"}
+    last = coordinator._outdoor._samples[-1]
+    assert last[1] is None
+    await pass_hours(hass, freezer, 3.4, pump.poll)
+    pump.set("connectivity", "on")
+    pump.set("outdoor_raw", "0.0")
+    await pass_hours(hass, freezer, 0.1, pump.poll)
+    await async_wait_recording_done(hass)
+    # And reloaded after it.
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await press(hass, entry)
+    assert entry.runtime_data.data.mean is None
+    assert pump.writes == []
+
+
+async def test_connected_but_nothing_new(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """After 30 minutes without a report, the last values are no readings."""
+    pump.set("frequency", "45")
+    pump.set("priority", "30")
+    await setup(hass, entry)
+    await switch(hass, entry, "turn_on")
+    coordinator = entry.runtime_data
+    before = coordinator.data.day.runtime
+
+    def outdoor_time() -> float:
+        return sum(item.get("outdoor_s") for item in coordinator._monitor.days.values())
+
+    def zone_time() -> float:
+        return sum(item.seconds for item in coordinator._zones.buckets.values())
+
+    days_before, zones_before = outdoor_time(), zone_time()
+    # The simulated heat pump polls by itself, so its entities have to be hidden.
+    with patch.dict(ENTITIES, clear=True):
+        await pass_hours(hass, freezer, 4, pump.poll)
+    assert set(coordinator._silent_since) == {"pump"}
+    assert coordinator.data.day.runtime - before <= 600
+    # A stray value does not end the gap in the average before the next look.
+    coordinator._process(
+        "outdoor_raw", None, State(ENTITIES["outdoor_raw"], "3"), dt_util.utcnow()
+    )
+    assert coordinator._outdoor._samples[-1][1] is None
+    # The average is gone by now. The reason is still named.
+    assert coordinator.data.mean is None
+    assert coordinator.data.status is CheckResult.STALE
+    assert outdoor_time() - days_before <= 3600
+    assert zone_time() - zones_before <= 3600
+    assert coordinator._unknown("priority")
+
+
+def test_silent_outdoor_sensor_is_no_news() -> None:
+    """It neither starts the 6 hours again nor hides behind a failed save."""
+    assert CheckResult.OUTDOOR_STALE in _NO_NEWS
+    assert (
+        _shown_status(CheckResult.OUTDOOR_STALE, CheckResult.NOT_SAVED)
+        is CheckResult.OUTDOOR_STALE
+    )
+
+
+async def test_starts_counted_after_an_outage(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """MyUplink kept the old counter, so nobody knows the kind of these starts."""
+    await setup(hass, entry)
+    coordinator = entry.runtime_data
+    await pass_hours(hass, freezer, 0.5, pump.poll)
+    pump.set("connectivity", "off")
+    await pass_hours(hass, freezer, 4, pump.poll)
+    # The connection is back first, the counter follows a minute later.
+    pump.set("connectivity", "on")
+    await pass_hours(hass, freezer, 1 / 12, pump.poll)
+    pump.set("number_of_starts", "21948.0")
+    await hass.async_block_till_done()
+    assert coordinator._tracker.starts[-1][1:] == (3, None)
+    await pass_hours(hass, freezer, 1, pump.poll)
+    pump.set("number_of_starts", "21949.0")
+    await hass.async_block_till_done()
+    assert coordinator._tracker.starts[-1][1:] == (1, COLD)
+
+
+async def test_averages_in_the_running_integration(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+) -> None:
+    """The entities use the time in which somebody saw the heat pump."""
+    await setup(hass, entry)
+    coordinator = entry.runtime_data
+    now = dt_util.utcnow()
+    tracker = coordinator._tracker
+    tracker.since = tracker.classified_since = now - 10 * DAY
+    tracker.starts = [(now - index * HOUR, 1, COLD) for index in range(1, 61)]
+    tracker.defrosts = [now - index * HOUR for index in range(30, 0, -1)]
+    priority = coordinator._priority
+    priority.clear()
+    priority.add(now - 10 * DAY, 30)
+    priority.add(now - 8 * DAY, None)
+    priority.add(now - 4 * DAY, 30)
+    coordinator.async_refresh_data()
+    data = coordinator.data
+    assert (data.cold_per_day, data.defrosts_per_day) == (10.0, 5.0)
+    assert data.monitoring.cold_per_year == 3650
+    names = {row["name"]: row["value"] for row in data.checks}
+    assert any("10" in text for name, text in names.items() if "Kaltstarts" in name)
+
+
+async def test_way_back_is_remembered(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """The end of a comparison counts anew, and a restart keeps what is known."""
+    await setup(hass, entry)
+    coordinator = entry.runtime_data
+    stages = coordinator.settings.stages
+    coordinator._compared = Comparison(CompareZone.MILD, -300, -250, T0, stages=stages)
+    # While a write is on its way, the old value says nothing.
+    coordinator._busy = True
+    coordinator._follow_way_back()
+    assert not coordinator._second_left
+    coordinator._busy = False
+    # Neither does a value that stands still.
+    coordinator._silent_since = {"pump": T0}
+    coordinator._follow_way_back()
+    assert not coordinator._second_left
+    coordinator._silent_since = {}
+    coordinator._follow_way_back()
+    assert coordinator._second_left
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    coordinator = entry.runtime_data
+    assert coordinator._second_left
+    begun = Comparison(CompareZone.MILD, -300, -250, dt_util.utcnow(), stages=stages)
+    coordinator._comparison = begun
+    coordinator._end_comparison(finished=False)
+    assert not coordinator._second_left
+    coordinator._second_left = True
+    coordinator._comparison = replace(begun, second=-260)
+    coordinator._drop_unfit_comparison()
+    assert not coordinator._second_left
+
+
+async def test_cooling_stands_still_with_the_heat_pump(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """The last values of an offline heat pump are no cooling."""
+    register(hass, sources={"cooling_start": START_COOLING, "cooling_energy": METER})
+    registry = er.async_get(hass)
+    for key, entity_id in ENTITIES.items():
+        if key != "start_value":
+            state = hass.states.get(entity_id)
+            assert state is not None
+            hass.states.async_remove(entity_id)
+            domain, name = entity_id.split(".")
+            registry.async_get_or_create(
+                domain, "myuplink", f"x-{key}", suggested_object_id=name
+            )
+            hass.states.async_set(entity_id, state.state, state.attributes)
+    hass.states.async_set(METER, "100", {"unit_of_measurement": "kWh"})
+    for key, reading in {
+        "nibe_avg": "25.0",
+        "outdoor_raw": "28.0",
+        **COOLING_DAY,
+    }.items():
+        pump.set(key, reading)
+    await setup(hass, entry)
+    coordinator = entry.runtime_data
+    assert coordinator._monitor.cold_source == METER
+    await pass_hours(hass, freezer, 0.5, pump.poll)
+    assert coordinator._cooling_tick.active
+    assert coordinator._cooling_tick.cold_meter == 100
+    pump.set("connectivity", "off")
+    await pass_hours(hass, freezer, 1, pump.poll)
+    assert not coordinator._cooling_tick.active
+    assert coordinator._cooling_tick.cold_meter is None
+    coordinator.async_source_renamed(METER, "sensor.new_name")
+    assert coordinator._monitor.cold_source == "sensor.new_name"
+
+
+async def test_recorded_details(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """Recorded readings keep their unit, their kind and the standstill."""
+    coordinator = await setup(hass, entry)
+    states = {
+        "frequency": [(0, 0.0), (60, None), (90, 40.0)],
+        "compressor_status": [(0, 20.0)],
+        "priority": [(0, 30.0)],
+        "number_of_starts": [(0, 100.0), (60, None), (90, 101.0)],
+    }
+
+    async def recorded(key: str, _span: timedelta) -> list[State]:
+        return [
+            State(
+                ENTITIES[key],
+                "unavailable" if item is None else str(item),
+                last_updated=T0 + timedelta(minutes=minute),
+            )
+            for minute, item in states.get(key, [])
+        ]
+
+    coordinator._frequency.clear()
+    coordinator._fill(
+        "frequency", coordinator._frequency, await recorded("frequency", DAY)
+    )
+    with patch.object(coordinator, "_async_recorded", recorded):
+        await coordinator._async_seed_tracker()
+    assert [item[2] for item in coordinator._tracker.starts] == [COLD]
+    # A meter is no power sensor, whatever its number is.
+    coordinator.entities["energy"] = "sensor.any"
+    coordinator._factors["energy"] = 1.0
+    coordinator.energy_kind = "power"
+    meter = State("sensor.any", "5", {"unit_of_measurement": "kWh"})
+    assert coordinator._reading("energy", meter) is None
+    with patch(
+        "custom_components.nibe_gm.coordinator_base.history"
+        ".state_changes_during_period",
+        return_value={},
+    ) as read:
+        hass.config.components.add("recorder")
+        executor = AsyncMock(side_effect=lambda job, *args: job(*args))
+        with patch(
+            "custom_components.nibe_gm.coordinator_base.get_instance",
+            return_value=SimpleNamespace(async_add_executor_job=executor),
+        ):
+            for key in ("flow", "energy", "outdoor_raw", "priority"):
+                await coordinator._async_recorded(key, DAY)
+        hass.config.components.remove("recorder")
+    without_attributes = [call.args[4] for call in read.call_args_list]
+    assert without_attributes == [False, False, False, True]
+
+
+def test_recorded_unseen_start_is_known_to_the_monitor() -> None:
+    """So a start for hot water after an outage is not rated as one from standstill."""
+    monitor = Monitor()
+    base = {"priority": 30, "compressor_status": 20, "frequency": 0}
+    events: list[Any] = [(T0, key, float(item)) for key, item in base.items()]
+    out, back = T0 + HOUR, T0 + 1.5 * HOUR
+    events += [(T0, "number_of_starts", 100.0)]
+    events += [(out, key, None) for key in ("number_of_starts", "frequency")]
+    events += [(back, "number_of_starts", 101.0), (back, "frequency", 40.0)]
+    replay(events, T0, back + HOUR, monitor=monitor, time_zone=UTC)
+    (day,) = monitor.days.values()
+    assert day.get("run_starts") == 1
+
+
+def test_last_reading_before_a_silence_stays() -> None:
+    """The compressor stopped in the very last report. That is still known."""
+    history = StepHistory(15 * DAY)
+    history.add(T0, 45)
+    history.add(T0 + HOUR, 0)
+    history.interrupt(T0 + HOUR)
+    later = T0 + 2 * HOUR
+    assert history.last_valid(later) == 0
+    assert list(history.segments(T0 + 1.1 * HOUR, later)) == []
+    assert cut([(T0, 45.0), (T0 + HOUR, 0.0)], T0 + HOUR, None)[1] == (T0 + HOUR, 0.0)
+
+
+def test_damaged_part_starts_again() -> None:
+    """A list that is too short is damaged data like any other."""
+    result = NibeGmCoordinator._restore_part([], lambda data: data[0], lambda: "new")
+    assert result == "new"
+
+
+async def test_text_in_the_options(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """The form for the sources refuses a text as well."""
+    await setup(hass, entry)
+    hass.states.async_set("sensor.alarm_text", "No alarm")
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "extras"}
+    )
+    values = {key: item for key, item in suggested(result).items() if item is not None}
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {**values, "alarm_count": "sensor.alarm_text"}
+    )
+    assert result["errors"] == {"alarm_count": "entity_not_a_number"}
+    assert "alarm_count" not in entry.options

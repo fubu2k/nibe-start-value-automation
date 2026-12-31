@@ -11,7 +11,7 @@
 - **Fixed: a finished comparison could cost one additional write much later,** if its second value was used again for another zone.
 
 **History**
-- **Fixed: a new sensor for the alarm number wiped out the cold starts** of the days before, also in the comparison. If that happened to you, press *Reset* for the evaluation per start value.
+- **Fixed: a new sensor for the alarm number wiped out the cold starts** of the days before, also in the comparison. If that happened to you, the days in between leave the evaluation only with *Reset evaluation* on the device page. This deletes all days collected so far, also those of a comparison.
 - **Fixed: cold starts and defrosts per day were too low after a long outage.** Gaps of more than 3 hours (our own value) no longer count.
 - The evaluation of recorded days leaves out the time in which Home Assistant was off, knows cooling starts, and counts starts during an outage like the running evaluation.
 - **Fixed: an error of the database at the very first start** left the monthly figures empty for good.
@@ -22,7 +22,7 @@
 - The water flow is now also right with sensors in m³/h, l/h or gal/min. A room sensor in °F is found during the setup.
 - If a sensor shows text instead of a number, the form says so. For models that show the operating mode as text, it suggests the number next to it.
 - **Fixed: a second "cannot save" was still not reported** if another check came in between.
-- A comparison that waits says so if the automation is off or paused.
+- A comparison that waits says what to do if the automation is off or paused.
 
 **Figures**
 - **Fixed: the cooling performance factor was too low after an outage or a restart.** The electricity of that time was added, the cooling energy was not. Now both are added to the day, and neither goes into the performance factor.

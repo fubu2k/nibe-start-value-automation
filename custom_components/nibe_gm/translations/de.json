@@ -325,6 +325,7 @@
       }
     },
     "error": {
+      "entity_not_a_number": "Diese Entität zeigt Text statt einer Zahl. Wähle die mit Zahlen. In myUplink heißt sie oft genauso und endet auf „raw“. Vielleicht musst du sie dort erst einschalten.",
       "not_a_number": "Bitte gib eine Zahl ein.",
       "stages_not_ascending": "Die Startwerte müssen aufsteigen, zum Beispiel −300, −220, −150.",
       "thresholds_too_close": "Die Schwellen liegen zu nah beieinander. Ihr Abstand muss größer sein als der doppelte Puffer.",

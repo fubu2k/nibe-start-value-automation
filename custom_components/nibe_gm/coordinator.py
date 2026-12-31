@@ -545,7 +545,10 @@ class NibeGmCoordinator(MessagesCoordinator):
         After an outage or a restart, the kind of the missed starts is unknown,
         unless the compressor stood still before.
         """
-        seen = self._plausible(CONF_NUMBER_OF_STARTS, old) is not None
+        seen = self._plausible(CONF_NUMBER_OF_STARTS, old) is not None and not (
+            # The counter kept its last value while nobody saw the heat pump.
+            self.was_silent(CONF_NUMBER_OF_STARTS, timestamp)
+        )
         # When myUplink reported it, which can be before this integration started
         reported = min(new.last_changed, timestamp) if new else timestamp
         changed = self._tracker.update_count(
@@ -1279,7 +1282,8 @@ class NibeGmCoordinator(MessagesCoordinator):
             compare(self._zones.buckets, item.normal, item.second),
             dt_util.as_local(now),
             running=self._comparison is not None,
-            works=self.enabled and not self._is_paused(now),
+            on=self.enabled,
+            paused=self._is_paused(now),
             t=self.texts,
         )
 

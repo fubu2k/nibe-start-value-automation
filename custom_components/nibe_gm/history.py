@@ -129,7 +129,8 @@ class StepHistory:
     def interrupt(self, begin: datetime) -> None:
         """Mark the readings as unknown since a moment, until the next one."""
         if self._samples:
-            begin = max(begin, self._samples[-1][0])
+            # Right after the last reading. Any closer, it would replace it.
+            begin = max(begin, self._samples[-1][0] + max(self._spacing, SAME_REPORT))
         self.add(begin, None)
 
     def segments(
@@ -300,7 +301,10 @@ def cut(
     The recorder only knows changes. So the last value applies again from "end" on,
     unless a new one arrived right then. Without "end", it goes on until now.
     """
-    before = [item for item in readings if item[0] < begin]
+    before = [item for item in readings if item[0] <= begin]
+    if before:
+        # Right after the last reading. Any closer, it would replace it.
+        begin = max(begin, before[-1][0] + SAME_REPORT)
     held = [item for item in readings if end is None or item[0] < end]
     if not held:
         return readings
