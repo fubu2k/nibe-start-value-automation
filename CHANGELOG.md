@@ -1,17 +1,28 @@
 # Changelog
 
+## 1.22.2
+
+**In short:** small fixes from the code review of 1.22.1. Nothing here leads to more writes.
+
+- **Fixed: a template sensor as outdoor sensor looked broken in steady weather.** It only reports changes, so after 3 hours with the same temperature nothing was written and the traffic light turned red. Helpers (template, group, min/max, statistics, filter) are left out of this check now. A dead sensor behind such a helper is not noticed, so better choose the sensor itself.
+- **Fixed: starts that myUplink reported a moment after an outage** could still count as cold starts, with a rate per day that was too high.
+- **Fixed: a compressor stop in the very last report before an outage** was forgotten.
+- A comparison that waits has its own text for a pause. Before, it told you to turn on an automation that was already on.
+- The form for the sources under *Configure* also says so if a sensor shows text instead of a number.
+- If you press *Reset evaluation* because of the alarm number (see 1.22.1): the days of a running comparison are deleted as well.
+
 ## 1.22.1
 
 **In short:** a review of the whole code found rare cases in which the automation could write a wrong value, and figures that were wrong after an outage or a longer pause. Nothing here leads to more writes.
 
 **Safety**
 - **Fixed: the running degree minutes could be selected as start value** and were then overwritten. The form refuses them now. A setup that already uses them does not start any more and says what to do.
-- **Fixed: an outdoor sensor of its own that stands still, for example with an empty battery, went on deciding.** After 3 hours without a report, nothing is written any more, and the overview says so. The 3 hours are our own value. The outdoor sensor of the heat pump was already watched. Helpers such as a template sensor are left out, because they only report changes.
+- **Fixed: an outdoor sensor of its own that stands still, for example with an empty battery, went on deciding.** After 3 hours without a report, nothing is written any more, and the overview says so. The 3 hours are our own value. The outdoor sensor of the heat pump was already watched.
 - **Fixed: old readings after an outage.** myUplink can keep showing the last values while the heat pump is offline. They no longer count for the 6-hour average, the runtimes, the evaluation and the messages. *Check now* right after an outage of several hours no longer counts the old outdoor temperature for the time of the outage.
 - **Fixed: a finished comparison could cost one additional write much later,** if its second value was used again for another zone.
 
 **History**
-- **Fixed: a new sensor for the alarm number wiped out the cold starts** of the days before, also in the comparison. If that happened to you, the days in between leave the evaluation only with *Reset evaluation* on the device page. This deletes all days collected so far, also those of a comparison.
+- **Fixed: a new sensor for the alarm number wiped out the cold starts** of the days before, also in the comparison. If that happened to you, you can press *Reset evaluation*. This deletes the evaluation per start value, and it begins again.
 - **Fixed: cold starts and defrosts per day were too low after a long outage.** Gaps of more than 3 hours (our own value) no longer count.
 - The evaluation of recorded days leaves out the time in which Home Assistant was off, knows cooling starts, and counts starts during an outage like the running evaluation.
 - **Fixed: an error of the database at the very first start** left the monthly figures empty for good.
@@ -20,9 +31,9 @@
 **Units and messages**
 - **Fixed: a changed unit of an electricity or power sensor** (kW to W) made the electricity of that day wrong by a factor of 1000.
 - The water flow is now also right with sensors in m³/h, l/h or gal/min. A room sensor in °F is found during the setup.
-- If a sensor shows text instead of a number, the forms say so. For models that show the operating mode as text, it suggests the number next to it.
+- If a sensor shows text instead of a number, the forms of the setup and of *Reconfigure* say so. For models that show the operating mode as text, it suggests the number next to it.
 - **Fixed: a second "cannot save" was still not reported** if another check came in between.
-- A comparison that waits says what to do if the automation is off or paused.
+- A comparison that waits says so if the automation is off or paused.
 
 **Figures**
 - **Fixed: the cooling performance factor was too low after an outage or a restart.** The electricity of that time was added, the cooling energy was not. Now both are added to the day, and neither goes into the performance factor.
