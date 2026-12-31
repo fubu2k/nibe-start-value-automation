@@ -62,8 +62,11 @@ _CHECKS_TABLE = """\
 ✅ [[passt||fine]] · ⚠️ [[weicht etwas ab||slightly off]] · \
 ❗ [[weicht deutlich ab||clearly off]]
 <<more>>{%- else -%}
-[[Noch keine Werte. Sie erscheinen nach einigen Stunden Betrieb.||\
-No values yet. They appear after a few hours of operation.]]
+[[Noch keine Werte. Sie erscheinen nach einigen Stunden Betrieb, wenn die \
+Sensoren dafür ausgewählt sind. Du wählst sie in den Einstellungen der \
+Integration aus.||\
+No values yet. They appear after a few hours of operation, if the sensors for them \
+are selected. You choose them in the settings of the integration.]]
 {%- endif %}
 """
 
@@ -282,7 +285,8 @@ CHANGES = (
     "| {{ as_timestamp(row.time) | "
     "timestamp_custom('[[%d.%m.||%d %b]] %H:%M') }} "
     "| {{ row['from'] }} | **{{ row.to }}** "
-    "| {{ show(row.outdoor) }}{{ ' ([[Prognose||forecast]])' if row.forecast }} "
+    "| {{ show(row.outdoor) }}{% if row.forecast %} ([[Prognose||forecast]]"
+    "{{ ' ' ~ show(row.expected) if row.expected is defined }}){% endif %} "
     "| {{ {'changed': '✅', 'not_confirmed': '❗', 'external': '✋'}"
     ".get(row.result, '⏳') }} |\n"
     "{% endfor %}\n"
@@ -457,7 +461,8 @@ SCHEDULE_NOTE = """\
 [[**Wann ändert die Automatik etwas?** Sie vergleicht jede Minute, ob ein anderer \
 Startwert besser zum Wetter passt. Bleibt das {settle} Stunden lang so, stellt sie \
 ihn ein. Wird gerade Warmwasser gemacht oder taut die Wärmepumpe ab, wartet sie, \
-bis das vorbei ist. Steht oben „Unbekannt“, ist gerade nichts zu ändern.
+bis das vorbei ist. Steht oben „Unbekannt“, ist gerade nichts zu ändern, oder \
+die Automatik ist aus.
 
 **Warum nicht sofort?** Den Startwert speichert die Wärmepumpe dauerhaft in einem \
 Speicherbaustein (EEPROM). Der hält nur eine begrenzte Zahl von Schreibvorgängen \
@@ -473,7 +478,7 @@ zwei Änderungen in 24 Stunden, meist viel weniger.||\
 another start value fits the weather better. If that stays the same for {settle} \
 hours, it sets the new value. While hot water is being made or a defrost is \
 running, it waits until that is over. If it says “Unknown” above, nothing has to \
-change right now.
+change right now, or the automation is off.
 
 **Why not right away?** The heat pump stores the start value permanently in a \
 memory chip (EEPROM). The chip only lasts for a limited number of writes, a bit \

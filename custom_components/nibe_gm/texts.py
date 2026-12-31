@@ -42,7 +42,8 @@ class Texts:
         """
         if value is None:
             return "–"
-        text = f"{value:.{digits}f}"
+        # Adding zero turns "-0.0" into "0.0".
+        text = f"{round(value, digits) + 0.0:.{digits}f}"
         return text.replace(".", ",") if self.german else text
 
     def thousands(self, value: float) -> str:

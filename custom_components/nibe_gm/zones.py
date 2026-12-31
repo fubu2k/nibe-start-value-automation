@@ -330,6 +330,23 @@ def _restore_bucket(
     return (int(value), int(band)), bucket
 
 
+# Readings of the same moment: what a start is sorted by comes before the counter.
+_REPLAY_ORDER = (
+    CONF_DEFROST,
+    CONF_ALARM_COUNT,
+    CONF_PRIORITY,
+    CONF_COMPRESSOR_STATUS,
+    CONF_NUMBER_OF_STARTS,
+)
+
+
+def _event_order(event: Event) -> tuple[datetime, int, str]:
+    """Return the order of a reading, the same after every restart."""
+    moment, key, _value = event
+    order = _REPLAY_ORDER.index(key) + 1 if key in _REPLAY_ORDER else 0
+    return moment, order, key
+
+
 def replay(
     events: Iterable[Event],
     start: datetime,
@@ -348,7 +365,7 @@ def replay(
     result = ZoneEvaluation(energy_kind=energy_kind)
     tracker = CompressorTracker()
     readings: dict[str, float | None] = {}
-    ordered = sorted(events, key=lambda event: event[0])
+    ordered = sorted(events, key=_event_order)
     position = 0
     now = start
     # Before its first reading, the sensor for the alarm number was not there yet.
@@ -382,7 +399,10 @@ def replay(
                     and monitor is not None
                 ):
                     monitor.defrost(
-                        timestamp, signal >= DEFROST_ON, readings.get(CONF_OUTDOOR)
+                        timestamp,
+                        signal >= DEFROST_ON,
+                        readings.get(CONF_OUTDOOR),
+                        known_start=known,
                     )
             elif key == CONF_PRIORITY:
                 tracker.update_mode(timestamp, value)

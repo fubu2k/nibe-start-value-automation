@@ -239,6 +239,9 @@ myUplink creates a lot of entities, and most of them are off. You need these:
 | *Optional, for dashboard and evaluation:* degree minutes | `…degree_minutes` |
 | *Optional:* compressor frequency, current and requested | `…current_compressor_frequency_eb101`, `…requested_compressor_freq_eb101` |
 | *Optional:* number of starts | `…number_of_starts` |
+| *Optional:* return temperature (BT3), for supply minus return while heating and cooling | parameter 40012 |
+| *Optional:* water flow | parameter 40072 |
+| *Optional:* pump speed (GP1) | parameter 44396 |
 | *Optional:* room temperature (BT50) | `…room_temperature_bt50` |
 
 **If your heat pump can cool,** turn these on as well. The number is at the end of the unique ID in myUplink. Only the first one is needed, each of the others adds something:
@@ -304,6 +307,7 @@ The sliders and times are on the dashboard under *Settings*. Everything else is 
 | The automation turned itself off | The heat pump did not confirm a new value several times in a row. Home Assistant shows this under *Settings → Repairs*. Check the start value in myUplink or on the display, then turn the switch *Automation* on again. |
 | *Repairs* warns about a second automation | Another automation also uses the start value. Turn it off. Only one may write. |
 | *Repairs* says the start value was changed from outside | If you changed it yourself, everything is fine. Otherwise a script or another system writes too. Turn it off. |
+| *Repairs* says a source is missing | A sensor you selected is turned off or no longer exists. Turn it on again. If you do not need it, choose another one or clear its field. |
 | *Repairs* says a source for cooling is missing | The named entity is turned off in myUplink or no longer exists. Turn it on under *Devices & services → myUplink → Entities*. If you do not need it, clear its field under *Configure → Cooling*. |
 | *Repairs* says a sensor for the dew point is missing | The humidity or temperature sensor you chose is turned off or no longer exists. Turn it on again, choose another one under *Configure → Cooling*, or clear both fields. |
 | No push messages arrive | Run your actions under *Configure → Notification* once by hand in the developer tools. Check which messages are selected under *Configure → Monitoring and push messages*. |

@@ -128,7 +128,8 @@ ALERTS: Final = (
 ALERTS_OFF_BY_DEFAULT: Final = frozenset({"dew_point"})
 
 # (minimum, maximum, step), shared by the forms and the sliders
-STAGE_RANGE: Final = (-600, -30, 10)
+STAGE_STEP: Final = 10
+STAGE_RANGE: Final = (-600, -30, STAGE_STEP)
 T_HIGH_RANGE: Final = (-10.0, 20.0, 0.5)
 T_LOW_RANGE: Final = (-15.0, 15.0, 0.5)
 HYSTERESIS_RANGE: Final = (0.25, 3.0, 0.25)
@@ -479,6 +480,15 @@ ZONE_KEYS: Final = (
     CONF_FREQUENCY,
     CONF_NUMBER_OF_STARTS,
 )
+# Optional sources it reads as well. The order is part of the stored fingerprint.
+ZONE_OPTIONAL_KEYS: Final = (
+    CONF_DEGREE_MINUTES,
+    CONF_ENERGY,
+    CONF_ROOM,
+    CONF_ADD_HEAT,
+    CONF_HEAT_OUTPUT,
+    CONF_ALARM_COUNT,
+)
 
 # Full days with readings of BT6 before the overview says that no heat-up against
 # legionella was found (our own value)
@@ -544,5 +554,6 @@ ISSUE_CONFLICT: Final = "conflicting_automation"
 ISSUE_FOREIGN: Final = "foreign_writes"
 ISSUE_COOLING_SOURCE: Final = "cooling_source_missing"
 ISSUE_DEW_SOURCE: Final = "dew_source_missing"
+ISSUE_SOURCE: Final = "source_missing"
 
 SERVICE_GET_DASHBOARD: Final = "get_dashboard"

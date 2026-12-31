@@ -95,6 +95,7 @@ from .const import (
     REFERENCE_ROOM_WINDOW,
     SAVE_RETRY,
     SHORT_OUTAGE,
+    STAGE_STEP,
     STALE_AFTER,
     STARTS_WINDOW,
     STORAGE_KEY,
@@ -122,6 +123,7 @@ from .history import (
     DEFROST_ON,
     SAME_REPORT,
     CompressorTracker,
+    KeptCounter,
     StartKind,
     compressor_day,
     energy_between,
@@ -140,6 +142,7 @@ from .logic import (
     Settings,
     Settling,
     Snapshot,
+    between_steps,
     evaluate,
     repaired,
     stage_errors,
@@ -174,6 +177,18 @@ _LOGGER = logging.getLogger(__name__)
 type NibeGmConfigEntry = ConfigEntry[NibeGmCoordinator]
 
 
+def worth_keeping(stored: dict[str, Any], initial: int) -> bool:
+    """Return whether the lock or the counter of writes says something.
+
+    Changes from outside are counted without a write of our own. "initial" is what
+    the user entered at the setup.
+    """
+    writes = stored.get("writes")
+    return stored.get("last_attempt", "") is not None or (
+        writes is not None and writes != initial
+    )
+
+
 def kept_after_removal(stored: dict[str, Any]) -> dict[str, Any]:
     """Return what stays in the storage without the integration.
 
@@ -198,6 +213,7 @@ class NibeGmCoordinator(MessagesCoordinator):
     @override
     async def _async_setup(self) -> None:
         """Load stored data, read the recorder and start the listeners."""
+        self._kept = KeptCounter()
         stored = await self._store.async_load()
         if stored is None and await self.hass.async_add_executor_job(
             self._file_was_damaged
@@ -233,9 +249,7 @@ class NibeGmCoordinator(MessagesCoordinator):
         self._zones.energy_kind = self.energy_kind
         self._monitor.energy_kind = self.energy_kind
         seed_zones = self.evaluates_zones and (
-            stored is None
-            or "zones" not in stored
-            or self._zones.sources != self._zone_sources()
+            stored is None or "zones" not in stored or not self._same_zone_sources()
         )
         # The monitor keeps months. It is only filled once, never replaced.
         seed_monitor = stored is None or "monitor" not in stored
@@ -541,13 +555,17 @@ class NibeGmCoordinator(MessagesCoordinator):
     ) -> None:
         """Feed a reading into the histories and counters."""
         value = self._plausible(key, new)
-        if key in self._histories and not self.silent(key):
+        if key in self._histories and not self._history_stopped(key):
             self._histories[key][0].add(timestamp, self._reading(key, new))
         if value is None:
             return
         changed = False
         if key in (CONF_DEFROST, CONF_ALARM_COUNT):
-            changed = self._follow_defrost(timestamp, startup=old is None)
+            changed = self._follow_defrost(
+                timestamp,
+                startup=old is None,
+                known_before=self._plausible(key, old) is not None,
+            )
         elif key == CONF_PRIORITY:
             since = new.last_changed if old is None and new else timestamp
             self._tracker.update_mode(since, value)
@@ -568,9 +586,14 @@ class NibeGmCoordinator(MessagesCoordinator):
         After an outage or a restart, the kind of the missed starts is unknown,
         unless the compressor stood still before.
         """
-        seen = self._plausible(CONF_NUMBER_OF_STARTS, old) is not None and not (
-            # The counter kept its last value while nobody saw the heat pump.
-            self.was_silent(CONF_NUMBER_OF_STARTS, timestamp)
+        known = self._plausible(CONF_NUMBER_OF_STARTS, old) is not None
+        # The counter kept its last value while nobody saw the heat pump. A start
+        # of this integration alone is no outage.
+        kept = not self._kept.seen(
+            timestamp, value, self._tracker.last_count, known=known or old is None
+        )
+        seen = (
+            known and not kept and not self.was_silent(CONF_NUMBER_OF_STARTS, timestamp)
         )
         # When myUplink reported it, which can be before this integration started
         reported = min(new.last_changed, timestamp) if new else timestamp
@@ -593,11 +616,14 @@ class NibeGmCoordinator(MessagesCoordinator):
         return True
 
     @callback
-    def _follow_defrost(self, timestamp: datetime, *, startup: bool) -> bool:
+    def _follow_defrost(
+        self, timestamp: datetime, *, startup: bool, known_before: bool
+    ) -> bool:
         """Count a defrost and warn if there are too many. True if it changed.
 
         At startup the end of a defrost that ran during a restart is unknown.
-        Counting it would add the downtime to its length.
+        Counting it would add the downtime to its length. A defrost that began
+        while the sensor was gone counts, but nobody knows its length.
         """
         signal = self.number(CONF_DEFROST)
         if signal is None or not self._tracker.update_defrost(timestamp, signal):
@@ -608,7 +634,7 @@ class NibeGmCoordinator(MessagesCoordinator):
             active,
             self.number(CONF_OUTDOOR),
             known_end=not startup,
-            known_start=not startup,
+            known_start=known_before,
         )
         if active and not startup:
             self._async_defrost_alert(timestamp)
@@ -751,7 +777,7 @@ class NibeGmCoordinator(MessagesCoordinator):
             basis = DecisionBasis.FORECAST_MISSING
 
         mean, maximum = frequency_mean_max(self._frequency, now - FREQUENCY_WINDOW, now)
-        frequency = self.number(CONF_FREQUENCY)
+        frequency = self.live(CONF_FREQUENCY)
         very_high = None if frequency is None else frequency > FREQUENCY_VERY_HIGH
         mode = None if snapshot.priority is None else round(snapshot.priority)
         mode_known = very_high is not None and mode is not None
@@ -796,7 +822,7 @@ class NibeGmCoordinator(MessagesCoordinator):
             errors=self.errors,
             writes=self.writes,
             enabled=self.enabled,
-            degree_minutes=self.number(CONF_DEGREE_MINUTES),
+            degree_minutes=self.live(CONF_DEGREE_MINUTES),
             day=day,
             frequency_mean=None if mean is None else round(mean, 1),
             frequency_max=maximum,
@@ -998,7 +1024,7 @@ class NibeGmCoordinator(MessagesCoordinator):
         threshold = margin = margin_min = None
         if snapshot.current is not None:
             threshold = snapshot.current - self.add_heat_diff
-            gm = self.number(CONF_DEGREE_MINUTES)
+            gm = self.live(CONF_DEGREE_MINUTES)
             margin = None if gm is None else gm - threshold
             if day is not None and day.gap_min is not None:
                 # With the start value that applied at that moment
@@ -1335,6 +1361,12 @@ class NibeGmCoordinator(MessagesCoordinator):
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key=errors["base"]
             )
+        if between_steps(key, value):
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="between_steps",
+                translation_placeholders={"step": str(STAGE_STEP)},
+            )
         self.hass.config_entries.async_update_entry(self.config_entry, options=options)
         self.settings = Settings.from_options(options)
         if key in COMPARED_KEYS:
@@ -1454,6 +1486,9 @@ class NibeGmCoordinator(MessagesCoordinator):
             "to": target,
             "outdoor": None if snapshot.mean is None else round(snapshot.mean, 1),
             "forecast": snapshot.forecast_decides,
+            "expected": (
+                None if snapshot.forecast is None else round(snapshot.forecast, 1)
+            ),
             "result": CheckResult.WAITING,
         }
         self._monitor.log_change(change, CHANGE_LOG_SIZE)
@@ -1554,8 +1589,7 @@ class NibeGmCoordinator(MessagesCoordinator):
         """
         if (
             self._busy
-            or (change := self._untouched_write()) is None
-            or change["result"] != CheckResult.NOT_CONFIRMED
+            or (change := self._unconfirmed_write()) is None
             or self.number(CONF_START_VALUE) != change["to"]
         ):
             return
@@ -1563,7 +1597,9 @@ class NibeGmCoordinator(MessagesCoordinator):
         change["result"] = CheckResult.CHANGED
         self._known_start = change["to"]
         self._confirmed_at = dt_util.utcnow()
-        if self.last_result is not CheckResult.SELF_DISABLED:
+        # After a change from outside, nobody knows for sure whose value it is.
+        certain = change is self._untouched_write()
+        if certain and self.last_result is not CheckResult.SELF_DISABLED:
             self.errors = 0
         if self.last_result is CheckResult.NOT_CONFIRMED:
             self.last_result = CheckResult.CHANGED
@@ -1584,6 +1620,19 @@ class NibeGmCoordinator(MessagesCoordinator):
         """Return the last write if nobody has changed the value since."""
         change = self._monitor.changes[-1] if self._monitor.changes else None
         return None if change is None or change["result"] == EXTERNAL else change
+
+    def _unconfirmed_write(self) -> dict[str, Any] | None:
+        """Return the last own write if it can still arrive late.
+
+        If somebody changed the value in the meantime, only for a while. Later, the
+        same value rather comes from outside as well.
+        """
+        change = self._last_write()
+        if change is None or change["result"] != CheckResult.NOT_CONFIRMED:
+            return None
+        age = dt_util.utcnow() - stored_time(change["time"])
+        late = change is self._untouched_write() or age <= STALE_AFTER
+        return change if late else None
 
     @callback
     def _follow_foreign_writes(self, now: datetime) -> None:

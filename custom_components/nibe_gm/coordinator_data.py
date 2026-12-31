@@ -215,15 +215,26 @@ def shows_degree_minutes(hass: HomeAssistant, entity_id: str) -> bool:
     myUplink shows a range up to 30000 if the heat pump names none, so the range
     says nothing about a start value whose number is known.
     """
+    return start_value_error(hass, entity_id) is not None
+
+
+def start_value_error(hass: HomeAssistant, entity_id: str) -> str | None:
+    """Return the message why an entity is not used as start value, None if it is.
+
+    Without a known number, nobody can tell whether it is the degree minutes or a
+    start value whose range the heat pump does not name. It is refused either way.
+    """
     entry = er.async_get(hass).async_get(entity_id)
     if entry is not None and entry.platform == MYUPLINK_DOMAIN:
         parameter = entry.unique_id.rpartition("-")[2]
         if parameter in DEGREE_MINUTES_IDS:
-            return True
+            return "degree_minutes_selected"
         if parameter == PARAMETER_IDS[CONF_START_VALUE]:
-            return False
+            return None
     maximum = parse_attribute(hass.states.get(entity_id), ATTR_MAX)
-    return maximum is not None and maximum > 0
+    if maximum is not None and maximum > 0:
+        return "start_value_above_zero"
+    return None
 
 
 # Some integrations write "l/h" instead of "L/h".

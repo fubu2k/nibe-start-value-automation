@@ -1,5 +1,34 @@
 # Changelog
 
+## 1.22.3
+
+**In short:** a review of the whole repository found rare cases around writing, wrong ratings and texts that did not fit. Nothing here leads to more writes.
+
+**Safety**
+- **Fixed: an outdoor temperature that stood still for hours went on counting** after myUplink reported new readings again. *Check now* could then write a value that did not fit the weather. The time in which nothing moved is left out of the 6-hour average now.
+- **Fixed: a reload forgot that the readings stand still,** and the automation could write with them.
+- **Fixed: with the weather forecast on, an error in the figures stopped the control.** Nothing wrong was written, but nothing right either.
+- A script can no longer set a start value between two steps of the slider. The integration also never writes a value between two steps of the heat pump.
+- **Fixed: removing the integration deleted the counter of writes** if the start value had only been changed from outside.
+- **Fixed: an own write that arrives late, after a change in the app, was counted twice.**
+- If an entity allows values above zero, the setup no longer claims that it is the degree minutes. It says what is wrong, and it is still refused.
+
+**Ratings and messages**
+- **New: a push message if the heat pump has been offline for an hour.** It belongs to *No new readings*. Before, it only came if myUplink still said "connected".
+- **Fixed: in summer, runs for hot water turned the traffic light yellow or red** and suggested a lower start value. Only runs for heating are rated now.
+- **Fixed: the comparison of the performance factor used rounded numbers** and could show ⚠️ too early.
+- **Fixed: right after an outage, short runs in mild weather were rated too strictly.**
+- **Fixed: starts and defrosts around a short outage.** A defrost that began unseen counts without a length. Starts that myUplink reports right after an outage have no kind. A start that waits for its kind when an outage begins no longer becomes a cold start.
+- During an outage, "above 75 Hz" and the degree minutes no longer show old values.
+- A new source that the evaluation per start value does not read, for example the alarm, no longer deletes its older days.
+
+**Dashboard and forms**
+- The list of changes shows the forecast next to the measured temperature if the forecast decided.
+- Explanations are only shown if there is something to explain. The texts for "Unknown" and for a table without values fit all cases now. "-0.0" is gone.
+- **New: if a source is turned off or deleted, *Repairs* names it.**
+- During the setup, a cleared field stays empty after an error. The form for the sources can suggest sensors that you turn on later. The forms under *Configure* say if an entity does not exist.
+- A counter of more than 100,000 writes can be imported.
+
 ## 1.22.2
 
 **In short:** small fixes from the code review of 1.22.1. Nothing here leads to more writes.

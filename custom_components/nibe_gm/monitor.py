@@ -1026,7 +1026,8 @@ class Monitor:
     def cop_compared(self, month: str, band: int) -> tuple[float | None, float | None]:
         """Return the heating performance of this month and of earlier months.
 
-        Both in the same outdoor band, so the weather does not decide.
+        Both in the same outdoor band, so the weather does not decide. Not rounded,
+        because the difference between them is rated.
         """
         now_heat, now_energy = self.cop.get((month, band, HEATING), [0.0, 0.0])
         heat = energy = 0.0
@@ -1034,8 +1035,8 @@ class Monitor:
             if other < month and other_band == band and mode == HEATING:
                 heat += part
                 energy += used
-        current = _ratio(now_heat, now_energy) if now_energy >= 1 else None
-        earlier = _ratio(heat, energy) if energy >= MIN_REFERENCE_KWH else None
+        current = now_heat / now_energy if now_energy >= 1 else None
+        earlier = heat / energy if energy >= MIN_REFERENCE_KWH else None
         # Without heat (e.g. a broken sensor) there is nothing to compare with.
         return current, earlier or None
 
@@ -1285,6 +1286,8 @@ def _restore_change(item: dict[str, Any]) -> dict[str, Any]:
     stored_number(item["from"], limit)
     stored_number(item["to"], limit)
     _optional(item["outdoor"], _OUTDOOR_MAX)
+    # This key is missing in data stored before version 1.22.3.
+    _optional(item.get("expected"), _OUTDOOR_MAX)
     if not isinstance(item["result"], str):
         raise TypeError("Not a result")
     return item

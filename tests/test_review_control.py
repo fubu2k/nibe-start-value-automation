@@ -377,12 +377,15 @@ async def test_change_by_hand_is_no_late_confirmation(
     entry: MockConfigEntry,
     freezer: FrozenDateTimeFactory,
 ) -> None:
-    """Once somebody else changed the value, our write can no longer arrive."""
+    """Half an hour after our write, the same value comes from outside as well."""
     pump.confirms = False
     coordinator = await setup(hass, entry)
     await switch(hass, entry, "turn_on")
     await fail_check(hass, entry, freezer)
-    for reported in (-400.0, -220.0, -300.0):
+    await outside(hass, pump, freezer, -400.0)
+    freezer.tick(timedelta(minutes=31))
+    pump.poll()
+    for reported in (-220.0, -300.0):
         await outside(hass, pump, freezer, reported)
     assert coordinator.errors == 1
     results = [item["result"] for item in coordinator._monitor.changes]

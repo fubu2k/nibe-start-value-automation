@@ -517,7 +517,7 @@ MONITORING_SENSORS: tuple[NibeGmSensorDescription, ...] = (
     ),
     _monitored(
         "cop_heating_band",
-        lambda data: data.cop_month,
+        lambda data: None if data.cop_month is None else round(data.cop_month, 1),
         CONF_HEAT_OUTPUT,
         state_class=SensorStateClass.MEASUREMENT,
         suggested_display_precision=1,

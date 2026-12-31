@@ -289,8 +289,15 @@ def _runtime(values: Values, t: Texts) -> Check | None:
         length = split.heating.minutes
         name = t("Laufzeit beim Heizen", "Runtime while heating")
         name += _over(split.days, t)
+    elif split is not None and split.hot_water.per_day > 0:
+        # Only runs for hot water, as in summer. They do not depend on the start
+        # value, so there is nothing to rate.
+        return None
     if length is None:
         return None
+    # After an outage the mean is missing for a while. Nobody knows then how strict
+    # the rating may be, so it is the gentle one.
+    unknown = values.outdoor_mean is None
     mild = values.outdoor_mean is not None and values.outdoor_mean >= values.mild_from
     if length < RUNTIME_HARMFUL:
         level = Level.PROBLEM
@@ -304,7 +311,7 @@ def _runtime(values: Values, t: Texts) -> Check | None:
         )
     elif length >= values.runtime_good:
         level, hint = Level.GOOD, ""
-    elif mild or length >= values.runtime_min:
+    elif mild or unknown or length >= values.runtime_min:
         level = Level.NOTICE
         hint = t(
             f"Ein Lauf dauert im Schnitt {_hours(length, t)}. ",

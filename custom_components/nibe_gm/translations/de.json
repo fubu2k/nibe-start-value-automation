@@ -130,7 +130,8 @@
       "degree_minutes_selected": "Das sind die laufenden Gradminuten. Sie dürfen nie geschrieben werden. Wähle den Startwert für den Verdichter (Menü 4.9.3).",
       "not_a_number": "Bitte gib eine Zahl ein.",
       "stages_not_ascending": "Die Startwerte müssen aufsteigen, zum Beispiel −300, −220, −150.",
-      "thresholds_too_close": "Die Schwellen liegen zu nah beieinander. Ihr Abstand muss größer sein als der doppelte Puffer."
+      "thresholds_too_close": "Die Schwellen liegen zu nah beieinander. Ihr Abstand muss größer sein als der doppelte Puffer.",
+      "start_value_above_zero": "Diese Entität erlaubt Werte über null. Der Startwert für den Verdichter liegt immer unter null, also sind das wahrscheinlich die laufenden Gradminuten. Sie dürfen nie geschrieben werden. Wähle den Startwert (Menü 4.9.3). Ist es doch der Startwert deiner Wärmepumpe, melde es bitte auf GitHub."
     },
     "abort": {
       "reconfigure_successful": "Die Entitäten wurden geändert."
@@ -331,7 +332,8 @@
       "thresholds_too_close": "Die Schwellen liegen zu nah beieinander. Ihr Abstand muss größer sein als der doppelte Puffer.",
       "invalid_actions": "Home Assistant kann diese Aktionen nicht lesen. Prüfe Schreibweise und Einrückung.",
       "runtime_order": "„Gut ab“ muss mindestens so groß sein wie „mindestens“.",
-      "dew_point_sources": "Für den Taupunkt braucht es beide Sensoren aus demselben Raum: Luftfeuchte und Temperatur. Wähle beide oder leere beide Felder."
+      "dew_point_sources": "Für den Taupunkt braucht es beide Sensoren aus demselben Raum: Luftfeuchte und Temperatur. Wähle beide oder leere beide Felder.",
+      "entity_missing": "Diese Entität gibt es nicht oder sie ist deaktiviert."
     }
   },
   "entity": {
@@ -803,6 +805,12 @@
     },
     "compare_value_unfit": {
       "message": "Der Vergleichswert passt nicht. Er muss zwischen den Startwerten der Nachbarzonen liegen und sich vom normalen Startwert unterscheiden."
+    },
+    "start_value_above_zero": {
+      "message": "Die als Startwert ausgewählte Entität erlaubt Werte über null. Der Startwert für den Verdichter liegt immer unter null, also sind das wahrscheinlich die laufenden Gradminuten. Sie dürfen nie geschrieben werden. Wähle unter „Neu konfigurieren“ den Startwert (Menü 4.9.3). Ist es doch der Startwert deiner Wärmepumpe, melde es bitte auf GitHub."
+    },
+    "between_steps": {
+      "message": "Bitte wähle einen Wert in Schritten von {step}, zum Beispiel −220."
     }
   },
   "issues": {
@@ -825,6 +833,10 @@
     "dew_source_missing": {
       "title": "Ein Sensor für den Taupunkt fehlt",
       "description": "Diese Entitäten sind für den Taupunkt gewählt, aber deaktiviert oder nicht mehr vorhanden:\n\n{entities}\n\nSolange eine davon fehlt, gibt es keinen Taupunkt und keine Warnung, wenn der Fußboden feucht werden kann. Aktiviere die Entität wieder: Einstellungen → Geräte & Dienste → Entitäten, dort die deaktivierten einblenden. Oder wähle in den Einstellungen dieser Integration unter „Kühlung“ andere Sensoren. Brauchst du den Taupunkt nicht, leere dort beide Felder. Die Meldung verschwindet dann."
+    },
+    "source_missing": {
+      "title": "Eine Quelle fehlt",
+      "description": "Diese Entitäten sind als Quelle ausgewählt, aber sie sind deaktiviert oder es gibt sie nicht mehr:\n\n{entities}\n\nSolange sie fehlen, bleiben die Werte leer, die sie brauchen, und das Dashboard zeigt an ihrer Stelle einen Fehler. Braucht die Automatik eine davon, schreibt sie nichts.\n\nSchalte die Entität wieder ein: Einstellungen → Geräte & Dienste → Entitäten, dort die deaktivierten einblenden. Brauchst du eine Quelle nicht, wähle eine andere oder leere ihr Feld: unter „Neu konfigurieren“ oder in den Einstellungen dieser Integration unter „Quellen, Auswertung und Wetterprognose“. Die Meldung verschwindet dann."
     }
   },
   "title": "NIBE Startwert-Automatik",

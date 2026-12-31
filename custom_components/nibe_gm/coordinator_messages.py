@@ -117,6 +117,18 @@ class MessagesCoordinator(CoolingCoordinator):
                 return True
         return False
 
+    def _gone_for(self, now: datetime) -> timedelta:
+        """Return for how long the heat pump has not delivered anything new.
+
+        Offline, myUplink can go on reporting the last values. Then the time since
+        the connection was lost counts.
+        """
+        age = self._data_age(now)
+        connectivity = self._state(CONF_CONNECTIVITY)
+        if connectivity is None or connectivity.state == STATE_ON:
+            return age
+        return max(age, now - connectivity.last_changed)
+
     def _alert_conditions(
         self, now: datetime
     ) -> dict[str, tuple[bool | None, str, str]]:
@@ -201,19 +213,23 @@ class MessagesCoordinator(CoolingCoordinator):
                 ),
             ),
             "stale": (
-                known(
-                    connected and self._data_age(now) > STALE_AFTER, CONF_CONNECTIVITY
-                ),
+                known(self._gone_for(now) > STALE_AFTER, CONF_CONNECTIVITY),
                 self.texts("⚠️ Nibe: keine neuen Messwerte", "⚠️ Nibe: no new readings"),
-                (
-                    self.texts(
-                        "Seit über einer Stunde kommen keine neuen Werte von myUplink. "
-                        "Die GM-Automatik schreibt solange nichts. Prüfe myUplink und "
-                        "das Internet.",
-                        "No new values from myUplink for more than an hour. "
-                        "Until they come back, the automation writes nothing. "
-                        "Check myUplink and your internet.",
-                    )
+                self.texts(
+                    "Seit über einer Stunde kommen keine neuen Werte von myUplink. "
+                    if connected
+                    else "Die Wärmepumpe ist seit über einer Stunde nicht mit myUplink "
+                    "verbunden. ",
+                    "No new values from myUplink for more than an hour. "
+                    if connected
+                    else "The heat pump has not been connected to myUplink for more "
+                    "than an hour. ",
+                )
+                + self.texts(
+                    "Die GM-Automatik schreibt solange nichts. Prüfe myUplink und "
+                    "das Internet.",
+                    "Until this is over, the automation writes nothing. "
+                    "Check myUplink and your internet.",
                 ),
             ),
             "add_heat": (
