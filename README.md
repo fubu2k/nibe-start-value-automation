@@ -111,7 +111,7 @@ A few simple sentences below each question say what is normal.
 
 ![Tables per start value](docs/compare.png)
 
-The tables show for each start value how often the heat pump starts, how long it runs and how much electricity it needs. Only look at the **fair comparison** on the right: there, the values ran in the same weather.
+The tables show for each start value how often the heat pump starts, how long it runs and how much electricity it needs. Only look at the **fair comparison** in the second row (on a phone further down): there, the values ran in the same weather.
 
 ### 8. Weather forecast: react before it gets cold
 
@@ -131,7 +131,7 @@ You choose what you want to hear about, for example an alarm, hot water that is 
 
 At the top, a table compares all values with their guide values. *Electricity today so far* stands next to what a whole day used in similar weather. The margin to the additional heat uses the value from your heat pump if myUplink offers it. Further down, the table *Electricity per month* shows what your meter counted in the last months, also from before the setup. Below that, every reading sorted by topic, with a short explanation below each one: additional heat, runtime and starts, defrosts, compressor, heating circuit, temperatures, hot water, comparison and safety.
 
-New is the table *Heating water by outdoor temperature*. It shows supply, return, their difference and the water flow in the weather they belong to. So you can see whether enough water flows on cold days too:
+The table *Heating water by outdoor temperature* shows supply, return, their difference and the water flow in the weather they belong to. So you can see whether enough water flows on cold days too:
 
 ![Table with supply, return, difference and water flow by outdoor temperature](docs/heating-water.png)
 
@@ -327,6 +327,7 @@ The sliders and times are on the dashboard under *Settings*. Everything else is 
 | *Repairs* says a sensor for the dew point is missing | The humidity or temperature sensor you chose is turned off or no longer exists. Turn it on again, choose another one under *Configure → Cooling*, or clear both fields. |
 | No push messages arrive | Run your actions under *Configure → Notification* once by hand in the developer tools. Check which messages are selected under *Configure → Monitoring and push messages*. |
 | The dashboard is missing in the sidebar | Turn on *Show dashboard in the sidebar* under *Configure → Dashboard, language and guide values*. |
+| The top of the overview shows an error after an update | Your browser still has the old card. Reload the page once. In the app: close it and open it again. |
 | A chart or a card is missing | Its source entity is not selected. Add it under *Configure* or through *Reconfigure*. Some charts need a second source or a sensor with long-term statistics ([which ones](docs/guide.md#the-history-page)). |
 
 **More details for a bug report:** open the integration under *Devices & services*, choose *Enable debug logging*, wait until the problem shows up again and turn it off. Home Assistant then offers the log as a download. When the heat pump goes offline and when it is back, the log gets one line each.
