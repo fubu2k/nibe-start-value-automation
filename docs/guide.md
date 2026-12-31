@@ -44,13 +44,14 @@ More details:
 - The supply temperature (the water that flows to the heating) may be at most 5 K (degrees) away from its target while the compressor runs. The 6-hour average has to be less than 6 K away from the NIBE average. Otherwise nothing is written.
 - The lock is saved before the write, and that takes a moment. **Right before the command, all checks run once more.** If a defrost or hot water has begun in between, nothing is sent and nothing is counted.
 - Readings are old if the heat pump has reported nothing for 30 minutes. Only sources of the same integration as the start value count for this. An outdoor sensor of another integration cannot hide a stuck myUplink.
+- Readings can also stand still while myUplink goes on reporting them. If outdoor temperature, supply temperature and degree minutes have not changed for more than 3 hours, nothing is written. This needs the degree minutes as a source. The traffic light tells you, there is no push message. After a restart of Home Assistant, the 3 hours begin again. The 3 hours are our own value: on the reference system, the longest time without any change was 1 hour 40 minutes in ten winter days.
 - Temperatures that Home Assistant reports in °F are converted to °C, and a water flow in m³/h, l/h or gal/min to l/min.
 - The 6-hour average needs at least **3 hours of real readings**. After a longer outage, nothing is written. If the heat pump is offline for more than 5 minutes, or myUplink reports nothing new for 30 minutes, its last values no longer count as readings (both are our own values).
 - If you use an **outdoor sensor of its own** (not the one of the heat pump), nothing is written once it has reported nothing for **3 hours** (our own value).
 - The **running degree minutes** cannot be selected as start value. They must never be written.
 - It only writes values that the heat pump allows (minimum and maximum of the number entity).
 - *Check now* runs **all** checks. This is different from running the actions of an automation by hand.
-- After two errors in a row, the automation turns itself off and also reports it under *Repairs*.
+- After two errors in a row, the automation turns itself off and also reports it under *Repairs*. If the heat pump reports the new value after the waiting time after all, it does not count as an error any more. Only if the automation has already turned itself off, you still have to turn it on again.
 
 The **Status** sensor shows what is stopping a write right now, for example "Heating water, will try later" or "Waiting for the next allowed change".
 
@@ -510,7 +511,7 @@ It switches at once, without reloading the page. If the sensor has no state, the
 The automation writes nothing while
 
 - the heat pump reports an **alarm** (only if you chose the alarm sensor in the sources),
-- there have been no new readings for more than **30 minutes**, even though myUplink says it is connected,
+- there have been no new readings for more than **30 minutes**, even though myUplink says it is connected, or they have **not changed for more than 3 hours**,
 - an **outdoor sensor of its own** (not the one of the heat pump) has reported nothing for more than **3 hours**,
 - your **electricity grid operator blocks** the heat pump (only with your own entity for this, see below),
 - a sensor you chose for the alarm, the alarm number or the utility lock is **unavailable or unknown**. It could hide an alarm. The status then shows *Readings missing*,
@@ -597,6 +598,8 @@ Without a reference room, only the room temperature counts, usually the room sen
 ### Change log
 
 The last 100 writes with time, old and new start value, outdoor temperature, whether the forecast decided, and the result. The Settings view shows the last 30.
+
+Changes that did not come from the integration are listed too (✋), for example from the app, the display, a script or another system. They also count as EEPROM writes, because they wear out the memory just the same. The integration compares the value once a minute, so it can miss a change that is undone right away. If it happens at least twice in 7 days while the automation is on, you find a message under *Repairs*. The 2 and the 7 days are our own values.
 
 ### Utility lock
 

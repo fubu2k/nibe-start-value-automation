@@ -814,6 +814,10 @@
       "title": "Eine weitere Automation nutzt den Startwert",
       "description": "Diese aktiven Automationen verwenden ebenfalls „Start Verdichter“:\n\n{automations}\n\nSchreibt eine davon den Wert, arbeiten beide gegeneinander und belasten den Speicher der Wärmepumpe. Schalte dann eine von beiden ab. Liest sie den Wert nur, kannst du die Meldung ignorieren."
     },
+    "foreign_writes": {
+      "title": "Der Startwert wurde mehrmals von außen geändert",
+      "description": "In den letzten {days} Tagen wurde „Start Verdichter“ {count}-mal geändert, ohne dass diese Integration es war. Jede Änderung belastet den Speicher der Wärmepumpe.\n\nHast du den Wert selbst in der App oder am Display geändert, ist alles in Ordnung. Sonst schreibt vermutlich ein Skript oder ein anderes System mit. Schalte es ab, nur eines darf schreiben. Wann es passiert ist, steht im Dashboard unter „Einstellungen“ in der Liste der Änderungen (✋). Die Meldung verschwindet von selbst, wenn nichts mehr dazukommt."
+    },
     "cooling_source_missing": {
       "title": "Eine Quelle für die Kühlung fehlt",
       "description": "Diese Entitäten sind als Quelle für die Kühlung gewählt, aber deaktiviert oder nicht mehr vorhanden:\n\n{entities}\n\nSolange sie fehlen, sind die Sensoren dazu nicht verfügbar. Aktiviere die Entitäten in myUplink: Einstellungen → Geräte & Dienste → myUplink → Entitäten, dort die deaktivierten einblenden. Brauchst du eine Quelle nicht, leere ihr Feld in den Einstellungen dieser Integration unter „Kühlung“. Die Meldung verschwindet dann."

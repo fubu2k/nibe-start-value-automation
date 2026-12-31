@@ -407,6 +407,8 @@ class Snapshot:
     stale: bool = False
     # An outdoor sensor of another integration that has said nothing for hours
     outdoor_stale: bool = False
+    # The heat pump goes on reporting, but nothing changes any more
+    frozen: bool = False
     blocked: bool = False
     # False if a selected sensor for the alarm or the utility lock says nothing
     protection_known: bool = True
@@ -491,6 +493,9 @@ def _first_blocker(
         return CheckResult.ABOVE_HEATING_STOP
     if target == snap.current:
         return CheckResult.NO_CHANGE
+    # Only matters for a write. In summer, readings may stand still for hours.
+    if snap.frozen:
+        return CheckResult.STALE
     if (
         snap.minimum is None
         or snap.maximum is None
@@ -500,11 +505,10 @@ def _first_blocker(
         or not snap.minimum <= target <= snap.maximum
     ):
         return CheckResult.OUT_OF_RANGE
-    if 15 < snap.priority < 25:
-        return CheckResult.HOT_WATER
     # Only standby (10) and heating (30) are allowed.
     if not (5 < snap.priority < 15 or 25 < snap.priority < 35):
-        return CheckResult.IMPLAUSIBLE
+        hot_water = 15 < snap.priority < 25
+        return CheckResult.HOT_WATER if hot_water else CheckResult.IMPLAUSIBLE
     if snap.defrost >= 0.5:
         return CheckResult.DEFROST
 

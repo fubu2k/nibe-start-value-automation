@@ -97,6 +97,7 @@ from .const import (
     FORECAST_TIMEOUT,
     FREQUENCY_KEEP,
     FRESH_KEYS,
+    FROZEN_AFTER,
     GAP_AFTER,
     GAP_RECENT,
     MEAN_MIN_COVERAGE,
@@ -198,6 +199,13 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
     # Whether late sources are being loaded, and whether that failed before
     _late_loading: bool = False
     _late_failed: bool = False
+    # Start value of the heat pump as far as known, to notice changes from outside
+    _known_start: float | None = None
+    # When the last write was confirmed since this start
+    _confirmed_at: datetime | None = None
+    # When a fast reading of the heat pump last had another number
+    _moved_at: datetime | None = None
+    _fresh_readings: Mapping[str, float] = MappingProxyType({})
     _busy: bool = False
     _closed: bool = False
     # When the statistics about the electricity per month were last read
@@ -717,7 +725,7 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
     def _restore_silence(self, stored: Any) -> None:
         """Take over when sources stood still. Damaged parts are left out."""
         if not isinstance(stored, dict):
-            # This key is missing in data stored before version 1.21.2.
+            # This key is missing in data stored before version 1.22.1.
             return
 
         def scope(value: Any) -> str:
@@ -764,14 +772,36 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         Only readings of the heat pump count. An outdoor sensor of another
         integration goes on reporting while myUplink is stuck.
         """
-        pump = self._platform(CONF_START_VALUE)
-        own = [key for key in FRESH_KEYS if pump and self._platform(key) == pump]
         ages = [
             now - state.last_reported
-            for key in own or FRESH_KEYS
+            for key in self._own_fresh_keys() or FRESH_KEYS
             if (state := self._state(key)) is not None
         ]
         return min(ages, default=timedelta(0))
+
+    def _own_fresh_keys(self) -> list[str]:
+        """Return the fast readings that come from the heat pump itself."""
+        pump = self._platform(CONF_START_VALUE)
+        return [key for key in FRESH_KEYS if pump and self._platform(key) == pump]
+
+    def _frozen(self, now: datetime) -> bool:
+        """Return whether the heat pump reports the same readings for hours.
+
+        The degree minutes move most of the time. Without them, the other readings
+        can stand still for a long time by themselves, so nothing is concluded.
+        A short outage is no movement, so the numbers count and not the states.
+        """
+        keys = self._own_fresh_keys()
+        readings = {
+            key: number for key in keys if (number := self.number(key)) is not None
+        }
+        moved = any(
+            self._fresh_readings.get(key) != number for key, number in readings.items()
+        )
+        self._fresh_readings = {**self._fresh_readings, **readings}
+        if moved or self._moved_at is None:
+            self._moved_at = now
+        return CONF_DEGREE_MINUTES in readings and now - self._moved_at > FROZEN_AFTER
 
     def has_alarm(self) -> bool:
         """Return True if the heat pump reports an alarm.
@@ -1139,6 +1169,7 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
             alarm=self.has_alarm(),
             stale=self._data_age(now) > STALE_AFTER,
             outdoor_stale=self._outdoor_age(now) > OUTDOOR_STALE_AFTER,
+            frozen=self._frozen(now),
             blocked=self._is_on(CONF_BLOCK),
             protection_known=self._protection_known(),
         )
