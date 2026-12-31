@@ -6,7 +6,7 @@ Fünf Bilder auf Deutsch, die zeigen, was die Integration macht. Die Ansichten s
 
 ## 1. Worum geht es?
 
-![Titelbild mit der Übersicht: Ampel „Alles gut“, Schalter für die Automatik und die wichtigsten Werte. Mit myUplink oder Modbus](de/1-titelbild.png)
+![Titelbild mit der Statuskarte „Alles gut“, dem Strom und den Kaltstarts von heute. Mit myUplink oder Modbus](de/1-titelbild.png)
 
 ## 2. So funktioniert es
 
@@ -14,11 +14,11 @@ Fünf Bilder auf Deutsch, die zeigen, was die Integration macht. Die Ansichten s
 
 ## 3. Die Übersicht
 
-![Ampel und Tabelle, die eigene Werte mit Richtwerten vergleicht](de/3-uebersicht.png)
+![Statuskarte als Ampel und Tabelle, die eigene Werte mit Richtwerten vergleicht](de/3-uebersicht.png)
 
 ## 4. Der Verlauf
 
-![Diagramme für die Verdichterfrequenz und die Gradminuten über 24 Stunden](de/4-verlauf.png)
+![Verdichterfrequenz und Außentemperatur untereinander über 24 Stunden](de/4-verlauf.png)
 
 ## 5. Sicherheit und Voraussetzungen
 
