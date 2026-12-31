@@ -192,7 +192,7 @@ Four questions, each with charts for the last 24 hours, 7 days, 30 days and 12 m
 
 ![Charts that show how calmly the heat pump runs, with simulated values](history.png)
 
-- **Bars** show how much was added in each hour (24 hours), on each day (7 and 30 days) or in each month (12 months). The current hour appears once it is over, because Home Assistant works out these values at the end of the hour.
+- **Bars of starts, defrosts, runtime and electricity** show how much was added in each hour (24 hours), on each day (7 and 30 days) or in each month (12 months). Titles with *Ø* show averages, and *Highest compressor frequency* shows the maximum. The current hour appears once it is over, because Home Assistant works out these values at the end of the hour.
 - **Values "today" and "Ø today"** (runtime per cold start, performance factor, supply minus return) are averages since midnight. They start again every night, so there is a gap or a jump at midnight.
 - **Performance factor, supply minus return and flow over 30 days and 12 months** are averages of these daily values. They are good for trends, not for exact calculations. For 12 months they are bars, so that you see something from the first month on.
 - **Charts for 30 days and 12 months need long-term statistics.** Home Assistant only keeps them for sensors with a *state class*. If your own room sensor has none, it only appears in the charts for 24 hours and 7 days. myUplink gives none for the water flow and the heating pump. For the flow, the integration uses its own sensor *Flow while heating today* instead. For the heating pump, there are only the charts for 24 hours and 7 days.
@@ -571,16 +571,19 @@ There is no exception for such sensors. The integration cannot tell steady weath
 
 ### Help for an alarm
 
-If the heat pump reports an alarm, the top of the overview shows what it means, what you can check yourself and when to call the service. The push message says the same. Without an alarm, nothing is shown.
+If the heat pump reports an alarm, the top of the overview shows what it means, what you can check yourself, where you find it and when to call the service. The push message says the same, only without the places. Without an alarm, nothing is shown.
 
 - **You need** the source *Heat pump alarm* or *Number of the active alarm* ([sources](#electricity-performance-room-and-additional-heat-optional)). With the number, the help is more exact.
-- **Help for a number** exists for outdoor units of the F series: 3, 12, 15, 156, 162, 163, 220, 221, 223, 224, 227 to 230, 232, 254, 261 to 268, 271, 272, 277 to 281, 341, 344, 346 and 404. The number has to come from parameter 45001 of myUplink or register 45001 of a local connection. The S series uses other numbers for the same faults, so it gets the general help, as do ground source and ground water heat pumps.
+- **Help for a number** exists for systems of the F series with an outdoor unit: 1 to 38, 52, 156, 162, 163, 180, 184, 220, 221, 223, 224, 227 to 230, 232, 254, 261 to 268, 271, 272, 277 to 281, 341, 344, 346 and 404. The number has to come from parameter 45001 of myUplink or register 45001 of a local connection. The S series uses other numbers for the same faults, so it gets the general help, as do ground source and ground water heat pumps.
 - **High and low pressure (220, 221, 344, 346)** mean the refrigerant circuit, not the water pressure of the heating. Topping up water does not help against low pressure. Only a professional may work on the refrigerant circuit.
 - **Water pressure:** 0.5 to 1.5 bar is normal. If it often drops to 0 or rises to 2.5 bar, call your installer (NIBE, user manual VVM 320, UHB EN 2028-7, page 21).
+- **Filter alarm (184)** is a reminder that the air filter of the ventilation has to be cleaned. The time between two reminders is set on the heat pump.
+- **Overheating protection (52)** of the additional heat is reset by the service, because it is behind the screwed front.
+- **Where to find it:** the places of the display, the serial number and the menus are those of the VVM 320. The manuals do not describe where the pressure gauge, the filters and the grille are, so the help says where they usually are.
 - **What the display says always counts more** than the help of the integration.
 - The integration does not reset an alarm. While one is active, it writes nothing.
 
-Sources: installer manual F2040 (IHB EN 1848-8, alarm list), service manual F2040 (SEM GB 1503-1) and installer manual F2120 for the meaning of the numbers, user manuals VVM 320 (UHB EN 2028-7) and F2040 (UHB EN 1826-5) for the steps. To switch a fuse on again only once is our own, careful advice.
+Sources: installer manual F2040 (IHB EN 1848-8, alarm list), service manual F2040 (SEM GB 1503-1) and installer manual F2120 for the meaning of the numbers, the alarm list "Emmy display" (1747-1) for 1 to 38, 180 and 184, user manual F750 (UHB EN 1835-1) and installer manual VVM 320 (IHB EN 2028-11) for 52, and the user manuals VVM 320 (UHB EN 2028-7), F2040 (UHB EN 1826-5), F135, F370 and F750 (air filter) for the steps. To switch a fuse on again only once is our own, careful advice.
 
 ### Push messages
 

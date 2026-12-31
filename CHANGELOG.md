@@ -5,7 +5,7 @@
 **In short:** if the heat pump reports an alarm, you now see in simple words what you can check yourself. The page *History* has a new view for 7 days and no longer shows an average of the compressor.
 
 **Alarm of the heat pump**
-- **New: help for an alarm,** at the top of the overview and in the push message. It says what the alarm means, what you can check step by step, and when to call the service. For the alarm numbers of a NIBE outdoor unit of the F series, the help fits the number, for example *High pressure* or *Fan fault*. For all others there is a general list: the text on the display, filters, the grille of the outdoor unit, heating circuits, water pressure, fuses.
+- **New: help for an alarm,** at the top of the overview and in the push message. It says what the alarm means, what you can check step by step, where you find it (for example the pressure gauge), and when to call the service. For many alarm numbers of the F series with an outdoor unit, the help fits the number, for example *High pressure*, *Fan fault* or *Clean the air filter*. For all others there is a general list: the text on the display, filters, the grille of the outdoor unit, heating circuits, water pressure, fuses.
 - The push message for an alarm is not new. You turn it on under *Configure → Monitoring and push messages*. The integration only shows the help. It does not reset an alarm and writes nothing while one is active.
 
 **History**

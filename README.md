@@ -45,6 +45,10 @@ The colored card at the top of the overview is the traffic light. While the comp
 
 Below the title you read what is off and what you can do about it. The table below it compares the most important values of your heat pump with [guide values from experts](docs/guide.md#guide-values-in-the-overview). Everything that is off appears there too. You find all values on the page *Details*.
 
+**If the heat pump reports an alarm,** a list appears below the card: what the alarm means, what you can check yourself, where you find it (for example the pressure gauge) and when to call the service ([more](docs/guide.md#help-for-an-alarm)).
+
+![What you can check during an alarm](docs/alarm.png)
+
 ### 2. Temperature zones: which start value for which weather?
 
 ![Sliders for the temperature zones](docs/zones.png)
@@ -123,7 +127,7 @@ If it is about to get cold, the automation can react earlier. This is optional: 
 
 ![Choice of the push messages](docs/push-messages.png)
 
-You choose what you want to hear about, for example an alarm, hot water that is too cold or the electric heater running ([when each message is sent](docs/guide.md#push-messages)). Some messages need their sensor, for example the alarm or the hot water temperature. You choose it under *Sources, evaluation and weather forecast*.
+You choose what you want to hear about, for example an alarm, hot water that is too cold or the electric heater running ([when each message is sent](docs/guide.md#push-messages)). Some messages need their sensor, for example the alarm or the hot water temperature. You choose it under *Sources, evaluation and weather forecast*. The message for an alarm also says what you can check yourself.
 
 ### 10. Details: every reading for experts
 

@@ -421,6 +421,11 @@ ALARM_HELP = """\
 {{ loop.index }}. {{ step }}
 {% endfor %}
 {% endif %}
+**[[Wo finde ich das?||Where do I find it?]]**
+
+{% for place in help.places -%}
+- {{ place }}
+{% endfor %}
 **[[Wann den Service rufen?||When to call the service?]]** {{ help.service }}
 {%- endif %}"""
 

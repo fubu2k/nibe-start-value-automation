@@ -19,6 +19,13 @@ from custom_components.nibe_gm.alarm_help import (
     as_message,
 )
 from custom_components.nibe_gm.dashboard_config import async_build_dashboard
+from custom_components.nibe_gm.logic import CheckResult
+from custom_components.nibe_gm.ratings import (
+    _STATUS_TEXTS,
+    ALARM_HINT,
+    Values,
+    checks,
+)
 from custom_components.nibe_gm.texts import ENGLISH, GERMAN, Texts
 
 from .conftest import HeatPump
@@ -80,6 +87,47 @@ def test_general_help(code: int | None, changes: dict[str, bool]) -> None:
     assert ("Außeneinheit" in steps) is changes.get("outdoor_unit", True)
 
 
+def test_filter_overheating_and_frost() -> None:
+    """These three come from the indoor unit and have help of their own."""
+    clean = get_help(184)
+    assert clean["title"] == "Luftfilter reinigen (Nummer 184)"
+    assert "Nimm kein Wasser" in clean["steps"][0]
+    hot = get_help(52)
+    assert hot["steps"] == []
+    # The additional heat cannot take over, so nobody is told to use it.
+    assert "Hilfsbetrieb" not in hot["service"]
+    assert "Hilfsbetrieb" in get_help(220)["service"]
+    assert "Menü 4.2" in get_help(180)["steps"][0]
+    for code in (1, 38):
+        assert get_help(code)["title"].startswith("Fühler")
+
+
+def test_places() -> None:
+    """Each step says where to look, and each place appears once."""
+    places = get_help(None)["places"]
+    assert len(places) == len(set(places)) == 8
+    everything = " ".join(places)
+    for word in ("Display", "Druckanzeige (bar)", "Schmutzfilter", "Seriennummer"):
+        assert word in everything
+    # Only what the steps are about
+    assert "Druckanzeige" not in " ".join(get_help(224)["places"])
+    # Too long for a push message, so that one says where to read it.
+    message = as_message(get_help(None), GERMAN)
+    assert "rundes Instrument" not in message
+    assert "steht auf der Übersicht" in message
+
+
+def test_status_says_it_once() -> None:
+    """The red card does not repeat the hint of the table."""
+    rows = checks(Values(alarm=True), GERMAN)
+    assert rows[0].hint == ALARM_HINT[0]
+    # The card leaves out a hint that is part of the status text.
+    for hint, status in zip(
+        ALARM_HINT, _STATUS_TEXTS[CheckResult.ALARM][1], strict=True
+    ):
+        assert hint in status
+
+
 @pytest.mark.parametrize("code", [None, *ALARMS])
 def test_both_languages_and_no_dangerous_advice(code: int | None) -> None:
     """Every text exists twice, and nobody is told to open or refill anything."""
@@ -89,6 +137,7 @@ def test_both_languages_and_no_dangerous_advice(code: int | None) -> None:
         english["title"],
         english["text"],
         *english["steps"],
+        *english["places"],
         english["service"],
     ):
         assert_english(text)
@@ -159,7 +208,12 @@ async def test_overview_and_push(
     assert "**❗ Hochdruck (Nummer 220)**" in text
     assert "\n1. Öffne alle Heizkreise" in text
     assert "\n2. Schau auf die Druckanzeige" in text
+    assert "Wo finde ich das?" in text
+    assert "\n- **Druckanzeige (bar):**" in text
     assert "Wann den Service rufen?" in text
+    status = hass.states.get(entity_id(hass, entry, "sensor", "summary"))
+    assert status is not None
+    assert status.attributes["text"].count("meldet einen Alarm") == 1
     await minutes(hass, freezer, 6)
     (call,) = calls
     message = call.data["message"]

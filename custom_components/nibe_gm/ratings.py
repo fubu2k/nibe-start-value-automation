@@ -160,6 +160,13 @@ PUMP_TYPES = {
 }
 COLD_ZONE = 2
 MINUTES_PER_HOUR = 60
+ALARM_NAME = ("Alarm der Wärmepumpe", "Heat pump alarm")
+# Also part of the sentence about the status. The status card leaves out a hint that
+# its text already contains.
+ALARM_HINT = (
+    "Was du bei einem Alarm selbst prüfen kannst, steht auf der Übersicht.",
+    "What you can check yourself during an alarm is on the overview.",
+)
 
 ICONS = {Level.GOOD: "✅", Level.NOTICE: "⚠️", Level.PROBLEM: "❗"}
 ZONES = (
@@ -1206,18 +1213,11 @@ def checks(values: Values, t: Texts = GERMAN) -> list[Check]:
     if values.alarm:
         result.append(
             Check(
-                t("Alarm der Wärmepumpe", "Heat pump alarm"),
+                t(*ALARM_NAME),
                 t("aktiv", "active"),
                 t("kein Alarm", "no alarm"),
                 Level.PROBLEM,
-                t(
-                    "Die Wärmepumpe meldet einen Alarm. Was du selbst prüfen kannst, "
-                    "steht oben auf der Übersicht. Die Automatik schreibt solange "
-                    "nichts.",
-                    "The heat pump reports an alarm. What you can check yourself is "
-                    "at the top of the overview. Until it is solved, the "
-                    "automation writes nothing.",
-                ),
+                t(*ALARM_HINT),
             )
         )
     if (row := _runtime(values, t)) is not None:
@@ -1320,12 +1320,11 @@ _STATUS_TEXTS: dict[CheckResult, tuple[Level, tuple[str, str]]] = {
             (
                 (
                     "Die Wärmepumpe meldet einen Alarm. Die Automatik ändert solange "
-                    "nichts. Unten steht, was du selbst prüfen kannst."
+                    f"nichts. {ALARM_HINT[0]}"
                 ),
                 (
                     "The heat pump reports an alarm. Until it is solved, the "
-                    "automation changes nothing. Below you find what you can "
-                    "check yourself."
+                    f"automation changes nothing. {ALARM_HINT[1]}"
                 ),
             )
         ),
@@ -1598,7 +1597,9 @@ def summary(
     relevant = [
         row
         for row in rows
-        if row.level is Level.PROBLEM or (bool(row.level) and not row.comfort)
+        if (row.level is Level.PROBLEM or (bool(row.level) and not row.comfort))
+        # The status already says that there is an alarm.
+        and not (status is CheckResult.ALARM and row.name == t(*ALARM_NAME))
     ]
     worst = max(relevant, key=lambda row: row.level or Level.GOOD, default=None)
     if worst is not None and worst.level is not None:
