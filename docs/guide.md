@@ -44,12 +44,12 @@ More details:
 - The supply temperature (the water that flows to the heating) may be at most 5 K (degrees) away from its target while the compressor runs. The 6-hour average has to be less than 6 K away from the NIBE average. Otherwise nothing is written.
 - The lock is saved before the write, and that takes a moment. **Right before the command, all checks run once more.** If a defrost or hot water has begun in between, nothing is sent and nothing is counted.
 - Readings are old if the heat pump has reported nothing for 30 minutes. Only sources of the same integration as the start value count for this. An outdoor sensor of another integration cannot hide a stuck myUplink.
-- Readings can also stand still while myUplink goes on reporting them. If outdoor temperature, supply temperature and degree minutes have not changed for more than 3 hours, nothing is written. This needs the degree minutes as a source. The 3 hours are our own value: on the reference system, the longest time without any change was 1 hour 40 minutes in ten winter days.
+- Readings can also stand still while myUplink goes on reporting them. If outdoor temperature, supply temperature and degree minutes have not changed for more than 3 hours, nothing is written. This needs the degree minutes as a source. The traffic light tells you, there is no push message. After a restart of Home Assistant, the 3 hours begin again. The 3 hours are our own value: on the reference system, the longest time without any change was 1 hour 40 minutes in ten winter days.
 - Temperatures that Home Assistant reports in °F are converted to °C.
 - The 6-hour average needs at least **3 hours of real readings**. After a longer outage, nothing is written.
 - It only writes values that the heat pump allows (minimum and maximum of the number entity).
 - *Check now* runs **all** checks. This is different from running the actions of an automation by hand.
-- After two errors in a row, the automation turns itself off and also reports it under *Repairs*. If the heat pump reports the new value after the waiting time after all, it does not count as an error any more.
+- After two errors in a row, the automation turns itself off and also reports it under *Repairs*. If the heat pump reports the new value after the waiting time after all, it does not count as an error any more. Only if the automation has already turned itself off, you still have to turn it on again.
 
 The **Status** sensor shows what is stopping a write right now, for example "Heating water, will try later" or "Waiting for the next allowed change".
 

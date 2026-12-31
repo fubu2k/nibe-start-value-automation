@@ -1332,6 +1332,8 @@ class NibeGmCoordinator(MessagesCoordinator):
         """
         if self._busy:
             return False
+        # Our own write would hide a change from outside in this minute.
+        self._follow_foreign_writes(dt_util.utcnow())
         # Set right here so that two triggers in a row cannot both get through.
         self._busy = True
         self._check_task = self.config_entry.async_create_background_task(
@@ -1483,6 +1485,8 @@ class NibeGmCoordinator(MessagesCoordinator):
     def _rate_write(self, result: CheckResult, change: dict[str, Any] | None) -> None:
         """Remember whether a write was confirmed, also in its log entry."""
         self.errors = 0 if result is CheckResult.CHANGED else self.errors + 1
+        if result is CheckResult.CHANGED:
+            self._confirmed_at = dt_util.utcnow()
         self.last_result = result
         if change is not None:
             change["result"] = result
@@ -1493,23 +1497,22 @@ class NibeGmCoordinator(MessagesCoordinator):
 
         myUplink sometimes needs longer than the time for the confirmation. The
         write arrived then, so it must not help to turn the automation off. This
-        never writes, and the lock time stays.
+        never writes, and the lock time stays. If the automation has already
+        turned itself off, only the change log is corrected.
         """
         if (
             self._busy
-            or not self.errors
-            or self.last_result is CheckResult.SELF_DISABLED
-            or (change := self._last_write()) is None
-        ):
-            return
-        if (
-            change["result"] != CheckResult.NOT_CONFIRMED
+            or (change := self._untouched_write()) is None
+            or change["result"] != CheckResult.NOT_CONFIRMED
             or self.number(CONF_START_VALUE) != change["to"]
         ):
             return
         _LOGGER.info("The heat pump confirmed the start value late")
-        self.errors = 0
         change["result"] = CheckResult.CHANGED
+        self._known_start = change["to"]
+        self._confirmed_at = dt_util.utcnow()
+        if self.last_result is not CheckResult.SELF_DISABLED:
+            self.errors = 0
         if self.last_result is CheckResult.NOT_CONFIRMED:
             self.last_result = CheckResult.CHANGED
         self._save_later()
@@ -1524,6 +1527,11 @@ class NibeGmCoordinator(MessagesCoordinator):
             ),
             None,
         )
+
+    def _untouched_write(self) -> dict[str, Any] | None:
+        """Return the last write if nobody has changed the value since."""
+        change = self._monitor.changes[-1] if self._monitor.changes else None
+        return None if change is None or change["result"] == EXTERNAL else change
 
     @callback
     def _follow_foreign_writes(self, now: datetime) -> None:
@@ -1561,7 +1569,7 @@ class NibeGmCoordinator(MessagesCoordinator):
 
         Either the write never arrived, or the cloud is a little behind.
         """
-        change = self._last_write()
+        change = self._untouched_write()
         return (
             change is not None
             and value == change["from"]
@@ -1569,8 +1577,8 @@ class NibeGmCoordinator(MessagesCoordinator):
             and (
                 change["result"] == CheckResult.NOT_CONFIRMED
                 or (
-                    self.last_attempt is not None
-                    and now - self.last_attempt <= self.settings.confirm_timeout
+                    self._confirmed_at is not None
+                    and now - self._confirmed_at <= self.settings.confirm_timeout
                 )
             )
         )

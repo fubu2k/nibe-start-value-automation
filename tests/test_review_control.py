@@ -16,6 +16,7 @@ from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er, issue_registry as ir
 from homeassistant.setup import async_setup_component
+from homeassistant.util import dt as dt_util
 
 from custom_components.nibe_gm.const import DOMAIN
 from custom_components.nibe_gm.coordinator import EXTERNAL, NibeGmCoordinator
@@ -323,3 +324,113 @@ def test_frozen_readings_are_no_news_without_a_write() -> None:
     assert evaluate(fits, SETTINGS).result is CheckResult.NO_CHANGE
     due = replace(SNAPSHOT, frozen=True)
     assert evaluate(due, SETTINGS).result is CheckResult.STALE
+
+
+async def test_late_confirmation_after_the_automation_turned_itself_off(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """It stays off, but the change back by hand counts as one from outside."""
+    pump.confirms = False
+    coordinator = await setup(hass, entry)
+    await switch(hass, entry, "turn_on")
+    coordinator.errors = 1
+    await fail_check(hass, entry, freezer)
+    assert coordinator.last_result is CheckResult.SELF_DISABLED
+    await outside(hass, pump, freezer, -220.0)
+    assert not coordinator.enabled
+    assert coordinator.errors == 2
+    assert coordinator.last_result is CheckResult.SELF_DISABLED
+    assert coordinator._monitor.changes[-1]["result"] == CheckResult.CHANGED
+    freezer.tick(timedelta(minutes=10))
+    await outside(hass, pump, freezer, -300.0)
+    assert coordinator.writes == 20
+    assert coordinator._monitor.changes[-1]["result"] == EXTERNAL
+
+
+async def test_cloud_flickers_after_a_late_confirmation(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """The old value for a moment is no change from outside."""
+    pump.confirms = False
+    coordinator = await setup(hass, entry)
+    await switch(hass, entry, "turn_on")
+    await fail_check(hass, entry, freezer)
+    # As after an update from a version that did not know the value yet
+    coordinator._known_start = None
+    await outside(hass, pump, freezer, -300.0)
+    for reported in (-220.0, -300.0, -220.0):
+        await outside(hass, pump, freezer, reported)
+    assert coordinator.writes == 19
+    assert len(coordinator._monitor.changes) == 1
+    assert ir.async_get(hass).async_get_issue(DOMAIN, "foreign_writes") is None
+
+
+async def test_change_by_hand_is_no_late_confirmation(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Once somebody else changed the value, our write can no longer arrive."""
+    pump.confirms = False
+    coordinator = await setup(hass, entry)
+    await switch(hass, entry, "turn_on")
+    await fail_check(hass, entry, freezer)
+    for reported in (-400.0, -220.0, -300.0):
+        await outside(hass, pump, freezer, reported)
+    assert coordinator.errors == 1
+    results = [item["result"] for item in coordinator._monitor.changes]
+    assert results == [CheckResult.NOT_CONFIRMED, *[EXTERNAL] * 3]
+    assert coordinator.writes == 22
+
+
+async def test_change_from_outside_right_before_a_check(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Both changes count, also within the same minute."""
+    coordinator = await setup(hass, entry)
+    await switch(hass, entry, "turn_on")
+    await next_minute(hass, freezer)
+    pump.set("start_value", -450.0)
+    await press(hass, entry)
+    assert pump.writes == [-220]
+    assert coordinator.writes == 20
+    assert [item["to"] for item in coordinator._monitor.changes] == [-450, -220]
+
+
+async def test_a_short_outage_is_no_movement(
+    hass: HomeAssistant,
+    now: datetime,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Only another number counts, and only with the degree minutes."""
+    registry = er.async_get(hass)
+    for key in ("start_value", "supply_actual", "degree_minutes"):
+        domain, name = ENTITIES[key].split(".")
+        registry.async_get_or_create(domain, "myuplink", key, suggested_object_id=name)
+    pump = HeatPump(hass)
+    coordinator = await setup(hass, entry)
+
+    def report(hours: float, **readings: str) -> bool:
+        """Report readings after some hours. Return whether they stand still."""
+        freezer.move_to(now + timedelta(hours=hours))
+        for key, reading in readings.items():
+            pump.set(key, reading)
+        return coordinator._frozen(dt_util.utcnow())
+
+    assert not report(2)
+    assert not report(2.1, degree_minutes="unavailable", supply_actual="unavailable")
+    assert report(3.1, degree_minutes="-50")
+    assert not report(3.2, degree_minutes="unavailable", supply_actual="30.0")
+    assert not report(3.3, degree_minutes="-51")
+    assert report(6.4)
