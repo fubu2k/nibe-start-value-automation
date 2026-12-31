@@ -512,6 +512,7 @@ The automation writes nothing while
 
 - the heat pump reports an **alarm** (only if you chose the alarm sensor in the sources),
 - there have been no new readings for more than **30 minutes**, even though myUplink says it is connected, or they have **not changed for more than 3 hours**,
+- an outdoor sensor that does not belong to the heat pump has reported nothing for more than **3 hours**,
 - your **electricity grid operator blocks** the heat pump (only with your own entity for this, see below),
 - a sensor you chose for the alarm, the alarm number or the utility lock is **unavailable or unknown**. It could hide an alarm. The status then shows *Readings missing*,
 - Home Assistant **cannot save the lock time**, for example because the disk is full. The integration reads the saved file again before it writes.

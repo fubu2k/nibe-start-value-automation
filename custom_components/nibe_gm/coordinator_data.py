@@ -26,10 +26,12 @@ from homeassistant.util.unit_conversion import (
 
 from .const import (
     CONF_FLOW,
+    CONF_START_VALUE,
     CONVERTED_KEYS,
     DEGREE_MINUTES_IDS,
     FAHRENHEIT_KEYS,
     MYUPLINK_DOMAIN,
+    PARAMETER_IDS,
     VIEW_AUTO,
 )
 from .cooling import (
@@ -208,16 +210,18 @@ def unit_of(state: State | None) -> str | None:
 def shows_degree_minutes(hass: HomeAssistant, entity_id: str) -> bool:
     """Return whether an entity is the running degree minutes, not the start value.
 
-    myUplink offers both as a number that can be written. A start value is always
-    below zero, so a range above zero gives other models away.
+    myUplink offers both as a number that can be written, and its number tells them
+    apart. For other models, the range does: a start value is always below zero.
+    myUplink shows a range up to 30000 if the heat pump names none, so the range
+    says nothing about a start value whose number is known.
     """
     entry = er.async_get(hass).async_get(entity_id)
-    if (
-        entry is not None
-        and entry.platform == MYUPLINK_DOMAIN
-        and entry.unique_id.rpartition("-")[2] in DEGREE_MINUTES_IDS
-    ):
-        return True
+    if entry is not None and entry.platform == MYUPLINK_DOMAIN:
+        parameter = entry.unique_id.rpartition("-")[2]
+        if parameter in DEGREE_MINUTES_IDS:
+            return True
+        if parameter == PARAMETER_IDS[CONF_START_VALUE]:
+            return False
     maximum = parse_attribute(hass.states.get(entity_id), ATTR_MAX)
     return maximum is not None and maximum > 0
 

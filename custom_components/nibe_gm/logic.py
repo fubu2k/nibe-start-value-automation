@@ -273,7 +273,11 @@ _NO_NEWS = (
 )
 # Results that mean: the heat pump says nothing. A single missing or odd reading
 # is no news while the automation is off, for example right after the setup.
-NO_READINGS = (CheckResult.OFFLINE, CheckResult.STALE)
+NO_READINGS = (
+    CheckResult.OFFLINE,
+    CheckResult.STALE,
+    CheckResult.OUTDOOR_STALE,
+)
 
 
 @dataclass(slots=True)
@@ -407,6 +411,8 @@ class Snapshot:
     stale: bool = False
     # An outdoor sensor of another integration that has said nothing for hours
     outdoor_stale: bool = False
+    # The selected entity shows the running degree minutes, not the start value
+    degree_minutes: bool = False
     # The heat pump goes on reporting, but nothing changes any more
     frozen: bool = False
     blocked: bool = False
@@ -499,9 +505,8 @@ def _first_blocker(
     if (
         snap.minimum is None
         or snap.maximum is None
-        # A start value is always below zero. The running degree minutes are not,
-        # and they must never be written.
-        or snap.maximum > 0
+        # They must never be written.
+        or snap.degree_minutes
         or not snap.minimum <= target <= snap.maximum
     ):
         return CheckResult.OUT_OF_RANGE

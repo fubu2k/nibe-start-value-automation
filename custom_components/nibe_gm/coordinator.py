@@ -568,7 +568,11 @@ class NibeGmCoordinator(MessagesCoordinator):
         After an outage or a restart, the kind of the missed starts is unknown,
         unless the compressor stood still before.
         """
-        seen = self._plausible(CONF_NUMBER_OF_STARTS, old) is not None
+        # The last value from before an outage is no reading of its time.
+        seen = (
+            not self.silent(CONF_NUMBER_OF_STARTS)
+            and self._plausible(CONF_NUMBER_OF_STARTS, old) is not None
+        )
         # When myUplink reported it, which can be before this integration started
         reported = min(new.last_changed, timestamp) if new else timestamp
         changed = self._tracker.update_count(
@@ -1284,7 +1288,7 @@ class NibeGmCoordinator(MessagesCoordinator):
 
     def _follow_way_back(self) -> None:
         """Notice that the heat pump has left the second value of a comparison."""
-        current = self.live(CONF_START_VALUE)
+        now, current = dt_util.utcnow(), self.live(CONF_START_VALUE)
         if (
             self._compared is not None
             and not self._second_left
@@ -1292,6 +1296,8 @@ class NibeGmCoordinator(MessagesCoordinator):
             and not self._busy
             and current is not None
             and round(current) != self._compared.second
+            # Or myUplink is behind and only shows the value from before it.
+            and not self._still_old_value(current, now)
         ):
             self._second_left = True
             self._save_later()
