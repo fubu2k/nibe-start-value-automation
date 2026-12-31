@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.23.0
+
+**In short:** never more than two writes in 24 hours, no matter who writes. New protection rules, a setup for local connections (Modbus, NibeGW), and a table that shows supply, return and water flow by outdoor temperature. Home Assistant 2026.12.2 or newer is needed, because it fixes critical security problems.
+
+**Safety**
+- **New: changes from outside use up the two writes of a day too.** Before, only the own writes were limited. If you change the start value in the app, the automation may wait longer now.
+- **New: the start value never gets closer to zero than -60,** the factory setting of NIBE. Settings with a value closer to zero are set to -60.
+- **New: nothing is written in the first 30 minutes after the compressor stopped.**
+- **New: nothing is written if the additional heat could start because of it.** Its start point moves along with the start value. The page *Settings* now shows where it is for each zone.
+- **New: if myUplink refuses a command, the message says so at once,** for example because myUplink Premium has ended. Before, the integration waited and only said "not confirmed".
+- The form for the zones no longer accepts a value between two steps, like the sliders.
+- If the start value shows a text instead of a number, this text no longer appears in messages.
+
+**Local connection (new, not tested on a real heat pump)**
+- **The setup works with the integration "Nibe Heat Pump"** (Modbus TCP, NibeGW). It finds the registers of the F series and the S series, understands words like "HEAT", and does not need the sensor for the connection.
+- **A refused command is noticed.** That integration shows a new value before the heat pump has confirmed it. Now only the next reading counts.
+- Only the real start value can be selected, not for example the start of the additional heat. A heat meter is no longer suggested as electricity meter.
+- Nothing changes with myUplink.
+
+**Dashboard and messages**
+- **New: sensor *Writes in 24 hours*.**
+- **New: table *Heating water by outdoor temperature*** on the page *Details*: supply, return, their difference and the water flow. The last 10 days are filled in after the update.
+- **New: water flow while defrosting,** with its own minimum. The default is 11.4 l/min (F2040-8). You can change it under *Dashboard, language and guide values*.
+- **New push message: many cold starts,** more than 5,500 a year. Existing setups turn it on under *Monitoring and push messages*.
+- The cooling curve, its offset and the switching time are shown now. The hints use the curve to name the right menu.
+
 ## 1.22.3
 
 **In short:** a review of the whole repository found rare cases around writing, wrong ratings and texts that did not fit. Nothing here leads to more writes.

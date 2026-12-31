@@ -53,6 +53,10 @@ RUNNING_SETTLE = timedelta(seconds=90)
 # reports only every 5 minutes (our own value).
 MODE_CHANGE_RECENT = timedelta(minutes=10)
 MODES_WITH_DEFROST = (20, 30)
+# Compressor status of NIBE for "off"
+STATUS_OFF = 20
+# "Running" and "stopping". From "starting", nothing has really run yet.
+STATUS_WAS_RUNNING = (60, 100)
 
 
 def stored_number(value: object, limit: float = STORED_SUM_MAX) -> float:
@@ -659,6 +663,8 @@ class CompressorTracker:
     defrost_ended: datetime | None = None
     status: int | None = None
     status_changed: datetime | None = None
+    # When a running compressor was seen to stop
+    stopped: datetime | None = None
     # From here on every start has a kind (cold, after defrost, mode switch).
     classified_since: datetime | None = None
     # Starts that fell into an outage or a restart. They have a kind, but nobody
@@ -690,6 +696,8 @@ class CompressorTracker:
     def update_status(self, timestamp: datetime, value: float) -> None:
         """Process the compressor status (20 off, 40 starting, 60 running)."""
         if (status := round(value)) != self.status:
+            if status == STATUS_OFF and self.status in STATUS_WAS_RUNNING:
+                self.stopped = timestamp
             self.status = status
             self.status_changed = timestamp
 
@@ -985,6 +993,7 @@ class CompressorTracker:
             "status_changed": (
                 self.status_changed.isoformat() if self.status_changed else None
             ),
+            "stopped": self.stopped.isoformat() if self.stopped else None,
             "defrost_active": self.defrost_active,
             "classified_since": (
                 self.classified_since.isoformat() if self.classified_since else None
@@ -1002,6 +1011,7 @@ class CompressorTracker:
         classified = data.get("classified_since")
         count = data.get("last_count")
         active = data.get("defrost_active")
+        stopped = data.get("stopped")
 
         def start(item: Any) -> tuple[datetime, int, StartKind | None]:
             """Convert one stored start."""
@@ -1020,6 +1030,8 @@ class CompressorTracker:
             # This key is missing in data stored before version 1.21.
             unseen=restore_items("unseen", data.get("unseen", []), stored_time),
             **_stored_status(data.get("status"), data.get("status_changed")),
+            # This key is missing in data stored before version 1.23.
+            stopped=stored_time(stopped) if stopped else None,
             defrost_active=active if isinstance(active, bool) else None,
             defrost_ended=stored_time(ended) if ended else None,
             classified_since=stored_time(classified) if classified else None,

@@ -175,6 +175,17 @@ def test_the_curve_is_only_explained_once() -> None:
     assert second["steps"][0] == "Stell zuerst die Kühlkurve ein, wie oben beschrieben."
 
 
+@pytest.mark.parametrize(
+    ("own", "wanted", "unwanted"),
+    [(True, "1.9.7.2", "1.9.1.2"), (False, "1.9.1.2", "1.9.7.2")],
+)
+def test_the_curve_in_use_names_its_menu(own: bool, wanted: str, unwanted: str) -> None:
+    """Curve 0 is the own one. With the number, only one menu is left."""
+    (hint,) = hints(supply_target=19.0, own_curve=own)
+    assert wanted in hint["steps"][0]
+    assert unwanted not in hint["steps"][0]
+
+
 def test_curve_above_the_limit() -> None:
     """If the target is fine but runs still end at the limit, warmer is the way."""
     (hint,) = hints(abort_share=70, runtime_per_start=50, supply_target=20.5)

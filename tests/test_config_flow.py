@@ -213,7 +213,12 @@ async def test_options(
     assert result["errors"] == {"base": "invalid_actions"}
     actions = [{"action": "notify.test", "data": {"message": "{{ nachricht_text }}"}}]
     await change("notify", {"notify_actions": actions})
-    limits = {"flow_min": 9.0, "high_output_from": 60, "mild_defrost_limit": 11.5}
+    limits = {
+        "flow_min": 9.0,
+        "defrost_flow_min": 12.0,
+        "high_output_from": 60,
+        "mild_defrost_limit": 11.5,
+    }
     guide = {"runtime_min": 90, "runtime_good": 60, **limits}
     base = {"show_dashboard": False, "language": "en"}
     result = await change("dashboard", {**base, **guide})

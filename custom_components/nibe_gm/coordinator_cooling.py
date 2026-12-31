@@ -31,6 +31,7 @@ from homeassistant.util.unit_conversion import (
 
 from .const import (
     CONF_COOLING,
+    CONF_COOLING_CURVE,
     CONF_COOLING_ENERGY,
     CONF_COOLING_START,
     CONF_COOLING_SUPPLY_CALC,
@@ -51,7 +52,6 @@ from .const import (
     COOLING_ON,
     COOLING_PARAMETER_IDS,
     COOLING_PERMITTED_PARAMETER_ID,
-    COOLING_UNUSED,
     DEW_ENTITIES,
     DEW_POINT_MARGIN,
     DOMAIN,
@@ -94,6 +94,7 @@ from .history import (
     StartKind,
     hours_above_zero,
     split_runs,
+    unseen_time,
 )
 from .logic import (
     Snapshot,
@@ -265,8 +266,7 @@ class CoolingCoordinator(ReadingsCoordinator):
         return {
             key: entity_id
             for key, entity_id in self.cooling_sources.items()
-            # Nothing uses these three yet, so nothing is missing without them.
-            if key not in COOLING_UNUSED and self._source_gone(entity_id)
+            if self._source_gone(entity_id)
         }
 
     def _source_gone(self, entity_id: str) -> bool:
@@ -447,6 +447,14 @@ class CoolingCoordinator(ReadingsCoordinator):
         entity_id = self.cooling_sources.get(key)
         state = self.hass.states.get(entity_id) if entity_id else None
         return self._plausible(key, state)
+
+    def _own_cooling_curve(self) -> bool | None:
+        """Return whether the heat pump uses an own cooling curve.
+
+        NIBE numbers the curves. Curve 0 is the one the user draws point by point.
+        """
+        curve = self._cooling_number(CONF_COOLING_CURVE)
+        return None if curve is None else round(curve) == 0
 
     @property
     def pv_surplus_usable(self) -> bool:
@@ -676,6 +684,7 @@ class CoolingCoordinator(ReadingsCoordinator):
                 flow_minutes=days[0].get("cool_flow_s") / 60,
                 dew_minutes=days[0].get("cool_dew_s") / 60,
                 idle_warm_days=0 if cooled else warm,
+                own_curve=self._own_cooling_curve(),
                 curve_first=self._schedule.reason is Reason.EVERYWHERE,
             ),
             self.texts,
@@ -686,6 +695,13 @@ class CoolingCoordinator(ReadingsCoordinator):
         self.view = valid_view(view)
         await self._store.async_save(self._stored_data())
         self.async_refresh_data()
+
+    def _unseen_time(self, now: datetime) -> timedelta:
+        """Return for how long nobody saw the heat pump in the last 14 days."""
+        start = self._tracker.window_start(now)
+        if start is None:
+            return timedelta(0)
+        return unseen_time(self._priority, start, now)
 
     def _run_split(self, now: datetime) -> RunSplit | None:
         """Sort the runs of the last 14 days by what they began with.

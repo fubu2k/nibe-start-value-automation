@@ -29,6 +29,7 @@ from homeassistant.core import (
     Context,
     Event,
     EventStateChangedData,
+    EventStateReportedData,
     State,
     callback,
 )
@@ -38,6 +39,7 @@ from homeassistant.helpers import (
 )
 from homeassistant.helpers.event import (
     async_track_state_change_event,
+    async_track_state_report_event,
     async_track_time_interval,
 )
 from homeassistant.helpers.storage import Store
@@ -57,7 +59,6 @@ from .const import (
     CONF_BLOCK,
     CONF_COMPARE_VALUE,
     CONF_COMPRESSOR_STATUS,
-    CONF_CONNECTIVITY,
     CONF_COOLING_ENERGY,
     CONF_COOLING_START,
     CONF_DEFROST,
@@ -103,6 +104,7 @@ from .const import (
     UPDATE_INTERVAL,
     VIEW_AUTO,
     WRITES_MAX,
+    WRITES_PER_DAY,
     ZONES_SAVE_INTERVAL,
 )
 from .cooling import (
@@ -133,7 +135,6 @@ from .history import (
     restore_items,
     stored_number,
     stored_time,
-    unseen_time,
 )
 from .logic import (
     NO_READINGS,
@@ -177,6 +178,28 @@ _LOGGER = logging.getLogger(__name__)
 type NibeGmConfigEntry = ConfigEntry[NibeGmCoordinator]
 
 
+# Answers of myUplink that mean "you may not write"
+NO_PERMISSION = (401, 403)
+# These clear up by themselves, and the command may have arrived anyway.
+MAY_HAVE_ARRIVED = (408,)
+
+
+def refusal(err: BaseException) -> int | None:
+    """Return the code if myUplink certainly refused a command, else None.
+
+    With a code from 400 to 499, the command was not carried out. Waiting for a
+    confirmation would be pointless. Everything else can still have arrived.
+    """
+    status = getattr(err.__cause__, "status", None)
+    if (
+        isinstance(status, int)
+        and 400 <= status < 500
+        and status not in MAY_HAVE_ARRIVED
+    ):
+        return status
+    return None
+
+
 def worth_keeping(stored: dict[str, Any], initial: int) -> bool:
     """Return whether the lock or the counter of writes says something.
 
@@ -201,6 +224,7 @@ def kept_after_removal(stored: dict[str, Any]) -> dict[str, Any]:
         # Damaged data locks and turns the automation off after a new setup.
         "last_attempt": stored.get("last_attempt", "damaged"),
         "lock_passed": stored.get("lock_passed"),
+        "recent_writes": stored.get("recent_writes"),
         "last_check": None,
         "last_result": None,
         "pause": PAUSE_OFF,
@@ -209,6 +233,9 @@ def kept_after_removal(stored: dict[str, Any]) -> dict[str, Any]:
 
 class NibeGmCoordinator(MessagesCoordinator):
     """Holds all state of the start value automation."""
+
+    # Code with which myUplink refused the last command
+    _refused: int | None = None
 
     @override
     async def _async_setup(self) -> None:
@@ -253,8 +280,11 @@ class NibeGmCoordinator(MessagesCoordinator):
         )
         # The monitor keeps months. It is only filled once, never replaced.
         seed_monitor = stored is None or "monitor" not in stored
-        if seed_zones or seed_monitor:
-            await self._async_seed_history(zones=seed_zones, monitor=seed_monitor)
+        seed_bands = self._monitor.bands_missing
+        if seed_zones or seed_monitor or seed_bands:
+            await self._async_seed_history(
+                zones=seed_zones, monitor=seed_monitor, bands=seed_bands
+            )
         self._unfilled = frozenset()
 
         self._monitor.set_charging_source(self.entities.get(CONF_HOT_WATER_CHARGING))
@@ -399,12 +429,34 @@ class NibeGmCoordinator(MessagesCoordinator):
             self._monitor = self._restore_part(
                 stored["monitor"], Monitor.from_dict, Monitor
             )
+        self._restore_recent_writes(stored)
         # This key is missing in data stored before version 1.17.
         cooling = stored.get("cooling")
         if isinstance(cooling, dict):
             self._season = CoolingSeason.from_dict(cooling.get("season"))
             self.view = valid_view(cooling.get("view"))
             self._schedule = CoolingSchedule.from_dict(cooling.get("schedule"))
+
+    def _restore_recent_writes(self, stored: dict[str, Any]) -> None:
+        """Take over the writes of the last 24 hours.
+
+        Before version 1.23, only the change log knew them. If the list is damaged,
+        nothing is written for 24 hours.
+        """
+        now = dt_util.utcnow()
+        data = stored.get("recent_writes")
+        if data is None:
+            self._recent_writes = tuple(
+                stored_time(item["time"]) for item in self._monitor.changes
+            )
+            if self.last_attempt is not None and not self._recent_writes:
+                self._recent_writes = (self.last_attempt,)
+            return
+        try:
+            self._recent_writes = tuple(stored_time(item) for item in data)
+        except TypeError, ValueError:
+            _LOGGER.warning("The stored times of the last writes are damaged")
+            self._recent_writes = (now,) * WRITES_PER_DAY
 
     @staticmethod
     def _restore_part[T](
@@ -511,6 +563,9 @@ class NibeGmCoordinator(MessagesCoordinator):
                 self.last_attempt.isoformat() if self.last_attempt else None
             ),
             "lock_passed": self._lock_passed,
+            "recent_writes": [
+                moment.isoformat() for moment in self._writes_24h(dt_util.utcnow())
+            ],
             "last_check": self.last_check.isoformat() if self.last_check else None,
             "last_result": self.last_result,
             "tracker": self._tracker.as_dict(),
@@ -648,7 +703,7 @@ class NibeGmCoordinator(MessagesCoordinator):
         self._async_check_cooling_sources()
         self._async_follow_units()
         now = dt_util.utcnow()
-        if not self._is_on(CONF_CONNECTIVITY) or self._data_age(now) > GAP_AFTER:
+        if not self._connected or self._data_age(now) > GAP_AFTER:
             self._gap_seen = now
         self._follow_silence(now)
         waiting = len(self._tracker.running)
@@ -725,9 +780,7 @@ class NibeGmCoordinator(MessagesCoordinator):
     @callback
     def _async_log_availability(self, now: datetime) -> None:
         """Log once when the readings stop and once when they are back."""
-        reachable = (
-            self._is_on(CONF_CONNECTIVITY) and self._data_age(now) <= STALE_AFTER
-        )
+        reachable = self._connected and self._data_age(now) <= STALE_AFTER
         if reachable == self._reachable:
             return
         self._reachable = reachable
@@ -822,6 +875,7 @@ class NibeGmCoordinator(MessagesCoordinator):
             last_result=self.last_result,
             errors=self.errors,
             writes=self.writes,
+            writes_24h=len(self._writes_24h(now)),
             enabled=self.enabled,
             degree_minutes=self.live(CONF_DEGREE_MINUTES),
             day=day,
@@ -935,6 +989,9 @@ class NibeGmCoordinator(MessagesCoordinator):
                     flow=monitoring.flow_today,
                     flow_minutes=monitoring.flow_minutes,
                     flow_min=self.settings.flow_min,
+                    defrost_flow=monitoring.defrost_flow,
+                    defrost_flow_minutes=monitoring.defrost_flow_minutes,
+                    defrost_flow_min=self.settings.defrost_flow_min,
                     hot_water_top=monitoring.hot_water_top,
                     hot_water_min=self.settings.hot_water_min,
                     legionella_days=monitoring.legionella_days,
@@ -953,13 +1010,6 @@ class NibeGmCoordinator(MessagesCoordinator):
                 ),
             ),
         )
-
-    def _unseen_time(self, now: datetime) -> timedelta:
-        """Return for how long nobody saw the heat pump in the last 14 days."""
-        start = self._tracker.window_start(now)
-        if start is None:
-            return timedelta(0)
-        return unseen_time(self._priority, start, now)
 
     def _follow_outage(self, now: datetime, result: CheckResult) -> None:
         """Remember since when the connection to the heat pump is gone."""
@@ -1053,6 +1103,7 @@ class NibeGmCoordinator(MessagesCoordinator):
         if monitor.legionella is not None:
             legionella_days = round((now - monitor.legionella) / timedelta(days=1), 1)
         defrost = monitor.defrost_stats(now)
+        defrost_flow, defrost_flow_minutes = monitor.defrost_flow(today)
         months = monitor.months(cooling=self.evaluates_cooling)
         this_month = local.strftime("%Y-%m")
         current = next((row for row in months if row["month"] == this_month), None)
@@ -1100,6 +1151,9 @@ class NibeGmCoordinator(MessagesCoordinator):
             defrost_duration=defrost["duration_min"],
             defrost_longest=defrost["longest_min"],
             defrost_interval=defrost["interval_min"],
+            heating_bands=monitor.heating_rows(self.settings.flow_min),
+            defrost_flow=defrost_flow,
+            defrost_flow_minutes=defrost_flow_minutes,
             defrost_bands=monitor.defrost_bands(
                 now, today, dt_util.as_utc(dt_util.start_of_local_day(today))
             ),
@@ -1132,8 +1186,12 @@ class NibeGmCoordinator(MessagesCoordinator):
         if not self.enabled or self._settling.since is None:
             return None
         times = [self._settling.since + self.settings.settle]
-        if (lock_end := self._lock_end(dt_util.utcnow())) is not None:
-            times.append(lock_end)
+        now = dt_util.utcnow()
+        times += [
+            end
+            for end in (self._lock_end(now), self._budget_end(now))
+            if end is not None
+        ]
         times += [time for time in (self.paused_until, self._not_before) if time]
         return max(times)
 
@@ -1465,12 +1523,20 @@ class NibeGmCoordinator(MessagesCoordinator):
         None if every check still allows the same target.
         """
         now = dt_util.utcnow()
-        # The lock of this write is already set, so the one from before counts.
-        again = replace(self._snapshot(now), last_attempt=snapshot.last_attempt)
+        # This write is already locked and counted, so what was before counts.
+        again = replace(
+            self._snapshot(now),
+            last_attempt=snapshot.last_attempt,
+            writes_24h=snapshot.writes_24h,
+        )
         fresh = evaluate(again, self._active_settings(now))
         if fresh.result is not CheckResult.READY:
             return fresh.result
-        return None if fresh.target == target else CheckResult.SETTLING
+        # A new value means that somebody else has just written. That one has to be
+        # counted first, otherwise there could be three writes within 24 hours.
+        if again.current != snapshot.current or fresh.target != target:
+            return CheckResult.SETTLING
+        return None
 
     async def _async_write(self, snapshot: Snapshot, evaluation: Evaluation) -> None:
         """Send exactly one write command and wait for the confirmation."""
@@ -1478,11 +1544,17 @@ class NibeGmCoordinator(MessagesCoordinator):
         assert target is not None
         # Persist the lock before writing: neither an error nor a crash may
         # lead to a second write within the lock time.
-        before = (self.last_attempt, self._lock_timer, self._known_start)
+        before = (
+            self.last_attempt,
+            self._lock_timer,
+            self._known_start,
+            self._recent_writes,
+        )
+        self._refused = None
         self.last_attempt = snapshot.now
         self._lock_timer = monotonic()
         self.last_result = CheckResult.WAITING
-        self.writes += 1
+        self._count_write(snapshot.now)
         # Otherwise the new value would look like a change from outside.
         self._known_start = target
         change: dict[str, Any] = {
@@ -1565,10 +1637,17 @@ class NibeGmCoordinator(MessagesCoordinator):
     def _undo_write(
         self,
         change: dict[str, Any],
-        before: tuple[datetime | None, float | None, float | None],
+        before: tuple[
+            datetime | None, float | None, float | None, tuple[datetime, ...]
+        ],
     ) -> None:
         """Take a write back that was prepared, but not sent."""
-        self.last_attempt, self._lock_timer, self._known_start = before
+        (
+            self.last_attempt,
+            self._lock_timer,
+            self._known_start,
+            self._recent_writes,
+        ) = before
         self.writes -= 1
         self._monitor.changes = [
             item for item in self._monitor.changes if item is not change
@@ -1656,7 +1735,7 @@ class NibeGmCoordinator(MessagesCoordinator):
                 self._known_start = value
             elif not self._still_old_value(value, now):
                 self._known_start = value
-                self.writes += 1
+                self._count_write(now)
                 mean = self._outdoor.mean(now - MEAN_WINDOW, now, MEAN_MIN_COVERAGE)
                 self._monitor.log_change(
                     {
@@ -1732,10 +1811,12 @@ class NibeGmCoordinator(MessagesCoordinator):
                 ),
                 self.texts(
                     f"Soll {shown} GM, Wärmepumpe meldet weiter {reported}. "
+                    f"{self._refused_text()}"
                     f"Fehler {self.errors} von {max_errors}. Kein erneuter Versuch vor "
                     "Ablauf der Sperrzeit – bitte in myUplink oder am Display prüfen.",
                     f"Target {shown} DM, the heat pump still reports "
-                    f"{reported}. Error {self.errors} of {max_errors}. No new "
+                    f"{reported}. {self._refused_text()}"
+                    f"Error {self.errors} of {max_errors}. No new "
                     "attempt before the lock time is over."
                     " Please check myUplink or the display.",
                 ),
@@ -1809,8 +1890,27 @@ class NibeGmCoordinator(MessagesCoordinator):
         if state is None:
             return self.texts("nichts", "nothing")
         number = parse_number(state)
+        if number is None:
+            # Never the text itself. It comes from outside, and nobody checked it.
+            return self.texts("keine Zahl", "no number")
         # "-300" instead of "-300.0", which reads wrong in German.
-        return state.state if number is None else f"{number:.0f}"
+        return f"{number:.0f}"
+
+    def _refused_text(self) -> str:
+        """Say why myUplink refused the command, or nothing if it did not."""
+        if self._refused is None:
+            return ""
+        if self._refused in NO_PERMISSION:
+            return self.texts(
+                "myUplink hat den Befehl abgelehnt: Schreiben ist nicht erlaubt. "
+                "Prüfe, ob myUplink Premium („Manage“) noch aktiv ist. ",
+                "myUplink refused the command: writing is not allowed. Check whether "
+                "myUplink Premium (“Manage”) is still active. ",
+            )
+        return self.texts(
+            f"myUplink hat den Befehl abgelehnt (Code {self._refused}). ",
+            f"myUplink refused the command (code {self._refused}). ",
+        )
 
     def _turn_off_after_errors(self, target: int | None) -> None:
         """Turn the automation off after repeated errors and report it."""
@@ -1839,11 +1939,11 @@ class NibeGmCoordinator(MessagesCoordinator):
             self.texts(
                 f"{self.errors} Schreibfehler in Folge (Soll {shown} GM, Wärmepumpe "
                 f"meldet {reported}). Die Automatik hat sich selbst "
-                "abgeschaltet. Bitte "
+                f"abgeschaltet. {self._refused_text()}Bitte "
                 "myUplink/Display prüfen und danach von Hand wieder einschalten.",
                 f"{self.errors} write errors in a row (target {shown} DM, the "
                 f"heat pump reports {reported}). The automation turned itself "
-                "off. Please "
+                f"off. {self._refused_text()}Please "
                 "check myUplink or the display and then turn it on again by hand.",
             ),
         )
@@ -1866,37 +1966,53 @@ class NibeGmCoordinator(MessagesCoordinator):
             # arrived anyway, so keep waiting. A missing confirmation is counted
             # as an error afterwards.
             _LOGGER.warning("Writing the start value failed: %s", err)
+            self._refused = refusal(err)
 
     async def _async_confirmed(
         self, target: int | None, command: Callable[[], Awaitable[None]] | None = None
     ) -> bool:
         """Run the command, if any, and wait until the heat pump reports the target.
 
-        Without a known target, nothing can confirm it.
+        Without a known target, nothing can confirm it. If myUplink refused the
+        command, nothing will. Some sources show the target before the heat pump has
+        confirmed it. There, only a report after the command counts.
         """
         entity_id = self.entities[CONF_START_VALUE]
         confirmed = asyncio.Event()
+        too_early = self._confirms_at_once
+        listening = not too_early
 
         @callback
-        def check_state(event: Event[EventStateChangedData]) -> None:
+        def check_state(
+            event: Event[EventStateChangedData] | Event[EventStateReportedData],
+        ) -> None:
             """Compare the reported value with the target."""
             reported = parse_number(event.data["new_state"])
-            if reported is not None and reported == target:
+            if listening and reported is not None and reported == target:
                 confirmed.set()
 
-        unsubscribe: CALLBACK_TYPE = async_track_state_change_event(
-            self.hass, entity_id, check_state
-        )
+        unsubscribe: list[CALLBACK_TYPE] = [
+            async_track_state_change_event(self.hass, entity_id, check_state),
+            async_track_state_report_event(self.hass, entity_id, check_state),
+        ]
         try:
             async with asyncio.timeout(self.settings.confirm_timeout.total_seconds()):
                 if command is not None:
                     await command()
-                if target is None or self.number(CONF_START_VALUE) != target:
+                    if self._refused is not None:
+                        return False
+                listening = True
+                if (
+                    too_early
+                    or target is None
+                    or self.number(CONF_START_VALUE) != target
+                ):
                     await confirmed.wait()
         except TimeoutError:
             return False
         finally:
-            unsubscribe()
+            for stop in unsubscribe:
+                stop()
         return True
 
     @callback

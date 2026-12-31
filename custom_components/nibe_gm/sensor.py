@@ -198,6 +198,13 @@ SENSORS: tuple[NibeGmSensorDescription, ...] = (
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda data: data.writes,
     ),
+    NibeGmSensorDescription(
+        key="writes_24h",
+        translation_key="writes_24h",
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda data: data.writes_24h,
+    ),
     # myUplink reports degree minutes without a state class, so Home Assistant
     # keeps no long-term statistics for them. This sensor fills that gap.
     NibeGmSensorDescription(
@@ -877,7 +884,7 @@ class NibeGmLongTermSensor(NibeGmSensor):
     """Days of the long-term monitoring, the tables are in the attributes."""
 
     _unrecorded_attributes = frozenset(
-        {"months", "meter_months", "cop_bands", "defrost_bands"}
+        {"months", "meter_months", "cop_bands", "defrost_bands", "heating_bands"}
     )
 
     @property
@@ -890,6 +897,7 @@ class NibeGmLongTermSensor(NibeGmSensor):
             "meter_months": monitoring.meter_months,
             "cop_bands": monitoring.cop_bands,
             "defrost_bands": monitoring.defrost_bands,
+            "heating_bands": monitoring.heating_bands,
         }
 
 

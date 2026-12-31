@@ -13,6 +13,7 @@ import math
 from typing import Any, Self
 
 from .const import (
+    ADD_HEAT_RESERVE,
     ALERTS,
     ALERTS_OFF_BY_DEFAULT,
     CONF_ADD_HEAT_DIFF,
@@ -25,6 +26,7 @@ from .const import (
     CONF_COOLING_RUNTIME_GOOD,
     CONF_COOLING_STARTS_MAX,
     CONF_COOLING_SUPPLY_MIN,
+    CONF_DEFROST_FLOW_MIN,
     CONF_FLOW_MIN,
     CONF_FORECAST_HOURS,
     CONF_HIGH_OUTPUT_FROM,
@@ -53,7 +55,11 @@ from .const import (
     READING_LIMITS,
     SETTLE_GAP,
     SETTLE_RANGE,
+    STAGE_RANGE,
     STAGE_STEP,
+    START_LOCK,
+    START_VALUE_MAX,
+    WRITES_PER_DAY,
 )
 
 # A bigger change within a day points to broken data.
@@ -81,6 +87,9 @@ class CheckResult(StrEnum):
     COMPRESSOR_STARTING = "compressor_starting"
     SUPPLY_DEVIATION = "supply_deviation"
     LOCKED = "locked"
+    DAILY_LIMIT = "daily_limit"
+    START_LOCK = "start_lock"
+    ADD_HEAT_NEAR = "add_heat_near"
     OUT_OF_RANGE = "out_of_range"
     WAITING = "waiting"
     CHANGED = "changed"
@@ -106,6 +115,7 @@ class Settings:
     runtime_min: float
     runtime_good: float
     flow_min: float
+    defrost_flow_min: float
     high_output_from: float
     mild_defrost_limit: float
     add_heat_diff: float
@@ -153,6 +163,7 @@ class Settings:
             runtime_min=float(values[CONF_RUNTIME_MIN]),
             runtime_good=float(values[CONF_RUNTIME_GOOD]),
             flow_min=float(values[CONF_FLOW_MIN]),
+            defrost_flow_min=float(values[CONF_DEFROST_FLOW_MIN]),
             high_output_from=float(values[CONF_HIGH_OUTPUT_FROM]),
             mild_defrost_limit=float(values[CONF_MILD_DEFROST_LIMIT]),
             add_heat_diff=float(values[CONF_ADD_HEAT_DIFF]),
@@ -191,6 +202,11 @@ def repaired(options: Mapping[str, Any]) -> dict[str, Any]:
         and (value is None or is_nan_or_inf(value))
     }
     result = {**options, **{key: DEFAULT_OPTIONS[key] for key in broken}}
+    # Up to version 1.22 a start value could be closer to zero.
+    for key in (*_STAGES, CONF_COMPARE_VALUE):
+        if key in result and result[key] > START_VALUE_MAX:
+            result[key] = START_VALUE_MAX
+            broken.add(key)
     values: dict[str, Any] = {**DEFAULT_OPTIONS, **result}
     for keys, fits in ((_STAGES, _stages_fit), (_THRESHOLDS, _thresholds_fit)):
         if broken.intersection(keys) and not fits(
@@ -239,6 +255,15 @@ def stage_errors(options: Mapping[str, Any]) -> dict[str, str]:
     if not _thresholds_fit(*settings.thresholds, settings.hysteresis):
         return {"base": "thresholds_too_close"}
     return {}
+
+
+def stage_form_errors(options: Mapping[str, Any]) -> dict[str, str]:
+    """Return the same for a form, which can also hold a value between two steps."""
+    return stage_errors(options) or {
+        key: "between_steps"
+        for key, value in options.items()
+        if between_steps(key, value)
+    }
 
 
 def between_steps(key: str, value: object) -> bool:
@@ -428,6 +453,13 @@ class Snapshot:
     # The heat pump goes on reporting, but nothing changes any more
     frozen: bool = False
     blocked: bool = False
+    # Writes within the last 24 hours, also those from outside
+    writes_24h: int = 0
+    # When the compressor stopped, None if nobody saw it
+    stopped: datetime | None = None
+    degree_minutes_now: float | None = None
+    # So far below the start value, the additional heat starts
+    add_heat_diff: float | None = None
     # False if a selected sensor for the alarm or the utility lock says nothing
     protection_known: bool = True
 
@@ -511,6 +543,52 @@ def _on_a_step(snap: Snapshot, target: int) -> bool:
     )
 
 
+def _starts_add_heat(snap: Snapshot, target: int) -> bool:
+    """Return whether the additional heat could start because of the new value.
+
+    The heat pump counts its start point from the start value. So it moves along, and
+    with a value closer to zero it can suddenly be reached.
+    """
+    return (
+        snap.current is not None
+        and target > snap.current
+        and snap.degree_minutes_now is not None
+        and snap.add_heat_diff is not None
+        and snap.degree_minutes_now < target - snap.add_heat_diff + ADD_HEAT_RESERVE
+    )
+
+
+def _busy(snap: Snapshot, settings: Settings) -> CheckResult | None:
+    """Return what the heat pump is doing if it must not be disturbed."""
+    # evaluate() has already ruled out missing values.
+    assert snap.priority is not None
+    assert snap.compressor_status is not None
+    assert snap.defrost is not None
+    # Only standby (10) and heating (30) are allowed.
+    if not (5 < snap.priority < 15 or 25 < snap.priority < 35):
+        hot_water = 15 < snap.priority < 25
+        return CheckResult.HOT_WATER if hot_water else CheckResult.IMPLAUSIBLE
+    if snap.defrost >= 0.5:
+        return CheckResult.DEFROST
+
+    running = 55 < snap.compressor_status < 65
+    if not (running or 15 < snap.compressor_status < 25):
+        return CheckResult.COMPRESSOR_STARTING
+    if running and (
+        snap.supply is None
+        or snap.supply_calc is None
+        or abs(snap.supply - snap.supply_calc) > settings.supply_tolerance
+    ):
+        return CheckResult.SUPPLY_DEVIATION
+    if (
+        not running
+        and snap.stopped is not None
+        and timedelta(0) <= snap.now - snap.stopped < START_LOCK
+    ):
+        return CheckResult.START_LOCK
+    return None
+
+
 def _first_blocker(
     snap: Snapshot, settings: Settings, target: int
 ) -> CheckResult | None:
@@ -520,9 +598,6 @@ def _first_blocker(
     assert snap.heating_stop is not None
     assert snap.outdoor is not None
     assert snap.nibe_avg is not None
-    assert snap.priority is not None
-    assert snap.compressor_status is not None
-    assert snap.defrost is not None
 
     # The target stays visible, but nothing is written while the readings are
     # old, the heat pump reports an alarm or the utility locks it. The same
@@ -552,26 +627,18 @@ def _first_blocker(
         or snap.maximum is None
         # They must never be written.
         or snap.degree_minutes
+        or target > START_VALUE_MAX
+        or target < STAGE_RANGE[0]
         or not snap.minimum <= target <= snap.maximum
         or not _on_a_step(snap, target)
     ):
         return CheckResult.OUT_OF_RANGE
-    # Only standby (10) and heating (30) are allowed.
-    if not (5 < snap.priority < 15 or 25 < snap.priority < 35):
-        hot_water = 15 < snap.priority < 25
-        return CheckResult.HOT_WATER if hot_water else CheckResult.IMPLAUSIBLE
-    if snap.defrost >= 0.5:
-        return CheckResult.DEFROST
-
-    running = 55 < snap.compressor_status < 65
-    if not (running or 15 < snap.compressor_status < 25):
-        return CheckResult.COMPRESSOR_STARTING
-    if running and (
-        snap.supply is None
-        or snap.supply_calc is None
-        or abs(snap.supply - snap.supply_calc) > settings.supply_tolerance
-    ):
-        return CheckResult.SUPPLY_DEVIATION
+    if (busy := _busy(snap, settings)) is not None:
+        return busy
+    if _starts_add_heat(snap, target):
+        return CheckResult.ADD_HEAT_NEAR
     if snap.last_attempt is not None and snap.now - snap.last_attempt <= settings.lock:
         return CheckResult.LOCKED
+    if snap.writes_24h >= WRITES_PER_DAY:
+        return CheckResult.DAILY_LIMIT
     return None

@@ -39,6 +39,7 @@ import math
 from typing import Any
 
 from .const import (
+    DEFAULT_DEFROST_FLOW_MIN,
     DEFAULT_FLOW_MIN,
     DEFAULT_HIGH_OUTPUT_FROM,
     DEFAULT_MILD_DEFROST_LIMIT,
@@ -111,6 +112,8 @@ SPREAD_ACCEPTABLE = (3, 8)
 SPREAD_LOW_OUTPUT = (3, 5)
 # Minutes of readings a day needs before its spread or flow is rated
 RATING_MIN_MINUTES = 30
+# Defrosts are short, so less has to do there. A reading every 5 minutes is rough.
+DEFROST_FLOW_MIN_MINUTES = 15
 
 
 @dataclass(frozen=True, slots=True)
@@ -261,6 +264,10 @@ class Values:
     flow: float | None = None
     flow_minutes: float = 0.0
     flow_min: float = DEFAULT_FLOW_MIN
+    # Of the last 14 days
+    defrost_flow: float | None = None
+    defrost_flow_minutes: float = 0.0
+    defrost_flow_min: float = DEFAULT_DEFROST_FLOW_MIN
     hot_water_top: float | None = None
     hot_water_min: float = 38.0
     legionella_days: float | None = None
@@ -979,7 +986,38 @@ def _circuit(values: Values, t: Texts) -> list[Check]:
                 "" if level is None else _too_little_water(t),
             )
         )
+    if values.defrost_flow is not None:
+        rows.append(_defrost_flow(values, values.defrost_flow, t))
     return rows
+
+
+def _defrost_flow(values: Values, flow: float, t: Texts) -> Check:
+    """Rate the flow during defrosts. Then the heat pump needs more water."""
+    level: Level | None = None
+    guide = t(
+        f"erst ab {DEFROST_FLOW_MIN_MINUTES} min Messzeit",
+        f"only after {DEFROST_FLOW_MIN_MINUTES} min of readings",
+    )
+    if values.defrost_flow_minutes >= DEFROST_FLOW_MIN_MINUTES:
+        level = Level.GOOD if flow >= values.defrost_flow_min else Level.NOTICE
+        guide = t(
+            f"mind. {t.number(values.defrost_flow_min)} l/min",
+            f"at least {t.number(values.defrost_flow_min)} l/min",
+        )
+    return Check(
+        t("Durchfluss beim Abtauen (14 Tage)", "Water flow while defrosting (14 days)"),
+        f"{t.number(flow)} l/min",
+        guide,
+        level,
+        t(
+            "Beim Abtauen fließt zu wenig Wasser. Dann fehlt Wärme zum Schmelzen des "
+            "Eises. Halte die Heizkreise offen, damit immer genug Wasser fließen kann, "
+            "und prüfe den Schmutzfilter.",
+            "Too little water flows while defrosting. Then there is not enough heat to "
+            "melt the ice. Keep the heating circuits open, so that enough water can "
+            "always flow, and check the dirt filter.",
+        ),
+    )
 
 
 def _hot_water_runs(values: Values, t: Texts) -> list[Check]:
@@ -1295,6 +1333,21 @@ _STATUS_TEXTS: dict[CheckResult, tuple[Level, tuple[str, str]]] = {
                 "Another start value fits the weather, but the heat pump does not "
                 "allow it. So the automation changes nothing. Set the start value "
                 "of that stage under “Settings” to a value the heat pump accepts."
+            ),
+        ),
+    ),
+    CheckResult.ADD_HEAT_NEAR: (
+        Level.NOTICE,
+        (
+            (
+                "Zum Wetter passt ein anderer Startwert. Mit ihm könnte aber sofort "
+                "der elektrische Heizstab anspringen, weil sein Startpunkt "
+                "mitwandert. Die Automatik wartet, bis die Wärmepumpe aufgeholt hat."
+            ),
+            (
+                "Another start value fits the weather. But with it, the electric "
+                "immersion heater could start right away, because its start point "
+                "moves along. The automation waits until the heat pump has caught up."
             ),
         ),
     ),

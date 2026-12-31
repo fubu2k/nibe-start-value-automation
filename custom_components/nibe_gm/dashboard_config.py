@@ -86,6 +86,7 @@ from .dashboard_texts import (
     SCHEDULE_NOTE,
     SOURCES,
     SUMMARY,
+    _heating_bands,
     _zone_tables,
     _zones_note,
 )
@@ -184,6 +185,12 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 icon="mdi:memory",
                 color="deep-purple",
             ),
+            _tile(
+                sensor("writes_24h"),
+                t("Davon in 24 h (max. 2)", "Of these, 24 h (max. 2)"),
+                icon="mdi:memory",
+                color="deep-purple",
+            ),
             _tile(sensor("paused_until"), t("Pause bis", "Paused until")),
         ),
     )
@@ -231,7 +238,7 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
             ),
             per_row=3,
         ),
-        _note(t.template(_zones_note(own, settings))),
+        _note(t.template(_zones_note(own, settings, add_heat_diff))),
     )
     comparison = _topic(
         _heading(
@@ -755,6 +762,20 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
             if spread or flow
             else None,
         ),
+        _sentences(
+            t(
+                "Halte die Heizkreise offen, vor allem bei einer Fußbodenheizung. Beim "
+                f"Abtauen braucht die Wärmepumpe {t.number(settings.defrost_flow_min)} "
+                "l/min und genug warmes Wasser im Heizkreis. Für die F2040-8 nennt "
+                "NIBE mindestens 50 Liter.",
+                "Keep the heating circuits open, above all with underfloor heating. To "
+                f"defrost, the heat pump needs {t.number(settings.defrost_flow_min)} "
+                "l/min and enough warm water in the heating circuit. For the F2040-8, "
+                "NIBE names at least 50 liters.",
+            )
+            if source(CONF_FLOW)
+            else None,
+        ),
     )
     temperatures = _topic(
         _heading(
@@ -950,6 +971,14 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
             else None,
             _with_macro(long_term_sensor, COP_BANDS, t) if has_cop else None,
             _with_macro(long_term_sensor, DEFROST_BANDS, t),
+            _with_macro(
+                long_term_sensor,
+                _heating_bands(flow=source(CONF_FLOW) is not None),
+                t,
+            )
+            # The spread needs the return and the compressor.
+            if source(CONF_RETURN) and source(CONF_FREQUENCY)
+            else None,
             per_row=3,
         ),
         _note(
@@ -1016,6 +1045,12 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
             _tile(
                 sensor("writes"),
                 t("EEPROM-Schreibzugriffe", "EEPROM writes"),
+                icon="mdi:memory",
+                color="deep-purple",
+            ),
+            _tile(
+                sensor("writes_24h"),
+                t("Davon in 24 h (max. 2)", "Of these, 24 h (max. 2)"),
                 icon="mdi:memory",
                 color="deep-purple",
             ),

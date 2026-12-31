@@ -58,7 +58,8 @@ async def test_late_confirmations_do_not_turn_the_automation_off(
         assert coordinator._monitor.changes[-1]["result"] == CheckResult.CHANGED
         # The lock time does not change.
         assert coordinator.last_attempt == locked_until
-        freezer.tick(timedelta(hours=12, minutes=1))
+        # Going back to -300 counts as a write too, so 12 hours are not enough.
+        freezer.tick(timedelta(hours=24, minutes=1))
     assert len(pump.writes) == 2
     assert coordinator.enabled
     assert ir.async_get(hass).async_get_issue(DOMAIN, "self_disabled") is None

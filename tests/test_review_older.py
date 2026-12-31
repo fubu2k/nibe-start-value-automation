@@ -437,17 +437,17 @@ async def test_old_setup_keeps_the_dew_point_message_off(
     assert "alarm" in shown
 
 
-async def test_unused_cooling_sources_are_never_missing(
+async def test_shown_cooling_sources_are_missing_too(
     hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
 ) -> None:
-    """Nothing evaluates them yet, so nothing has to be repaired."""
+    """Since version 1.23, the dashboard shows them."""
     await setup(hass, entry)
     coordinator = entry.runtime_data
     coordinator.cooling_sources = {
         "cooling_curve": "sensor.gone",
         "cooling_start": "number.gone",
     }
-    assert coordinator.cooling_missing() == {"cooling_start": "number.gone"}
+    assert coordinator.cooling_missing() == coordinator.cooling_sources
 
 
 def test_first_evaluation_invents_no_defrost_after_an_outage() -> None:

@@ -51,6 +51,7 @@ from .const import (
     CONF_COOLING_RUNTIME_GOOD,
     CONF_COOLING_STARTS_MAX,
     CONF_COOLING_SUPPLY_MIN,
+    CONF_DEFROST_FLOW_MIN,
     CONF_DEW_ROOM,
     CONF_ENERGY,
     CONF_EVALUATE_ZONES,
@@ -95,9 +96,9 @@ from .const import (
     COOLING_HOURS_MAX_RANGE,
     COOLING_MODES,
     COOLING_RUNTIME_GOOD_RANGE,
+    COOLING_SHOWN,
     COOLING_STARTS_MAX_RANGE,
     COOLING_SUPPLY_MIN_RANGE,
-    COOLING_UNUSED,
     DEFAULT_OPTIONS,
     DEW_ENTITIES,
     DOMAIN,
@@ -110,6 +111,8 @@ from .const import (
     LANGUAGES,
     LOCK_RANGE,
     MILD_DEFROST_LIMIT_RANGE,
+    MODBUS_DOMAIN,
+    MODBUS_REGISTERS,
     MYUPLINK_DOMAIN,
     OPTIONAL_ENTITIES,
     PARAMETER_IDS,
@@ -125,9 +128,9 @@ from .const import (
     WRITES_MAX,
 )
 from .coordinator_cooling import async_detect_cooling, async_heat_pump_device
-from .coordinator_data import parse_number, plausible_reading, start_value_error
+from .coordinator_data import plausible_reading, source_number, start_value_error
 from .coordinator_messages import async_create_notify_script
-from .logic import repaired, stage_errors
+from .logic import repaired, stage_form_errors
 from .migration import Imported, async_import_settings
 from .texts import select_texts
 
@@ -261,6 +264,7 @@ DASHBOARD_SCHEMA = vol.Schema(
         vol.Required(CONF_RUNTIME_MIN): _number(15, 480, 5, "min"),
         vol.Required(CONF_RUNTIME_GOOD): _number(15, 480, 5, "min"),
         vol.Required(CONF_FLOW_MIN): _number(*FLOW_MIN_RANGE, "l/min"),
+        vol.Required(CONF_DEFROST_FLOW_MIN): _number(*FLOW_MIN_RANGE, "l/min"),
         vol.Required(CONF_HIGH_OUTPUT_FROM): _number(*HIGH_OUTPUT_RANGE, "Hz"),
         vol.Required(CONF_MILD_DEFROST_LIMIT): _number(*MILD_DEFROST_LIMIT_RANGE, "°C"),
     }
@@ -315,7 +319,15 @@ def _entity_schema(
 # myUplink offers some readings as text, and as a number with this at the end.
 RAW_SUFFIX = "-raw"
 
-REQUIRED_SCHEMA = _entity_schema(REQUIRED_ENTITIES, vol.Required)
+REQUIRED_SCHEMA = _entity_schema(
+    {key: item for key, item in REQUIRED_ENTITIES.items() if key != CONF_CONNECTIVITY},
+    vol.Required,
+).extend(
+    # A local connection has no sensor for it. "_missing" asks for it otherwise.
+    _entity_schema(
+        {CONF_CONNECTIVITY: REQUIRED_ENTITIES[CONF_CONNECTIVITY]}, vol.Optional
+    ).schema
+)
 OPTIONAL_SCHEMA = _entity_schema(OPTIONAL_ENTITIES, vol.Optional)
 
 
@@ -323,12 +335,12 @@ OPTIONAL_SCHEMA = _entity_schema(OPTIONAL_ENTITIES, vol.Optional)
 WITHOUT_NUMBER = (BINARY_SENSOR_DOMAIN, "input_boolean", "switch", WEATHER_DOMAIN)
 
 
-def _shows_text(state: State | None) -> bool:
+def _shows_text(key: str, state: State | None) -> bool:
     """Return whether an entity shows a text where a number is needed."""
     return (
         state is not None
         and state.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN)
-        and parse_number(state) is None
+        and source_number(key, state) is None
     )
 
 
@@ -339,14 +351,14 @@ def _entity_error(hass: HomeAssistant, key: str, entity_id: str) -> str | None:
         return "entity_missing"
     if key == CONF_START_VALUE and (error := start_value_error(hass, entity_id)):
         return error
-    if entity_id.partition(".")[0] not in WITHOUT_NUMBER and _shows_text(state):
+    if entity_id.partition(".")[0] not in WITHOUT_NUMBER and _shows_text(key, state):
         return "entity_not_a_number"
     return None
 
 
 @callback
 def async_detect_entities(hass: HomeAssistant) -> tuple[dict[str, str], list[str]]:
-    """Find the myUplink entities by parameter ID.
+    """Find the entities of the heat pump: myUplink by parameter ID, else Modbus.
 
     Returns the enabled entities per key and the IDs of the disabled ones. With
     several heat pumps, the device with the most matches wins.
@@ -365,13 +377,13 @@ def async_detect_entities(hass: HomeAssistant) -> tuple[dict[str, str], list[str
         if entity.unique_id.endswith(RAW_SUFFIX):
             numbers[entity.unique_id.removesuffix(RAW_SUFFIX)] = entity
     if not devices:
-        return {}, []
+        return _detect_registers(hass)
     best = max(devices.values(), key=len)
     for key, item in best.items():
         state = hass.states.get(item.entity_id)
         if (
             key != CONF_CONNECTIVITY
-            and _shows_text(state)
+            and _shows_text(key, state)
             and item.unique_id in numbers
         ):
             # Some models show the operating mode as text, next to its number.
@@ -379,6 +391,32 @@ def async_detect_entities(hass: HomeAssistant) -> tuple[dict[str, str], list[str
     found = {key: item.entity_id for key, item in best.items() if not item.disabled}
     disabled = sorted(item.entity_id for item in best.values() if item.disabled)
     return found, disabled
+
+
+def _detect_registers(hass: HomeAssistant) -> tuple[dict[str, str], list[str]]:
+    """Find the entities of "nibe_heatpump" by the address and name of the register."""
+    devices: dict[str | None, dict[str, tuple[int, er.RegistryEntry]]] = {}
+    for entity in er.async_get(hass).entities.values():
+        if entity.platform != MODBUS_DOMAIN:
+            continue
+        register = (entity.unique_id.rpartition("-")[2], entity.original_name or "")
+        for key, registers in MODBUS_REGISTERS.items():
+            domain = REQUIRED_ENTITIES.get(key) or OPTIONAL_ENTITIES[key]
+            if register not in registers or entity.domain != domain:
+                continue
+            found = devices.setdefault(entity.device_id, {})
+            # An entity that is turned on comes first, then the order of the list.
+            rank = registers.index(register) + len(registers) * bool(entity.disabled)
+            if key not in found or rank < found[key][0]:
+                found[key] = (rank, entity)
+    if not devices:
+        return {}, []
+    best = max(devices.values(), key=len)
+    items = {key: item for key, (_rank, item) in best.items()}
+    return (
+        {key: item.entity_id for key, item in items.items() if not item.disabled},
+        sorted(item.entity_id for item in items.values() if item.disabled),
+    )
 
 
 @callback
@@ -396,7 +434,8 @@ def async_suggest_extras(hass: HomeAssistant, device_id: str | None) -> dict[str
             continue
         device_class = entity.device_class or entity.original_device_class
         if (
-            entity.platform != MYUPLINK_DOMAIN
+            # The meters of the heat pump itself count heat, not electricity.
+            entity.platform not in (MYUPLINK_DOMAIN, MODBUS_DOMAIN)
             and entity.domain == "sensor"
             and device_class == "energy"
         ):
@@ -458,11 +497,22 @@ class NibeGmConfigFlow(ConfigFlow, domain=DOMAIN):
 
     def _missing(self, user_input: Mapping[str, Any]) -> dict[str, str]:
         """Return an error for every entity that cannot be used."""
-        return {
+        errors = {
             key: error
             for key, entity_id in user_input.items()
             if (error := _entity_error(self.hass, key, entity_id)) is not None
         }
+        start = user_input.get(CONF_START_VALUE)
+        entry = er.async_get(self.hass).async_get(start) if start else None
+        if (
+            start is not None
+            and CONF_CONNECTIVITY not in user_input
+            and (entry is None or entry.platform != MODBUS_DOMAIN)
+        ):
+            # Other sources, above all myUplink, can go on showing the last values
+            # while the heat pump is offline.
+            errors[CONF_CONNECTIVITY] = "connectivity_needed"
+        return errors
 
     @override
     async def async_step_user(
@@ -508,7 +558,7 @@ class NibeGmConfigFlow(ConfigFlow, domain=DOMAIN):
                 self.hass, self._data[CONF_START_VALUE]
             )
         imported = self._imported.options if self._imported else {}
-        if user_input is not None and not (errors := stage_errors(user_input)):
+        if user_input is not None and not (errors := stage_form_errors(user_input)):
             options = {**DEFAULT_OPTIONS, **imported, **user_input}
             self._data[CONF_INITIAL_WRITES] = int(options.pop(CONF_INITIAL_WRITES))
             if room := self._room_sensor():
@@ -602,8 +652,8 @@ class NibeGmOptionsFlow(OptionsFlowWithReload):
         """Return an error for every source that cannot be used.
 
         A saved source that is gone for now does not keep other changes from being
-        saved. It is named under "Repairs". Sources that are only listed in the
-        diagnostics may show a text.
+        saved. It is named under "Repairs". Sources that are only shown may
+        be a text.
         """
         errors: dict[str, str] = {}
         for key in keys:
@@ -611,7 +661,7 @@ class NibeGmOptionsFlow(OptionsFlowWithReload):
                 continue
             error = _entity_error(self.hass, key, entity_id)
             saved = self.config_entry.options.get(key) == entity_id
-            unread = key in COOLING_UNUSED and error == "entity_not_a_number"
+            unread = key in COOLING_SHOWN and error == "entity_not_a_number"
             if unread or (saved and error == "entity_missing"):
                 continue
             if error is not None:
@@ -668,7 +718,7 @@ class NibeGmOptionsFlow(OptionsFlowWithReload):
     ) -> ConfigFlowResult:
         """Change stages and thresholds."""
         errors: dict[str, str] = {}
-        if user_input is not None and not (errors := stage_errors(user_input)):
+        if user_input is not None and not (errors := stage_form_errors(user_input)):
             return self._save(user_input)
         return self._show("stages", STAGES_SCHEMA, user_input, errors)
 

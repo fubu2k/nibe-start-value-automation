@@ -68,7 +68,7 @@ The start value only decides when a run for heating begins. That is why the over
 - **Automation** turns everything on or off.
 - **Pause** stops the automation for 1 to 30 days, for example while a technician is there. Then it carries on by itself.
 - **Check now** sets a better fitting start value right away, if all safety checks allow it.
-- **EEPROM writes** counts how often a value was written to the heat pump, also by you in the app or by another system.
+- **EEPROM writes** counts how often a value was written to the heat pump, also by you in the app or by another system. The tile next to it shows the last 24 hours.
 
 ### 4. When does it change something?
 
@@ -123,7 +123,7 @@ You choose what you want to hear about, for example an alarm, hot water that is 
 
 ![Details with all readings](docs/details.png)
 
-At the top, a table compares all values with their guide values. *Electricity today so far* stands next to what a whole day used in similar weather. The margin to the additional heat uses the value from your heat pump if myUplink offers it. Further down, the table *Electricity per month* shows what your meter counted in the last months, also from before the setup. Below that, every reading sorted by topic, with a short explanation below each one: additional heat, runtime and starts, defrosts, compressor, heating circuit, temperatures, hot water, comparison and safety.
+At the top, a table compares all values with their guide values. *Electricity today so far* stands next to what a whole day used in similar weather. The margin to the additional heat uses the value from your heat pump if myUplink offers it. Further down, the table *Electricity per month* shows what your meter counted in the last months, also from before the setup. The table *Heating water by outdoor temperature* shows supply, return, their difference and the water flow in the weather they belong to. Below that, every reading sorted by topic, with a short explanation below each one: additional heat, runtime and starts, defrosts, compressor, heating circuit, temperatures, hot water, comparison and safety.
 
 ### 11. Cooling: is the heat pump cooling? (optional)
 
@@ -183,8 +183,10 @@ This starts by itself as soon as the entity for *Start cooling* (number 47374) i
 ## Is it safe for my heat pump?
 
 - It changes **one single value** and never touches anything else.
-- It writes **at most twice within 24 hours**, and by itself only if another value has fitted better for 6 hours. *Check now* skips these 6 hours, but no other check.
-- It writes **nothing** while hot water is being made, during a defrost or when readings are missing.
+- There are **at most two writes within 24 hours**. What you change in the app yourself counts too. By itself, it only writes if another value has fitted better for 6 hours. *Check now* skips these 6 hours, but no other check.
+- The start value never gets **closer to zero than −60**, the factory setting of NIBE. That would only lead to more starts.
+- It writes **nothing** while hot water is being made, during a defrost, in the first 30 minutes after the compressor stopped or when readings are missing.
+- It writes nothing if the **electric heater** could start because of the new value. For this it needs the degree minutes.
 - It also writes nothing during an **alarm** if you chose the alarm sensor of your heat pump under *Sources, evaluation and weather forecast*. We recommend that. If that sensor is unavailable, nothing is written either.
 - It writes nothing if Home Assistant cannot save the lock time, for example because the disk is full.
 - After two errors in a row it turns itself off and tells you.
@@ -194,7 +196,7 @@ You find all safety checks in the [in-depth guide](docs/guide.md#how-the-integra
 
 ## Install
 
-**You need:** Home Assistant 2026.12 or newer, the myUplink integration and myUplink Premium (without Premium, nobody can change values).
+**You need:** Home Assistant 2026.12.2 or newer, the myUplink integration and myUplink Premium (without Premium, nobody can change values). Or a [local connection](docs/guide.md#local-connection-modbus-or-nibegw) instead of myUplink.
 
 **With the Marketplace**
 
@@ -290,7 +292,8 @@ The sliders and times are on the dashboard under *Settings*. Everything else is 
 
 - **Tested with one system:** VVM 320 E with the outdoor unit F2040 and underfloor heating. Other NIBE heat pumps should work if myUplink shows the entities from the [list](#set-up). They are not tested. Please report what you find.
 - **myUplink Premium is needed.** Without it, nobody can change values, and the start value stays as it is.
-- **Everything goes through the myUplink cloud.** Readings arrive about once a minute. If myUplink or your internet connection is down, the integration writes nothing and waits.
+- **A local connection is new and not tested on a real heat pump** ([what works](docs/guide.md#local-connection-modbus-or-nibegw)).
+- **With myUplink, everything goes through its cloud.** Readings arrive about once a minute. If myUplink or your internet connection is down, the integration writes nothing and waits.
 - **One heat pump per Home Assistant.** The integration can be set up once.
 - **German and English only.** Other languages get English.
 - The integration does not detect a block by the grid operator by itself ([utility lock](docs/guide.md#utility-lock)).
@@ -305,6 +308,8 @@ The sliders and times are on the dashboard under *Settings*. Everything else is 
 | Status stays at "Outdoor sensor reports nothing, no change" | You use an outdoor sensor of your own, and it has been silent for more than 3 hours. Check its battery and its connection. If both are fine, it probably only reports changes: see [Outdoor sensor](docs/guide.md#outdoor-sensor). |
 | The traffic light says the lock time could not be saved | Home Assistant cannot write its files. Check the free disk space and the log. Nothing was sent to the heat pump. |
 | The automation turned itself off | The heat pump did not confirm a new value several times in a row. Home Assistant shows this under *Settings → Repairs*. Check the start value in myUplink or on the display, then turn the switch *Automation* on again. |
+| A message says that myUplink refused the command | Check in the myUplink app whether Premium is still active and whether you can change the start value there. |
+| Status stays at "2 writes in 24 hours already, waiting" | Somebody changed the start value from outside, or the automation has written twice. It goes on by itself. |
 | *Repairs* warns about a second automation | Another automation also uses the start value. Turn it off. Only one may write. |
 | *Repairs* says the start value was changed from outside | If you changed it yourself, everything is fine. Otherwise a script or another system writes too. Turn it off. |
 | *Repairs* says a source is missing | A sensor you selected is turned off or no longer exists. Turn it on again. If you do not need it, choose another one or clear its field. |

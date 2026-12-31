@@ -17,12 +17,12 @@
           "supply_calc": "Calculated supply, climate system 1"
         },
         "data_description": {
-          "start_value": "The number entity of myUplink for menu 4.9.3. This is the only value this integration writes.",
+          "start_value": "The number entity for menu 4.9.3, with Modbus “DM start heating”. This is the only value this integration writes.",
           "heating_stop": "Outdoor temperature from which the heat pump stops heating. Above it, nothing is written.",
           "outdoor_raw": "The current value of the outdoor sensor. The integration builds its own 6-hour average from it.",
           "nibe_avg": "The average the heat pump calculates itself. It is only used for comparison: if the own average is far off, nothing is written.",
-          "connectivity": "Shows whether myUplink reaches the heat pump. While it is offline, nothing is written.",
-          "priority": "10 = standby, 20 = hot water, 30 = heating",
+          "connectivity": "Shows whether myUplink reaches the heat pump. While it is offline, nothing is written. A local connection (Modbus, NibeGW) does not have it, then leave the field empty.",
+          "priority": "10 = standby, 20 = hot water, 30 = heating. With Modbus these are words like “HEAT”, which is fine too.",
           "compressor_status": "20 = off, 40 = starting, 60 = running",
           "defrost": "0 = no defrost, 1 = defrost is running. During a defrost, nothing is written.",
           "supply_actual": "Temperature of the water that flows to the heating.",
@@ -89,12 +89,12 @@
           "supply_calc": "Calculated supply, climate system 1"
         },
         "data_description": {
-          "start_value": "The number entity of myUplink for menu 4.9.3. This is the only value this integration writes.",
+          "start_value": "The number entity for menu 4.9.3, with Modbus “DM start heating”. This is the only value this integration writes.",
           "heating_stop": "Outdoor temperature from which the heat pump stops heating. Above it, nothing is written.",
           "outdoor_raw": "The current value of the outdoor sensor. The integration builds its own 6-hour average from it.",
           "nibe_avg": "The average the heat pump calculates itself. It is only used for comparison: if the own average is far off, nothing is written.",
-          "connectivity": "Shows whether myUplink reaches the heat pump. While it is offline, nothing is written.",
-          "priority": "10 = standby, 20 = hot water, 30 = heating",
+          "connectivity": "Shows whether myUplink reaches the heat pump. While it is offline, nothing is written. A local connection (Modbus, NibeGW) does not have it, then leave the field empty.",
+          "priority": "10 = standby, 20 = hot water, 30 = heating. With Modbus these are words like “HEAT”, which is fine too.",
           "compressor_status": "20 = off, 40 = starting, 60 = running",
           "defrost": "0 = no defrost, 1 = defrost is running. During a defrost, nothing is written.",
           "supply_actual": "Temperature of the water that flows to the heating.",
@@ -131,7 +131,10 @@
       "not_a_number": "Please enter a number.",
       "stages_not_ascending": "The start values must ascend, for example −300, −220, −150.",
       "thresholds_too_close": "The thresholds are too close together. The gap must be more than twice the buffer.",
-      "start_value_above_zero": "This entity allows values above zero. The start value for the compressor is always below zero, so these are probably the running degree minutes. They must never be written. Choose the start value (menu 4.9.3). If it is the start value of your heat pump after all, please report it on GitHub."
+      "start_value_above_zero": "This entity allows values above zero. The start value for the compressor is always below zero, so these are probably the running degree minutes. They must never be written. Choose the start value (menu 4.9.3). If it is the start value of your heat pump after all, please report it on GitHub.",
+      "connectivity_needed": "This sensor is missing. It shows whether the heat pump can be reached. Turn it on in myUplink. Only with the integration “Nibe Heat Pump” (Modbus, NibeGW) the field may stay empty.",
+      "not_the_start_value": "This is not the compressor start value but another value of the heat pump. Choose “DM start heating” (register 47206, 40098 for the S series).",
+      "between_steps": "Please choose a value in steps of 10, for example −220."
     },
     "abort": {
       "reconfigure_successful": "The entities were changed."
@@ -279,9 +282,9 @@
           "cooling_active_start": "From this many degree minutes on, the compressor starts to cool (parameter 47343). For the charts about cooling.",
           "cooling_energy": "Meter of the cooling energy in kWh, for example \"Cooling, compressor only\" (parameter 44302). For the figures about cooling.",
           "cooling_hours": "Operating hours of the compressor while cooling (parameter 40737). For the figures about cooling.",
-          "cooling_curve": "The selected cooling curve (parameter 48731). Not evaluated yet, so far it only appears in the diagnostics.",
-          "cooling_offset": "Offset of the cooling curve (parameter 48739). Not evaluated yet, so far it only appears in the diagnostics. The integration does not change the value.",
-          "cooling_switch_time": "How long the heat pump waits between heating and cooling (parameter 47335). Not evaluated yet, so far it only appears in the diagnostics.",
+          "cooling_curve": "The selected cooling curve (parameter 48731). 0 means your own curve. It is shown on “Details”, and the hints use it to name the right menu.",
+          "cooling_offset": "Offset of the cooling curve (parameter 48739). It is shown on “Details”. The integration does not change the value.",
+          "cooling_switch_time": "How long the heat pump waits at least between heating and cooling (parameter 47335). It is shown on “Details”.",
           "cooling_supply_min": "The water to the floor must not get colder than this, otherwise the floor can get damp. myUplink does not report the value, so you enter it here. Factory setting of the VVM 320: 18 °C. A cooling run that ends at most 0.3 K above it counts as a \"stop at the limit\". The integration does not change the value on the heat pump.",
           "cooling_flow_min": "At least this much water has to flow while cooling. Default 9.0 l/min: this is the value for the F2040-8 from the NIBE installer manual F2040 (0.15 l/s), more than while heating. For other outdoor units, look it up in their own manual. The sensor \"Flow while cooling today\" shows it as an attribute.",
           "cooling_runtime_good": "A cooling run should last at least this long on average. Default 60 minutes. This is our own target, not a value from NIBE. Short runs need more electricity and put strain on the compressor.",
@@ -311,6 +314,7 @@
           "runtime_min": "Runtime per cold start: at least",
           "runtime_good": "Runtime per cold start: good from",
           "flow_min": "Minimum water flow while heating",
+          "defrost_flow_min": "Minimum water flow while defrosting",
           "high_output_from": "High output from (compressor frequency)",
           "mild_defrost_limit": "Defrosts rare above (outdoor temperature)"
         },
@@ -320,6 +324,7 @@
           "runtime_min": "Below this the overview shows ❗ in cold weather and only ⚠️ in mild weather. Default 45 minutes.",
           "runtime_good": "From here the overview shows ✅. Default 60 minutes.",
           "flow_min": "At least this much water has to flow while heating. Default 7.2 l/min. Values from the NIBE installer manual F2040 (IHB 231846-8): F2040-6 5.4 / F2040-8 7.2 / F2040-12 9.0 / F2040-16 15.0 l/min. For other outdoor units, look in their own manual.",
+          "defrost_flow_min": "This much water the heat pump needs to defrost. Default 11.4 l/min, the value of the F2040-8 (0.19 l/s) from the NIBE installer manual. For other outdoor units, look in their own manual.",
           "high_output_from": "From this frequency on, the overview rates the difference between supply and return. Below it, the overview only shows it. 50 Hz is our own value, not from NIBE.",
           "mild_defrost_limit": "Above this temperature, the outdoor unit should hardly defrost any more. From 2 defrosts in 14 days on, the overview shows ⚠️. Below it, only with more than 3 defrosts above +7 °C on the same day. This also applies to the push message. Default +10 °C, which is our own value."
         }
@@ -333,7 +338,8 @@
       "invalid_actions": "Home Assistant cannot read these actions. Check the spelling and the indentation.",
       "runtime_order": "\"Good from\" must be at least as large as \"at least\".",
       "dew_point_sources": "The dew point needs both sensors from the same room: humidity and temperature. Select both or clear both fields.",
-      "entity_missing": "This entity does not exist or is disabled."
+      "entity_missing": "This entity does not exist or is disabled.",
+      "between_steps": "Please choose a value in steps of 10, for example −220."
     }
   },
   "entity": {
@@ -450,6 +456,9 @@
           "paused": "Paused",
           "settling": "Another value fits better, waiting to see",
           "locked": "Waiting for the next allowed change",
+          "daily_limit": "2 writes in 24 hours already, waiting",
+          "start_lock": "Compressor has just stopped, waiting 30 minutes",
+          "add_heat_near": "Additional heat could start, waiting",
           "out_of_range": "Target not allowed by the heat pump",
           "waiting": "Waiting for the heat pump to confirm",
           "stale": "Readings outdated, no change",
@@ -479,6 +488,9 @@
           "paused": "Paused",
           "settling": "Another value fits better, waiting to see",
           "locked": "Waiting for the next allowed change",
+          "daily_limit": "2 writes in 24 hours already, waiting",
+          "start_lock": "Compressor has just stopped, waiting 30 minutes",
+          "add_heat_near": "Additional heat could start, waiting",
           "out_of_range": "Target not allowed by the heat pump",
           "waiting": "Waiting for the heat pump to confirm",
           "stale": "Readings outdated, no change",
@@ -512,6 +524,10 @@
       },
       "writes": {
         "name": "Write commands",
+        "unit_of_measurement": "writes"
+      },
+      "writes_24h": {
+        "name": "Writes in 24 hours",
         "unit_of_measurement": "writes"
       },
       "degree_minutes": {
@@ -811,6 +827,9 @@
     },
     "between_steps": {
       "message": "Please choose a value in steps of {step}, for example −220."
+    },
+    "not_the_start_value": {
+      "message": "The entity selected as start value is another value of the heat pump. It is not written. Under “Reconfigure”, choose the entity “DM start heating” (register 47206, 40098 for the S series)."
     }
   },
   "issues": {
@@ -856,7 +875,8 @@
         "add_heat_margin": "Additional heat about to start",
         "hot_water_cold": "Hot water too cold (2 h)",
         "defrost": "Unusual defrost",
-        "dew_point": "Dew point too close (while cooling)"
+        "dew_point": "Dew point too close (while cooling)",
+        "many_starts": "Many cold starts (more than 15 a day)"
       }
     },
     "pump_type": {

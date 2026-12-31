@@ -29,6 +29,7 @@ from .const import (
     CONF_HOT_WATER_CHARGING,
     CONF_HOT_WATER_TOP,
     CONF_NOTIFY_ACTIONS,
+    CONF_NUMBER_OF_STARTS,
     CONF_OUTDOOR,
     CONF_PRIORITY,
     CONF_START_VALUE,
@@ -39,9 +40,12 @@ from .const import (
     STALE_AFTER,
 )
 from .coordinator_cooling import CoolingCoordinator
-from .history import stored_time
+from .history import StartKind, stored_time
 from .ratings import (
+    DAYS_PER_YEAR,
     MARGIN_PROBLEM,
+    STARTS_GOOD,
+    STARTS_PER_YEAR,
     mild_defrosts_hint,
     mild_defrosts_unusual,
 )
@@ -73,6 +77,8 @@ ALERT_DELAYS: dict[str, timedelta] = {
     "add_heat_margin": timedelta(minutes=10),
     "hot_water_cold": timedelta(hours=2),
     "dew_point": timedelta(minutes=10),
+    # The average covers 14 days, so there is no hurry.
+    "many_starts": timedelta(hours=6),
 }
 
 
@@ -129,20 +135,37 @@ class MessagesCoordinator(CoolingCoordinator):
         make it a new outage.
         """
         age = self._data_age(now)
-        connectivity = self._state(CONF_CONNECTIVITY)
-        if self._is_on(CONF_CONNECTIVITY) and age <= STALE_AFTER:
+        connected, since = self._connection()
+        if connected and age <= STALE_AFTER:
             self._gone_since = None
             return age
         if self._gone_since is not None and self._gone_since <= now:
             return now - self._gone_since
-        if connectivity is not None and connectivity.state == STATE_OFF:
-            self._gone_since = min(now - age, connectivity.last_changed)
+        if connected is False and since is not None:
+            self._gone_since = min(now - age, since)
         elif age > STALE_AFTER:
             self._gone_since = now - age
         else:
             # Only the sensor for the connection says nothing. The readings go on.
             return age
         return now - self._gone_since
+
+    def _cold_starts_per_day(self, now: datetime) -> float | None:
+        """Return the average of the last 14 days, None without the counter."""
+        if CONF_NUMBER_OF_STARTS not in self.entities:
+            return None
+        return self._tracker.per_day(now, StartKind.COLD, unseen=self._unseen_time(now))
+
+    @staticmethod
+    def _many_starts(per_day: float | None) -> bool | None:
+        """Return whether there are too many starts.
+
+        Between our own target and the value of the field test, a message that was
+        sent stays sent. Otherwise it would come again and again around the limit.
+        """
+        if per_day is None or STARTS_GOOD < per_day <= STARTS_PER_YEAR / DAYS_PER_YEAR:
+            return None
+        return per_day > STARTS_GOOD
 
     def _alert_conditions(
         self, now: datetime
@@ -182,12 +205,31 @@ class MessagesCoordinator(CoolingCoordinator):
             and (charging is None or charging >= self.legionella_temp - LEGIONELLA_BAND)
         )
         top = self.number(CONF_HOT_WATER_TOP)
-        connectivity = self._state(CONF_CONNECTIVITY)
-        offline = connectivity is not None and connectivity.state == STATE_OFF
+        offline = self._connection()[0] is False and CONF_CONNECTIVITY in self.entities
         code = self._alarm_code()
         dew, margin = self._dew_point(self.number(CONF_SUPPLY))
         cooling = self._cooling_tick is not None and self._cooling_tick.active
+        starts = self._cold_starts_per_day(now)
+        limit = self.texts.thousands(STARTS_PER_YEAR)
         return {
+            "many_starts": (
+                self._many_starts(starts),
+                self.texts("⚠️ Nibe: viele Kaltstarts", "⚠️ Nibe: many cold starts"),
+                self.texts(
+                    f"Im Schnitt der letzten 14 Tage startet der Verdichter "
+                    f"{self.texts.number(starts)} Mal am Tag aus dem Stillstand. Aufs "
+                    f"Jahr gerechnet sind das mehr als {limit}. So viele hatte im "
+                    "Feldtest des Fraunhofer ISE nur eine von zehn Anlagen. Ein "
+                    "tieferer Startwert senkt die Zahl. Prüfe auch, ob alle Heizkreise "
+                    "offen sind.",
+                    f"On average over the last 14 days, the compressor starts "
+                    f"{self.texts.number(starts)} times a day from standstill. Over a "
+                    f"year, that is more than {limit}. Only one in ten systems in the "
+                    "Fraunhofer ISE field test had that many. A lower start value "
+                    "brings the number down. Also check that all heating circuits are "
+                    "open.",
+                ),
+            ),
             "dew_point": (
                 # Only while the heat pump cools. A cold floor in winter is no
                 # risk, the air is dry then.

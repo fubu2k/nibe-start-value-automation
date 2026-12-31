@@ -72,6 +72,8 @@ class HintValues:
     idle_warm_days: int = 0
     # The card with the schedule says to check the cooling curve first
     curve_first: bool = False
+    # Whether the heat pump uses an own cooling curve, None if nobody knows
+    own_curve: bool | None = None
 
 
 def cooling_hints(values: HintValues, t: Texts) -> list[Hint]:
@@ -122,12 +124,25 @@ def _curve(values: HintValues, t: Texts) -> str:
             "dass das Wasser etwas wärmer bleibt als jetzt",
             "that the water stays a little warmer than now",
         )
-    return t(
+    if values.own_curve:
+        return t(
+            f"Deine Wärmepumpe nutzt eine eigene Kühlkurve. Stell sie so ein, {aim} "
+            "(VVM 320: Menü 1.9.7.2, S-Serie: Menü 1.30.7).",
+            f"Your heat pump uses an own cooling curve. Set it so {aim} (VVM 320: menu "
+            "1.9.7.2, S series: menu 1.30.7).",
+        )
+    text = t(
         f"Stell die Kühlkurve so ein, {aim} (VVM 320: Menü 1.9.1.2, S-Serie: Menü "
-        "1.30.2). Mit einer eigenen Kurve ist es Menü 1.9.7.2, S-Serie: 1.30.7.",
+        "1.30.2).",
         f"Set the cooling curve so {aim} (VVM 320: menu 1.9.1.2, S series: menu "
-        "1.30.2). With your own curve it is menu 1.9.7.2, S series: 1.30.7.",
+        "1.30.2).",
     )
+    if values.own_curve is None:
+        text += t(
+            " Mit einer eigenen Kurve ist es Menü 1.9.7.2, S-Serie: 1.30.7.",
+            " With your own curve it is menu 1.9.7.2, S series: 1.30.7.",
+        )
+    return text
 
 
 def _pauses(values: HintValues, t: Texts) -> str:
