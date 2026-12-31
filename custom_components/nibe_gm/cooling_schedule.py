@@ -276,11 +276,11 @@ class ScheduleView:
             return t(
                 "Die meisten Läufe, die von selbst enden, sind kurz oder enden an der "
                 "Grenze. Andere Zeiten helfen da wenig, der Vorschlag bleibt. Prüfe "
-                "zuerst die Kühlkurve (VVM 320: Menü 1.9.1.2, S-Serie: Menü 1.30.2). "
+                f"zuerst die Kühlkurve ({t.menu('cooling_curve')}). "
                 "Liegt sie etwas höher, wird das Wasser nicht so schnell zu kalt.",
                 "Most runs that end by themselves are short or stop at the limit. "
                 "Other times hardly help, so the suggestion stays. Check the cooling "
-                "curve first (VVM 320: menu 1.9.1.2, S series: menu 1.30.2). If it is "
+                f"curve first ({t.menu('cooling_curve')}). If it is "
                 "a little higher, the water does not get too cold as quickly.",
             )
         day = "" if self.changed is None else t.day(self.changed)

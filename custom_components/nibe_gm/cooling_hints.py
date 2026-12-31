@@ -6,9 +6,8 @@ integration only shows them. Nothing in this module writes or switches anything.
 Every threshold here is our own value, not one from NIBE. The minimum water flow
 and the targets for runs and starts come from the settings.
 
-Sources of the menu numbers:
-- VVM 320: user manual UHB EN 2028-7, installer manual IHB EN 2028-11
-- S series: installer manual VVM S320, IHB EN 2327-1
+The menu numbers and their sources are in "menus.py". F2120 (IHB EN 2214-1) and
+S2125 (IHB EN 2525-1) release cooling with a switch in the outdoor unit.
 """
 
 from __future__ import annotations
@@ -125,20 +124,18 @@ def _curve(values: HintValues, t: Texts) -> str:
     if values.own_curve:
         return t(
             f"Deine Wärmepumpe nutzt eine eigene Kühlkurve. Stell sie so ein, {aim} "
-            "(VVM 320: Menü 1.9.7.2, S-Serie: Menü 1.30.7).",
-            f"Your heat pump uses an own cooling curve. Set it so {aim} (VVM 320: menu "
-            "1.9.7.2, S series: menu 1.30.7).",
+            f"({t.menu('own_cooling_curve')}).",
+            f"Your heat pump uses an own cooling curve. Set it so {aim} "
+            f"({t.menu('own_cooling_curve')}).",
         )
     text = t(
-        f"Stell die Kühlkurve so ein, {aim} (VVM 320: Menü 1.9.1.2, S-Serie: Menü "
-        "1.30.2).",
-        f"Set the cooling curve so {aim} (VVM 320: menu 1.9.1.2, S series: menu "
-        "1.30.2).",
+        f"Stell die Kühlkurve so ein, {aim} ({t.menu('cooling_curve')}).",
+        f"Set the cooling curve so {aim} ({t.menu('cooling_curve')}).",
     )
     if values.own_curve is None:
         text += t(
-            " Mit einer eigenen Kurve ist es Menü 1.9.7.2, S-Serie: 1.30.7.",
-            " With your own curve it is menu 1.9.7.2, S series: 1.30.7.",
+            f" Mit einer eigenen Kurve ist es {t.menu('own_cooling_curve')}.",
+            f" With your own curve it is {t.menu('own_cooling_curve')}.",
         )
     return text
 
@@ -153,22 +150,22 @@ def _pauses(values: HintValues, t: Texts) -> str:
             "card “Recommended cooling schedule” on the page History.",
         )
     return t(
-        "Nutze Pausen, damit der Fußboden wieder Wärme aufnimmt. Die Zeiten stehen auf "
-        "der Seite Verlauf in der Karte „Empfohlenes Zeitprogramm Kühlung“ (VVM 320: "
-        "Menü 1.3.2, S-Serie: Menü 6.2).",
+        "Nutze Pausen, damit der Fußboden wieder Wärme aufnimmt. Die Zeiten stehen "
+        "auf der Seite Verlauf in der Karte „Empfohlenes Zeitprogramm Kühlung“ "
+        f"({t.menu('cooling_schedule')}).",
         "Use pauses, so that the floor takes up heat again. You find the times on the "
-        "page History in the card “Recommended cooling schedule” (VVM 320: menu 1.3.2, "
-        "S series: menu 6.2).",
+        "page History in the card “Recommended cooling schedule” "
+        f"({t.menu('cooling_schedule')}).",
     )
 
 
 def _pump_speed(t: Texts) -> str:
     """Name the menu for the speed of the heating pump while cooling."""
     return t(
-        "Prüfe die Pumpendrehzahl beim Kühlen (VVM 320: Menü 5.11.1.2, S-Serie: Menü "
-        "7.1.2.2). Fließt mehr Wasser, kühlt es nicht so stark ab.",
-        "Check the speed of the heating pump while cooling (VVM 320: menu 5.11.1.2, S "
-        "series: menu 7.1.2.2). If more water flows, it does not get as cold.",
+        f"Prüfe die Pumpendrehzahl beim Kühlen ({t.menu('pump_speed')}). Fließt mehr "
+        "Wasser, kühlt es nicht so stark ab.",
+        f"Check the speed of the heating pump while cooling ({t.menu('pump_speed')}). "
+        "If more water flows, it does not get as cold.",
     )
 
 
@@ -189,12 +186,12 @@ def _dew_point(values: HintValues, t: Texts) -> Hint | None:
         ),
         "steps": [
             t(
-                "Stell den Mindestvorlauf für die Kühlung höher (VVM 320: Menü "
-                "1.9.3.2, S-Serie: Menü 1.30.5). Trag den neuen Wert auch hier unter "
-                "Konfigurieren → Kühlung ein.",
-                "Raise the minimum supply temperature for cooling (VVM 320: menu "
-                "1.9.3.2, S series: menu 1.30.5). Enter the new value here too, under "
-                "Configure → Cooling.",
+                "Stell den Mindestvorlauf für die Kühlung höher "
+                f"({t.menu('min_supply_cooling')}). Trag den neuen Wert auch hier "
+                "unter Konfigurieren → Kühlung ein.",
+                "Raise the minimum supply temperature for cooling "
+                f"({t.menu('min_supply_cooling')}). Enter the new value here too, "
+                "under Configure → Cooling.",
             ),
             t(
                 "Lüfte bei schwülem Wetter weniger.",
@@ -220,18 +217,19 @@ def _never_cools(values: HintValues, t: Texts) -> Hint | None:
         "steps": [
             t(
                 "Hat deine Wärmepumpe noch nie gekühlt? Dann muss dein Installateur "
-                "die Kühlung einmal freischalten. Wie das geht, steht im "
-                "Installateurhandbuch deiner Wärmepumpe.",
+                f"die Kühlung einmal freischalten. {t.menu('cooling_release')}. F2120 "
+                "und S2125: DIP-Schalter S1 in der Außeneinheit.",
                 "Has your heat pump never cooled before? Then your installer has to "
-                "release cooling once. See the installer manual of your heat pump.",
+                f"release cooling once. {t.menu('cooling_release')}. F2120 and S2125: "
+                "DIP switch S1 in the outdoor unit.",
             ),
             t(
                 "Hat sie schon einmal gekühlt? Dann prüfe, ob Kühlen in der "
-                "Betriebsart erlaubt ist (VVM 320: Menü 4.2, S-Serie: Menü 4.1) und ob "
-                "die Pausen zu lang sind (VVM 320: Menü 1.3.2, S-Serie: Menü 6.2).",
+                f"Betriebsart erlaubt ist ({t.menu('operating_mode')}) und ob "
+                f"die Pausen zu lang sind ({t.menu('cooling_schedule')}).",
                 "Has it cooled before? Then check whether the operating mode allows "
-                "cooling (VVM 320: menu 4.2, S series: menu 4.1) and whether the "
-                "pauses are too long (VVM 320: menu 1.3.2, S series: menu 6.2).",
+                f"cooling ({t.menu('operating_mode')}) and whether the "
+                f"pauses are too long ({t.menu('cooling_schedule')}).",
             ),
         ],
     }
@@ -364,11 +362,10 @@ def _short_runs(values: HintValues, t: Texts) -> Hint | None:
         )
     later = t(
         "Lass die Kühlung später starten: Stell „Start aktive Kühlung“ in kleinen "
-        "Schritten höher (VVM 320: Menü 1.9.5, S-Serie: Menü 7.1.10.3). Dann sind es "
+        f"Schritten höher ({t.menu('start_active_cooling')}). Dann sind es "
         "weniger und längere Läufe.",
-        "Let cooling start later: raise “start active cooling” in small steps (VVM "
-        "320: menu 1.9.5, S series: menu 7.1.10.3). Then there are fewer and longer "
-        "runs.",
+        "Let cooling start later: raise “start active cooling” in small steps "
+        f"({t.menu('start_active_cooling')}). Then there are fewer and longer runs.",
     )
     first = [_curve(values, t)] if values.curve_first else []
     return {

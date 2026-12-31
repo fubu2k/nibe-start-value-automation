@@ -73,6 +73,7 @@ from .dashboard_cooling import (
     _view_selection,
 )
 from .dashboard_history import _history_view, _HistorySources
+from .dashboard_menus import _menus
 from .dashboard_texts import (
     CHANGES,
     CHECKS,
@@ -422,19 +423,18 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
         ),
         _note(
             t(
-                "Der Heizstab ist eine elektrische Zusatzheizung. Er springt an, "
-                f"wenn die Gradminuten {add_heat_diff:.0f} GM "
-                "unter dem Startwert liegen (Menü 4.9.3). Unser Ziel sind mindestens "
-                "300 GM Abstand. Ist er kleiner, kam die Wärmepumpe mit dem Heizen "
-                "kaum nach. An sehr kalten Tagen kann das vorkommen. Passiert es "
-                "öfter, prüfe Schmutzfilter und Heizkurve oder frag deinen "
-                "Heizungsbauer.",
-                "The additional heat is an electric immersion heater. It starts "
-                f"when the degree minutes are {add_heat_diff:.0f} DM "
-                "below the start value (menu 4.9.3). Our own target is a margin of at "
-                "least 300 DM. If it is smaller, the heat pump could hardly keep up "
-                "with the heating. This can happen on very cold days. If it happens "
-                "more often, check the dirt filter and the heating curve or ask your "
+                "Der Heizstab ist eine elektrische Zusatzheizung. Er springt an, wenn "
+                f"die Gradminuten {add_heat_diff:.0f} GM unter dem Startwert liegen "
+                f"({t.menu('degree_minutes')}). Unser Ziel sind mindestens 300 GM "
+                "Abstand. Ist er kleiner, kam die Wärmepumpe mit dem Heizen kaum "
+                "nach. An sehr kalten Tagen kann das vorkommen. Passiert es öfter, "
+                "prüfe Schmutzfilter und Heizkurve oder frag deinen Heizungsbauer.",
+                "The additional heat is an electric immersion heater. It starts when "
+                f"the degree minutes are {add_heat_diff:.0f} DM below the start value "
+                f"({t.menu('degree_minutes')}). Our own target is a margin of at least "
+                "300 DM. If it is smaller, the heat pump could hardly keep up with "
+                "the heating. This can happen on very cold days. If it happens more "
+                "often, check the dirt filter and the heating curve or ask your "
                 "heating installer.",
             )
         ),
@@ -851,9 +851,8 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 )
                 + "Ist es über "
                 "eine Woche im Schnitt mehr als ein halbes Grad wärmer oder kühler, "
-                "lohnt es "
-                "sich, die Heizkurve um 1 zu ändern. Der Startwert "
-                "ist dafür das falsche Mittel.",
+                f"lohnt es sich, die Heizkurve ({t.menu('heating_curve')}) um 1 zu "
+                "ändern. Der Startwert ist dafür das falsche Mittel.",
                 "The heating curve sets how warm the heating water gets at which "
                 "outdoor temperature. "
                 + (
@@ -862,10 +861,9 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                     else ""
                 )
                 + "If it is "
-                "more than half a degree warmer or cooler on average over one week, it "
-                "is worth changing the "
-                "heating curve by 1. The start value is the "
-                "wrong tool for this.",
+                "more than half a degree warmer or cooler on average over one week, "
+                f"it is worth changing the heating curve ({t.menu('heating_curve')}) "
+                "by 1. The start value is the wrong tool for this.",
             )
             + (
                 t(
@@ -1267,6 +1265,7 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 schedule,
                 rooms,
                 forecast,
+                _menus(t, cooling=entry.runtime_data.evaluates_cooling),
                 changes,
             ),
         ]

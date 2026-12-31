@@ -2415,6 +2415,41 @@
     "cards": [
      {
       "type": "heading",
+      "heading": "Menüs an deiner Wärmepumpe"
+     },
+     {
+      "type": "markdown",
+      "grid_options": {
+       "columns": "full"
+      }
+     },
+     {
+      "type": "markdown",
+      "grid_options": {
+       "columns": "full"
+      }
+     },
+     {
+      "type": "markdown",
+      "grid_options": {
+       "columns": "full"
+      }
+     },
+     {
+      "type": "markdown",
+      "grid_options": {
+       "columns": "full"
+      }
+     }
+    ]
+   },
+   {
+    "background": true,
+    "type": "grid",
+    "column_span": 3,
+    "cards": [
+     {
+      "type": "heading",
       "heading": "Änderungsprotokoll"
      },
      {

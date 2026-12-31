@@ -698,14 +698,13 @@ async def test_card_in_both_languages(
         in text
     )
     for part in (
-        "Menü 1.3.2 die **Pausen** ein",
-        "Menü 6.2",
+        "Trag die **Pausen** ein (Menü 1.3.2). S-Serie (Menü 6.2): Lies zuerst",
         "schreibt und schaltet nichts",
         "NIBE",
     ):
         assert part in text
     notes = " ".join(item["content"] for item in german["cards"][2:])
-    for part in ("nicht eindeutig", "wieder Wärme auf", "weniger Abbrüche"):
+    for part in ("nicht eindeutig", "S-Serie", "wieder Wärme auf", "weniger Abbrüche"):
         assert part in notes
     assert "Nachts kühlen" not in notes
     assert "PV" not in notes
@@ -719,6 +718,23 @@ async def test_card_in_both_languages(
     for item in (rendered, *(item["content"] for item in english["cards"][2:])):
         assert_english(item)
     assert "cooling in the afternoon helps more" in json.dumps(english)
+
+
+@pytest.mark.parametrize("series", ["classic", "s"])
+async def test_pauses_are_not_confirmed_for_the_s_series(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry, series: str
+) -> None:
+    """The manual of the S series does not say if a period blocks cooling."""
+    await cooling_setup(hass, pump, entry)
+    for language, confirmed, enter in (
+        ("de", "nicht bestätigt", "Trag die **Pausen** ein"),
+        ("en", "not confirmed", "Enter the **pauses**"),
+    ):
+        await change_options(hass, entry, language=language, series=series)
+        text = json.dumps(card(hass, entry), ensure_ascii=False)
+        assert (confirmed in text) is (series == "s")
+        assert (enter in text) is (series == "classic")
+        assert ("1.3.2" in text) is (series == "classic")
 
 
 async def test_card_goes_with_its_sensor(

@@ -221,7 +221,7 @@ async def test_options(
         "mild_defrost_limit": 11.5,
     }
     guide = {"runtime_min": 90, "runtime_good": 60, **limits}
-    base = {"show_dashboard": False, "language": "en"}
+    base = {"show_dashboard": False, "language": "en", "series": "s"}
     result = await change("dashboard", {**base, **guide})
     assert result["errors"] == {"base": "runtime_order"}
     guide = {"runtime_min": 100, "runtime_good": 150, **limits}
@@ -243,6 +243,7 @@ async def test_options(
         "notify_actions": actions,
         "show_dashboard": False,
         "language": "en",
+        "series": "s",
         **monitoring,
         "runtime_min": 100,
         "runtime_good": 150,
