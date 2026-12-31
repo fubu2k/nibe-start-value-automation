@@ -161,11 +161,15 @@ PUMP_TYPES = {
 COLD_ZONE = 2
 MINUTES_PER_HOUR = 60
 ALARM_NAME = ("Alarm der Wärmepumpe", "Heat pump alarm")
-# Also part of the sentence about the status. The status card leaves out a hint that
-# its text already contains.
+# Also the beginning of the sentence about the status. The status card leaves out a
+# hint that its text already contains. It names the alarm itself, because the status
+# does not while the automation is off or paused.
 ALARM_HINT = (
-    "Was du bei einem Alarm selbst prüfen kannst, steht auf der Übersicht.",
-    "What you can check yourself during an alarm is on the overview.",
+    (
+        "Die Wärmepumpe meldet einen Alarm. Was du selbst prüfen kannst, steht auf der "
+        "Übersicht."
+    ),
+    "The heat pump reports an alarm. What you can check yourself is on the overview.",
 )
 
 ICONS = {Level.GOOD: "✅", Level.NOTICE: "⚠️", Level.PROBLEM: "❗"}
@@ -1318,13 +1322,10 @@ _STATUS_TEXTS: dict[CheckResult, tuple[Level, tuple[str, str]]] = {
         Level.PROBLEM,
         (
             (
+                f"{ALARM_HINT[0]} Die Automatik ändert solange nichts.",
                 (
-                    "Die Wärmepumpe meldet einen Alarm. Die Automatik ändert solange "
-                    f"nichts. {ALARM_HINT[0]}"
-                ),
-                (
-                    "The heat pump reports an alarm. Until it is solved, the "
-                    f"automation changes nothing. {ALARM_HINT[1]}"
+                    f"{ALARM_HINT[1]} Until it is solved, the automation changes "
+                    "nothing."
                 ),
             )
         ),

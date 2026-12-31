@@ -9,8 +9,6 @@ and the targets for runs and starts come from the settings.
 Sources of the menu numbers:
 - VVM 320: user manual UHB EN 2028-7, installer manual IHB EN 2028-11
 - S series: installer manual VVM S320, IHB EN 2327-1
-- Release of cooling: installer manuals F2040 (IHB EN 1848-8, page 46), F2120
-  (IHB EN 2214-1) and S2125 (IHB EN 2525-1)
 """
 
 from __future__ import annotations

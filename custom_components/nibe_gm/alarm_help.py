@@ -12,8 +12,8 @@ Sources, all from NIBE:
   77 to 82) and user manual F2040 (UHB EN 1826-5, pages 15, 16 and 20)
 - Air filter of the ventilation: user manuals F135 (UHB EN 2450-1), F370 and F750 (UHB
   EN 1835-1, page 23)
-- 1 to 38, 52, 180 and 184: alarm list "Emmy display" (version 1747-1), user manual
-  F750 (page 57) and installer manual VVM 320 (IHB EN 2028-11, page 21)
+- Sensors (1 to 39), 52, 180 and 184: alarm list "Emmy display" (version 1747-1), user
+  manual F750 (page 57) and installer manual VVM 320 (IHB EN 2028-11, page 21)
 - Where to find things: user manual VVM 320 (pages 8, 12, 13, 54 and 77). The manuals do
   not describe the place of the gauge, the filters and the grille, so those hints say
   "usually".
@@ -135,6 +135,16 @@ class _Step(Enum):
             "menu 4.2."
         ),
     )
+    RESET_REMINDER = (
+        (
+            "Setz die Meldung danach am Display zurück. Sie kommt nach der "
+            "eingestellten Zeit wieder, das ist normal."
+        ),
+        (
+            "Then reset the message on the display. It comes back after the time "
+            "that is set, which is normal."
+        ),
+    )
     WAIT = (
         "Warte etwas ab. Dieser Alarm geht von selbst weg, wenn die Ursache weg ist.",
         "Wait a little. This alarm goes away by itself once the cause is gone.",
@@ -178,6 +188,7 @@ _PLACES: dict[_Step, _Text] = {
     _Step.READ: _DISPLAY,
     _Step.HEATING_ALLOWED: _DISPLAY,
     _Step.RESET: _DISPLAY,
+    _Step.RESET_REMINDER: _DISPLAY,
     _Step.AIR_FILTER: _CASSETTE,
     _Step.FILTER_CLEAN: _CASSETTE,
     _Step.AIR: (
@@ -251,6 +262,8 @@ class _Alarm:
     steps: tuple[_Step, ...]
     # False if the additional heat cannot or need not take over
     aid_mode: bool = True
+    # When to call the service, if the usual text does not fit
+    service: _Text | None = None
 
 
 _GENERAL = _Alarm(
@@ -402,7 +415,13 @@ _AIR_BLOCKED = _Alarm(
 )
 
 ALARMS: dict[int, _Alarm] = {
-    **dict.fromkeys(range(1, 39), _SENSOR),
+    # Only the numbers that the alarm list names as a sensor that is not connected
+    # or defective. 15 is the sensor BT15 of the outdoor unit (F2040).
+    **dict.fromkeys(
+        (1, 2, 3, 6, 7, 10, 11, 12, 15, 16, 20, 21, 22, 25, 26, 27, 28, 29, 31),
+        _SENSOR,
+    ),
+    **dict.fromkeys(range(33, 40), _SENSOR),
     52: _Alarm(
         ("Überhitzungsschutz hat ausgelöst", "Overheating protection has tripped"),
         (
@@ -476,8 +495,18 @@ ALARMS: dict[int, _Alarm] = {
                 "reminder by time, nothing is broken."
             ),
         ),
-        (_Step.FILTER_CLEAN, _Step.RESET),
+        (_Step.FILTER_CLEAN, _Step.RESET_REMINDER),
         aid_mode=False,
+        service=(
+            (
+                "Kommt die Meldung gleich nach dem Reinigen wieder oder läuft die "
+                "Lüftung nicht mehr richtig, ruf den Service. Schraub nichts auf."
+            ),
+            (
+                "If the message comes back right after cleaning, or the ventilation no "
+                "longer works properly, call the service. Do not unscrew anything."
+            ),
+        ),
     ),
     220: _HIGH,
     221: _LOW,
@@ -587,7 +616,8 @@ def alarm_help(
         "text": t(*alarm.meaning),
         "steps": [t(*step.value) for step in steps],
         "places": [t(*place) for place in (*places, _SERIAL_NUMBER)],
-        "service": t(*_SERVICE) + (t(*_AID_MODE) if alarm.aid_mode else ""),
+        "service": t(*(alarm.service or _SERVICE))
+        + (t(*_AID_MODE) if alarm.aid_mode else ""),
     }
 
 

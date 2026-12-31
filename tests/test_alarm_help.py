@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
@@ -23,8 +24,10 @@ from custom_components.nibe_gm.logic import CheckResult
 from custom_components.nibe_gm.ratings import (
     _STATUS_TEXTS,
     ALARM_HINT,
+    Level,
     Values,
     checks,
+    summary,
 )
 from custom_components.nibe_gm.texts import ENGLISH, GERMAN, Texts
 
@@ -98,8 +101,15 @@ def test_filter_overheating_and_frost() -> None:
     assert "Hilfsbetrieb" not in hot["service"]
     assert "Hilfsbetrieb" in get_help(220)["service"]
     assert "Menü 4.2" in get_help(180)["steps"][0]
-    for code in (1, 38):
+    # A reminder comes back regularly. That is no reason to call the service.
+    assert "das ist normal" in clean["steps"][1]
+    assert "ruf den Service" not in " ".join(clean["steps"])
+    assert "gleich nach dem Reinigen" in clean["service"]
+    for code in (1, 15, 39):
         assert get_help(code)["title"].startswith("Fühler")
+    # Numbers that the alarm list of NIBE does not name get no guessed meaning.
+    for code in (4, 13, 30, 32):
+        assert get_help(code)["title"].startswith(GENERAL)
 
 
 def test_places() -> None:
@@ -117,6 +127,32 @@ def test_places() -> None:
     assert "steht auf der Übersicht" in message
 
 
+@pytest.mark.parametrize("enabled", [True, False])
+def test_status_names_the_alarm_also_while_the_automation_is_off(
+    enabled: bool,
+) -> None:
+    """While it is off or paused, the status itself does not mention the alarm."""
+    rows = checks(Values(alarm=True), GERMAN)
+    level, text = summary(
+        now=datetime(2026, 12, 1, 12, tzinfo=UTC),
+        enabled=enabled,
+        short_outage=False,
+        status=CheckResult.ALARM if enabled else CheckResult.DISABLED,
+        last_result=None,
+        paused_until=None,
+        mean=4.0,
+        heating_stop=15.0,
+        current=-220.0,
+        stages=(-300.0, -220.0, -150.0),
+        next_change=None,
+        rows=rows,
+        t=GERMAN,
+    )
+    assert level is Level.PROBLEM
+    assert text.count("Die Wärmepumpe meldet einen Alarm.") == 1
+    assert text.count("steht auf der Übersicht") == 1
+
+
 def test_status_says_it_once() -> None:
     """The red card does not repeat the hint of the table."""
     rows = checks(Values(alarm=True), GERMAN)
@@ -125,7 +161,7 @@ def test_status_says_it_once() -> None:
     for hint, status in zip(
         ALARM_HINT, _STATUS_TEXTS[CheckResult.ALARM][1], strict=True
     ):
-        assert hint in status
+        assert status.startswith(hint)
 
 
 @pytest.mark.parametrize("code", [None, *ALARMS])
