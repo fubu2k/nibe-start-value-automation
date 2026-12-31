@@ -495,7 +495,8 @@ async def test_source_turned_off_is_named(
     issue = ir.async_get(hass).async_get_issue(DOMAIN, ISSUE_COOLING_SOURCE)
     assert issue is not None
     assert issue.translation_placeholders == {
-        "entities": f"- `{START_COOLING}`\n- `{COOLING_SUPPLY}`"
+        "app": "myUplink",
+        "entities": f"- `{START_COOLING}`\n- `{COOLING_SUPPLY}`",
     }
 
     # Turned on in myUplink: the integration reloads and the hint is gone.
@@ -527,7 +528,10 @@ async def test_source_gone_is_named(
     assert state(hass, entry, "cooling_season") == "unavailable"
     issue = ir.async_get(hass).async_get_issue(DOMAIN, ISSUE_COOLING_SOURCE)
     assert issue is not None
-    assert issue.translation_placeholders == {"entities": f"- `{helper}`"}
+    assert issue.translation_placeholders == {
+        "app": "myUplink",
+        "entities": f"- `{helper}`",
+    }
 
     hass.states.async_set(helper, "23.0")
     await minutes(hass, freezer, 1)
@@ -707,7 +711,8 @@ async def test_menu_item_cooling(
         **TARGETS,
     }
     assert result["description_placeholders"] == {
-        "disabled": "- `sensor.wp_cooling_energy`"
+        "app": "myUplink",
+        "disabled": "- `sensor.wp_cooling_energy`",
     }
 
     result = await hass.config_entries.options.async_configure(
@@ -802,7 +807,10 @@ async def test_form_saved_while_the_entity_is_off(
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {"next_step_id": "cooling"}
     )
-    assert result["description_placeholders"] == {"disabled": f"- `{START_COOLING}`"}
+    assert result["description_placeholders"] == {
+        "app": "myUplink",
+        "disabled": f"- `{START_COOLING}`",
+    }
     await hass.config_entries.options.async_configure(
         result["flow_id"], {"cooling": "auto", "cooling_supply_min": 19.0, **TARGETS}
     )

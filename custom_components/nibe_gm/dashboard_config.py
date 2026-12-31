@@ -181,13 +181,13 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
             _tile(sensor("target"), t("Zielwert", "Target value")),
             _tile(
                 sensor("writes"),
-                t("EEPROM-Schreibzugriffe", "EEPROM writes"),
+                t("EEPROM gesamt", "EEPROM writes"),
                 icon="mdi:memory",
                 color="deep-purple",
             ),
             _tile(
                 sensor("writes_24h"),
-                t("Davon in 24 h (max. 2)", "Of these, 24 h (max. 2)"),
+                t("EEPROM in 24 h", "EEPROM in 24 h"),
                 icon="mdi:memory",
                 color="deep-purple",
             ),
@@ -627,7 +627,7 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
             ),
             _tile(
                 source(CONF_DEFROST),
-                t("Taut gerade ab (1 = ja)", "Defrosting now (1 = yes)"),
+                t("Taut ab<< (1 = ja)|>>", "Defrost<< (1 = yes)|>>"),
             ),
             _tile(sensor("frequency_mean"), t("Ø (24 h)", "Ø (24 h)"), color="green"),
             _tile(
@@ -903,7 +903,7 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
             ),
             _tile(
                 sensor("hot_water_soon_today"),
-                t("Kurz nach einem Lauf", "Soon after a run"),
+                t("Kurz nach Lauf", "Soon after a run"),
                 color="blue",
             ),
             _tile(
@@ -930,7 +930,7 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 "that.",
             ),
             t(
-                "„Kurz nach einem Lauf“ zählt "
+                "„Kurz nach Lauf“ zählt "
                 "Starts für Warmwasser höchstens 30 Minuten nach dem Ende eines "
                 "Laufs. Sie hätten in diesen Lauf gepasst.",
                 "“Soon after a run” counts starts for hot water at most 30 "
@@ -1044,13 +1044,13 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
             _tile(sensor("errors"), t("Fehler in Folge", "Errors in a row")),
             _tile(
                 sensor("writes"),
-                t("EEPROM-Schreibzugriffe", "EEPROM writes"),
+                t("EEPROM gesamt", "EEPROM writes"),
                 icon="mdi:memory",
                 color="deep-purple",
             ),
             _tile(
                 sensor("writes_24h"),
-                t("Davon in 24 h (max. 2)", "Of these, 24 h (max. 2)"),
+                t("EEPROM in 24 h", "EEPROM in 24 h"),
                 icon="mdi:memory",
                 color="deep-purple",
             ),
@@ -1132,7 +1132,7 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                     ),
                     _tile(
                         sensor("defrosts_today"),
-                        t("Abtauungen heute", "Defrosts today"),
+                        t("Abgetaut heute", "Defrosts today"),
                         color="light-blue",
                     ),
                     _tile(

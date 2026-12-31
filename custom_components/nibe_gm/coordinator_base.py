@@ -967,7 +967,11 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
     @property
     def texts(self) -> Texts:
         """Return the texts in the configured language."""
-        return select_texts(self.config_entry.options, self.hass.config.language)
+        return select_texts(
+            self.config_entry.options,
+            self.hass.config.language,
+            local=self._platform(CONF_START_VALUE) == MODBUS_DOMAIN,
+        )
 
     @property
     def legionella_temp(self) -> float:

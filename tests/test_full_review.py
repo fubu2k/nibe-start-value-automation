@@ -792,13 +792,19 @@ async def test_missing_source_is_named_under_repairs(
     await pass_hours(hass, freezer, 1 / 12, pump.poll)
     issue = issues.async_get_issue(DOMAIN, "source_missing")
     assert issue is not None
-    assert issue.translation_placeholders == {"entities": f"- `{ENTITIES['flow']}`"}
+    assert issue.translation_placeholders == {
+        "app": "myUplink",
+        "entities": f"- `{ENTITIES['flow']}`",
+    }
     pump.set("flow", "5.7")
     hass.states.async_remove(surplus)
     await pass_hours(hass, freezer, 1 / 12, pump.poll)
     issue = issues.async_get_issue(DOMAIN, "source_missing")
     assert issue is not None
-    assert issue.translation_placeholders == {"entities": f"- `{surplus}`"}
+    assert issue.translation_placeholders == {
+        "app": "myUplink",
+        "entities": f"- `{surplus}`",
+    }
     hass.states.async_set(surplus, "0", {"unit_of_measurement": "W"})
     await pass_hours(hass, freezer, 1 / 12, pump.poll)
     assert issues.async_get_issue(DOMAIN, "source_missing") is None

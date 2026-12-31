@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Entitäten der Regelung",
-        "description": "Aus myUplink erkannte Entitäten sind schon eingetragen. Diese passenden Entitäten sind noch deaktiviert. Aktiviere sie zuerst in myUplink, falls sie hier fehlen:\n\n{disabled}",
+        "description": "Aus {app} erkannte Entitäten sind schon eingetragen. Diese passenden Entitäten sind noch deaktiviert. Aktiviere sie zuerst in {app}, falls sie hier fehlen:\n\n{disabled}",
         "data": {
           "start_value": "Start Verdichter (Menü 4.9.3)",
           "heating_stop": "Heizungsstopp",
@@ -21,7 +21,7 @@
           "heating_stop": "Außentemperatur, ab der die Wärmepumpe nicht mehr heizt. Darüber wird nichts geschrieben.",
           "outdoor_raw": "Der aktuelle Wert des Außenfühlers. Daraus bildet die Integration ihr eigenes Mittel über 6 Stunden.",
           "nibe_avg": "Das Mittel, das die Wärmepumpe selbst bildet. Es dient nur zum Vergleich: Weicht das eigene Mittel stark ab, wird nichts geschrieben.",
-          "connectivity": "Zeigt, ob myUplink die Wärmepumpe erreicht. Solange sie offline ist, wird nichts geschrieben. Bei einer lokalen Verbindung (Modbus, NibeGW) gibt es ihn nicht, dann bleibt das Feld leer.",
+          "connectivity": "Zeigt, ob die Wärmepumpe erreichbar ist. Solange sie offline ist, wird nichts geschrieben. Mit der Integration „Nibe Heat Pump“ (Modbus, NibeGW) gibt es ihn nicht, dann bleibt das Feld leer.",
           "priority": "10 = Bereitschaft, 20 = Warmwasser, 30 = Heizen. Über Modbus sind es Wörter wie „HEAT“, das passt auch.",
           "compressor_status": "20 = aus, 40 = startet, 60 = läuft",
           "defrost": "0 = keine Abtauung, 1 = Abtauung läuft. Während einer Abtauung wird nichts geschrieben.",
@@ -31,7 +31,7 @@
       },
       "statistics": {
         "title": "Entitäten für Statistik und Dashboard",
-        "description": "Alle Felder sind freiwillig. Was fehlt, taucht im Dashboard nicht auf.\n\nAus myUplink erkannte Entitäten sind schon eingetragen. Diese passenden Entitäten sind noch deaktiviert. Aktiviere sie zuerst in myUplink, falls sie hier fehlen:\n\n{disabled}",
+        "description": "Alle Felder sind freiwillig. Was fehlt, taucht im Dashboard nicht auf.\n\nAus {app} erkannte Entitäten sind schon eingetragen. Diese passenden Entitäten sind noch deaktiviert. Aktiviere sie zuerst in {app}, falls sie hier fehlen:\n\n{disabled}",
         "data": {
           "degree_minutes": "Gradminuten",
           "frequency": "Verdichterfrequenz aktuell",
@@ -75,7 +75,7 @@
       },
       "reconfigure": {
         "title": "Entitäten der Regelung",
-        "description": "Hier steht, was du bisher gewählt hast. Leere Felder bleiben leer. Diese passenden Entitäten sind noch deaktiviert. Aktiviere sie zuerst in myUplink, falls du sie wählen willst:\n\n{disabled}",
+        "description": "Hier steht, was du bisher gewählt hast. Leere Felder bleiben leer. Diese passenden Entitäten sind noch deaktiviert. Aktiviere sie zuerst in {app}, falls du sie wählen willst:\n\n{disabled}",
         "data": {
           "start_value": "Start Verdichter (Menü 4.9.3)",
           "heating_stop": "Heizungsstopp",
@@ -93,7 +93,7 @@
           "heating_stop": "Außentemperatur, ab der die Wärmepumpe nicht mehr heizt. Darüber wird nichts geschrieben.",
           "outdoor_raw": "Der aktuelle Wert des Außenfühlers. Daraus bildet die Integration ihr eigenes Mittel über 6 Stunden.",
           "nibe_avg": "Das Mittel, das die Wärmepumpe selbst bildet. Es dient nur zum Vergleich: Weicht das eigene Mittel stark ab, wird nichts geschrieben.",
-          "connectivity": "Zeigt, ob myUplink die Wärmepumpe erreicht. Solange sie offline ist, wird nichts geschrieben. Bei einer lokalen Verbindung (Modbus, NibeGW) gibt es ihn nicht, dann bleibt das Feld leer.",
+          "connectivity": "Zeigt, ob die Wärmepumpe erreichbar ist. Solange sie offline ist, wird nichts geschrieben. Mit der Integration „Nibe Heat Pump“ (Modbus, NibeGW) gibt es ihn nicht, dann bleibt das Feld leer.",
           "priority": "10 = Bereitschaft, 20 = Warmwasser, 30 = Heizen. Über Modbus sind es Wörter wie „HEAT“, das passt auch.",
           "compressor_status": "20 = aus, 40 = startet, 60 = läuft",
           "defrost": "0 = keine Abtauung, 1 = Abtauung läuft. Während einer Abtauung wird nichts geschrieben.",
@@ -103,7 +103,7 @@
       },
       "reconfigure_statistics": {
         "title": "Entitäten für Statistik und Dashboard",
-        "description": "Alle Felder sind freiwillig. Was fehlt, taucht im Dashboard nicht auf.\n\nHier steht, was du bisher gewählt hast. Leere Felder bleiben leer. Diese passenden Entitäten sind noch deaktiviert. Aktiviere sie zuerst in myUplink, falls du sie wählen willst:\n\n{disabled}",
+        "description": "Alle Felder sind freiwillig. Was fehlt, taucht im Dashboard nicht auf.\n\nHier steht, was du bisher gewählt hast. Leere Felder bleiben leer. Diese passenden Entitäten sind noch deaktiviert. Aktiviere sie zuerst in {app}, falls du sie wählen willst:\n\n{disabled}",
         "data": {
           "degree_minutes": "Gradminuten",
           "frequency": "Verdichterfrequenz aktuell",
@@ -126,7 +126,7 @@
     },
     "error": {
       "entity_missing": "Diese Entität gibt es nicht oder sie ist deaktiviert.",
-      "entity_not_a_number": "Diese Entität zeigt Text statt einer Zahl. Wähle die mit Zahlen. In myUplink heißt sie oft genauso und endet auf „raw“. Vielleicht musst du sie dort erst einschalten.",
+      "entity_not_a_number": "Diese Entität zeigt Text statt einer Zahl. Wähle die mit Zahlen. Manche Werte gibt es zweimal, die Entität mit Zahlen endet dann oft auf „raw“. Vielleicht musst du sie erst einschalten.",
       "degree_minutes_selected": "Das sind die laufenden Gradminuten. Sie dürfen nie geschrieben werden. Wähle den Startwert für den Verdichter (Menü 4.9.3).",
       "not_a_number": "Bitte gib eine Zahl ein.",
       "stages_not_ascending": "Die Startwerte müssen aufsteigen, zum Beispiel −300, −220, −150.",
@@ -243,7 +243,7 @@
           "alerts": "Push-Meldungen"
         },
         "data_description": {
-          "add_heat_diff": "So weit unter dem Startwert springt der Heizstab an. NIBE-Standard: 700 GM. Ist in myUplink die Entität „start diff additional heat“ aktiviert, zählt ihr Wert. Sonst zählt dieser hier. Hast du den Wert an der Wärmepumpe geändert, trag ihn ein.",
+          "add_heat_diff": "So weit unter dem Startwert springt der Heizstab an. NIBE-Standard: 700 GM. Meldet die Wärmepumpe den Wert (Entität „start diff additional heat“), zählt dieser. Sonst zählt der Wert hier. Hast du ihn an der Wärmepumpe geändert, trag ihn ein.",
           "room_target": "Für die Bewertung der Raumtemperatur und den Heizkurven-Hinweis.",
           "reference_room_target": "Gilt nur, wenn du unter „Quellen, Auswertung und Wetterprognose“ einen Referenzraum gewählt hast.",
           "hot_water_min": "Ist es oben im Speicher länger als 2 Stunden kälter, kommt eine Push-Meldung. Standard 38 °C, das ist unser eigener Zielwert.",
@@ -254,7 +254,7 @@
       },
       "cooling": {
         "title": "Kühlung",
-        "description": "Manche NIBE-Wärmepumpen können über die Fußbodenheizung auch kühlen. Hier legst du fest, ob die Integration das auswertet. Sie liest dafür nur: Sie schreibt nichts in die Wärmepumpe und schaltet nichts.\n\nAlle Quellen sind freiwillig. Aus myUplink erkannte Entitäten sind schon eingetragen. Diese passenden Entitäten sind noch deaktiviert. Aktiviere sie zuerst in myUplink, falls du sie nutzen willst:\n\n{disabled}",
+        "description": "Manche NIBE-Wärmepumpen können über die Fußbodenheizung auch kühlen. Hier legst du fest, ob die Integration das auswertet. Sie liest dafür nur: Sie schreibt nichts in die Wärmepumpe und schaltet nichts.\n\nAlle Quellen sind freiwillig. Aus {app} erkannte Entitäten sind schon eingetragen. Diese passenden Entitäten sind noch deaktiviert. Aktiviere sie zuerst in {app}, falls du sie nutzen willst:\n\n{disabled}",
         "data": {
           "cooling": "Kühlung auswerten",
           "cooling_start": "Start Kühlung (VVM 320: Menü 4.9.2)",
@@ -276,8 +276,8 @@
           "dew_room": "Temperatur im selben Raum (optional, für den Taupunkt)"
         },
         "data_description": {
-          "cooling": "Automatisch: Die Kühlung wird ausgewertet, sobald die Entität „Start Kühlung“ in myUplink aktiviert ist oder du unten selbst eine Quelle dafür gewählt hast. An: immer. Aus: nie. Ohne Auswertung gibt es keine Entitäten und keine Hinweise zur Kühlung.",
-          "cooling_start": "Außentemperatur-Mittel, ab dem die Wärmepumpe kühlen darf (myUplink-Parameter 47374). Daran erkennt die Integration die Kühlsaison. Ohne diese Quelle gibt es den Sensor „Kühlsaison“ nicht.",
+          "cooling": "Automatisch: Die Kühlung wird ausgewertet, sobald die Integration die Entität „Start Kühlung“ findet und sie eingeschaltet ist, oder wenn du unten selbst eine Quelle dafür gewählt hast. An: immer. Aus: nie. Ohne Auswertung gibt es keine Entitäten und keine Hinweise zur Kühlung.",
+          "cooling_start": "Außentemperatur-Mittel, ab dem die Wärmepumpe kühlen darf (Parameter 47374). Daran erkennt die Integration die Kühlsaison. Ohne diese Quelle gibt es den Sensor „Kühlsaison“ nicht.",
           "cooling_supply_calc": "So kalt soll das Wasser zum Fußboden laut Wärmepumpe sein (Parameter 44270). Für die Grafiken zur Kühlung.",
           "cooling_active_start": "Ab so vielen Gradminuten startet der Verdichter zum Kühlen (Parameter 47343). Für die Grafiken zur Kühlung.",
           "cooling_energy": "Zähler der erzeugten Kälte in kWh, z. B. „Kühlung, nur Verdichter“ (Parameter 44302). Für die Kennzahlen zur Kühlung.",
@@ -285,7 +285,7 @@
           "cooling_curve": "Die gewählte Kühlkurve (Parameter 48731). 0 heißt eigene Kurve. Steht auf „Details“, und die Hinweise nennen damit gleich das richtige Menü.",
           "cooling_offset": "Verschiebung der Kühlkurve (Parameter 48739). Wird auf „Details“ gezeigt. Die Integration ändert den Wert nicht.",
           "cooling_switch_time": "So lange wartet die Wärmepumpe mindestens zwischen Heizen und Kühlen (Parameter 47335). Wird auf „Details“ gezeigt.",
-          "cooling_supply_min": "Kälter darf das Wasser zum Fußboden nicht werden, sonst kann der Boden feucht werden. myUplink liefert den Wert nicht, deshalb trägst du ihn hier ein. Werkseinstellung der VVM 320: 18 °C. Endet ein Kühllauf höchstens 0,3 K darüber, zählt er als „Abbruch an der Grenze“. Die Integration ändert den Wert an der Wärmepumpe nicht.",
+          "cooling_supply_min": "Kälter darf das Wasser zum Fußboden nicht werden, sonst kann der Boden feucht werden. Home Assistant bekommt den Wert nicht, deshalb trägst du ihn hier ein. Werkseinstellung der VVM 320: 18 °C. Endet ein Kühllauf höchstens 0,3 K darüber, zählt er als „Abbruch an der Grenze“. Die Integration ändert den Wert an der Wärmepumpe nicht.",
           "cooling_flow_min": "So viel Wasser muss beim Kühlen mindestens fließen. Standard 9,0 l/min: Das ist der Wert für die F2040-8 aus dem NIBE-Installateurhandbuch F2040 (0,15 l/s), mehr als beim Heizen. Bei anderen Außengeräten steht der Wert im eigenen Handbuch. Der Sensor „Durchfluss beim Kühlen heute“ zeigt ihn als Attribut.",
           "cooling_runtime_good": "So lange sollte ein Kühllauf im Schnitt mindestens dauern. Standard 60 Minuten. Das ist unser eigener Zielwert, keine Vorgabe von NIBE. Kurze Läufe brauchen mehr Strom und belasten den Verdichter.",
           "cooling_starts_max": "So oft sollte der Verdichter am Tag höchstens zum Kühlen starten. Standard 10 Starts. Das ist unser eigener Zielwert, keine Vorgabe von NIBE.",
@@ -331,7 +331,7 @@
       }
     },
     "error": {
-      "entity_not_a_number": "Diese Entität zeigt Text statt einer Zahl. Wähle die mit Zahlen. In myUplink heißt sie oft genauso und endet auf „raw“. Vielleicht musst du sie dort erst einschalten.",
+      "entity_not_a_number": "Diese Entität zeigt Text statt einer Zahl. Wähle die mit Zahlen. Manche Werte gibt es zweimal, die Entität mit Zahlen endet dann oft auf „raw“. Vielleicht musst du sie erst einschalten.",
       "not_a_number": "Bitte gib eine Zahl ein.",
       "stages_not_ascending": "Die Startwerte müssen aufsteigen, zum Beispiel −300, −220, −150.",
       "thresholds_too_close": "Die Schwellen liegen zu nah beieinander. Ihr Abstand muss größer sein als der doppelte Puffer.",
@@ -835,7 +835,7 @@
   "issues": {
     "self_disabled": {
       "title": "GM-Automatik hat sich abgeschaltet",
-      "description": "{errors} Schreibversuche in Folge wurden nicht bestätigt. Sollwert: {target} GM, die Wärmepumpe meldet: {reported}.\n\nPrüfe myUplink und das Display der Wärmepumpe. Schalte die GM-Automatik danach wieder ein. Die Meldung verschwindet dann."
+      "description": "{errors} Schreibversuche in Folge wurden nicht bestätigt. Sollwert: {target} GM, die Wärmepumpe meldet: {reported}.\n\nPrüfe die Verbindung zur Wärmepumpe und ihr Display. Schalte die GM-Automatik danach wieder ein. Die Meldung verschwindet dann."
     },
     "conflicting_automation": {
       "title": "Eine weitere Automation nutzt den Startwert",
@@ -843,11 +843,11 @@
     },
     "foreign_writes": {
       "title": "Der Startwert wurde mehrmals von außen geändert",
-      "description": "In den letzten {days} Tagen wurde „Start Verdichter“ {count}-mal geändert, ohne dass diese Integration es war. Jede Änderung belastet den Speicher der Wärmepumpe.\n\nHast du den Wert selbst in der App oder am Display geändert, ist alles in Ordnung. Sonst schreibt vermutlich ein Skript oder ein anderes System mit. Schalte es ab, nur eines darf schreiben. Wann es passiert ist, steht im Dashboard unter „Einstellungen“ in der Liste der Änderungen (✋). Die Meldung verschwindet von selbst, wenn nichts mehr dazukommt."
+      "description": "In den letzten {days} Tagen wurde „Start Verdichter“ {count}-mal geändert, ohne dass diese Integration es war. Jede Änderung belastet den Speicher der Wärmepumpe.\n\nHast du den Wert selbst geändert, ist alles in Ordnung. Sonst schreibt vermutlich ein Skript oder ein anderes System mit. Schalte es ab, nur eines darf schreiben. Wann es passiert ist, steht im Dashboard unter „Einstellungen“ in der Liste der Änderungen (✋). Die Meldung verschwindet von selbst, wenn nichts mehr dazukommt."
     },
     "cooling_source_missing": {
       "title": "Eine Quelle für die Kühlung fehlt",
-      "description": "Diese Entitäten sind als Quelle für die Kühlung gewählt, aber deaktiviert oder nicht mehr vorhanden:\n\n{entities}\n\nSolange sie fehlen, sind die Sensoren dazu nicht verfügbar. Aktiviere die Entitäten in myUplink: Einstellungen → Geräte & Dienste → myUplink → Entitäten, dort die deaktivierten einblenden. Brauchst du eine Quelle nicht, leere ihr Feld in den Einstellungen dieser Integration unter „Kühlung“. Die Meldung verschwindet dann."
+      "description": "Diese Entitäten sind als Quelle für die Kühlung gewählt, aber deaktiviert oder nicht mehr vorhanden:\n\n{entities}\n\nSolange sie fehlen, sind die Sensoren dazu nicht verfügbar. Aktiviere die Entitäten in {app}: Einstellungen → Geräte & Dienste → {app} → Entitäten, dort die deaktivierten einblenden. Brauchst du eine Quelle nicht, leere ihr Feld in den Einstellungen dieser Integration unter „Kühlung“. Die Meldung verschwindet dann."
     },
     "dew_source_missing": {
       "title": "Ein Sensor für den Taupunkt fehlt",

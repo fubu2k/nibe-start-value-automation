@@ -145,8 +145,8 @@ längere Läufe schonen sie und sparen oft Strom.
 
 **Warum ändert sie so selten etwas?** Die Wärmepumpe merkt sich den Wert in \
 einem Speicher, der sich mit jedem Schreiben ein wenig abnutzt. Deshalb ändert \
-die Automatik höchstens zweimal am Tag etwas, meist viel seltener. Was du selbst in \
-der App änderst, zählt dabei mit.
+die Automatik höchstens zweimal am Tag etwas, meist viel seltener. Was du selbst \
+<<in der App|am Display>> änderst, zählt dabei mit.
 
 **Was muss ich tun?** Meistens nichts. Bei 🟡 oder 🔴 steht oben, was los ist. \
 Die Wärmepumpe heizt in jedem Fall weiter, auch wenn die Automatik aus ist.
@@ -165,7 +165,7 @@ easier on it and often save electricity.
 **Why does it change something so rarely?** The heat pump keeps the value in a \
 memory that wears out a little with every write. That is why the automation \
 changes something at most twice a day, and usually much less often. What you change \
-in the app yourself counts too.
+yourself <<in the app|on the display>> counts too.
 
 **What do I have to do?** Usually nothing. If you see 🟡 or 🔴, the text at the \
 top tells you why. The heat pump keeps heating in any case, even when the \
@@ -284,13 +284,13 @@ HEATING_BANDS = (
     "{% if rows -%}\n"
     "[[**Heizwasser je Außentemperatur** (nur beim Heizen)||"
     "**Heating water by outdoor temperature** (only while heating)]]\n\n"
-    "| [[außen °C | Vorlauf °C | Rücklauf °C | Spreizung K<<flow>> | Stunden||"
-    "Outdoor °C | Supply °C | Return °C | Difference K<<flow_en>> | Hours]] |\n"
-    "|:--|--:|--:|--:|<<align>>--:|\n"
+    "| [[außen °C | Vorlauf °C | Rücklauf °C | Spreizung K<<flow>>||"
+    "Outdoor °C | Supply °C | Return °C | Difference K<<flow_en>>]] |\n"
+    "|:--|--:|--:|--:|<<align>>\n"
     "{% for row in rows -%}\n"
-    "| {{ row.from }} [[bis||to]] {{ row.to }} | {{ show(row.supply) }} "
-    "| {{ show(row['return']) }} | {{ show(row.spread) }} <<value>>"
-    "| {{ show(row.hours, 0) }} |\n"
+    "| {{ row.from }}&nbsp;[[bis||to]]&nbsp;{{ row.to }} "
+    "| {{ show(row.supply) }} | {{ show(row['return']) }} "
+    "| {{ show(row.spread) }} <<value>>|\n"
     "{% endfor %}\n"
     "{%- else -%}\n"
     "[[Noch zu wenig geheizt. Eine Zeile braucht 30 Minuten Heizbetrieb.||"
@@ -527,8 +527,8 @@ werden.
 
 **Was macht die Sperrzeit?** Nach jedem Schreiben wartet die Automatik \
 mindestens so lange, bevor sie wieder schreiben darf. Dazu gilt: nie mehr als zwei \
-Schreibvorgänge in 24 Stunden. Änderungen in der App oder am Display zählen mit. Nach \
-zwei davon wartet die Automatik, bis der erste 24 Stunden her ist.||\
+Schreibvorgänge in 24 Stunden. Änderungen <<in der App oder |>>am Display \
+zählen mit. Nach zwei davon wartet die Automatik, bis der erste 24 Stunden her ist.||\
 **When does the automation change something?** Every minute it compares whether \
 another start value fits the weather better. If that stays the same for {settle} \
 hours, it sets the new value. While hot water is being made or a defrost is \
@@ -543,8 +543,9 @@ is worn out, the control board usually has to be replaced.
 
 **What does the lock do?** After every write, the automation waits at least this \
 long before it may write again. On top of that, there are never more than two writes \
-within 24 hours. Changes in the app or on the display count too. After two of them, \
-the automation waits until the first one is 24 hours old.]]"""
+within 24 hours. Changes <<in the app or |>>on the display \
+count too. After two of them, the automation waits \
+until the first one is 24 hours old.]]"""
 
 
 # (header, alignment, template) of the table columns

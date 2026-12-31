@@ -419,7 +419,10 @@ async def test_dew_sensor_turned_off_is_named(
     await minutes(hass, freezer, 1)
     issue = issues.async_get_issue(DOMAIN, ISSUE_DEW_SOURCE)
     assert issue is not None
-    assert issue.translation_placeholders == {"entities": f"- `{humidity}`"}
+    assert issue.translation_placeholders == {
+        "app": "myUplink",
+        "entities": f"- `{humidity}`",
+    }
 
     # The other one is gone as well: both are named.
     hass.states.async_remove(DEW["dew_room"])
@@ -427,7 +430,8 @@ async def test_dew_sensor_turned_off_is_named(
     issue = issues.async_get_issue(DOMAIN, ISSUE_DEW_SOURCE)
     assert issue is not None
     assert issue.translation_placeholders == {
-        "entities": f"- `{humidity}`\n- `{DEW['dew_room']}`"
+        "app": "myUplink",
+        "entities": f"- `{humidity}`\n- `{DEW['dew_room']}`",
     }
 
     # A sensor without a reading is not missing.

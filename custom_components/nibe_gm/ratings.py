@@ -1031,6 +1031,9 @@ def _hot_water_runs(values: Values, t: Texts) -> list[Check]:
         hot_water, total, over = starts.hot_water, starts.all, _over(starts.days, t)
     else:
         return []
+    if not total:
+        # "0 of 0" says nothing, for example shortly after the setup.
+        return []
     depends = t("je nach Verbrauch", "depends on use")
     rows = [
         Check(
@@ -1114,10 +1117,11 @@ def _hot_water(values: Values, t: Texts) -> list[Check]:
                 t(
                     "Das Warmwasser ist gerade knapp. Meist lädt die Anlage "
                     "gleich nach. Bleibt es länger als 2 Stunden so, prüfe die "
-                    "Warmwasser-Einstellungen in der myUplink-App.",
+                    "Warmwasser-Einstellungen <<in der myUplink-App|am Display>>.",
                     "There is little hot water left right now. Usually the heat "
                     "pump makes more soon. If it stays like this for more than 2 "
-                    "hours, check the hot water settings in the myUplink app.",
+                    "hours, check the hot water settings <<in the myUplink app|on "
+                    "the display>>.",
                 ),
                 comfort=True,
                 core=True,
@@ -1204,10 +1208,11 @@ def checks(values: Values, t: Texts = GERMAN) -> list[Check]:
                 t("kein Alarm", "no alarm"),
                 Level.PROBLEM,
                 t(
-                    "Die Wärmepumpe meldet einen Alarm. Schau in die myUplink-App oder "
-                    "aufs Display. Die Automatik schreibt solange nichts.",
-                    "The heat pump reports an alarm. Look at the myUplink app "
-                    "or the display. Until it is solved, the automation "
+                    "Die Wärmepumpe meldet einen Alarm. Schau <<in die myUplink-App "
+                    "oder aufs|auf ihr>> Display. Die Automatik schreibt solange "
+                    "nichts.",
+                    "The heat pump reports an alarm. Look at <<the myUplink app "
+                    "or the|its>> display. Until it is solved, the automation "
                     "writes nothing.",
                 ),
             )
@@ -1258,13 +1263,13 @@ _STATUS_TEXTS: dict[CheckResult, tuple[Level, tuple[str, str]]] = {
                 (
                     "Die Wärmepumpe ist gerade nicht erreichbar. Sie heizt trotzdem "
                     "weiter. "
-                    "Prüfe Internet und myUplink-App, wenn das länger als einen Tag "
-                    "dauert."
+                    "Prüfe <<Internet und myUplink-App|Netzwerk und Verbindung>>, wenn "
+                    "das länger als einen Tag dauert."
                 ),
                 (
                     "The heat pump cannot be reached right now. It keeps heating "
-                    "anyway. If this lasts longer than a day, check your internet "
-                    "and the myUplink app."
+                    "anyway. If this lasts longer than a day, check your <<internet "
+                    "and the myUplink app|network and the connection>>."
                 ),
             )
         ),
@@ -1276,13 +1281,15 @@ _STATUS_TEXTS: dict[CheckResult, tuple[Level, tuple[str, str]]] = {
                 (
                     "Die Messwerte sind veraltet: Seit über 30 Minuten kommen keine "
                     "neuen, oder sie stehen seit über 3 Stunden still. Die Automatik "
-                    "ändert solange nichts. Prüfe myUplink und das Internet."
+                    "ändert solange nichts. Prüfe <<myUplink und das "
+                    "Internet|Verbindung und "
+                    "Netzwerk>>."
                 ),
                 (
                     "The readings are outdated: there are no new ones for more than "
                     "30 minutes, or they have not changed for more than 3 hours. "
                     "Until they move again, the automation changes nothing. Check "
-                    "myUplink and your internet."
+                    "<<myUplink and your internet|the connection and your network>>."
                 ),
             )
         ),
@@ -1310,12 +1317,12 @@ _STATUS_TEXTS: dict[CheckResult, tuple[Level, tuple[str, str]]] = {
             (
                 (
                     "Die Wärmepumpe meldet einen Alarm. Die Automatik ändert solange "
-                    "nichts. Details stehen in der myUplink-App und am Display."
+                    "nichts. Details stehen <<in der myUplink-App und |>>am Display."
                 ),
                 (
                     "The heat pump reports an alarm. Until it is solved, the "
-                    "automation changes nothing. You find details in the myUplink "
-                    "app and on the display."
+                    "automation changes nothing. You find details <<in the "
+                    "myUplink app and |>>on the display."
                 ),
             )
         ),
@@ -1373,13 +1380,14 @@ _STATUS_TEXTS: dict[CheckResult, tuple[Level, tuple[str, str]]] = {
         (
             (
                 "Es fehlen gerade Messwerte. Deshalb ändert die Automatik nichts. "
-                "Dauert das länger als eine Stunde, prüfe myUplink und die gewählten "
+                "Dauert das länger als eine Stunde, prüfe <<myUplink|die "
+                "Verbindung>> und die gewählten "
                 "Sensoren."
             ),
             (
                 "Some readings are missing right now. That is why the automation "
-                "changes nothing. If this lasts longer than an hour, check myUplink "
-                "and the selected sensors."
+                "changes nothing. If this lasts longer than an hour, check "
+                "<<myUplink|the connection>> and the selected sensors."
             ),
         ),
     ),
@@ -1470,10 +1478,12 @@ def summary(
             t(
                 "Die Automatik hat sich nach Fehlern selbst abgeschaltet. Die "
                 "Wärmepumpe "
-                "heizt normal weiter. Schau in der myUplink-App nach und schalte die "
+                "heizt normal weiter. Schau <<in der myUplink-App|am Display>> nach "
+                "und schalte die "
                 "Automatik danach wieder ein.",
                 "The automation turned itself off after errors. The heat pump "
-                "keeps heating normally. Check the myUplink app and then turn "
+                "keeps heating normally. Check the <<myUplink app|display>> and then "
+                "turn "
                 "the automation on again.",
             )
         )

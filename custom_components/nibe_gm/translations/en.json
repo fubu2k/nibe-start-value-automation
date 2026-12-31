@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Control entities",
-        "description": "Entities detected from myUplink are already filled in. These matching entities are still disabled. Enable them in myUplink first if they are missing here:\n\n{disabled}",
+        "description": "Entities detected from {app} are already filled in. These matching entities are still disabled. Enable them in {app} first if they are missing here:\n\n{disabled}",
         "data": {
           "start_value": "Compressor start value (menu 4.9.3)",
           "heating_stop": "Stop heating",
@@ -21,7 +21,7 @@
           "heating_stop": "Outdoor temperature from which the heat pump stops heating. Above it, nothing is written.",
           "outdoor_raw": "The current value of the outdoor sensor. The integration builds its own 6-hour average from it.",
           "nibe_avg": "The average the heat pump calculates itself. It is only used for comparison: if the own average is far off, nothing is written.",
-          "connectivity": "Shows whether myUplink reaches the heat pump. While it is offline, nothing is written. A local connection (Modbus, NibeGW) does not have it, then leave the field empty.",
+          "connectivity": "Shows whether the heat pump can be reached. While it is offline, nothing is written. The integration “Nibe Heat Pump” (Modbus, NibeGW) does not have it, then leave the field empty.",
           "priority": "10 = standby, 20 = hot water, 30 = heating. With Modbus these are words like “HEAT”, which is fine too.",
           "compressor_status": "20 = off, 40 = starting, 60 = running",
           "defrost": "0 = no defrost, 1 = defrost is running. During a defrost, nothing is written.",
@@ -31,7 +31,7 @@
       },
       "statistics": {
         "title": "Entities for statistics and dashboard",
-        "description": "All fields are optional. Whatever is missing does not show up on the dashboard.\n\nEntities detected from myUplink are already filled in. These matching entities are still disabled. Enable them in myUplink first if they are missing here:\n\n{disabled}",
+        "description": "All fields are optional. Whatever is missing does not show up on the dashboard.\n\nEntities detected from {app} are already filled in. These matching entities are still disabled. Enable them in {app} first if they are missing here:\n\n{disabled}",
         "data": {
           "degree_minutes": "Degree minutes",
           "frequency": "Current compressor frequency",
@@ -75,7 +75,7 @@
       },
       "reconfigure": {
         "title": "Control entities",
-        "description": "This shows what you have chosen so far. Empty fields stay empty. These matching entities are still disabled. Enable them in myUplink first if you want to choose them:\n\n{disabled}",
+        "description": "This shows what you have chosen so far. Empty fields stay empty. These matching entities are still disabled. Enable them in {app} first if you want to choose them:\n\n{disabled}",
         "data": {
           "start_value": "Compressor start value (menu 4.9.3)",
           "heating_stop": "Stop heating",
@@ -93,7 +93,7 @@
           "heating_stop": "Outdoor temperature from which the heat pump stops heating. Above it, nothing is written.",
           "outdoor_raw": "The current value of the outdoor sensor. The integration builds its own 6-hour average from it.",
           "nibe_avg": "The average the heat pump calculates itself. It is only used for comparison: if the own average is far off, nothing is written.",
-          "connectivity": "Shows whether myUplink reaches the heat pump. While it is offline, nothing is written. A local connection (Modbus, NibeGW) does not have it, then leave the field empty.",
+          "connectivity": "Shows whether the heat pump can be reached. While it is offline, nothing is written. The integration “Nibe Heat Pump” (Modbus, NibeGW) does not have it, then leave the field empty.",
           "priority": "10 = standby, 20 = hot water, 30 = heating. With Modbus these are words like “HEAT”, which is fine too.",
           "compressor_status": "20 = off, 40 = starting, 60 = running",
           "defrost": "0 = no defrost, 1 = defrost is running. During a defrost, nothing is written.",
@@ -103,7 +103,7 @@
       },
       "reconfigure_statistics": {
         "title": "Entities for statistics and dashboard",
-        "description": "All fields are optional. Whatever is missing does not show up on the dashboard.\n\nThis shows what you have chosen so far. Empty fields stay empty. These matching entities are still disabled. Enable them in myUplink first if you want to choose them:\n\n{disabled}",
+        "description": "All fields are optional. Whatever is missing does not show up on the dashboard.\n\nThis shows what you have chosen so far. Empty fields stay empty. These matching entities are still disabled. Enable them in {app} first if you want to choose them:\n\n{disabled}",
         "data": {
           "degree_minutes": "Degree minutes",
           "frequency": "Current compressor frequency",
@@ -126,7 +126,7 @@
     },
     "error": {
       "entity_missing": "This entity does not exist or is disabled.",
-      "entity_not_a_number": "This entity shows text instead of a number. Choose the one with numbers. In myUplink it often has the same name and ends with \"raw\". You may have to enable it there first.",
+      "entity_not_a_number": "This entity shows text instead of a number. Choose the one with numbers. Some readings exist twice, and the entity with numbers then often ends with \"raw\". You may have to turn it on first.",
       "degree_minutes_selected": "These are the running degree minutes. They must never be written. Choose the start value for the compressor (menu 4.9.3).",
       "not_a_number": "Please enter a number.",
       "stages_not_ascending": "The start values must ascend, for example −300, −220, −150.",
@@ -243,7 +243,7 @@
           "alerts": "Push messages"
         },
         "data_description": {
-          "add_heat_diff": "The additional heat starts this far below the start value. NIBE default: 700 DM. If the entity “start diff additional heat” is turned on in myUplink, its value counts. Otherwise, this one does. If you changed the value on the heat pump, enter it here.",
+          "add_heat_diff": "The additional heat starts this far below the start value. NIBE default: 700 DM. If the heat pump reports the value (entity “start diff additional heat”), that one counts. Otherwise, this one does. If you changed it on the heat pump, enter it here.",
           "room_target": "For the rating of the room temperature and the heating curve hint.",
           "reference_room_target": "Only applies if you selected a reference room under \"Sources, evaluation and weather forecast\".",
           "hot_water_min": "If the top of the tank is colder for more than 2 hours, you get a push message. Default 38 °C, which is our own target.",
@@ -254,7 +254,7 @@
       },
       "cooling": {
         "title": "Cooling",
-        "description": "Some NIBE heat pumps can also cool through the underfloor heating. Here you decide whether the integration evaluates this. It only reads for it: it writes nothing to the heat pump and switches nothing.\n\nAll sources are optional. Entities detected from myUplink are already filled in. These matching entities are still disabled. Enable them in myUplink first if you want to use them:\n\n{disabled}",
+        "description": "Some NIBE heat pumps can also cool through the underfloor heating. Here you decide whether the integration evaluates this. It only reads for it: it writes nothing to the heat pump and switches nothing.\n\nAll sources are optional. Entities detected from {app} are already filled in. These matching entities are still disabled. Enable them in {app} first if you want to use them:\n\n{disabled}",
         "data": {
           "cooling": "Evaluate cooling",
           "cooling_start": "Start cooling (VVM 320: menu 4.9.2)",
@@ -276,8 +276,8 @@
           "dew_room": "Temperature in the same room (optional, for the dew point)"
         },
         "data_description": {
-          "cooling": "Automatic: cooling is evaluated as soon as the entity \"Start cooling\" is enabled in myUplink, or if you selected a source for it yourself below. On: always. Off: never. Without the evaluation there are no entities and no hints about cooling.",
-          "cooling_start": "Average outdoor temperature from which the heat pump may cool (myUplink parameter 47374). The integration uses it to detect the cooling season. Without this source, the sensor \"Cooling season\" does not exist.",
+          "cooling": "Automatic: cooling is evaluated as soon as the integration finds the entity \"Start cooling\" and it is turned on, or if you selected a source for it yourself below. On: always. Off: never. Without the evaluation there are no entities and no hints about cooling.",
+          "cooling_start": "Average outdoor temperature from which the heat pump may cool (parameter 47374). The integration uses it to detect the cooling season. Without this source, the sensor \"Cooling season\" does not exist.",
           "cooling_supply_calc": "How cold the heat pump wants the water to the floor to be (parameter 44270). For the charts about cooling.",
           "cooling_active_start": "From this many degree minutes on, the compressor starts to cool (parameter 47343). For the charts about cooling.",
           "cooling_energy": "Meter of the cooling energy in kWh, for example \"Cooling, compressor only\" (parameter 44302). For the figures about cooling.",
@@ -285,7 +285,7 @@
           "cooling_curve": "The selected cooling curve (parameter 48731). 0 means your own curve. It is shown on “Details”, and the hints use it to name the right menu.",
           "cooling_offset": "Offset of the cooling curve (parameter 48739). It is shown on “Details”. The integration does not change the value.",
           "cooling_switch_time": "How long the heat pump waits at least between heating and cooling (parameter 47335). It is shown on “Details”.",
-          "cooling_supply_min": "The water to the floor must not get colder than this, otherwise the floor can get damp. myUplink does not report the value, so you enter it here. Factory setting of the VVM 320: 18 °C. A cooling run that ends at most 0.3 K above it counts as a \"stop at the limit\". The integration does not change the value on the heat pump.",
+          "cooling_supply_min": "The water to the floor must not get colder than this, otherwise the floor can get damp. Home Assistant does not get the value, so you enter it here. Factory setting of the VVM 320: 18 °C. A cooling run that ends at most 0.3 K above it counts as a \"stop at the limit\". The integration does not change the value on the heat pump.",
           "cooling_flow_min": "At least this much water has to flow while cooling. Default 9.0 l/min: this is the value for the F2040-8 from the NIBE installer manual F2040 (0.15 l/s), more than while heating. For other outdoor units, look it up in their own manual. The sensor \"Flow while cooling today\" shows it as an attribute.",
           "cooling_runtime_good": "A cooling run should last at least this long on average. Default 60 minutes. This is our own target, not a value from NIBE. Short runs need more electricity and put strain on the compressor.",
           "cooling_starts_max": "The compressor should start for cooling at most this often per day. Default 10 starts. This is our own target, not a value from NIBE.",
@@ -331,7 +331,7 @@
       }
     },
     "error": {
-      "entity_not_a_number": "This entity shows text instead of a number. Choose the one with numbers. In myUplink it often has the same name and ends with \"raw\". You may have to enable it there first.",
+      "entity_not_a_number": "This entity shows text instead of a number. Choose the one with numbers. Some readings exist twice, and the entity with numbers then often ends with \"raw\". You may have to turn it on first.",
       "not_a_number": "Please enter a number.",
       "stages_not_ascending": "The start values must ascend, for example −300, −220, −150.",
       "thresholds_too_close": "The thresholds are too close together. The gap must be more than twice the buffer.",
@@ -835,7 +835,7 @@
   "issues": {
     "self_disabled": {
       "title": "Automation turned itself off",
-      "description": "{errors} consecutive write attempts were not confirmed. Target: {target} DM, the heat pump reports: {reported}.\n\nCheck myUplink and the heat pump display, then turn the automation back on. This message then disappears."
+      "description": "{errors} consecutive write attempts were not confirmed. Target: {target} DM, the heat pump reports: {reported}.\n\nCheck the connection to the heat pump and its display, then turn the automation back on. This message then disappears."
     },
     "conflicting_automation": {
       "title": "Another automation uses the start value",
@@ -843,11 +843,11 @@
     },
     "foreign_writes": {
       "title": "The start value was changed from outside several times",
-      "description": "In the last {days} days, the compressor start value was changed {count} times, and not by this integration. Every change wears out the memory of the heat pump a little.\n\nIf you changed the value yourself in the app or on the display, everything is fine. Otherwise, a script or another system is probably writing too. Turn it off, only one may write. The list of changes in the Settings view of the dashboard shows when it happened (✋). This message disappears by itself if there are no new changes."
+      "description": "In the last {days} days, the compressor start value was changed {count} times, and not by this integration. Every change wears out the memory of the heat pump a little.\n\nIf you changed the value yourself, everything is fine. Otherwise, a script or another system is probably writing too. Turn it off, only one may write. The list of changes in the Settings view of the dashboard shows when it happened (✋). This message disappears by itself if there are no new changes."
     },
     "cooling_source_missing": {
       "title": "A source for cooling is missing",
-      "description": "These entities are selected as a source for cooling, but they are disabled or no longer exist:\n\n{entities}\n\nAs long as they are missing, the sensors that need them are unavailable. Enable the entities in myUplink: Settings → Devices & services → myUplink → Entities, and show the disabled ones there. If you do not need a source, clear its field in the settings of this integration under \"Cooling\". This message then disappears."
+      "description": "These entities are selected as a source for cooling, but they are disabled or no longer exist:\n\n{entities}\n\nAs long as they are missing, the sensors that need them are unavailable. Enable the entities in {app}: Settings → Devices & services → {app} → Entities, and show the disabled ones there. If you do not need a source, clear its field in the settings of this integration under \"Cooling\". This message then disappears."
     },
     "dew_source_missing": {
       "title": "A sensor for the dew point is missing",

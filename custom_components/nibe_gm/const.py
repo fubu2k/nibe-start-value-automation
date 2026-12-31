@@ -9,6 +9,9 @@ DOMAIN: Final = "nibe_gm"
 MYUPLINK_DOMAIN: Final = "myuplink"
 # The official integration for a local connection (Modbus TCP, NibeGW, MODBUS 40)
 MODBUS_DOMAIN: Final = "nibe_heatpump"
+# How Home Assistant names the two integrations
+MYUPLINK_NAME: Final = "myUplink"
+MODBUS_NAME: Final = "Nibe Heat Pump"
 
 # --- Source entities (stored in entry.data) ---------------------------------
 CONF_START_VALUE: Final = "start_value"

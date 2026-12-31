@@ -1813,12 +1813,13 @@ class NibeGmCoordinator(MessagesCoordinator):
                     f"Soll {shown} GM, Wärmepumpe meldet weiter {reported}. "
                     f"{self._refused_text()}"
                     f"Fehler {self.errors} von {max_errors}. Kein erneuter Versuch vor "
-                    "Ablauf der Sperrzeit – bitte in myUplink oder am Display prüfen.",
+                    "Ablauf der Sperrzeit – bitte <<in myUplink oder |>>am Display "
+                    "prüfen.",
                     f"Target {shown} DM, the heat pump still reports "
                     f"{reported}. {self._refused_text()}"
                     f"Error {self.errors} of {max_errors}. No new "
                     "attempt before the lock time is over."
-                    " Please check myUplink or the display.",
+                    " Please check <<myUplink or |>>the display.",
                 ),
             )
             return
@@ -1940,11 +1941,11 @@ class NibeGmCoordinator(MessagesCoordinator):
                 f"{self.errors} Schreibfehler in Folge (Soll {shown} GM, Wärmepumpe "
                 f"meldet {reported}). Die Automatik hat sich selbst "
                 f"abgeschaltet. {self._refused_text()}Bitte "
-                "myUplink/Display prüfen und danach von Hand wieder einschalten.",
+                "<<myUplink/|>>Display prüfen und danach von Hand wieder einschalten.",
                 f"{self.errors} write errors in a row (target {shown} DM, the "
                 f"heat pump reports {reported}). The automation turned itself "
                 f"off. {self._refused_text()}Please "
-                "check myUplink or the display and then turn it on again by hand.",
+                "check <<myUplink or |>>the display and then turn it on again by hand.",
             ),
         )
 

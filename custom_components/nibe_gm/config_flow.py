@@ -10,6 +10,7 @@ import probatio as vol
 from homeassistant.components.binary_sensor import DOMAIN as BINARY_SENSOR_DOMAIN
 from homeassistant.components.weather import DOMAIN as WEATHER_DOMAIN
 from homeassistant.config_entries import (
+    SOURCE_RECONFIGURE,
     ConfigEntry,
     ConfigFlow,
     ConfigFlowResult,
@@ -128,7 +129,12 @@ from .const import (
     WRITES_MAX,
 )
 from .coordinator_cooling import async_detect_cooling, async_heat_pump_device
-from .coordinator_data import plausible_reading, source_number, start_value_error
+from .coordinator_data import (
+    app_name,
+    plausible_reading,
+    source_number,
+    start_value_error,
+)
 from .coordinator_messages import async_create_notify_script
 from .logic import repaired, stage_form_errors
 from .migration import Imported, async_import_settings
@@ -491,9 +497,18 @@ class NibeGmConfigFlow(ConfigFlow, domain=DOMAIN):
             ),
             errors=errors,
             description_placeholders={
-                "disabled": "\n".join(f"- `{item}`" for item in disabled) or "–"
+                "app": app_name(
+                    self.hass, values.get(CONF_START_VALUE) or self._start_value()
+                ),
+                "disabled": "\n".join(f"- `{item}`" for item in disabled) or "–",
             },
         )
+
+    def _start_value(self) -> str | None:
+        """Return the start value that was selected earlier, if there is one."""
+        if self.source == SOURCE_RECONFIGURE:
+            return self._get_reconfigure_entry().data.get(CONF_START_VALUE)
+        return self._data.get(CONF_START_VALUE)
 
     def _missing(self, user_input: Mapping[str, Any]) -> dict[str, str]:
         """Return an error for every entity that cannot be used."""
@@ -830,10 +845,13 @@ class NibeGmOptionsFlow(OptionsFlowWithReload):
             data_schema=self.add_suggested_values_to_schema(COOLING_SCHEMA, values),
             errors=errors,
             description_placeholders={
+                "app": app_name(
+                    self.hass, self.config_entry.data.get(CONF_START_VALUE)
+                ),
                 "disabled": "\n".join(
                     f"- `{item}`" for item in sorted(set(disabled.values()))
                 )
-                or "–"
+                or "–",
             },
         )
 

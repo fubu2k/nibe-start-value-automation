@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import ast
 import asyncio
 from datetime import timedelta
+import json
+from pathlib import Path
+import re
 from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
@@ -16,15 +20,19 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.util import dt as dt_util
 
+from custom_components.nibe_gm import ratings
 from custom_components.nibe_gm.config_flow import (
     async_detect_entities,
     async_suggest_extras,
 )
-from custom_components.nibe_gm.const import MODBUS_REGISTERS, PARAMETER_IDS
+from custom_components.nibe_gm.const import DOMAIN, MODBUS_REGISTERS, PARAMETER_IDS
 from custom_components.nibe_gm.coordinator_data import (
+    app_name,
     plausible_reading,
     start_value_error,
 )
+from custom_components.nibe_gm.dashboard_config import async_build_dashboard
+from custom_components.nibe_gm.texts import select_texts
 
 from .conftest import ENTITIES, START, HeatPump
 from .test_config_flow import REQUIRED, STAGES, suggested
@@ -253,3 +261,70 @@ async def test_wrong_register_does_not_start(
     assert not await hass.config_entries.async_setup(entry.entry_id)
     assert entry.state is ConfigEntryState.SETUP_ERROR
     assert entry.error_reason_translation_key == "not_the_start_value"
+
+
+@pytest.mark.parametrize("language", ["de", "en"])
+def test_a_local_connection_never_mentions_myuplink(language: str) -> None:
+    """Whoever uses Modbus does not have the app of myUplink."""
+    local = select_texts({"language": language}, "en", local=True)
+    cloud = select_texts({"language": language}, "en")
+    mentioned = 0
+    for level, pair in ratings._STATUS_TEXTS.values():
+        assert level
+        text = local(*pair)
+        assert "uplink" not in text.lower()
+        assert "<<" not in text + cloud(*pair)
+        mentioned += "myUplink" in cloud(*pair)
+    assert mentioned == 4
+
+
+def test_every_mention_of_myuplink_has_a_local_version() -> None:
+    """Only the text about a refusal by myUplink itself may name it alone."""
+    marked = re.compile(r"<<[^>]*>>")
+    found = 0
+    for file in Path(ratings.__file__).parent.glob("*.py"):
+        for call in ast.walk(ast.parse(file.read_text())):
+            if not isinstance(call, ast.Call) or len(call.args) != 2:
+                continue
+            for argument in map(ast.unparse, call.args):
+                found += "myUplink" in argument
+                left = marked.sub("", argument)
+                assert "myUplink" not in left or re.search("abgelehnt|refused", left), (
+                    left
+                )
+    assert found >= 20
+
+
+async def test_forms_name_the_integration_in_use(
+    hass: HomeAssistant, pump: HeatPump
+) -> None:
+    """The first form names the integration that is there."""
+    assert app_name(hass, None) == "myUplink"
+    add(hass, START, "nibe_heatpump", "47206", original_name="DM start heating")
+    assert app_name(hass, None) == "Nibe Heat Pump"
+    assert app_name(hass, START) == "Nibe Heat Pump"
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": "user"}
+    )
+    assert result["description_placeholders"]["app"] == "Nibe Heat Pump"
+    add(hass, "sensor.cloud", "myuplink", "40004")
+    assert app_name(hass, None) == "myUplink"
+    assert app_name(hass, START) == "Nibe Heat Pump"
+
+
+@pytest.mark.parametrize("language", ["de", "en"])
+async def test_the_local_dashboard_never_mentions_myuplink(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry, language: str
+) -> None:
+    """Neither the name nor its app, and no marker is left over."""
+    local(hass, pump, entry)
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "language": language}
+    )
+    await setup(hass, entry)
+    shown = json.dumps(async_build_dashboard(hass, entry), ensure_ascii=False)
+    assert "uplink" not in shown.lower()
+    assert " App " not in shown
+    assert " app " not in shown
+    assert "<<" not in shown
+    assert "(1 = " not in shown

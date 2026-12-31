@@ -17,22 +17,27 @@ from .const import CONF_LANGUAGE, LANGUAGE_AUTO, LANGUAGE_DE
 
 # [[Deutsch||English]] inside of longer templates
 _MARKER = re.compile(r"\[\[(.*?)\|\|(.*?)\]\]", re.DOTALL)
+# <<with myUplink|with a local connection>> inside of a sentence
+_SOURCE = re.compile(r"<<([^<>|]*)\|([^<>|]*)>>")
 
 
 class Texts:
     """Picks the language and formats numbers and dates to match."""
 
-    def __init__(self, *, german: bool) -> None:
-        """Initialize for one language."""
+    def __init__(self, *, german: bool, local: bool = False) -> None:
+        """Initialize for one language and one kind of connection."""
         self.german = german
+        self.local = local
 
     def __call__(self, german: str, english: str) -> str:
-        """Return the text in the selected language."""
-        return german if self.german else english
+        """Return the text in the selected language, for the connection in use."""
+        text = german if self.german else english
+        return _SOURCE.sub(lambda match: match[2 if self.local else 1], text)
 
     def template(self, text: str) -> str:
         """Resolve all [[Deutsch||English]] markers of a template."""
-        return _MARKER.sub(lambda match: self(match[1], match[2]), text)
+        chosen = _MARKER.sub(lambda match: self(match[1], match[2]), text)
+        return self(chosen, chosen)
 
     def number(self, value: float | None, digits: int = 1) -> str:
         """Format a number with the decimal separator of the language.
@@ -60,9 +65,17 @@ GERMAN = Texts(german=True)
 ENGLISH = Texts(german=False)
 
 
-def select_texts(options: Mapping[str, Any], system_language: str) -> Texts:
+LOCAL_GERMAN = Texts(german=True, local=True)
+LOCAL_ENGLISH = Texts(german=False, local=True)
+
+
+def select_texts(
+    options: Mapping[str, Any], system_language: str, *, local: bool = False
+) -> Texts:
     """Return the texts for the option, by default for the system language."""
     language = options.get(CONF_LANGUAGE, LANGUAGE_AUTO)
     if language == LANGUAGE_AUTO:
         language = system_language
-    return GERMAN if language.split("-")[0] == LANGUAGE_DE else ENGLISH
+    if language.split("-")[0] == LANGUAGE_DE:
+        return LOCAL_GERMAN if local else GERMAN
+    return LOCAL_ENGLISH if local else ENGLISH

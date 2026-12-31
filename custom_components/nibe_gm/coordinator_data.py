@@ -17,6 +17,7 @@ from homeassistant.const import (
 from homeassistant.core import (
     HomeAssistant,
     State,
+    callback,
 )
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util.unit_conversion import (
@@ -31,8 +32,10 @@ from .const import (
     DEGREE_MINUTES_IDS,
     FAHRENHEIT_KEYS,
     MODBUS_DOMAIN,
+    MODBUS_NAME,
     MODBUS_START_VALUES,
     MYUPLINK_DOMAIN,
+    MYUPLINK_NAME,
     PARAMETER_IDS,
     READING_WORDS,
     VIEW_AUTO,
@@ -232,6 +235,25 @@ def shows_degree_minutes(hass: HomeAssistant, entity_id: str) -> bool:
     says nothing about a start value whose number is known.
     """
     return start_value_error(hass, entity_id) is not None
+
+
+@callback
+def app_name(hass: HomeAssistant, start_value: str | None) -> str:
+    """Return the name of the integration that connects the heat pump.
+
+    During the setup nothing is selected yet. Then the one that exists counts, and
+    myUplink if there are both.
+    """
+    registry = er.async_get(hass)
+    entry = registry.async_get(start_value) if start_value else None
+    platforms = (
+        {entry.platform}
+        if entry is not None
+        else {item.platform for item in registry.entities.values()}
+    )
+    if MODBUS_DOMAIN in platforms and MYUPLINK_DOMAIN not in platforms:
+        return MODBUS_NAME
+    return MYUPLINK_NAME
 
 
 def start_value_error(hass: HomeAssistant, entity_id: str) -> str | None:

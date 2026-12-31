@@ -264,9 +264,11 @@ class MessagesCoordinator(CoolingCoordinator):
                     else ""
                 )
                 + self.texts(
-                    ". Details in der myUplink-App. Die GM-Automatik schreibt "
+                    ". Details <<in der myUplink-App|am Display>>. Die GM-Automatik "
+                    "schreibt "
                     "solange nichts.",
-                    ". You find details in the myUplink app. Until it is "
+                    ". You find details <<in the myUplink app|on the display>>. "
+                    "Until it is "
                     "solved, the automation writes nothing.",
                 ),
             ),
@@ -280,17 +282,18 @@ class MessagesCoordinator(CoolingCoordinator):
                 )
                 + (
                     self.texts(
-                        "myUplink meldet sie als offline. ",
-                        "myUplink reports it as offline. ",
+                        "<<myUplink meldet sie als offline|Sie ist offline>>. ",
+                        "<<myUplink reports it as offline|It is offline>>. ",
                     )
                     if offline
                     else ""
                 )
                 + self.texts(
-                    "Die GM-Automatik schreibt solange nichts. Prüfe myUplink und "
-                    "das Internet.",
+                    "Die GM-Automatik schreibt solange nichts. Prüfe "
+                    "<<myUplink und das Internet|Verbindung und Netzwerk>>.",
                     "Until this is over, the automation writes nothing. "
-                    "Check myUplink and your internet.",
+                    "Check <<myUplink and your internet|the connection and your "
+                    "network>>.",
                 ),
             ),
             "add_heat": (
@@ -359,12 +362,12 @@ class MessagesCoordinator(CoolingCoordinator):
                         "°C, seit über 2 "
                         "Stunden "
                         f"unter {self.settings.hot_water_min:.0f} °C. Prüfe die "
-                        "Warmwasser-Einstellungen in der myUplink-App.",
+                        "Warmwasser-Einstellungen <<in der myUplink-App|am Display>>.",
                         f"The top of the tank (BT7) is only "
                         f"{self.texts.number(top)} °C, below "
                         f"{self.settings.hot_water_min:.0f} °C "
-                        "for more than 2 hours. Check the hot water settings in "
-                        "the myUplink app.",
+                        "for more than 2 hours. Check the hot water settings "
+                        "<<in the myUplink app|on the display>>.",
                     )
                 ),
             ),

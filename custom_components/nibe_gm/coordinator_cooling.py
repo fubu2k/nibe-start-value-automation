@@ -85,6 +85,7 @@ from .cooling_hints import (
 from .cooling_schedule import CoolingSchedule, Reason
 from .coordinator_base import ReadingsCoordinator
 from .coordinator_data import (
+    app_name,
     parse_number,
     unit_of,
 )
@@ -331,7 +332,8 @@ class CoolingCoordinator(ReadingsCoordinator):
             severity=ir.IssueSeverity.WARNING,
             translation_key=issue,
             translation_placeholders={
-                "entities": "\n".join(f"- `{item}`" for item in entities)
+                "app": app_name(self.hass, self.entities.get(CONF_START_VALUE)),
+                "entities": "\n".join(f"- `{item}`" for item in entities),
             },
         )
 
