@@ -78,7 +78,7 @@ Richtwerte: Umweltbundesamt (Heizenergie je Grad), \
 {{ state_attr(entity, 'cop_source') }} (Arbeitszahl), \
 Fraunhofer ISE (Starts pro Jahr, gemessen in Bestandshäusern), \
 Leitfaden Hydraulik des Bundesverbands Wärmepumpe BWP (Spreizung 5 bis 7 K \
-bei viel Leistung), NIBE (Mindestdurchfluss aus dem F2040-Installateurhandbuch \
+bei viel Leistung), NIBE (Mindestdurchfluss aus dem Installateurhandbuch \
 IHB 231846-8, Abtauung, Heizstab). Sie gelten für typische Häuser, dein Haus \
 kann abweichen. \
 Eigene Zielwerte, fest: höchstens 12 Kaltstarts pro Tag und die Grenze von \
@@ -96,7 +96,7 @@ Guide values: German Environment Agency UBA (heating energy per degree), \
 {{ state_attr(entity, 'cop_source') }} (performance factor), \
 Fraunhofer ISE (starts per year, measured in existing houses), \
 hydraulics guide of the German Heat Pump Association BWP (supply minus return 5 to \
-7 K at high output), NIBE (minimum flow from the F2040 installer manual \
+7 K at high output), NIBE (minimum flow from the installer manual \
 IHB 231846-8, defrost, additional heat). They are for typical houses, yours can \
 differ. \
 Our own targets, fixed: at most 12 cold starts per day and the limit of 10 minutes \
@@ -122,7 +122,7 @@ länger. Das schont sie und spart oft Strom.
 
 **Warum ändert sie so selten etwas?** Der Speicher für diesen Wert nutzt sich mit \
 jedem Schreiben etwas ab. Deshalb ändert die Automatik höchstens zweimal am Tag \
-etwas. Was du selbst <<in der App|am Display>> änderst, zählt mit.
+etwas. Was du selbst änderst, z. B. <<in der App|am Display>>, zählt mit.
 
 **Was muss ich tun?** Meistens nichts. Bei Gelb oder Rot steht oben, was los ist. \
 Die Wärmepumpe heizt in jedem Fall weiter, auch wenn die Automatik aus ist.||\
@@ -134,7 +134,7 @@ easier on it and often saves electricity.
 
 **Why does it change something so rarely?** The memory for this value wears out a \
 little with every write. That is why the automation changes something at most \
-twice a day. What you change yourself <<in the app|on the display>> counts too.
+twice a day. What you change yourself, e.g. <<in the app|on the display>>, counts too.
 
 **What do I have to do?** Usually nothing. If it shows yellow or red, the text at \
 the top tells you why. The heat pump keeps heating in any case, even when the \
@@ -291,8 +291,8 @@ CHANGES = (
     "| {{ row.what }}<br>{{ row['from'] }} → **{{ row.to }}** | {{ row.by }} |\n"
     "{% endfor %}\n"
     "✅ [[bestätigt||confirmed]] · ❗ [[nicht bestätigt||not confirmed]] · "
-    "⏳ [[läuft||running]] · ✋ [[<<App, Display|Display>> oder ein anderes System||"
-    "<<app, display|display>> or another system]]\n"
+    "⏳ [[läuft||running]] · ✋ [[z. B. <<App, Webseite oder |>>Display||"
+    "e.g. <<app, website or |>>display]]\n"
     "{%- else -%}\n"
     "[[Noch nichts geändert.||Nothing changed yet.]]\n"
     "{%- endif %}\n"
@@ -491,8 +491,9 @@ werden.
 
 **Was macht die Sperrzeit?** Nach jedem Schreiben wartet die Automatik \
 mindestens so lange, bevor sie wieder schreiben darf. Dazu gilt: nie mehr als zwei \
-Schreibvorgänge in 24 Stunden. Änderungen <<in der App oder |>>am Display \
-zählen mit. Nach zwei davon wartet die Automatik, bis der erste 24 Stunden her ist.||\
+Schreibvorgänge in 24 Stunden. Änderungen von außen, z. B. <<in der App oder \
+|>>am Display, zählen mit. Nach zwei davon wartet die Automatik, \
+bis der erste 24 Stunden her ist.||\
 **When does the automation change something?** Every minute it compares whether \
 another start value fits the weather better. If that stays the same for {settle} \
 hours, it sets the new value. While hot water is being made or a defrost is \
@@ -507,7 +508,7 @@ is worn out, the control board usually has to be replaced.
 
 **What does the lock do?** After every write, the automation waits at least this \
 long before it may write again. On top of that, there are never more than two writes \
-within 24 hours. Changes <<in the app or |>>on the display \
+within 24 hours. Changes from outside, e.g. <<in the app or |>>on the display, \
 count too. After two of them, the automation waits \
 until the first one is 24 hours old.]]"""
 

@@ -222,11 +222,10 @@ def _never_cools(values: HintValues, t: Texts) -> Hint | None:
         "steps": [
             t(
                 "Hat deine Wärmepumpe noch nie gekühlt? Dann muss dein Installateur "
-                "die Kühlung einmal freischalten. F2040: Menü 5.11.1.1, S-Serie: Menü "
-                "7.3.2.1. F2120 und S2125: DIP-Schalter S1 in der Außeneinheit.",
+                "die Kühlung einmal freischalten. Wie das geht, steht im "
+                "Installateurhandbuch deiner Wärmepumpe.",
                 "Has your heat pump never cooled before? Then your installer has to "
-                "release cooling once. F2040: menu 5.11.1.1, S series: menu 7.3.2.1. "
-                "F2120 and S2125: DIP switch S1 in the outdoor unit.",
+                "release cooling once. See the installer manual of your heat pump.",
             ),
             t(
                 "Hat sie schon einmal gekühlt? Dann prüfe, ob Kühlen in der "
@@ -267,10 +266,11 @@ def _low_flow(values: HintValues, t: Texts) -> Hint | None:
             ),
             _pump_speed(t),
             t(
-                "Hast du eine andere Außeneinheit als die F2040-8? Dann trag ihren "
-                "Mindestdurchfluss unter Konfigurieren → Kühlung ein.",
-                "Do you have another outdoor unit than the F2040-8? Then enter its "
-                "minimum water flow under Configure → Cooling.",
+                "Prüfe, ob der Mindestdurchfluss zu deiner Wärmepumpe passt. Er steht "
+                "im Installateurhandbuch. Ändern kannst du ihn unter Konfigurieren → "
+                "Kühlung.",
+                "Check whether the minimum water flow fits your heat pump. It is in "
+                "the installer manual. You can change it under Configure → Cooling.",
             ),
         ],
     }

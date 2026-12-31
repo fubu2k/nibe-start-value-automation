@@ -288,7 +288,7 @@
           "cooling_offset": "Offset of the cooling curve (parameter 48739). It is shown on “Details”. The integration does not change the value.",
           "cooling_switch_time": "How long the heat pump waits at least between heating and cooling (parameter 47335). It is shown on “Details”.",
           "cooling_supply_min": "The water to the floor must not get colder than this, otherwise the floor can get damp. Home Assistant does not get the value, so you enter it here. Factory setting of the VVM 320: 18 °C. A cooling run that ends at most 0.3 K above it counts as a \"stop at the limit\". The integration does not change the value on the heat pump.",
-          "cooling_flow_min": "At least this much water has to flow while cooling. Default 9.0 l/min: this is the value for the F2040-8 from the NIBE installer manual F2040 (0.15 l/s), more than while heating. For other outdoor units, look it up in their own manual. The sensor \"Flow while cooling today\" shows it as an attribute.",
+          "cooling_flow_min": "At least this much water has to flow while cooling. Default 9.0 l/min: a value from a NIBE installer manual (IHB 1848-8), more than while heating. The right value depends on the model and is in the installer manual of your heat pump. The sensor \"Flow while cooling today\" shows it as an attribute.",
           "cooling_runtime_good": "A cooling run should last at least this long on average. Default 60 minutes. This is our own target, not a value from NIBE. Short runs need more electricity and put strain on the compressor.",
           "cooling_starts_max": "The compressor should start for cooling at most this often per day. Default 10 starts. This is our own target, not a value from NIBE.",
           "cooling_hours_max": "A period in the recommended schedule is never longer than this. Default 4 hours. This is our own value, not one from NIBE. If the heat pump cools too long in one go, the floor gets too cold and the runs get short.",
@@ -325,8 +325,8 @@
           "language": "Entity names and forms always follow the language of your Home Assistant profile. Languages other than German get English.",
           "runtime_min": "Below this the overview shows ❗ in cold weather and only ⚠️ in mild weather. Default 45 minutes.",
           "runtime_good": "From here the overview shows ✅. Default 60 minutes.",
-          "flow_min": "At least this much water has to flow while heating. Default 7.2 l/min. Values from the NIBE installer manual F2040 (IHB 231846-8): F2040-6 5.4 / F2040-8 7.2 / F2040-12 9.0 / F2040-16 15.0 l/min. For other outdoor units, look in their own manual.",
-          "defrost_flow_min": "This much water the heat pump needs to defrost. Default 11.4 l/min, the value of the F2040-8 (0.19 l/s) from the NIBE installer manual. For other outdoor units, look in their own manual.",
+          "flow_min": "At least this much water has to flow while heating. Default 7.2 l/min. This is a value from a NIBE installer manual (IHB 231846-8). The right value depends on the model and is in the installer manual of your heat pump.",
+          "defrost_flow_min": "This much water the heat pump needs to defrost. Default 11.4 l/min, a value from a NIBE installer manual. The right value depends on the model and is in the installer manual of your heat pump.",
           "high_output_from": "From this frequency on, the overview rates the difference between supply and return. Below it, the overview only shows it. 50 Hz is our own value, not from NIBE.",
           "mild_defrost_limit": "Above this temperature, the outdoor unit should hardly defrost any more. From 2 defrosts in 14 days on, the overview shows ⚠️. Below it, only with more than 3 defrosts above +7 °C on the same day. This also applies to the push message. Default +10 °C, which is our own value."
         }
@@ -386,6 +386,7 @@
         "name": "Time span of the history",
         "state": {
           "day": "24 hours",
+          "week": "7 days",
           "month": "30 days",
           "year": "12 months"
         }
@@ -898,7 +899,7 @@
     },
     "pump_type": {
       "options": {
-        "air_water": "Air to water (outdoor unit, e.g. F2040)",
+        "air_water": "Air to water (with outdoor unit)",
         "brine_water": "Ground source (brine to water)",
         "water_water": "Ground water (water to water)"
       }

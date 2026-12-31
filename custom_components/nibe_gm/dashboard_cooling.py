@@ -222,9 +222,11 @@ def _cooling_overview(
     if sensor("cooling_flow_today"):
         notes += (
             " [[Der Mindestdurchfluss kommt aus deinen Einstellungen. Voreingestellt "
-            "ist der Wert der F2040-8 aus dem NIBE-Handbuch.||"
+            "ist ein Wert aus einem NIBE-Handbuch. Der richtige für dein Modell steht "
+            "im Handbuch deiner Wärmepumpe.||"
             "The minimum water flow comes from your settings. The default is the "
-            "value of the F2040-8 from the NIBE manual.]]"
+            "value from a NIBE manual. The right one for your model is in the "
+            "manual of your heat pump.]]"
         )
     table = {
         "type": "markdown",

@@ -97,11 +97,6 @@ MILD_DEFROSTS_ABOVE_LIMIT = 2
 # Defrosts needed before their length is rated (our own value)
 DEFROSTS_MIN_COUNT = 4
 CURVE_STEP = 0.5
-# Where to find the heating curve. The menu differs between the NIBE series.
-CURVE_MENU = (
-    "VVM 320: Menü 1.9.1.1, S-Serie: Menü 1.30.1",
-    "VVM 320: menu 1.9.1.1, S series: menu 1.30.1",
-)
 # Same outdoor band, compared with earlier months
 COP_DROP_NOTICE, COP_DROP_PROBLEM = 0.05, 0.15
 # Distance of the lowest degree minutes to the start of the add heat
@@ -555,20 +550,19 @@ def curve_advice(
 
 def _curve_hint(advice: CurveAdvice, t: Texts) -> str:
     """Explain the advice for the heating curve."""
-    menu = t(*CURVE_MENU)
     if advice is CurveAdvice.LOWER:
         return t(
-            f"Es ist im Schnitt wärmer als gewünscht. Heizkurve ({menu}) "
+            "Es ist im Schnitt wärmer als gewünscht. Heizkurve "
             "um 1 senken prüfen. Das spart Strom.",
             "On average it is warmer than you want. Check lowering the "
-            f"heating curve ({menu}) by 1. That saves electricity.",
+            "heating curve by 1. That saves electricity.",
         )
     if advice is CurveAdvice.RAISE:
         return t(
-            f"Es ist im Schnitt kühler als gewünscht. Heizkurve ({menu}) "
+            "Es ist im Schnitt kühler als gewünscht. Heizkurve "
             "um 1 anheben prüfen, nicht den Startwert ändern.",
             "On average it is cooler than you want. Check raising the "
-            f"heating curve ({menu}) by 1. Do not change the start "
+            "heating curve by 1. Do not change the start "
             "value for this.",
         )
     if advice is CurveAdvice.SPREAD_HEAT:

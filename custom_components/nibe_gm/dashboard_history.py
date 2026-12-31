@@ -31,7 +31,7 @@ from .dashboard_cards import (
     _main,
     _note,
     _one_span,
-    _question,
+    _question as _question_with,
     _shown_if,
     _span_switch,
     _statistics_many,
@@ -63,6 +63,7 @@ class _HistorySources:
 
 # One bar per hour over one day
 PER_HOUR = (1, "hour")
+WEEK_DAYS = 7
 
 
 def _day_heading(t: Texts) -> Card:
@@ -141,6 +142,83 @@ def _averages(
     )
 
 
+def _week(
+    charts: Sequence[Card | None], t: Texts, without: str | None
+) -> list[Card | None]:
+    """Turn the charts of 24 hours into those of 7 days.
+
+    Lines show the real course as well, not an average. Bars per hour become bars per
+    day. Values that start again every night would only show a sawtooth. "without" is
+    a line that would only cover another one.
+    """
+    hourly, today = t(" (pro Stunde)", " (per hour)"), t("heute", "today")
+    result: list[Card | None] = []
+    for chart in charts:
+        if chart is None or today in chart["title"]:
+            continue
+        if chart["type"] == "history-graph":
+            entities = [
+                entity for entity in chart["entities"] if entity["entity"] != without
+            ]
+            result.append(
+                {**chart, "entities": entities, "hours_to_show": 24 * WEEK_DAYS}
+            )
+        else:
+            title = chart["title"].removesuffix(hourly)
+            result.append(
+                {**chart, "title": title, "period": "day", "days_to_show": WEEK_DAYS}
+            )
+    return result
+
+
+def _with_step(charts: Sequence[Card | None], t: Texts) -> list[Card | None]:
+    """Say in the title whether a bar is the total of one day or one month."""
+    steps = {
+        "day": t(" (pro Tag)", " (per day)"),
+        "month": t(" (pro Monat)", " (per month)"),
+    }
+    return [
+        {**chart, "title": chart["title"] + steps[chart["period"]]}
+        if chart is not None
+        and chart.get("stat_types") == ["change"]
+        and chart["period"] in steps
+        else chart
+        for chart in charts
+    ]
+
+
+def _question(
+    t: Texts,
+    heading: Card,
+    periods: Sequence[tuple[Card, Sequence[Card | None]]],
+    *notes: Card,
+    week: Sequence[Card | None] = (),
+    week_without: str | None = None,
+) -> Card | None:
+    """Build a question.
+
+    The charts of 7 days come from those of 24 hours. "week" adds more of them.
+    """
+    day, *longer = periods
+    return _question_with(
+        heading,
+        [
+            day,
+            (
+                _heading(t("Letzte 7 Tage", "Last 7 days"), "mdi:calendar-week"),
+                _with_step([*_week(day[1], t, week_without), *week], t),
+            ),
+            *((title, _with_step(charts, t)) for title, charts in longer),
+        ],
+        *notes,
+    )
+
+
+def _covering_line(own: _HistorySources) -> str | None:
+    """Return the requested frequency if it would cover the actual one."""
+    return own.source(CONF_FREQUENCY_REQUESTED) if own.source(CONF_FREQUENCY) else None
+
+
 def _warm_question(own: _HistorySources, t: Texts) -> Card | None:
     """Show the temperatures indoors and outdoors."""
     room_name = t("Raum", "Room")
@@ -164,6 +242,7 @@ def _warm_question(own: _HistorySources, t: Texts) -> Card | None:
             "warm indoors.",
         )
     return _question(
+        t,
         _heading(
             t("Ist es warm genug?", "Is it warm enough?"),
             "mdi:home-thermometer",
@@ -222,6 +301,22 @@ def _warm_question(own: _HistorySources, t: Texts) -> Card | None:
                                 (own.averaged(CONF_OUTDOOR), outdoor_name, "teal"),
                             )
                         ),
+                        _statistics_many(
+                            t(
+                                "Warmwasser oben (tiefster und höchster Wert)",
+                                "Hot water at the top (lowest and highest value)",
+                            ),
+                            (
+                                (
+                                    own.averaged(CONF_HOT_WATER_TOP),
+                                    t("Oben (BT7)", "Top (BT7)"),
+                                    "red",
+                                ),
+                            ),
+                            days=days,
+                            period=period,
+                            stat_types=["min", "max"],
+                        ),
                         _lines(
                             t("Raumtemperatur (Ø)", "Room temperature (Ø)"),
                             days,
@@ -265,7 +360,10 @@ def _calm_question(own: _HistorySources, t: Texts) -> Card | None:
         "Abtauungen bei feuchtem, kaltem Wetter sind normal.",
         "Defrosts in damp, cold weather are normal.",
     )
+    runtime_title = t("Laufzeit des Verdichters", "Runtime of the compressor")
+    runtime = (own.sensor("runtime_today"), t("Laufzeit", "Runtime"), "green")
     return _question(
+        t,
         _heading(
             t("Läuft sie ruhig?", "Does it run calmly?"),
             "mdi:sine-wave",
@@ -346,19 +444,8 @@ def _calm_question(own: _HistorySources, t: Texts) -> Card | None:
                 (
                     heading,
                     [
-                        # Two charts, because one chart has only one unit.
-                        _main(
-                            _lines(
-                                t("Verdichter (Ø)", "Compressor (Ø)"),
-                                days,
-                                period,
-                                (
-                                    own.averaged(CONF_FREQUENCY),
-                                    t("Verdichter", "Compressor"),
-                                    "green",
-                                ),
-                            )
-                        ),
+                        # No average of the frequency: it would count the breaks as 0.
+                        _main(_bars(runtime_title, days, period, runtime)),
                         _main(
                             _lines(
                                 t(
@@ -374,21 +461,24 @@ def _calm_question(own: _HistorySources, t: Texts) -> Card | None:
                                 ),
                             )
                         )
-                        if own.averaged(CONF_FREQUENCY)
+                        if own.sensor("runtime_today")
                         else None,
-                        _lines(
+                        _statistics_many(
                             t(
-                                "Verdichterfrequenz (Ø, Max)",
-                                "Compressor frequency (Ø, max)",
+                                "Höchste Verdichterfrequenz",
+                                "Highest compressor frequency",
                             ),
-                            days,
-                            period,
                             (
-                                own.averaged(CONF_FREQUENCY),
-                                t("Frequenz", "Frequency"),
-                                "green",
+                                (
+                                    own.averaged(CONF_FREQUENCY),
+                                    t("Frequenz", "Frequency"),
+                                    "green",
+                                ),
                             ),
-                            extra=("max",),
+                            days=days,
+                            period=period,
+                            stat_types=["max"],
+                            chart_type="bar",
                         ),
                         _bars(
                             t("Starts nach Art", "Starts by type"), days, period, *kinds
@@ -413,14 +503,18 @@ def _calm_question(own: _HistorySources, t: Texts) -> Card | None:
         ],
         _note(
             t(
-                "Wenige breite Blöcke bei der Frequenz sind gut, viele schmale nicht. ",
-                "A few wide blocks in the frequency chart are good, many narrow ones "
-                "are not. ",
+                "Bei 24 Stunden und 7 Tagen sind wenige breite Blöcke gut, viele "
+                "schmale nicht. "
+                "Je kälter es draußen ist, desto länger läuft der Verdichter. ",
+                "For 24 hours and 7 days, a few wide blocks are good, many narrow ones "
+                "are not. The colder it is outside, the longer the compressor runs. ",
             )
             + defrost_note
             if own.source(CONF_FREQUENCY)
             else defrost_note
         ),
+        week=[_bars(runtime_title, WEEK_DAYS, "day", runtime)],
+        week_without=_covering_line(own),
     )
 
 
@@ -433,8 +527,32 @@ def _electricity_question(own: _HistorySources, t: Texts) -> Card | None:
             t("Davon Warmwasser", "Of this, hot water"),
             "red",
         ),
+        # The meter of the user may or may not include it, so no "of this"
+        (
+            own.sensor("add_heat_energy_today"),
+            t("Heizstab", "Additional heat"),
+            "purple",
+        ),
+    )
+    normal = (
+        t(
+            "Normal ist: An kalten Tagen braucht die Wärmepumpe mehr Strom, und "
+            "die Arbeitszahl (so viel Wärme wird aus 1 kWh Strom) sinkt. Im "
+            "Sommer ist sie auch niedrig, weil dann fast nur Warmwasser gemacht "
+            "wird.",
+            "This is normal: on cold days the heat pump needs more electricity, "
+            "and the performance factor (how much heat you get from 1 kWh of "
+            "electricity) drops. In summer it is low too, because the heat pump "
+            "then makes almost only hot water.",
+        )
+        if own.sensor_if("cop_today", CONF_ENERGY)
+        else t(
+            "An kalten Tagen braucht die Wärmepumpe mehr Strom, das ist normal.",
+            "On cold days the heat pump needs more electricity, which is normal.",
+        )
     )
     return _question(
+        t,
         _heading(
             t("Wie viel Strom braucht sie?", "How much electricity does it need?"),
             "mdi:lightning-bolt",
@@ -490,20 +608,16 @@ def _electricity_question(own: _HistorySources, t: Texts) -> Card | None:
             ),
         ],
         _note(
-            t(
-                "Normal ist: An kalten Tagen braucht die Wärmepumpe mehr Strom, und "
-                "die Arbeitszahl (so viel Wärme wird aus 1 kWh Strom) sinkt. Im "
-                "Sommer ist sie auch niedrig, weil dann fast nur Warmwasser gemacht "
-                "wird.",
-                "This is normal: on cold days the heat pump needs more electricity, "
-                "and the performance factor (how much heat you get from 1 kWh of "
-                "electricity) drops. In summer it is low too, because the heat pump "
-                "then makes almost only hot water.",
-            )
-            if own.sensor_if("cop_today", CONF_ENERGY)
-            else t(
-                "An kalten Tagen braucht die Wärmepumpe mehr Strom, das ist normal.",
-                "On cold days the heat pump needs more electricity, which is normal.",
+            normal
+            + (
+                t(
+                    " Der Heizstab ist eine elektrische Zusatzheizung. Er sollte fast "
+                    "immer bei 0 liegen.",
+                    " The additional heat is an electric heater. It should be at 0 "
+                    "almost all the time.",
+                )
+                if own.sensor("add_heat_energy_today")
+                else ""
             )
         ),
     )
@@ -520,6 +634,7 @@ def _heat_flow_question(own: _HistorySources, t: Texts) -> Card | None:
         "purple",
     )
     return _question(
+        t,
         _heading(
             t("Fließt die Wärme gut?", "Does the heat flow well?"),
             "mdi:waves-arrow-right",
@@ -638,6 +753,7 @@ def _cool_question(own: _HistorySources, t: Texts) -> Card | None:
         "amber",
     )
     return _question(
+        t,
         _heading(
             t("Ist es kühl genug?", "Is it cool enough?"),
             "mdi:home-thermometer",
@@ -719,6 +835,7 @@ def _calm_cooling_question(own: _HistorySources, t: Texts) -> Card | None:
     degree_minutes = own.sensor("degree_minutes")
     active_start = own.cooling(CONF_COOLING_ACTIVE_START)
     return _question(
+        t,
         _heading(
             t("Läuft sie ruhig?", "Does it run calmly?"), "mdi:sine-wave", "title"
         ),
@@ -810,6 +927,7 @@ def _calm_cooling_question(own: _HistorySources, t: Texts) -> Card | None:
                 else ""
             )
         ),
+        week_without=_covering_line(own),
     )
 
 
@@ -830,6 +948,7 @@ def _cooling_electricity_question(own: _HistorySources, t: Texts) -> Card | None
     )
     performance = own.sensor("cooling_performance")
     return _question(
+        t,
         _heading(
             t("Wie viel Strom braucht sie?", "How much electricity does it need?"),
             "mdi:lightning-bolt",
@@ -896,6 +1015,7 @@ def _cold_flow_question(own: _HistorySources, t: Texts) -> Card | None:
     """Show the water to the floor while cooling and its limits."""
     dew_point = own.sensor("dew_point")
     return _question(
+        t,
         _heading(
             t("Fließt die Kälte gut ab?", "Does the cold flow well?"),
             "mdi:waves-arrow-right",

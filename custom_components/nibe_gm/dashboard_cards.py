@@ -321,9 +321,14 @@ def _view(
     }
 
 
-# Icons of the headings of the three time spans, in the order of the selection
-SPAN_ICONS = ("mdi:calendar-today", "mdi:calendar-month", "mdi:calendar-range")
-SPAN_OPTIONS = ("day", "month", "year")
+# Icons of the headings of the time spans, in the order of the selection
+SPAN_ICONS = (
+    "mdi:calendar-today",
+    "mdi:calendar-week",
+    "mdi:calendar-month",
+    "mdi:calendar-range",
+)
+SPAN_OPTIONS = ("day", "week", "month", "year")
 
 
 def _one_span(
