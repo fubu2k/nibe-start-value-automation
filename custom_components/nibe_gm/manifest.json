@@ -6,7 +6,7 @@
   "codeowners": ["@fubu2k"],
   "config_flow": true,
   "connectivity": ["cloud"],
-  "dependencies": ["frontend", "lovelace"],
+  "dependencies": ["frontend", "http", "lovelace"],
   "documentation": "https://github.com/fubu2k/nibe-start-value-automation",
   "integration_type": "service",
   "iot_class": "calculated",
