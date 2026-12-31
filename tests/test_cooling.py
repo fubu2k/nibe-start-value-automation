@@ -855,9 +855,13 @@ async def test_view_on_the_settings_page(
     settings = built["views"][3]["sections"]
     before = without["views"][3]["sections"]
     added = [section for section in settings if section not in before]
-    assert len(added) == 1
+    # The table with the menus has more rows then.
+    view, menus = added
     assert_no_gaps(added)
-    assert set(entities_in(added[0])) == {entity_id(hass, entry, "select", "view")}
+    assert set(entities_in(view)) == {entity_id(hass, entry, "select", "view")}
+    assert not set(entities_in(menus))
+    assert "1.9.3.2" in str(menus)
+    assert "1.9.3.2" not in str(before)
 
     await change_options(hass, entry, cooling="off")
     assert async_build_dashboard(hass, entry) == without

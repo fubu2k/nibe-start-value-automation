@@ -84,6 +84,7 @@ from .const import (
     CONF_ROOM_TARGET,
     CONF_RUNTIME_GOOD,
     CONF_RUNTIME_MIN,
+    CONF_SERIES,
     CONF_SETTLE_HOURS,
     CONF_SHOW_DASHBOARD,
     CONF_STAGE_COLD,
@@ -124,6 +125,7 @@ from .const import (
     REQUIRED_ENTITIES,
     ROOM_PLAUSIBLE,
     ROOM_TARGET_RANGE,
+    SERIES_CHOICES,
     SETTLE_RANGE,
     STAGE_RANGE,
     T_HIGH_RANGE,
@@ -270,6 +272,13 @@ DASHBOARD_SCHEMA = vol.Schema(
             SelectSelectorConfig(
                 options=list(LANGUAGES),
                 translation_key=CONF_LANGUAGE,
+                mode=SelectSelectorMode.LIST,
+            )
+        ),
+        vol.Required(CONF_SERIES): SelectSelector(
+            SelectSelectorConfig(
+                options=list(SERIES_CHOICES),
+                translation_key=CONF_SERIES,
                 mode=SelectSelectorMode.LIST,
             )
         ),

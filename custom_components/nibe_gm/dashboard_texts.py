@@ -78,9 +78,9 @@ Richtwerte: Umweltbundesamt (Heizenergie je Grad), \
 {{ state_attr(entity, 'cop_source') }} (Arbeitszahl), \
 Fraunhofer ISE (Starts pro Jahr, gemessen in Bestandshäusern), \
 Leitfaden Hydraulik des Bundesverbands Wärmepumpe BWP (Spreizung 5 bis 7 K \
-bei viel Leistung), NIBE (Mindestdurchfluss aus dem F2040-Installateurhandbuch \
-IHB 231846-8, Abtauung, Heizstab). Sie gelten für typische Häuser, dein Haus \
-kann abweichen. \
+bei viel Leistung), NIBE (Mindestdurchfluss, voreingestellt für die F2040-8 aus dem \
+Installateurhandbuch IHB 231846-8, Abtauung, Heizstab). Sie gelten für typische \
+Häuser, dein Haus kann abweichen. \
 Eigene Zielwerte, fest: höchstens 12 Kaltstarts pro Tag und die Grenze von \
 10 Minuten je Lauf. \
 Eigene Zielwerte, die du ändern kannst: Laufzeit je Lauf, Warmwasser \
@@ -96,8 +96,8 @@ Guide values: German Environment Agency UBA (heating energy per degree), \
 {{ state_attr(entity, 'cop_source') }} (performance factor), \
 Fraunhofer ISE (starts per year, measured in existing houses), \
 hydraulics guide of the German Heat Pump Association BWP (supply minus return 5 to \
-7 K at high output), NIBE (minimum flow from the F2040 installer manual \
-IHB 231846-8, defrost, additional heat). They are for typical houses, yours can \
+7 K at high output), NIBE (minimum flow, preset for the F2040-8 from the installer \
+manual IHB 231846-8, defrost, additional heat). They are for typical houses, yours can \
 differ. \
 Our own targets, fixed: at most 12 cold starts per day and the limit of 10 minutes \
 per run. \

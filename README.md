@@ -4,7 +4,7 @@
 [![Release](https://img.shields.io/github/v/release/fubu2k/nibe-start-value-automation)](https://github.com/fubu2k/nibe-start-value-automation/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
 
-A custom integration for NIBE heat pumps with myUplink or, new, a [local connection](docs/guide.md#local-connection-modbus-or-nibegw) (Modbus, NibeGW). It adjusts one setting of the heat pump, the compressor start value (menu 4.9.3), to the outdoor temperature. A ready-made dashboard is included.
+A custom integration for NIBE heat pumps with myUplink or, new, a [local connection](docs/guide.md#local-connection-modbus-or-nibegw) (Modbus, NibeGW). It adjusts one setting of the heat pump, the compressor start value (menu 4.9.3, on the S series 7.1.10.3), to the outdoor temperature. A ready-made dashboard is included.
 
 In a German Home Assistant, the integration is called "NIBE Startwert-Automatik". There is also a [page with pictures in German](docs/bilder.md).
 
@@ -184,7 +184,7 @@ The hints about the runs only appear after 10 cooling runs within 7 days. If eve
 
 ![The recommended cooling schedule with its times and pauses](docs/cooling-schedule.png)
 
-You enter the pauses on the display yourself (VVM 320: menu 1.3.2). The integration writes and switches nothing. The first suggestion is our own. After at least 7 days with cooling, your readings can change it, and one sentence says why ([how it works](docs/guide.md#recommended-cooling-schedule)).
+You enter the pauses on the display yourself (menu 1.3.2, on the S series 6.2). The integration writes and switches nothing. The first suggestion is our own. After at least 7 days with cooling, your readings can change it, and one sentence says why ([how it works](docs/guide.md#recommended-cooling-schedule)).
 
 This starts by itself as soon as the entity for *Start cooling* (number 47374) is turned on in myUplink. Without it, nothing new appears. You can change this under *Cooling* in the settings ([how it works](docs/guide.md#cooling-optional)):
 
@@ -291,6 +291,7 @@ The sliders and times are on the dashboard under *Settings*. Everything else is 
 | change the targets for cooling, choose the sensors for the dew point | Cooling |
 | choose a sensor for solar surplus, cool at night | Cooling |
 | change the language of the dashboard | Dashboard, language and guide values |
+| choose the menus of your heat pump: VVM, SMO and F series, or S series | Dashboard, language and guide values |
 | enter the minimum water flow of your outdoor unit ([values](docs/guide.md#supply-minus-return-and-the-water-flow)) | Dashboard, language and guide values |
 | change from which temperature on defrosts count as rare ([why](docs/guide.md#defrosts-in-mild-weather)) | Dashboard, language and guide values |
 
@@ -298,9 +299,17 @@ The sliders and times are on the dashboard under *Settings*. Everything else is 
 
 ![Fields for the room sensors](docs/choose-sensors.png)
 
+### Where is it on the display?
+
+NIBE uses two different menus: one for the VVM, SMO and F series, and one for the S series (e.g. VVM S320, SMO S40, S1255). The dashboard names the menus of your heat pump. At the bottom of the page *Settings*, a table shows the most important ones with their options:
+
+![Table with the menus of the heat pump and their options](docs/menus.png)
+
+The integration recognizes the series by itself if it can. If not, it shows both, and you can [choose yours](docs/guide.md#menus-of-your-heat-pump). It only ever changes the start value of the compressor.
+
 ## Supported heat pumps and limits
 
-- **Tested with one system:** VVM 320 E with the outdoor unit F2040 and underfloor heating. Other NIBE heat pumps should work if myUplink shows the entities from the [list](#set-up). They are not tested. Please report what you find.
+- **Tested with one system:** VVM 320 E with the outdoor unit F2040 and underfloor heating. Other NIBE heat pumps, also with a VVM, an SMO or of the S series, should work if myUplink shows the entities from the [list](#set-up). They are not tested. Please report what you find.
 - **With myUplink, Premium is needed.** Without it, nobody can change values, and the start value stays as it is.
 - **A local connection is new and not tested on a real heat pump** ([what works](docs/guide.md#local-connection-modbus-or-nibegw)).
 - **With myUplink, everything goes through its cloud.** Readings arrive about once a minute. If myUplink or your internet connection is down, the integration writes nothing and waits. The heat pump keeps heating ([what to do if it takes longer](docs/guide.md#if-myuplink-is-gone-for-a-long-time)).
@@ -347,7 +356,7 @@ The sliders and times are on the dashboard under *Settings*. Everything else is 
 ## Undo and remove
 
 1. Turn off the switch *Automation*.
-2. Set the start value (menu 4.9.3) back to the number you wrote down. You can do this on the heat pump display or with the number entity.
+2. Set the start value (menu 4.9.3, on the S series 7.1.10.3) back to the number you wrote down. You can do this on the heat pump display or with the number entity.
 3. To remove the integration, delete it under *Devices & services* and then in the Marketplace. A small file stays, so that the lock and the counter of writes are not lost if you set it up again ([details](docs/guide.md#write-protection)).
 
 ## Help and license

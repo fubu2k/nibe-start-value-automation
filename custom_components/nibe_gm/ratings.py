@@ -97,11 +97,6 @@ MILD_DEFROSTS_ABOVE_LIMIT = 2
 # Defrosts needed before their length is rated (our own value)
 DEFROSTS_MIN_COUNT = 4
 CURVE_STEP = 0.5
-# Where to find the heating curve. The menu differs between the NIBE series.
-CURVE_MENU = (
-    "VVM 320: Menü 1.9.1.1, S-Serie: Menü 1.30.1",
-    "VVM 320: menu 1.9.1.1, S series: menu 1.30.1",
-)
 # Same outdoor band, compared with earlier months
 COP_DROP_NOTICE, COP_DROP_PROBLEM = 0.05, 0.15
 # Distance of the lowest degree minutes to the start of the add heat
@@ -555,7 +550,7 @@ def curve_advice(
 
 def _curve_hint(advice: CurveAdvice, t: Texts) -> str:
     """Explain the advice for the heating curve."""
-    menu = t(*CURVE_MENU)
+    menu = t.menu("heating_curve")
     if advice is CurveAdvice.LOWER:
         return t(
             f"Es ist im Schnitt wärmer als gewünscht. Heizkurve ({menu}) "
@@ -873,13 +868,14 @@ def _too_little_water(t: Texts, *, measured: bool = True) -> str:
             "Maybe too little water is flowing. ",
         )
     )
+    system, speed = t.menu("climate_system"), t.menu("pump_speed")
     return cause + t(
         "Prüfe Schmutzfilter und Ventile. Lass die Heizungspumpe auf Automatik. "
         "Bleibt es dabei, frag deinen Heizungsbauer nach den Pumpeneinstellungen "
-        "(VVM 320: Menü 5.1.14 und 5.11.1.2).",
+        f"(Art des Heizsystems: {system}. Pumpendrehzahl bei {speed}).",
         "Check the dirt filter and the valves. Leave the heating pump on automatic. "
         "If nothing changes, ask your heating installer about the pump settings "
-        "(VVM 320: menus 5.1.14 and 5.11.1.2).",
+        f"(type of the heating system: {system}. Pump speed on {speed}).",
     )
 
 
@@ -1095,14 +1091,16 @@ def _hot_water_starts(starts: HotWaterStarts, t: Texts) -> list[Check]:
             t(
                 "Der Verdichter sprang mehrmals für Warmwasser an, obwohl er kurz "
                 "vorher noch gelaufen war. Jedes Mal ist das ein Start mehr. Mit dem "
-                "Zeitprogramm für Warmwasser (VVM 320: Menü 2.3) kannst du das Laden "
-                "auf eine andere Zeit legen. Reicht dir weniger Warmwasser, hilft "
-                "auch ein sparsamerer Komfortmodus (Menü 2.2).",
+                f"Zeitprogramm für Warmwasser ({t.menu('hot_water_schedule')}) kannst "
+                "du das Laden auf eine andere Zeit legen. Reicht dir weniger "
+                "Warmwasser, hilft auch ein sparsamerer Komfortmodus "
+                f"({t.menu('hot_water_comfort')}).",
                 "The compressor started for hot water several times although it had "
                 "been running just before. Each time, that is one more start. With "
-                "the schedule for hot water (VVM 320: menu 2.3) you can move the "
-                "charging to another time. If less hot water is enough for you, a "
-                "more economical comfort mode helps too (menu 2.2).",
+                f"the schedule for hot water ({t.menu('hot_water_schedule')}) you can "
+                "move the charging to another time. If less hot water is enough for "
+                "you, a more economical comfort mode helps too "
+                f"({t.menu('hot_water_comfort')}).",
             ),
             comfort=True,
         ),
@@ -1150,10 +1148,10 @@ def _hot_water(values: Values, t: Texts) -> list[Check]:
                 t(
                     "Der Speicher war länger nicht heiß genug, um Legionellen "
                     "(Bakterien) abzutöten. Prüfe, ob die periodische Erhöhung "
-                    "eingeschaltet ist (Menü 2.9.1).",
+                    f"eingeschaltet ist ({t.menu('periodic_increase')}).",
                     "The tank has not been hot enough for a while to kill legionella "
                     "(bacteria). Check whether the periodic increase is turned on "
-                    "(menu 2.9.1).",
+                    f"({t.menu('periodic_increase')}).",
                 ),
                 comfort=True,
             )
@@ -1173,16 +1171,16 @@ def _hot_water(values: Values, t: Texts) -> list[Check]:
                 t(
                     "In den Aufzeichnungen war der Speicher noch nie heiß genug, um "
                     "Legionellen (Bakterien) abzutöten. Prüfe, ob die periodische "
-                    "Erhöhung eingeschaltet ist (Menü 2.9.1). Prüfe auch, ob "
-                    "der richtige Fühler gewählt ist (Warmwasser laden, BT6). Du "
-                    "findest ihn in der Integration unter Konfigurieren → Quellen, "
-                    "Auswertung und Wetterprognose.",
+                    f"Erhöhung eingeschaltet ist ({t.menu('periodic_increase')}). "
+                    "Prüfe auch, ob der richtige Fühler gewählt ist (Warmwasser "
+                    "laden, BT6). Du findest ihn in der Integration unter "
+                    "Konfigurieren → Quellen, Auswertung und Wetterprognose.",
                     "In the recorded readings, the tank has never been hot enough to "
                     "kill legionella (bacteria). Check whether the periodic increase "
-                    "is turned on (menu 2.9.1). Also check whether the right sensor "
-                    "is selected (hot water charging, BT6). You find it in the "
-                    "integration under Configure → Sources, evaluation and weather "
-                    "forecast.",
+                    f"is turned on ({t.menu('periodic_increase')}). Also check whether "
+                    "the right sensor is selected (hot water charging, BT6). You find "
+                    "it in the integration under Configure → Sources, evaluation and "
+                    "weather forecast.",
                 ),
                 comfort=True,
             )
@@ -1474,16 +1472,16 @@ def long_outage(
     return t(
         f"Seit {since} kommen keine Werte von der Wärmepumpe. Sie heizt mit dem "
         "zuletzt eingestellten Startwert weiter, die Automatik ändert nichts. Wird es "
-        "deutlich kälter oder wärmer, stell den Startwert solange am Display ein (VVM "
-        f"320: Menü 4.9.3): {warm} über {high} °C, {mild} dazwischen, {cold} unter "
-        f"{low} °C. Prüfe <<das Internet, die myUplink-App und die Anmeldung bei "
-        "myUplink in Home Assistant|Netzwerk und Verbindung>>.",
+        "deutlich kälter oder wärmer, stell den Startwert solange am Display ein "
+        f"({t.menu('degree_minutes')}): {warm} über {high} °C, {mild} dazwischen, "
+        f"{cold} unter {low} °C. Prüfe <<das Internet, die myUplink-App und die "
+        "Anmeldung bei myUplink in Home Assistant|Netzwerk und Verbindung>>.",
         f"There have been no readings from the heat pump for {since}. It keeps heating "
         "with the last start value, the automation changes nothing. If it gets much "
-        "colder or warmer, set the start value on the display in the meantime (VVM "
-        f"320: menu 4.9.3): {warm} above {high} °C, {mild} in between, {cold} below "
-        f"{low} °C. Check <<your internet, the myUplink app and the sign-in to "
-        "myUplink in Home Assistant|the network and the connection>>.",
+        "colder or warmer, set the start value on the display in the meantime "
+        f"({t.menu('degree_minutes')}): {warm} above {high} °C, {mild} in between, "
+        f"{cold} below {low} °C. Check <<your internet, the myUplink app and the "
+        "sign-in to myUplink in Home Assistant|the network and the connection>>.",
     )
 
 

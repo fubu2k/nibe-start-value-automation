@@ -212,6 +212,10 @@ CONF_LEGIONELLA_TEMP: Final = "legionella_temp"
 CONF_LEGIONELLA_DAYS: Final = "legionella_days"
 CONF_ALERTS: Final = "alerts"
 CONF_LANGUAGE: Final = "language"
+# Which menus of the heat pump the texts name
+CONF_SERIES: Final = "series"
+SERIES_AUTO: Final = "auto"
+SERIES_CHOICES: Final = (SERIES_AUTO, "classic", "s")
 LANGUAGE_AUTO: Final = "auto"
 LANGUAGE_DE: Final = "de"
 LANGUAGES: Final = (LANGUAGE_AUTO, LANGUAGE_DE, "en")
@@ -385,14 +389,16 @@ COOLING_PARAMETER_IDS: Final[dict[str, str]] = {
     CONF_COOLING_OFFSET: "48739",
     CONF_COOLING_SWITCH_TIME: "47335",
 }
-# Start difference of the additional heat (menu 4.9.3). If the entity is turned on
+# Start difference of the additional heat (menu 4.9.3, S series
+# 7.1.10.3). If the entity is turned on
 # in myUplink, its value counts instead of the setting. It is only read.
 ADD_HEAT_DIFF_PARAMETER_ID: Final = "48072"
 ADD_HEAT_DIFF_RANGE: Final = (100, 3000, 10)
 # "Cooling permitted". It is unclear what it shows, so it is no source and no
 # condition. It only appears in the diagnostics.
 COOLING_PERMITTED_PARAMETER_ID: Final = "48241"
-# Factory value of the VVM 320 (menu 1.9.3.2). myUplink does not report it.
+# Factory value of the VVM 310, VVM 320, VVM 500 and SMO 40 (menu 1.9.3.2, S series
+# 1.30.5). myUplink does not report it.
 DEFAULT_COOLING_SUPPLY_MIN: Final = 18.0
 # Limits of the form only, our own values
 COOLING_SUPPLY_MIN_RANGE: Final = (5.0, 30.0, 0.5)
@@ -491,6 +497,7 @@ DEFAULT_OPTIONS: Final[dict[str, object]] = {
     CONF_LEGIONELLA_DAYS: 14,
     CONF_ALERTS: list(ALERTS),
     CONF_LANGUAGE: LANGUAGE_AUTO,
+    CONF_SERIES: SERIES_AUTO,
     CONF_EVALUATE_ZONES: True,
     CONF_PUMP_TYPE: "air_water",
     CONF_WEATHER: None,

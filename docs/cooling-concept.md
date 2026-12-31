@@ -187,7 +187,7 @@ pauses, the floor gets cold quickly, the supply temperature drops to the minimum
 a short run.
 
 Decision of the owner: **the integration does not switch or write anything for this.** It shows which time periods
-to enter in the cooling schedule of the heat pump (VVM 320: menu 1.3.2). The user enters them on the display, once.
+to enter in the cooling schedule of the heat pump (menu 1.3.2, S series: 6.2). The user enters them on the display, once.
 
 The card shows:
 
@@ -203,7 +203,8 @@ The card shows:
    runs.
 7. Both the times for cooling and the times of the pause. The NIBE manual is not clear about whether a period in menu
    1.3.2 allows or blocks cooling. Checked again on 2026-12-24: pages 31 and 32 of the user manual UHB EN 2028-7
-   contradict each other. For the S series it is menu 6.2.
+   contradict each other. The manuals of the VVM 310, VVM 500 and SMO 40 say that it blocks cooling. For the S
+   series it is menu 6.2. Its manual does not explain what a period means, so the card says that this is not confirmed.
 
 The rule with its points and two examples is in the [guide](guide.md#recommended-cooling-schedule). It lives in
 `cooling_schedule.py`, without Home Assistant imports. The sums per hour are kept for at most 14 days with cooling.
@@ -252,7 +253,7 @@ were looked at. Writing a second value would break the first rule of `CLAUDE.md`
 - Every pull request runs `ruff`, `mypy`, `pytest` with at least 97 % coverage, the code review and the security scan.
   Findings go to the owner first.
 
-Hints of pull request 5, each with the menu number for the VVM 320 and the S series. The owner agreed to the thresholds
+Hints of pull request 5, each with the menu number for both NIBE menus (VVM and SMO, S series). The owner agreed to the thresholds
 on 2026-12-24. All of them, with their sources, are in the [guide](guide.md#hints-for-cooling):
 
 - The target of the cooling curve is less than 2 K above the minimum supply temperature.

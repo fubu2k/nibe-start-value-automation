@@ -43,10 +43,11 @@ Home Assistant Marketplace (HACS before 2026.11).
 | `cooling_schedule.py` | Suggests times for the cooling schedule, no Home Assistant imports. Only shown, never written. |
 | `cooling_hints.py` | Hints for cooling with menu numbers, no Home Assistant imports. Only shown, never written. |
 | `ratings.py` | Traffic light, sentences and guide values, no Home Assistant imports |
-| `texts.py` | German and English side by side |
+| `menus.py` | Menu numbers and options of both NIBE series with their sources, no Home Assistant imports |
+| `texts.py` | German and English side by side, names a menu with `t.menu(...)` |
 | `dashboard_config.py`, `dashboard.py` | Builds the dashboard and shows it in the sidebar. `dashboard.py` also offers the own card and the theme. |
 | `frontend/nibe-gm-cards.js` | The own cards of the dashboard, plain JavaScript without dependencies. Only shows, never writes. |
-| `dashboard_history.py`, `dashboard_cooling.py` | The History page, and cooling on the other three pages |
+| `dashboard_history.py`, `dashboard_cooling.py`, `dashboard_menus.py` | The History page, cooling on the other three pages, and the table with the menus |
 | `dashboard_cards.py`, `dashboard_texts.py` | Building blocks for cards, longer texts and tables |
 | `config_flow.py`, `migration.py` | Setup, options, import from an old automation |
 | `const.py` | Keys, defaults and ranges. No magic numbers elsewhere. |
@@ -98,6 +99,8 @@ Code and data:
 - Short sentences, everyday words, no marketing. Explain a technical term where it appears for the first time.
 - With a local connection, no text mentions myUplink. Write both versions as `<<with myUplink|with a local connection>>`
   inside `t(...)`. A test checks this.
+- Never write a menu number into a text. Add it to `menus.py` with its source and use `t.menu(...)`, so that every
+  user sees the menus of the own heat pump. Name a model in a text only for a value that comes from its manual.
 - Every warning says what is wrong **and** what to do.
 - Every guide value names its source. If there is none, say "our own target" and make it adjustable. Never invent a
   number from the manufacturer. Exception: an own value may stay fixed if it only affects the display or a push message

@@ -19,7 +19,7 @@ from homeassistant.core import (
     State,
     callback,
 )
-from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.util.unit_conversion import (
     TemperatureConverter,
     VolumeFlowRateConverter,
@@ -55,6 +55,7 @@ from .logic import (
     CheckResult,
     plausible,
 )
+from .menus import Series, series_of_model
 from .monitor import (
     HotWaterStarts,
 )
@@ -260,6 +261,24 @@ def app_name(hass: HomeAssistant, start_value: str | None) -> str:
     if MODBUS_DOMAIN in platforms and MYUPLINK_DOMAIN not in platforms:
         return MODBUS_NAME
     return MYUPLINK_NAME
+
+
+@callback
+def detect_series(hass: HomeAssistant, start_value: str | None) -> Series | None:
+    """Return which menus the heat pump has, None if nothing says it for sure."""
+    entry = er.async_get(hass).async_get(start_value) if start_value else None
+    if entry is None:
+        return None
+    if entry.platform == MODBUS_DOMAIN:
+        # The register is the same for all models of a series.
+        register = entry.unique_id.rpartition("-")[2]
+        if register in MODBUS_START_VALUES:
+            classic = register == PARAMETER_IDS[CONF_START_VALUE]
+            return Series.CLASSIC if classic else Series.S
+    if entry.platform not in (MODBUS_DOMAIN, MYUPLINK_DOMAIN) or not entry.device_id:
+        return None
+    device = dr.async_get(hass).async_get(entry.device_id)
+    return series_of_model(device.model) if isinstance(device, dr.DeviceEntry) else None
 
 
 def start_value_error(hass: HomeAssistant, entity_id: str) -> str | None:

@@ -132,7 +132,7 @@ async def test_dashboard_over_websocket(
     response = await client.receive_json()
     assert response["success"]
     config = response["result"]
-    assert [len(view["sections"]) for view in config["views"]] == [4, 11, 4, 5]
+    assert [len(view["sections"]) for view in config["views"]] == [4, 11, 4, 6]
     used = set(entities_in(config))
     assert {item for item in used if hass.states.get(item) is None} == set()
     assert set(ENTITIES.values()) - used == {
