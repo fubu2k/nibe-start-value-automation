@@ -15,7 +15,11 @@ from homeassistant.core import (
     SupportsResponse,
     callback,
 )
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.exceptions import (
+    ConfigEntryError,
+    HomeAssistantError,
+    ServiceValidationError,
+)
 from homeassistant.helpers import (
     config_validation as cv,
     entity_registry as er,
@@ -36,6 +40,7 @@ from .const import (
     CONF_ROOM,
     CONF_ROOM_TARGET,
     CONF_SHOW_DASHBOARD,
+    CONF_START_VALUE,
     DOMAIN,
     ISSUE_CONFLICT,
     ISSUE_COOLING_SOURCE,
@@ -47,6 +52,7 @@ from .const import (
     STORAGE_VERSION,
 )
 from .coordinator import NibeGmConfigEntry, NibeGmCoordinator, kept_after_removal
+from .coordinator_data import shows_degree_minutes
 from .dashboard_config import async_build_dashboard
 from .sensor import (
     COOLING_SENSORS,
@@ -101,6 +107,10 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: NibeGmConfigEntry) -> bool:
     """Set up the integration."""
+    if shows_degree_minutes(hass, entry.data[CONF_START_VALUE]):
+        raise ConfigEntryError(
+            translation_domain=DOMAIN, translation_key="degree_minutes_selected"
+        )
     coordinator = NibeGmCoordinator(hass, entry)
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator

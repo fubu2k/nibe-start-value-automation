@@ -1240,6 +1240,21 @@ _STATUS_TEXTS: dict[CheckResult, tuple[Level, tuple[str, str]]] = {
             )
         ),
     ),
+    CheckResult.OUTDOOR_STALE: (
+        Level.PROBLEM,
+        (
+            (
+                "Der Außenfühler hat seit über 3 Stunden nichts gemeldet. Die "
+                "Automatik ändert solange nichts. Prüfe den Fühler, zum Beispiel "
+                "seine Batterie."
+            ),
+            (
+                "The outdoor sensor has reported nothing for more than 3 hours. Until "
+                "it does, the automation changes nothing. Check the sensor, for "
+                "example its battery."
+            ),
+        ),
+    ),
     CheckResult.ALARM: (
         Level.PROBLEM,
         (
@@ -1341,6 +1356,7 @@ _BEFORE_NOT_SAVED = (
     CheckResult.PAUSED,
     CheckResult.OFFLINE,
     CheckResult.STALE,
+    CheckResult.OUTDOOR_STALE,
     CheckResult.ALARM,
 )
 

@@ -259,9 +259,13 @@ def describe(
     now: datetime,
     *,
     running: bool,
+    works: bool = True,
     t: Texts,
 ) -> str:
-    """Describe a comparison in a few simple sentences. "now" is the local time."""
+    """Describe a comparison in a few simple sentences. "now" is the local time.
+
+    "works" is False while the automation is off or paused.
+    """
     unit = t("GM", "DM")
     zone = t(*_ZONE_NAMES[item.zone])
     sentences = [
@@ -274,6 +278,16 @@ def describe(
     ]
     last, change = item.latest_end, item.next_change(now)
     if running and (last is None or change is None):
+        if not works:
+            sentences.append(
+                t(
+                    "Der Vergleich wartet noch: Die Automatik ist aus oder "
+                    "pausiert. Schalte sie ein, sonst kann er nicht beginnen.",
+                    "The comparison is still waiting: the automation is off or "
+                    "paused. Turn it on, otherwise it cannot begin.",
+                )
+            )
+            return " ".join(sentences)
         sentences.append(
             t(
                 "Der Vergleich wartet noch. Er beginnt von selbst, sobald das Wetter "

@@ -19,10 +19,16 @@ from .const import (
     SAMPLES_MAX,
     STARTS_WINDOW,
     STORED_SUM_MAX,
+    UNSEEN_MIN,
 )
 
 _LOGGER = logging.getLogger(__name__)
 
+# myUplink updates its entities one after the other. Readings this close together
+# belong to the same report.
+SAME_REPORT = timedelta(minutes=1)
+# An average per day needs readings for at least this many days (our own value).
+SEEN_DAYS_MIN = 0.5
 # A reading this much older than the last one means the clock was ahead before.
 CLOCK_JUMP = timedelta(minutes=5)
 
@@ -76,7 +82,7 @@ def restore_items[T](
     for item in items:
         try:
             result.append(convert(item))
-        except AttributeError, KeyError, TypeError, ValueError, OverflowError:
+        except AttributeError, LookupError, TypeError, ValueError, OverflowError:
             damaged += 1
     if damaged:
         _LOGGER.warning("Left out %d damaged stored entries (%s)", damaged, name)
@@ -119,6 +125,12 @@ class StepHistory:
         # The last sample before the cutoff still defines the value at the cutoff.
         while len(self._samples) > 1 and self._samples[1][0] <= cutoff:
             self._samples.popleft()
+
+    def interrupt(self, begin: datetime) -> None:
+        """Mark the readings as unknown since a moment, until the next one."""
+        if self._samples:
+            begin = max(begin, self._samples[-1][0])
+        self.add(begin, None)
 
     def segments(
         self, start: datetime, end: datetime
@@ -275,6 +287,80 @@ def energy_between(
         if 0 < after - before <= MAX_ENERGY_STEP:
             total += after - before
     return total
+
+
+type Reading = tuple[datetime, float | None]
+
+
+def cut(
+    readings: list[Reading], begin: datetime, end: datetime | None
+) -> list[Reading]:
+    """Mark recorded readings as unknown for a time in which they stood still.
+
+    The recorder only knows changes. So the last value applies again from "end" on,
+    unless a new one arrived right then. Without "end", it goes on until now.
+    """
+    before = [item for item in readings if item[0] < begin]
+    held = [item for item in readings if end is None or item[0] < end]
+    if not held:
+        return readings
+    after = readings[len(held) :]
+    marked = [*before, (begin, None)]
+    if end is not None and not (after and after[0][0] == end):
+        marked.append((end, held[-1][1]))
+    return marked + after
+
+
+def without_downtimes(
+    readings: Iterable[Reading],
+    downtimes: Iterable[tuple[datetime, datetime]],
+    shortest: timedelta,
+) -> list[Reading]:
+    """Mark the time in which Home Assistant was off as unknown.
+
+    After a clean stop, the data was saved at that moment. After a crash, the last
+    recorded reading is closer to it. A reading from before the stop that the
+    recorder reports for the beginning of the window is unknown as well.
+    """
+    result: list[Reading] = []
+    waiting = list(downtimes)
+
+    def mark(saved: datetime, restart: datetime) -> None:
+        """Add the mark if there was a reading before the stop."""
+        if result and result[-1][0] < restart:
+            since = max(saved, result[-1][0])
+            if restart - since > shortest:
+                result.append((since, None))
+
+    for moment, value in readings:
+        while waiting and moment >= waiting[0][1]:
+            mark(*waiting.pop(0))
+        result.append((moment, value))
+    for downtime in waiting:
+        mark(*downtime)
+    return result
+
+
+def _unseen(
+    seen: Sequence[tuple[datetime, datetime]], start: datetime, end: datetime
+) -> timedelta:
+    """Return the time of the longer gaps between the times with a reading."""
+    edges = [start, *(moment for span in seen for moment in span), end]
+    gaps = (
+        after - before for before, after in zip(edges[::2], edges[1::2], strict=True)
+    )
+    return sum((gap for gap in gaps if gap >= UNSEEN_MIN), timedelta(0))
+
+
+def unseen_time(history: StepHistory, start: datetime, end: datetime) -> timedelta:
+    """Return how long nobody saw the heat pump, without short gaps.
+
+    What was before the first known reading does not count as a gap.
+    """
+    if history.first is None or history.first >= end:
+        return timedelta(0)
+    start = max(start, history.first)
+    return _unseen(_spans(history, start, end), start, end)
 
 
 def _spans(
@@ -446,6 +532,10 @@ def split_runs(
     segments = list(frequency.segments(start, end))
     blocks = _joined((first, last) for first, last, value in segments if value > 0)
     covered = _joined((first, last) for first, last, _value in segments)
+    # Nobody counted the starts while the readings were missing.
+    days -= _unseen(covered, start, end) / timedelta(days=1)
+    if days < SEEN_DAYS_MIN:
+        return None
 
     limits = _run_limits(
         blocks, [item for item in starts if item[0] >= start], unseen, waiting
@@ -728,6 +818,23 @@ class CompressorTracker:
         self._sort(kinds)
         return bool(kinds)
 
+    def resolve_recorded(self, now: datetime) -> None:
+        """Sort the waiting starts while recorded readings are evaluated.
+
+        A start in weather that is too warm for heating belongs to cooling, unless
+        the heat pump makes hot water or heats within the next minutes.
+        """
+        other_mode = self.mode in MODES_WITH_DEFROST
+        for timestamp in list(self.pending):
+            # Between two readings nothing changes, so the end of the wait counts.
+            moment = min(now, timestamp + COOLING_PENDING)
+            self.resolve_pending(
+                moment,
+                cooling=False,
+                other_mode=other_mode,
+                detected=moment - timestamp >= COOLING_PENDING,
+            )
+
     def count_starts(
         self,
         start: datetime,
@@ -757,14 +864,25 @@ class CompressorTracker:
         return max(self.classified_since, now - STARTS_WINDOW)
 
     def per_day(
-        self, now: datetime, kind: StartKind | None = None, *, defrosts: bool = False
+        self,
+        now: datetime,
+        kind: StartKind | None = None,
+        *,
+        defrosts: bool = False,
+        unseen: timedelta = timedelta(0),
     ) -> float | None:
-        """Return the daily average of a kind of start or of the defrosts."""
+        """Return the daily average of a kind of start or of the defrosts.
+
+        "unseen" is the time without readings. Starts from then have no kind, so
+        the time must not count either.
+        """
         start = self.window_start(now)
         if start is None:
             return None
-        days = (now - start) / timedelta(days=1)
-        if days < 1:
+        if now - start < timedelta(days=1):
+            return None
+        days = (now - start - unseen) / timedelta(days=1)
+        if days < SEEN_DAYS_MIN:
             return None
         count = (
             self.count_defrosts(start) if defrosts else self.count_starts(start, kind)

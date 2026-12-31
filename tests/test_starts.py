@@ -77,6 +77,7 @@ async def test_run_length_and_overview(
 
     async def at_minute(minutes: float, **readings: float) -> None:
         freezer.tick(timedelta(minutes=minutes))
+        pump.poll()
         for key, reading in readings.items():
             pump.set(key, reading)
         await hass.async_block_till_done()

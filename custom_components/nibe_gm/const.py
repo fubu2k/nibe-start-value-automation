@@ -73,6 +73,9 @@ PARAMETER_IDS: Final[dict[str, str]] = {
     CONF_RETURN: "40012",
 }
 
+# Parameters with the running degree minutes. They must never be written.
+DEGREE_MINUTES_IDS: Final = ("40940", "40941")
+
 CONF_INITIAL_WRITES: Final = "initial_writes"
 
 # --- Settings (stored in entry.options) -------------------------------------
@@ -482,6 +485,12 @@ ZONE_KEYS: Final = (
 LEGIONELLA_MIN_DAYS: Final = 14
 # Readings older than this are treated as missing: nothing is written.
 STALE_AFTER: Final = timedelta(minutes=30)
+# An outdoor sensor of another integration that says nothing for this long counts as
+# broken. Sensors with a battery report rarely (our own value).
+OUTDOOR_STALE_AFTER: Final = timedelta(hours=3)
+# Only longer gaps are left out of averages per day. In a shorter one, at most one
+# start is missed, and that one still gets its kind (our own value).
+UNSEEN_MIN: Final = timedelta(hours=3)
 # myUplink is often gone for a minute or two. The traffic light only turns red
 # after this time, but nothing is written from the first second on (our own value).
 SHORT_OUTAGE: Final = timedelta(minutes=10)

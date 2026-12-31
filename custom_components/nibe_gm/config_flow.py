@@ -7,6 +7,7 @@ from typing import Any, override
 
 import probatio as vol
 
+from homeassistant.components.binary_sensor import DOMAIN as BINARY_SENSOR_DOMAIN
 from homeassistant.components.weather import DOMAIN as WEATHER_DOMAIN
 from homeassistant.config_entries import (
     ConfigEntry,
@@ -14,6 +15,7 @@ from homeassistant.config_entries import (
     ConfigFlowResult,
     OptionsFlowWithReload,
 )
+from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
@@ -41,6 +43,7 @@ from .const import (
     CONF_ALERTS,
     CONF_BLOCK,
     CONF_CONFIRM_MINUTES,
+    CONF_CONNECTIVITY,
     CONF_COOLING,
     CONF_COOLING_AT_NIGHT,
     CONF_COOLING_FLOW_MIN,
@@ -120,7 +123,7 @@ from .const import (
     UNIT_DEGREE_MINUTES,
 )
 from .coordinator_cooling import async_detect_cooling, async_heat_pump_device
-from .coordinator_data import parse_number
+from .coordinator_data import parse_number, plausible_reading, shows_degree_minutes
 from .coordinator_messages import async_create_notify_script
 from .logic import repaired, stage_errors
 from .migration import Imported, async_import_settings
@@ -307,6 +310,9 @@ def _entity_schema(
     )
 
 
+# myUplink offers some readings as text, and as a number with this at the end.
+RAW_SUFFIX = "-raw"
+
 REQUIRED_SCHEMA = _entity_schema(REQUIRED_ENTITIES, vol.Required)
 OPTIONAL_SCHEMA = _entity_schema(OPTIONAL_ENTITIES, vol.Optional)
 
@@ -319,6 +325,7 @@ def async_detect_entities(hass: HomeAssistant) -> tuple[dict[str, str], list[str
     several heat pumps, the device with the most matches wins.
     """
     devices: dict[str | None, dict[str, er.RegistryEntry]] = {}
+    numbers: dict[str, er.RegistryEntry] = {}
     for entity in er.async_get(hass).entities.values():
         if entity.platform != MYUPLINK_DOMAIN:
             continue
@@ -328,9 +335,22 @@ def async_detect_entities(hass: HomeAssistant) -> tuple[dict[str, str], list[str
                 f"-{parameter_id}"
             ):
                 devices.setdefault(entity.device_id, {})[key] = entity
+        if entity.unique_id.endswith(RAW_SUFFIX):
+            numbers[entity.unique_id.removesuffix(RAW_SUFFIX)] = entity
     if not devices:
         return {}, []
     best = max(devices.values(), key=len)
+    for key, item in best.items():
+        state = hass.states.get(item.entity_id)
+        if (
+            state is not None
+            and key != CONF_CONNECTIVITY
+            and state.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN)
+            and parse_number(state) is None
+            and item.unique_id in numbers
+        ):
+            # Some models show the operating mode as text, next to its number.
+            best[key] = numbers[item.unique_id]
     found = {key: item.entity_id for key, item in best.items() if not item.disabled}
     disabled = sorted(item.entity_id for item in best.values() if item.disabled)
     return found, disabled
@@ -412,12 +432,27 @@ class NibeGmConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
     def _missing(self, user_input: Mapping[str, Any]) -> dict[str, str]:
-        """Return an error for every entity without a state."""
+        """Return an error for every entity that cannot be used."""
         return {
-            key: "entity_missing"
+            key: error
             for key, entity_id in user_input.items()
-            if self.hass.states.get(entity_id) is None
+            if (error := self._entity_error(key, entity_id)) is not None
         }
+
+    def _entity_error(self, key: str, entity_id: str) -> str | None:
+        """Return what is wrong with an entity, None if it can be used."""
+        state = self.hass.states.get(entity_id)
+        if state is None:
+            return "entity_missing"
+        if key == CONF_START_VALUE and shows_degree_minutes(self.hass, entity_id):
+            return "degree_minutes_selected"
+        if (
+            entity_id.partition(".")[0] != BINARY_SENSOR_DOMAIN
+            and state.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN)
+            and parse_number(state) is None
+        ):
+            return "entity_not_a_number"
+        return None
 
     @override
     async def async_step_user(
@@ -487,7 +522,8 @@ class NibeGmConfigFlow(ConfigFlow, domain=DOMAIN):
         room = async_suggest_extras(self.hass, start.device_id if start else None).get(
             CONF_ROOM
         )
-        value = parse_number(self.hass.states.get(room)) if room else None
+        state = self.hass.states.get(room) if room else None
+        value = plausible_reading(CONF_ROOM, state)
         low, high = ROOM_PLAUSIBLE
         return room if value is not None and low <= value <= high else None
 

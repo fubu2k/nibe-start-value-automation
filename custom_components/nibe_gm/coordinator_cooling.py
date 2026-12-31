@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING
 
@@ -333,13 +334,23 @@ class CoolingCoordinator(ReadingsCoordinator):
         """Return whether cooling is running and whether it is cooling season."""
         if not self.evaluates_cooling:
             return None, None
+        if self.silent(CONF_PRIORITY):
+            # Only the last values from before are left. They say nothing.
+            snapshot = replace(
+                snapshot,
+                priority=None,
+                compressor_status=None,
+                supply=None,
+                defrost=None,
+                nibe_avg=None,
+            )
         readings = CoolingReadings(
             priority=snapshot.priority,
-            frequency=self.number(CONF_FREQUENCY),
+            frequency=self.live(CONF_FREQUENCY),
             has_frequency=CONF_FREQUENCY in self.entities,
             compressor_status=snapshot.compressor_status,
             supply=snapshot.supply,
-            return_line=self.number(CONF_RETURN),
+            return_line=self.live(CONF_RETURN),
             defrost=snapshot.defrost,
             outdoor_avg=snapshot.nibe_avg,
             heating_stop=snapshot.heating_stop,
@@ -413,7 +424,7 @@ class CoolingCoordinator(ReadingsCoordinator):
             active=active is True,
             # Without a reading of the compressor, no runtime is added.
             running=self._runs.running and compressor is True,
-            cold_meter=self._cold_meter(),
+            cold_meter=None if self.silent(CONF_PRIORITY) else self._cold_meter(),
             target=self._cooling_number(CONF_COOLING_SUPPLY_CALC),
             dew_close=margin is not None and margin < DEW_POINT_MARGIN,
             warm=(

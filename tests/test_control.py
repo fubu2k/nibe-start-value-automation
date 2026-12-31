@@ -375,6 +375,7 @@ async def test_statistics(
     pump.set("priority", 30)
     pump.set("defrost", 1.0)
     freezer.tick(timedelta(hours=1))
+    pump.poll()
     pump.set("number_of_starts", "unavailable")
     pump.set("defrost", 0.0)
     pump.set("number_of_starts", 21947.0)

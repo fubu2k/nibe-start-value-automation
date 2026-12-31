@@ -69,6 +69,7 @@ class CheckResult(StrEnum):
     NO_CHANGE = "no_change"
     OFFLINE = "offline"
     STALE = "stale"
+    OUTDOOR_STALE = "outdoor_stale"
     ALARM = "alarm"
     BLOCKED = "blocked"
     MISSING_DATA = "missing_data"
@@ -264,7 +265,12 @@ def compute_target(temperature: float, current: int, settings: Settings) -> int:
 
 # Old or impossible readings say nothing about the weather, although they still
 # lead to a target.
-_NO_NEWS = (CheckResult.STALE, CheckResult.IMPLAUSIBLE, CheckResult.OFFLINE)
+_NO_NEWS = (
+    CheckResult.STALE,
+    CheckResult.OUTDOOR_STALE,
+    CheckResult.IMPLAUSIBLE,
+    CheckResult.OFFLINE,
+)
 # Results that mean: the heat pump says nothing. A single missing or odd reading
 # is no news while the automation is off, for example right after the setup.
 NO_READINGS = (CheckResult.OFFLINE, CheckResult.STALE)
@@ -399,6 +405,8 @@ class Snapshot:
     # Safety beyond the connectivity: alarm, outdated readings, utility lock
     alarm: bool = False
     stale: bool = False
+    # An outdoor sensor of another integration that has said nothing for hours
+    outdoor_stale: bool = False
     blocked: bool = False
     # False if a selected sensor for the alarm or the utility lock says nothing
     protection_known: bool = True
@@ -425,6 +433,9 @@ def evaluate(snap: Snapshot, settings: Settings) -> Evaluation:
     """Run every safety check. Only READY permits a write."""
     if not snap.connected:
         return Evaluation(CheckResult.OFFLINE)
+    if snap.outdoor_stale:
+        # Without a current outdoor temperature, no stage can be right.
+        return Evaluation(CheckResult.OUTDOOR_STALE)
     if (
         snap.mean is None
         or snap.current is None
@@ -435,7 +446,7 @@ def evaluate(snap: Snapshot, settings: Settings) -> Evaluation:
         or snap.compressor_status is None
         or snap.defrost is None
     ):
-        return Evaluation(CheckResult.MISSING_DATA)
+        return Evaluation(CheckResult.STALE if snap.stale else CheckResult.MISSING_DATA)
 
     # The forecast can only bring a colder stage forward. It never delays one, and
     # all safety checks keep using the measured values.
@@ -483,6 +494,9 @@ def _first_blocker(
     if (
         snap.minimum is None
         or snap.maximum is None
+        # A start value is always below zero. The running degree minutes are not,
+        # and they must never be written.
+        or snap.maximum > 0
         or not snap.minimum <= target <= snap.maximum
     ):
         return CheckResult.OUT_OF_RANGE

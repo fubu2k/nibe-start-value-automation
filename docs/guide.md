@@ -45,7 +45,9 @@ More details:
 - The lock is saved before the write, and that takes a moment. **Right before the command, all checks run once more.** If a defrost or hot water has begun in between, nothing is sent and nothing is counted.
 - Readings are old if the heat pump has reported nothing for 30 minutes. Only sources of the same integration as the start value count for this. An outdoor sensor of another integration cannot hide a stuck myUplink.
 - Temperatures that Home Assistant reports in °F are converted to °C.
-- The 6-hour average needs at least **3 hours of real readings**. After a longer outage, nothing is written.
+- The 6-hour average needs at least **3 hours of real readings**. After a longer outage, nothing is written. If the heat pump is offline for more than 5 minutes, or myUplink reports nothing new for 30 minutes, its last values no longer count as readings (both are our own values).
+- If you use an **outdoor sensor of its own** (not the one of the heat pump), nothing is written once it has reported nothing for **3 hours** (our own value).
+- The **running degree minutes** cannot be selected as start value. They must never be written.
 - It only writes values that the heat pump allows (minimum and maximum of the number entity).
 - *Check now* runs **all** checks. This is different from running the actions of an automation by hand.
 - After two errors in a row, the automation turns itself off and also reports it under *Repairs*.
@@ -107,6 +109,7 @@ You can change the guide values for the runtime, the minimum water flow, the lim
 - **Up to +10 °C**, the overview only shows them. ⚠️ appears only with more than 3 defrosts above +7 °C **on the same day**. Defrosts above +10 °C count here too.
 - **Above +10 °C**, frost is rare. One defrost is still fine, ⚠️ appears from the second one within 14 days on. You can change the +10 °C under *Configure → Dashboard, language and guide values*.
 - The overview looks at the last 14 days. A ⚠️ can therefore stay for up to 14 days after the last unusual day.
+- **Averages per day** (cold starts, defrosts, runs) leave out gaps of more than 3 hours without readings, because nobody saw the starts of that time. They need readings for at least half a day in total. Both are our own values.
 - **If you see ⚠️:** check whether leaves or dirt are stuck to the fins of the outdoor unit and whether the air can flow freely. If it stays like this, ask your heating installer.
 
 The +7 °C, the 3 defrosts per day, the 2 defrosts and the 14 days are our own values, NIBE does not name any.
