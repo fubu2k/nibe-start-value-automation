@@ -1,8 +1,8 @@
 # Changelog
 
-## 1.23.0
+## 1.30.0
 
-**In short:** never more than two writes in 24 hours, no matter who writes. New protection rules, a setup for local connections (Modbus, NibeGW), and a table that shows supply, return and water flow by outdoor temperature. Home Assistant 2026.12.2 or newer is needed, because it fixes critical security problems.
+**In short:** never more than two writes in 24 hours, no matter who writes. New protection rules, a setup for local connections (Modbus, NibeGW), and a table that shows supply, return and water flow by outdoor temperature. The dashboard was checked page by page on a computer and a phone. Home Assistant 2026.12.2 or newer is needed, because it fixes critical security problems.
 
 **Safety**
 - **New: changes from outside use up the two writes of a day too.** Before, only the own writes were limited. If you change the start value in the app, the automation may wait longer now.
@@ -17,6 +17,7 @@
 - **The setup works with the integration "Nibe Heat Pump"** (Modbus TCP, NibeGW). It finds the registers of the F series and the S series, understands words like "HEAT", and does not need the sensor for the connection.
 - **A refused command is noticed.** That integration shows a new value before the heat pump has confirmed it. Now only the next reading counts.
 - Only the real start value can be selected, not for example the start of the additional heat. A heat meter is no longer suggested as electricity meter.
+- **The dashboard, the messages and the forms no longer mention myUplink** if you do not use it. They name the display of the heat pump or the integration "Nibe Heat Pump" instead.
 - Nothing changes with myUplink.
 
 **Dashboard and messages**
@@ -25,6 +26,12 @@
 - **New: water flow while defrosting,** with its own minimum. The default is 11.4 l/min (F2040-8). You can change it under *Dashboard, language and guide values*.
 - **New push message: many cold starts,** more than 5,500 a year. Existing setups turn it on under *Monitoring and push messages*.
 - The cooling curve, its offset and the switching time are shown now. The hints use the curve to name the right menu.
+- **Fixed: with the sidebar open, two tiles under *When does it change?* were not side by side.** Some names of tiles were cut off and are shorter now.
+- "0 of 0 starts for hot water" is no longer shown. It said nothing.
+- If somebody changes the start value in the very moment in which the automation prepares a write, the automation steps back, and the change is counted.
+
+**Marketplace**
+- The manifest says that the integration works through the cloud (`connectivity`), so the Marketplace can filter on it.
 
 ## 1.22.3
 

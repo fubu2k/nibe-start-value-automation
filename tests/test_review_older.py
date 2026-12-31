@@ -440,7 +440,7 @@ async def test_old_setup_keeps_the_dew_point_message_off(
 async def test_shown_cooling_sources_are_missing_too(
     hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
 ) -> None:
-    """Since version 1.23, the dashboard shows them."""
+    """Since version 1.30, the dashboard shows them."""
     await setup(hass, entry)
     coordinator = entry.runtime_data
     coordinator.cooling_sources = {

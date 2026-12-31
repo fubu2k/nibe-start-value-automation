@@ -303,9 +303,7 @@ def _cooling_details(
                 t("Strom heute", "Electricity today"),
                 "amber",
             ),
-            reading(
-                "cooling_performance", t("Arbeitszahl", "Performance factor"), "green"
-            ),
+            reading("cooling_performance", t("Arbeitszahl", "Perf. factor"), "green"),
             reading(
                 "cooling_degree_days",
                 t("Gradtage gestern", "Degree days yest."),

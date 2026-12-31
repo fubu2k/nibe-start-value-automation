@@ -301,7 +301,7 @@ If you remove a source, the sensors that need it are removed with the next start
 - A good start value uses **less electricity**, keeps or improves the **performance factor**, keeps the **room temperature** and leaves the **additional heat at zero**. Fewer starts alone are not enough.
 - The performance factor is rough. The electricity includes fans and controls, and the heat output is an estimate by the heat pump. It is still good enough to compare start values with each other.
 - The electricity also includes hot water. In the fair comparison this evens out over several days.
-- **Heating water by outdoor temperature** shows supply, return, their difference and the water flow for every 3 degrees outdoors. Only heating counts, and not the first 15 minutes after a start, a defrost or hot water. A row needs 30 minutes of heating. ⚠️ means that less water flowed than your minimum. A small difference in mild weather is normal. After the update to 1.23.0, the last 10 days are filled in from the recorder.
+- **Heating water by outdoor temperature** shows supply, return, their difference and the water flow for every 3 degrees outdoors. Only heating counts, and not the first 15 minutes after a start, a defrost or hot water. A row needs 30 minutes of heating. ⚠️ means that less water flowed than your minimum. A small difference in mild weather is normal. After the update to 1.30.0, the last 10 days are filled in from the recorder.
 - **Electricity per month** comes from the long-term statistics of Home Assistant for your meter in kWh. It also covers the time before the integration was set up and includes everything the meter counts: heating, hot water, standstill and cooling. "Days" says how many days of the month the statistics know. It is read again once an hour. Without a meter in kWh, the table is left out.
 - In *Performance factor per month*, "total" also counts the electricity at standstill. That is why it can be lower than the values for heating and for hot water.
 
@@ -663,7 +663,7 @@ Instead of myUplink, you can use the integration [Nibe Heat Pump](https://www.ho
 
 The integration only accepts these two registers as start value. The integration *Nibe Heat Pump* shows a new value at once, also if the heat pump refused it. That is why a write only counts as confirmed with the next reading.
 
-The texts on the dashboard speak of myUplink. With a local connection, they mean your connection. Cooling and the additional sources are not found by themselves, choose them by hand.
+The dashboard, the messages and the forms do not mention myUplink then. They name the display of the heat pump or *Nibe Heat Pump* instead. Cooling and the additional sources are not found by themselves, choose them by hand.
 
 ## Switch from the old automation or blueprint
 

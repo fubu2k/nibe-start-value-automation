@@ -136,7 +136,7 @@ DAY_FIELDS = (
     "run_starts",
     "hw_starts",
     "hw_soon",
-    # Water flow during a defrost, since 1.23
+    # Water flow during a defrost, since 1.30
     "defrost_flow",
     "defrost_flow_s",
     # Cooling, since 1.17 and only while cooling is evaluated: compressor
@@ -384,7 +384,7 @@ class Monitor:
     changes: list[dict[str, Any]] = field(default_factory=list)
     # (month, band) -> sums of the settled heating, see HEAT_SUMS
     heating_bands: dict[tuple[str, int], list[float]] = field(default_factory=dict)
-    # The stored data comes from before version 1.23 and does not know them yet.
+    # The stored data comes from before version 1.30 and does not know them yet.
     bands_missing: bool = False
     last_tick: datetime | None = None
     last_mode: str | None = None

@@ -4,7 +4,7 @@
 [![Release](https://img.shields.io/github/v/release/fubu2k/nibe-start-value-automation)](https://github.com/fubu2k/nibe-start-value-automation/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
 
-A custom integration for NIBE heat pumps with myUplink. It adjusts one setting of the heat pump, the compressor start value (menu 4.9.3), to the outdoor temperature. A ready-made dashboard is included.
+A custom integration for NIBE heat pumps with myUplink or, new, a [local connection](docs/guide.md#local-connection-modbus-or-nibegw) (Modbus, NibeGW). It adjusts one setting of the heat pump, the compressor start value (menu 4.9.3), to the outdoor temperature. A ready-made dashboard is included.
 
 In a German Home Assistant, the integration is called "NIBE Startwert-Automatik". There is also a [page with pictures in German](docs/bilder.md).
 
@@ -53,7 +53,7 @@ The **buffer** keeps the automation from switching back and forth all the time w
 
 Moving a slider does not change anything on the heat pump right away. The automation sets the new value within the next hours.
 
-Below the sliders you see how long a run will roughly take with each value.
+Below the sliders you see how long a run will roughly take with each value, and at which point the electric heater would start.
 
 The start value only decides when a run for heating begins. That is why the overview rates the runs for heating. The page *Details* also shows how many starts are only for hot water and how long those runs take. The start value has no influence on them.
 
@@ -68,7 +68,7 @@ The start value only decides when a run for heating begins. That is why the over
 - **Automation** turns everything on or off.
 - **Pause** stops the automation for 1 to 30 days, for example while a technician is there. Then it carries on by itself.
 - **Check now** sets a better fitting start value right away, if all safety checks allow it.
-- **EEPROM writes** counts how often a value was written to the heat pump, also by you in the app or by another system. The tile next to it shows the last 24 hours.
+- **EEPROM writes** counts how often a value was written to the heat pump, also by you in the app or by another system. The tile next to it, **EEPROM in 24 h**, shows the last 24 hours. There are never more than two.
 
 ### 4. When does it change something?
 
@@ -123,7 +123,11 @@ You choose what you want to hear about, for example an alarm, hot water that is 
 
 ![Details with all readings](docs/details.png)
 
-At the top, a table compares all values with their guide values. *Electricity today so far* stands next to what a whole day used in similar weather. The margin to the additional heat uses the value from your heat pump if myUplink offers it. Further down, the table *Electricity per month* shows what your meter counted in the last months, also from before the setup. The table *Heating water by outdoor temperature* shows supply, return, their difference and the water flow in the weather they belong to. Below that, every reading sorted by topic, with a short explanation below each one: additional heat, runtime and starts, defrosts, compressor, heating circuit, temperatures, hot water, comparison and safety.
+At the top, a table compares all values with their guide values. *Electricity today so far* stands next to what a whole day used in similar weather. The margin to the additional heat uses the value from your heat pump if myUplink offers it. Further down, the table *Electricity per month* shows what your meter counted in the last months, also from before the setup. Below that, every reading sorted by topic, with a short explanation below each one: additional heat, runtime and starts, defrosts, compressor, heating circuit, temperatures, hot water, comparison and safety.
+
+New is the table *Heating water by outdoor temperature*. It shows supply, return, their difference and the water flow in the weather they belong to. So you can see whether enough water flows on cold days too:
+
+![Table with supply, return, difference and water flow by outdoor temperature](docs/heating-water.png)
 
 ### 11. Cooling: is the heat pump cooling? (optional)
 
@@ -213,7 +217,7 @@ After that, Home Assistant tells you about updates by itself.
 
 ## Set up
 
-1. Turn on the entities of your heat pump in myUplink (list below).
+1. Turn on the entities of your heat pump in myUplink (list below). With a local connection, do it in the integration *Nibe Heat Pump* ([how to](docs/guide.md#local-connection-modbus-or-nibegw)).
 2. Go to *Settings → Devices & services → Add integration → NIBE Start Value Automation*.
 3. Your heat pump is recognised by itself, the fields are already filled in. Language and your own names do not matter. Anything that is still turned off is listed in the form.
 4. **Write down your current start value.** The form shows it. Then check the zones.
@@ -291,7 +295,7 @@ The sliders and times are on the dashboard under *Settings*. Everything else is 
 ## Supported heat pumps and limits
 
 - **Tested with one system:** VVM 320 E with the outdoor unit F2040 and underfloor heating. Other NIBE heat pumps should work if myUplink shows the entities from the [list](#set-up). They are not tested. Please report what you find.
-- **myUplink Premium is needed.** Without it, nobody can change values, and the start value stays as it is.
+- **With myUplink, Premium is needed.** Without it, nobody can change values, and the start value stays as it is.
 - **A local connection is new and not tested on a real heat pump** ([what works](docs/guide.md#local-connection-modbus-or-nibegw)).
 - **With myUplink, everything goes through its cloud.** Readings arrive about once a minute. If myUplink or your internet connection is down, the integration writes nothing and waits.
 - **One heat pump per Home Assistant.** The integration can be set up once.

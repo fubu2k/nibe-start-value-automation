@@ -1030,7 +1030,7 @@ class CompressorTracker:
             # This key is missing in data stored before version 1.21.
             unseen=restore_items("unseen", data.get("unseen", []), stored_time),
             **_stored_status(data.get("status"), data.get("status_changed")),
-            # This key is missing in data stored before version 1.23.
+            # This key is missing in data stored before version 1.30.
             stopped=stored_time(stopped) if stopped else None,
             defrost_active=active if isinstance(active, bool) else None,
             defrost_ended=stored_time(ended) if ended else None,

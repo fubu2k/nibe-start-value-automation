@@ -209,7 +209,7 @@ ALERTS: Final = (
     "dew_point",
     "many_starts",
 )
-# Added in 1.17 and 1.23. Off for setups that have no saved choice of messages.
+# Added in 1.17 and 1.30. Off for setups that have no saved choice of messages.
 ALERTS_OFF_BY_DEFAULT: Final = frozenset({"dew_point", "many_starts"})
 
 # (minimum, maximum, step), shared by the forms and the sliders

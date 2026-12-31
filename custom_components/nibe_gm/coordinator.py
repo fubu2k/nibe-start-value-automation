@@ -440,7 +440,7 @@ class NibeGmCoordinator(MessagesCoordinator):
     def _restore_recent_writes(self, stored: dict[str, Any]) -> None:
         """Take over the writes of the last 24 hours.
 
-        Before version 1.23, only the change log knew them. If the list is damaged,
+        Before version 1.30, only the change log knew them. If the list is damaged,
         nothing is written for 24 hours.
         """
         now = dt_util.utcnow()

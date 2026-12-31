@@ -1173,7 +1173,7 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         if monitor:
             self._monitor = seeded
         elif bands:
-            # Added in 1.23. Older data has everything else already.
+            # Added in 1.30. Older data has everything else already.
             self._monitor.heating_bands = seeded.heating_bands
             self._monitor.bands_missing = False
 

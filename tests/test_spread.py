@@ -341,7 +341,7 @@ def test_heating_water_by_outdoor_temperature() -> None:
 
 
 def test_heating_bands_of_older_data() -> None:
-    """Data from before version 1.23 is filled later, and says so until then."""
+    """Data from before version 1.30 is filled later, and says so until then."""
     stored = Monitor().as_dict()
     del stored["heating_bands"]
     monitor = Monitor.from_dict(stored)
