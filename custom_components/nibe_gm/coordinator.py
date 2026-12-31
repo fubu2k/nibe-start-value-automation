@@ -77,12 +77,17 @@ from .const import (
     CONF_USE_FORECAST,
     DATA_AGE_STEP,
     DOMAIN,
+    FOREIGN_MAX,
+    FOREIGN_WINDOW,
     FREQUENCY_VERY_HIGH,
     FREQUENCY_WINDOW,
     GAP_AFTER,
     GAP_RECENT,
     ISSUE_CONFLICT,
+    ISSUE_FOREIGN,
     ISSUE_SELF_DISABLED,
+    MEAN_MIN_COVERAGE,
+    MEAN_WINDOW,
     PAUSE_DAYS,
     PAUSE_OFF,
     REFERENCE_ROOM_COVERAGE,
@@ -155,6 +160,9 @@ COMPARED_KEYS = (
     CONF_COMPARE_VALUE,
 )
 
+
+# Result in the change log for a change that did not come from this integration
+EXTERNAL = "external"
 
 # myUplink updates its entities one after the other. Readings this close together
 # belong to the same report.
@@ -350,6 +358,10 @@ class NibeGmCoordinator(MessagesCoordinator):
         self._drop_unfit_comparison()
         # This key is missing in data stored before version 1.21.
         self._restore_alerts(stored.get("alerts"))
+        # This key is missing in data stored before version 1.22.
+        self._known_start = self._restore_part(
+            stored.get("known_start"), self._stored_start_value, lambda: None
+        )
         # This key is missing in data stored before version 1.18.
         if "settling" in stored:
             self._settling = self._restore_part(
@@ -382,6 +394,15 @@ class NibeGmCoordinator(MessagesCoordinator):
         except AttributeError, KeyError, TypeError, ValueError, OverflowError:
             _LOGGER.warning("Stored data is damaged, an evaluation starts again")
             return empty()
+
+    def _stored_start_value(self, data: Any) -> float | None:
+        """Return the last known start value if it belongs to this heat pump."""
+        if data is None:
+            return None
+        source, value = data
+        if value is None or source != self.entities[CONF_START_VALUE]:
+            return None
+        return stored_number(value)
 
     def _restore_control(self, stored: dict[str, Any]) -> None:
         """Take over the state of the automation.
@@ -479,6 +500,8 @@ class NibeGmCoordinator(MessagesCoordinator):
             "comparison": self._comparison.as_dict() if self._comparison else {},
             "compared": self._compared.as_dict() if self._compared else {},
             "alerts": self._alerts_as_dict(),
+            # With its source, because another heat pump has another value
+            "known_start": [self.entities[CONF_START_VALUE], self._known_start],
             "pause": self.pause,
             "paused_until": (
                 self.paused_until.isoformat() if self.paused_until else None
@@ -595,6 +618,11 @@ class NibeGmCoordinator(MessagesCoordinator):
         if self.paused_until is not None and now >= self.paused_until:
             self._clear_pause()
             self._save_later()
+        # The control comes first. An error in the evaluations below then costs
+        # figures, but never a change of the start value.
+        self._follow_late_confirmation()
+        self._follow_foreign_writes(now)
+        self._async_follow_target(now)
         if self.evaluates_zones:
             self._zones.tick(now, {key: self.value(key) for key in self._zone_keys()})
         self._monitor.tick(
@@ -613,7 +641,6 @@ class NibeGmCoordinator(MessagesCoordinator):
         self._async_log_availability(now)
         self._async_check_alerts(now)
         self._async_follow_comparison(now)
-        self._async_follow_target(now)
         if self._meter_due(now):
             # Set right here, so that only one reading runs at a time.
             self._meter_read = now
@@ -1360,30 +1387,29 @@ class NibeGmCoordinator(MessagesCoordinator):
         assert target is not None
         # Persist the lock before writing: neither an error nor a crash may
         # lead to a second write within the lock time.
-        before = (self.last_attempt, self.writes, self._lock_timer)
+        before = (self.last_attempt, self._lock_timer, self._known_start)
         self.last_attempt = snapshot.now
         self._lock_timer = monotonic()
         self.last_result = CheckResult.WAITING
         self.writes += 1
-        self._monitor.log_change(
-            {
-                "time": snapshot.now.isoformat(),
-                "from": snapshot.current,
-                "to": target,
-                "outdoor": None if snapshot.mean is None else round(snapshot.mean, 1),
-                "forecast": snapshot.forecast_decides,
-                "result": CheckResult.WAITING,
-            },
-            CHANGE_LOG_SIZE,
-        )
+        # Otherwise the new value would look like a change from outside.
+        self._known_start = target
+        change: dict[str, Any] = {
+            "time": snapshot.now.isoformat(),
+            "from": snapshot.current,
+            "to": target,
+            "outdoor": None if snapshot.mean is None else round(snapshot.mean, 1),
+            "forecast": snapshot.forecast_decides,
+            "result": CheckResult.WAITING,
+        }
+        self._monitor.log_change(change, CHANGE_LOG_SIZE)
         try:
             await self._store.async_save(self._stored_data())
             saved = await self._async_lock_saved()
         except asyncio.CancelledError:
             # Reloaded in this moment. Nothing was sent, so nothing is counted and
             # the next start does not wait for a confirmation.
-            self.last_attempt, self.writes, self._lock_timer = before
-            self._monitor.changes.pop()
+            self._undo_write(change, before)
             self.last_result = None
             raise
         # Somebody may have turned the automation off while the lock was saved.
@@ -1392,8 +1418,7 @@ class NibeGmCoordinator(MessagesCoordinator):
         # The heat pump may have begun a defrost or hot water in the meantime.
         changed = self._changed_since(snapshot, target)
         if not saved or not self.enabled or paused or changed is not None:
-            self.last_attempt, self.writes, self._lock_timer = before
-            self._monitor.changes.pop()
+            self._undo_write(change, before)
             self.last_result = CheckResult.PAUSED if paused else CheckResult.DISABLED
             if changed is not None and self.enabled and not paused:
                 self.last_result = changed
@@ -1408,12 +1433,14 @@ class NibeGmCoordinator(MessagesCoordinator):
                 self._not_before = dt_util.utcnow() + SAVE_RETRY
             return
         self._not_before = None
-        self.async_refresh_data()
+        # Shows "waiting". Not called right here: an error in the figures must not
+        # come between the saved lock and the command.
+        self.hass.loop.call_soon(self.async_refresh_data)
 
         if await self._async_confirmed(
             target, partial(self._async_set_start_value, target)
         ):
-            self._rate_write(CheckResult.CHANGED, self._monitor.changes[-1])
+            self._rate_write(CheckResult.CHANGED, change)
             reason = self.texts(
                 f"Außentemperatur 6-h-Mittel {self.texts.number(snapshot.mean)} °C",
                 "outdoor temperature 6 h average "
@@ -1439,7 +1466,19 @@ class NibeGmCoordinator(MessagesCoordinator):
             )
             return
 
-        await self._async_report_failure(target, self._monitor.changes[-1])
+        await self._async_report_failure(target, change)
+
+    def _undo_write(
+        self,
+        change: dict[str, Any],
+        before: tuple[datetime | None, float | None, float | None],
+    ) -> None:
+        """Take a write back that was prepared, but not sent."""
+        self.last_attempt, self._lock_timer, self._known_start = before
+        self.writes -= 1
+        self._monitor.changes = [
+            item for item in self._monitor.changes if item is not change
+        ]
 
     def _rate_write(self, result: CheckResult, change: dict[str, Any] | None) -> None:
         """Remember whether a write was confirmed, also in its log entry."""
@@ -1447,6 +1486,119 @@ class NibeGmCoordinator(MessagesCoordinator):
         self.last_result = result
         if change is not None:
             change["result"] = result
+
+    @callback
+    def _follow_late_confirmation(self) -> None:
+        """End a series of errors once the heat pump reports the value after all.
+
+        myUplink sometimes needs longer than the time for the confirmation. The
+        write arrived then, so it must not help to turn the automation off. This
+        never writes, and the lock time stays.
+        """
+        if (
+            self._busy
+            or not self.errors
+            or self.last_result is CheckResult.SELF_DISABLED
+            or (change := self._last_write()) is None
+        ):
+            return
+        if (
+            change["result"] != CheckResult.NOT_CONFIRMED
+            or self.number(CONF_START_VALUE) != change["to"]
+        ):
+            return
+        _LOGGER.info("The heat pump confirmed the start value late")
+        self.errors = 0
+        change["result"] = CheckResult.CHANGED
+        if self.last_result is CheckResult.NOT_CONFIRMED:
+            self.last_result = CheckResult.CHANGED
+        self._save_later()
+
+    def _last_write(self) -> dict[str, Any] | None:
+        """Return the newest own write in the change log."""
+        return next(
+            (
+                item
+                for item in reversed(self._monitor.changes)
+                if item["result"] != EXTERNAL
+            ),
+            None,
+        )
+
+    @callback
+    def _follow_foreign_writes(self, now: datetime) -> None:
+        """Count changes of the start value that somebody else made.
+
+        They wear out the memory of the heat pump just like our own. The app, the
+        display, a script or another system can be behind them. This only counts
+        and reports, it never writes.
+        """
+        value = self.number(CONF_START_VALUE)
+        if not self._busy and value is not None and value != self._known_start:
+            known = self._known_start
+            if known is None:
+                self._known_start = value
+            elif not self._still_old_value(value, now):
+                self._known_start = value
+                self.writes += 1
+                mean = self._outdoor.mean(now - MEAN_WINDOW, now, MEAN_MIN_COVERAGE)
+                self._monitor.log_change(
+                    {
+                        "time": now.isoformat(),
+                        "from": round(known),
+                        "to": round(value),
+                        "outdoor": None if mean is None else round(mean, 1),
+                        "forecast": False,
+                        "result": EXTERNAL,
+                    },
+                    CHANGE_LOG_SIZE,
+                )
+                self._save_later()
+        self._async_check_foreign_writes(now)
+
+    def _still_old_value(self, value: float, now: datetime) -> bool:
+        """Return whether myUplink only shows the value from before our write.
+
+        Either the write never arrived, or the cloud is a little behind.
+        """
+        change = self._last_write()
+        return (
+            change is not None
+            and value == change["from"]
+            and self._known_start == change["to"]
+            and (
+                change["result"] == CheckResult.NOT_CONFIRMED
+                or (
+                    self.last_attempt is not None
+                    and now - self.last_attempt <= self.settings.confirm_timeout
+                )
+            )
+        )
+
+    @callback
+    def _async_check_foreign_writes(self, now: datetime) -> None:
+        """Warn if somebody else changes the start value again and again."""
+        recent = [
+            item
+            for item in self._monitor.changes
+            if item["result"] == EXTERNAL
+            and now - stored_time(item["time"]) <= FOREIGN_WINDOW
+        ]
+        if not self.enabled or len(recent) < FOREIGN_MAX:
+            ir.async_delete_issue(self.hass, DOMAIN, ISSUE_FOREIGN)
+            return
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            ISSUE_FOREIGN,
+            is_fixable=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=ISSUE_FOREIGN,
+            translation_placeholders={
+                "count": str(len(recent)),
+                "days": str(FOREIGN_WINDOW.days),
+            },
+        )
 
     async def _async_report_failure(
         self, target: int | None, change: dict[str, Any] | None
@@ -1494,7 +1646,7 @@ class NibeGmCoordinator(MessagesCoordinator):
     async def _async_resume_write(self) -> None:
         """Wait for the confirmation of a write from before the restart."""
         try:
-            change = self._monitor.changes[-1] if self._monitor.changes else None
+            change = self._last_write()
             # The entry of this write may have been damaged and left out.
             if change is not None and (
                 self.last_attempt is None

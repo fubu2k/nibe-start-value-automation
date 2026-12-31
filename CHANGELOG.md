@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.22.0
+
+**In short:** the automation no longer turns itself off because of late confirmations, and it notices when somebody else changes the start value. Nothing here leads to more writes.
+
+- **Fixed: late confirmations turned the automation off.** If myUplink needed longer than the waiting time (5 minutes by default), the write counted as an error, even if the value arrived a minute later. Two of them in a row turned the automation off. Now the error is taken back as soon as the heat pump reports the new value. The lock time does not change.
+- **Fixed: an error in the figures could stop the control.** The control now runs before the evaluations, and nothing that only concerns the display can come between the saved lock and the command.
+- **New: nothing is written while the readings stand still.** myUplink can go on reporting the same old values. If outdoor temperature, supply temperature and degree minutes have not changed for more than 3 hours, nothing is written until they move again. The 3 hours are our own value ([details](docs/guide.md#write-protection)).
+- **New: changes from outside are counted.** If the start value is changed in the app, on the display, by a script or by another system, it appears in the change log (✋) and counts as an EEPROM write. From the second time in 7 days on, *Repairs* tells you. Both numbers are our own values.
+- **Less work for Home Assistant:** recalculating the values takes about a third of the time.
+
 ## 1.21.1
 
 **In short:** fixes for older problems that a line-by-line review of the whole code found. Nothing here leads to more writes.

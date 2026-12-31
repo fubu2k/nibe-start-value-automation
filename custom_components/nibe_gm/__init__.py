@@ -40,6 +40,7 @@ from .const import (
     ISSUE_CONFLICT,
     ISSUE_COOLING_SOURCE,
     ISSUE_DEW_SOURCE,
+    ISSUE_FOREIGN,
     ISSUE_SELF_DISABLED,
     OLD_TIME_KEYS,
     SERVICE_GET_DASHBOARD,
@@ -271,6 +272,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: NibeGmConfigEntry) -> N
         ISSUE_CONFLICT,
         ISSUE_COOLING_SOURCE,
         ISSUE_DEW_SOURCE,
+        ISSUE_FOREIGN,
         ISSUE_SELF_DISABLED,
     ):
         ir.async_delete_issue(hass, DOMAIN, issue_id)

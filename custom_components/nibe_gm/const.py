@@ -482,6 +482,14 @@ ZONE_KEYS: Final = (
 LEGIONELLA_MIN_DAYS: Final = 14
 # Readings older than this are treated as missing: nothing is written.
 STALE_AFTER: Final = timedelta(minutes=30)
+# myUplink can go on reporting while its values stand still. If none of the fast
+# readings has changed for this long, nothing is written. On the reference system,
+# the longest time without a change was 1:40 hours in ten days (our own value).
+FROZEN_AFTER: Final = timedelta(hours=3)
+# So many changes of the start value from outside within this time look like a
+# second program that writes (our own values).
+FOREIGN_WINDOW: Final = timedelta(days=7)
+FOREIGN_MAX: Final = 2
 # myUplink is often gone for a minute or two. The traffic light only turns red
 # after this time, but nothing is written from the first second on (our own value).
 SHORT_OUTAGE: Final = timedelta(minutes=10)
@@ -524,6 +532,7 @@ DASHBOARD_ICON: Final = "mdi:heat-pump"
 
 ISSUE_SELF_DISABLED: Final = "self_disabled"
 ISSUE_CONFLICT: Final = "conflicting_automation"
+ISSUE_FOREIGN: Final = "foreign_writes"
 ISSUE_COOLING_SOURCE: Final = "cooling_source_missing"
 ISSUE_DEW_SOURCE: Final = "dew_source_missing"
 
