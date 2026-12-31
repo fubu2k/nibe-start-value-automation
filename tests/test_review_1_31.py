@@ -231,7 +231,9 @@ async def test_write_that_arrived_before_a_long_outage(
     pump.set("start_value", "unavailable")
     await next_minute(hass, freezer)
     freezer.tick(timedelta(hours=7))
-    # The connection is back, and the heat pump has our value.
+    # The connection is back, and the heat pump has our value. The readings come
+    # first, so that they are never old when the minute is over.
+    pump.poll()
     await outside(hass, pump, freezer, -220.0)
     assert log(coordinator) == [(-300, -220, CheckResult.CHANGED)]
     assert coordinator.errors == 1
@@ -239,6 +241,7 @@ async def test_write_that_arrived_before_a_long_outage(
         assert await hass.config_entries.async_unload(entry.entry_id)
         coordinator = await setup(hass, entry)
     freezer.tick(timedelta(hours=1))
+    pump.poll()
     await outside(hass, pump, freezer, -300.0)
     assert log(coordinator)[-1] == (-220, -300, EXTERNAL)
     assert coordinator.writes == 20
