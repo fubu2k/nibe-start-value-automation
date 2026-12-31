@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.21.2
+
+**In short:** figures that were wrong after an outage or a longer pause. Nothing here changes what is written to the heat pump.
+
+- **Fixed: the cooling performance factor was too low after an outage or a restart.** The electricity of that time was added, the cooling energy was not. Now both are added to the day, and neither goes into the performance factor.
+- **Fixed: "Performance factor today" was too low after an outage or a restart.** The meter goes on counting, but nobody knows the heat of that time. Now only times with a reading of both count. Values that were already recorded stay as they are.
+- **Fixed: "7 days" could mean days from months ago.** After a longer pause, old days counted for the room temperature, the advice for the heating curve and the estimated runtime. The same for "last month" next to the electricity per degree day.
+- **Fixed: "Additional heat today 0.0 h ✅" without any reading today.** It is unknown then.
+
 ## 1.21.1
 
 **In short:** fixes for older problems that a line-by-line review of the whole code found. Nothing here leads to more writes.

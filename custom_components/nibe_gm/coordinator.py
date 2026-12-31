@@ -58,6 +58,7 @@ from .const import (
     CONF_COMPARE_VALUE,
     CONF_COMPRESSOR_STATUS,
     CONF_CONNECTIVITY,
+    CONF_COOLING_ENERGY,
     CONF_COOLING_START,
     CONF_DEFROST,
     CONF_DEGREE_MINUTES,
@@ -119,6 +120,7 @@ from .history import (
     compressor_day,
     energy_between,
     frequency_mean_max,
+    heat_and_electricity,
     hours_above_zero,
     restore_items,
     stored_number,
@@ -233,6 +235,7 @@ class NibeGmCoordinator(MessagesCoordinator):
 
         self._monitor.set_charging_source(self.entities.get(CONF_HOT_WATER_CHARGING))
         self._monitor.set_energy_source(self.entities.get(CONF_ENERGY))
+        self._monitor.set_cold_source(self.cooling_sources.get(CONF_COOLING_ENERGY))
 
         now = dt_util.utcnow()
         for key in self.entities:
@@ -716,18 +719,18 @@ class NibeGmCoordinator(MessagesCoordinator):
         mode_known = very_high is not None and mode is not None
 
         energy = energy_between(self._energy, self.energy_kind, today, now)
-        heat = energy_between(self._heat, "power", today, now)
+        made, used = heat_and_electricity(
+            self._heat, self._energy, self.energy_kind, today, now
+        )
         add_heat = None
         add_heat_energy = None
         if CONF_ADD_HEAT in self._factors:
-            add_heat = round(hours_above_zero(self._add_heat, today, now), 2)
             add_heat_energy = energy_between(self._add_heat, "power", today, now)
+            if add_heat_energy is not None:
+                # Without any reading today, "0 h" would be a guess.
+                add_heat = round(hours_above_zero(self._add_heat, today, now), 2)
 
-        cop_today = (
-            round(heat / energy, 1)
-            if heat is not None and energy and energy >= 1
-            else None
-        )
+        cop_today = round(made / used, 1) if used >= 1 else None
 
         day = compressor_day(self._frequency, self._priority, today, now)
         tracker = self._tracker
@@ -978,7 +981,9 @@ class NibeGmCoordinator(MessagesCoordinator):
         months = monitor.months(cooling=self.evaluates_cooling)
         this_month = local.strftime("%Y-%m")
         current = next((row for row in months if row["month"] == this_month), None)
-        previous = next((row for row in months if row["month"] < this_month), None)
+        # After a longer pause, the newest earlier month is not the last one.
+        last_month = (today.replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
+        previous = next((row for row in months if row["month"] == last_month), None)
         cop_month = cop_earlier = cop_band = None
         outdoor_7d = monitor.mean_of(today, 7, "outdoor")
         band_source = snapshot.mean if snapshot.mean is not None else outdoor_7d

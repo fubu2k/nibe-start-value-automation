@@ -546,7 +546,15 @@ class CoolingCoordinator(ReadingsCoordinator):
         today = dt_util.now().date()
         starts = [0] * COOLING_DAYS
         sums = dict.fromkeys(
-            ("cool_runtime", "cool_ends", "cool_aborts", "cool_cold", "cool_energy"),
+            (
+                "cool_runtime",
+                "cool_ends",
+                "cool_aborts",
+                "cool_cold",
+                "cool_energy",
+                "cool_cold_alone",
+                "cool_energy_alone",
+            ),
             0.0,
         )
         for offset in range(COOLING_DAYS):
@@ -569,6 +577,9 @@ class CoolingCoordinator(ReadingsCoordinator):
         def per_start(seconds: float, count: int) -> float | None:
             return round(seconds / count / 60) if count else None
 
+        # Only times with a reading of both belong into the performance factor.
+        cold = sums["cool_cold"] - sums["cool_cold_alone"]
+        used = sums["cool_energy"] - sums["cool_energy_alone"]
         metered = self.cooling_source_available(CONF_COOLING_ENERGY)
         electricity = self.energy_kind is not None
         degree_days = None if yesterday is None else yesterday.cooling_degree_days
@@ -594,9 +605,7 @@ class CoolingCoordinator(ReadingsCoordinator):
             # The counter of the cooling energy counts in coarse steps. Over
             # several days the steps matter less.
             performance=(
-                round(sums["cool_cold"] / sums["cool_energy"], 1)
-                if metered and sums["cool_energy"] >= 1 and sums["cool_cold"] > 0
-                else None
+                round(cold / used, 1) if metered and used >= 1 and cold > 0 else None
             ),
             degree_days=None if degree_days is None else round(degree_days, 1),
             supply_min=self.settings.cooling_supply_min,

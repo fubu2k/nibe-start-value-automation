@@ -277,6 +277,43 @@ def energy_between(
     return total
 
 
+def _spans(
+    history: StepHistory, start: datetime, end: datetime
+) -> list[tuple[datetime, datetime]]:
+    """Return the times without a gap in the readings."""
+    result: list[tuple[datetime, datetime]] = []
+    for seg_start, seg_end, _value in history.segments(start, end):
+        if result and result[-1][1] == seg_start:
+            result[-1] = (result[-1][0], seg_end)
+        else:
+            result.append((seg_start, seg_end))
+    return result
+
+
+def heat_and_electricity(
+    heat: StepHistory,
+    energy: StepHistory,
+    kind: str | None,
+    start: datetime,
+    end: datetime,
+) -> tuple[float, float]:
+    """Return heat and electricity in kWh for the times in which both are known.
+
+    A meter goes on counting during an outage, but nobody knows the heat of that
+    time. Together they would give a performance factor that is too low.
+    """
+    made = used = 0.0
+    for known_from, known_to in _spans(heat, start, end):
+        spans = _spans(energy, known_from, known_to)
+        if spans and kind == "energy":
+            # The heat is known all along, so a meter may miss a reading.
+            spans = [(spans[0][0], spans[-1][1])]
+        for begin, finish in spans:
+            made += energy_between(heat, "power", begin, finish) or 0.0
+            used += energy_between(energy, kind, begin, finish) or 0.0
+    return made, used
+
+
 def hours_above_zero(history: StepHistory, start: datetime, end: datetime) -> float:
     """Return the hours in which a power value was above zero."""
     return sum(
