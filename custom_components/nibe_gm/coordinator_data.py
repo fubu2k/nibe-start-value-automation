@@ -119,6 +119,8 @@ class Monitoring:
     cold_per_year: int | None = None
     days: int = 0
     changes: list[dict[str, Any]] = field(default_factory=list)
+    # All changes in simple words, also of the settings
+    history: list[dict[str, str]] = field(default_factory=list)
     # Empty unless cooling is evaluated
     cooling: CoolingFigures = field(default_factory=CoolingFigures)
 

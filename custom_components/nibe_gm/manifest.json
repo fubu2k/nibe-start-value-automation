@@ -1,7 +1,7 @@
 {
   "domain": "nibe_gm",
   "name": "NIBE Start Value Automation",
-  "after_dependencies": ["automation", "myuplink", "nibe_heatpump", "recorder", "weather"],
+  "after_dependencies": ["automation", "myuplink", "nibe_heatpump", "recorder", "script", "weather"],
   "categories": ["climate.heat_pumps_air_conditioning"],
   "codeowners": ["@fubu2k"],
   "config_flow": true,
@@ -13,5 +13,5 @@
   "issue_tracker": "https://github.com/fubu2k/nibe-start-value-automation/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "1.30.0"
+  "version": "1.31.0"
 }

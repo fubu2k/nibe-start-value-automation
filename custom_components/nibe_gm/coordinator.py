@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable, Coroutine
+from collections.abc import Awaitable, Callable, Collection, Coroutine
 from dataclasses import replace
 from datetime import datetime, timedelta
 from functools import partial
@@ -12,17 +12,25 @@ from pathlib import Path
 from time import monotonic
 from typing import Any, override
 
-from homeassistant.components.automation import automations_with_entity
+from homeassistant.components.automation import (
+    ATTR_LAST_TRIGGERED,
+    DOMAIN as AUTOMATION_DOMAIN,
+    automations_with_entity,
+)
 from homeassistant.components.number import (
     ATTR_VALUE,
     DOMAIN as NUMBER_DOMAIN,
     SERVICE_SET_VALUE,
 )
+from homeassistant.components.script import DOMAIN as SCRIPT_DOMAIN
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
     ATTR_ENTITY_ID,
+    ATTR_UNIT_OF_MEASUREMENT,
     EVENT_HOMEASSISTANT_STOP,
     STATE_ON,
+    STATE_UNAVAILABLE,
+    STATE_UNKNOWN,
 )
 from homeassistant.core import (
     CALLBACK_TYPE,
@@ -34,9 +42,7 @@ from homeassistant.core import (
     callback,
 )
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
-from homeassistant.helpers import (
-    issue_registry as ir,
-)
+from homeassistant.helpers import entity_registry as er, issue_registry as ir
 from homeassistant.helpers.event import (
     async_track_state_change_event,
     async_track_state_report_event,
@@ -45,6 +51,15 @@ from homeassistant.helpers.event import (
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
+from .activity import (
+    COMPARE,
+    ENABLED,
+    PAUSE,
+    SETTINGS,
+    ActivityLog,
+    Actor,
+    history_rows,
+)
 from .compare import (
     CompareZone,
     Comparison,
@@ -53,6 +68,7 @@ from .compare import (
     fits,
 )
 from .const import (
+    AUTOMATION_RECENT,
     CHANGE_LOG_SIZE,
     CONF_ADD_HEAT,
     CONF_ALARM_COUNT,
@@ -68,6 +84,7 @@ from .const import (
     CONF_HOT_WATER_CHARGING,
     CONF_HOT_WATER_TOP,
     CONF_INITIAL_WRITES,
+    CONF_LOG_ENTITIES,
     CONF_NUMBER_OF_STARTS,
     CONF_OUTDOOR,
     CONF_PRIORITY,
@@ -77,7 +94,10 @@ from .const import (
     CONF_STAGE_WARM,
     CONF_START_VALUE,
     CONF_USE_FORECAST,
+    COOLING_SETTINGS,
     DATA_AGE_STEP,
+    DEFAULT_OPTIONS,
+    DEGREE_MINUTES_IDS,
     DOMAIN,
     FOREIGN_MAX,
     FOREIGN_WINDOW,
@@ -96,6 +116,7 @@ from .const import (
     REFERENCE_ROOM_COVERAGE,
     REFERENCE_ROOM_WINDOW,
     SAVE_RETRY,
+    SETTING_DOMAINS,
     SHORT_OUTAGE,
     STAGE_STEP,
     STALE_AFTER,
@@ -242,6 +263,7 @@ class NibeGmCoordinator(MessagesCoordinator):
     @override
     async def _async_setup(self) -> None:
         """Load stored data, read the recorder and start the listeners."""
+        self._activity = ActivityLog()
         self._kept = KeptCounter()
         stored = await self._store.async_load()
         if stored is None and await self.hass.async_add_executor_job(
@@ -297,6 +319,10 @@ class NibeGmCoordinator(MessagesCoordinator):
         for key in self.entities:
             self._process(key, None, self._state(key), now)
         self._async_start_listeners()
+        # Settings only change without us if somebody saved a form. That reloads the
+        # integration.
+        self._note_activity(Actor.FORM, only=SETTINGS)
+        self._note_entities()
         self._resume_interrupted_write()
 
     @callback
@@ -416,6 +442,11 @@ class NibeGmCoordinator(MessagesCoordinator):
         self._known_start = self._restore_part(
             stored.get("known_start"), self._stored_start_value, lambda: None
         )
+        # This key is missing in data stored before version 1.31.
+        if "activity" in stored:
+            self._activity = self._restore_part(
+                stored["activity"], ActivityLog.from_dict, ActivityLog
+            )
         # This key is missing in data stored before version 1.18.
         if "settling" in stored:
             self._settling = self._restore_part(
@@ -587,6 +618,7 @@ class NibeGmCoordinator(MessagesCoordinator):
             "alerts": self._alerts_as_dict(),
             # With its source, because another heat pump has another value
             "known_start": [self.entities[CONF_START_VALUE], self._known_start],
+            "activity": self._activity.as_dict(),
             "pause": self.pause,
             "paused_until": (
                 self.paused_until.isoformat() if self.paused_until else None
@@ -743,6 +775,9 @@ class NibeGmCoordinator(MessagesCoordinator):
         self._async_log_availability(now)
         self._async_check_alerts(now)
         self._async_follow_comparison(now)
+        # A pause or a comparison that is over ends by itself.
+        self._note_activity(Actor.ITSELF)
+        self._note_entities()
         if self._meter_due(now):
             # Set right here, so that only one reading runs at a time.
             self._meter_read = now
@@ -1193,6 +1228,7 @@ class NibeGmCoordinator(MessagesCoordinator):
                 None if cold_per_day is None else round(cold_per_day * DAYS_PER_YEAR)
             ),
             changes=list(reversed(monitor.changes)),
+            history=history_rows(self._activity.entries, monitor.changes, self.texts),
             days=len(monitor.days),
             cooling=self._cooling_figures(snapshot),
         )
@@ -1213,9 +1249,12 @@ class NibeGmCoordinator(MessagesCoordinator):
 
     # --- Control ---------------------------------------------------------------
 
-    async def async_set_enabled(self, enabled: bool) -> None:
+    async def async_set_enabled(
+        self, enabled: bool, *, context: Context | None = None
+    ) -> None:
         """Turn the automation on or off."""
         self.enabled = enabled
+        self._note_activity(*self._who(context))
         if enabled:
             self.errors = 0
             ir.async_delete_issue(self.hass, DOMAIN, ISSUE_SELF_DISABLED)
@@ -1233,19 +1272,24 @@ class NibeGmCoordinator(MessagesCoordinator):
         self.pause = PAUSE_OFF
         self.paused_until = None
 
-    async def async_set_pause(self, option: str) -> None:
+    async def async_set_pause(
+        self, option: str, *, context: Context | None = None
+    ) -> None:
         """Start a pause of the given length or end it."""
         if option == PAUSE_OFF:
             self._clear_pause()
         else:
             self.pause = option
             self.paused_until = dt_util.utcnow() + timedelta(days=PAUSE_DAYS[option])
+        self._note_activity(*self._who(context))
         await self._store.async_save(self._stored_data())
         self.async_refresh_data()
 
-    async def async_set_use_forecast(self, enabled: bool) -> None:
+    async def async_set_use_forecast(
+        self, enabled: bool, *, context: Context | None = None
+    ) -> None:
         """Let the forecast take part in the decision or not."""
-        self.async_change_setting(CONF_USE_FORECAST, enabled)
+        self.async_change_setting(CONF_USE_FORECAST, enabled, context=context)
         if enabled:
             await self._async_update_forecast()
 
@@ -1306,7 +1350,9 @@ class NibeGmCoordinator(MessagesCoordinator):
                 self._compared = item
                 self._second_left = False
 
-    async def async_set_comparison(self, option: str) -> None:
+    async def async_set_comparison(
+        self, option: str, *, context: Context | None = None
+    ) -> None:
         """Start or end a comparison. This alone never writes to the heat pump."""
         zone = CompareZone(option)
         second = self.settings.compare_value
@@ -1326,6 +1372,7 @@ class NibeGmCoordinator(MessagesCoordinator):
                 stages=self.settings.stages,
             )
             self._begin_comparison(dt_util.utcnow())
+        self._note_activity(*self._who(context))
         await self._store.async_save(self._stored_data())
         self.async_refresh_data()
 
@@ -1426,7 +1473,9 @@ class NibeGmCoordinator(MessagesCoordinator):
         self.async_refresh_data()
 
     @callback
-    def async_change_setting(self, key: str, value: float | bool | str) -> None:
+    def async_change_setting(
+        self, key: str, value: float | bool | str, *, context: Context | None = None
+    ) -> None:
         """Save a setting. This alone never writes to the heat pump.
 
         The options stay the only source, so form and sliders always agree.
@@ -1447,6 +1496,7 @@ class NibeGmCoordinator(MessagesCoordinator):
         if key in COMPARED_KEYS:
             # The comparison was about other values.
             self._end_comparison(finished=False)
+        self._note_activity(*self._who(context))
         self.async_refresh_data()
         # The calculated data may be unchanged, but the limits have moved.
         self.async_update_listeners()
@@ -1527,7 +1577,7 @@ class NibeGmCoordinator(MessagesCoordinator):
                     # The new forecast changed the target.
                     self.last_result = CheckResult.SETTLING
                 else:
-                    await self._async_write(snapshot, evaluation)
+                    await self._async_write(snapshot, evaluation, by_hand=by_hand)
             _LOGGER.debug(
                 "Check finished: %s (target %s)", self.last_result, evaluation.target
             )
@@ -1556,7 +1606,9 @@ class NibeGmCoordinator(MessagesCoordinator):
             return CheckResult.SETTLING
         return None
 
-    async def _async_write(self, snapshot: Snapshot, evaluation: Evaluation) -> None:
+    async def _async_write(
+        self, snapshot: Snapshot, evaluation: Evaluation, *, by_hand: bool
+    ) -> None:
         """Send exactly one write command and wait for the confirmation."""
         target = evaluation.target
         assert target is not None
@@ -1585,6 +1637,7 @@ class NibeGmCoordinator(MessagesCoordinator):
                 None if snapshot.forecast is None else round(snapshot.forecast, 1)
             ),
             "result": CheckResult.WAITING,
+            "by_hand": by_hand,
         }
         self._monitor.log_change(change, CHANGE_LOG_SIZE)
         try:
@@ -1942,6 +1995,7 @@ class NibeGmCoordinator(MessagesCoordinator):
         reported = self._reported_start_value()
         shown = "?" if target is None else str(target)
         self.enabled = False
+        self._note_activity(Actor.ITSELF)
         self.last_result = CheckResult.SELF_DISABLED
         ir.async_create_issue(
             self.hass,
@@ -2039,6 +2093,121 @@ class NibeGmCoordinator(MessagesCoordinator):
             for stop in unsubscribe:
                 stop()
         return True
+
+    # --- Change log ------------------------------------------------------------
+
+    def _note_activity(
+        self, actor: Actor, by: str | None = None, only: Collection[str] | None = None
+    ) -> None:
+        """Compare the settings with those from before and keep what is new."""
+        options = {
+            **DEFAULT_OPTIONS,
+            **repaired(self.config_entry.options),
+        }
+        values: dict[str, Any] = {
+            key: options[key] for key in SETTINGS if options.get(key) is not None
+        }
+        values[ENABLED] = self.enabled
+        values[PAUSE] = self.pause
+        comparison = self._comparison
+        values[COMPARE] = str(comparison.zone if comparison else CompareZone.OFF)
+        if self._activity.note(dt_util.utcnow(), values, actor, by=by, only=only):
+            self._save_later()
+
+    def _who(self, context: Context | None) -> tuple[Actor, str | None]:
+        """Return who changed one of our settings, and the name of an automation."""
+        if context is None:
+            return Actor.OUTSIDE, None
+        # First of all, because an automation can carry the user who started it.
+        if (name := self._automation_of(context)) is not None:
+            return Actor.AUTOMATION, name
+        return (Actor.USER if context.user_id else Actor.AUTOMATION), None
+
+    def _automation_of(self, context: Context) -> str | None:
+        """Return the name of the automation or script with this context."""
+        for state in self.hass.states.async_all((AUTOMATION_DOMAIN, SCRIPT_DOMAIN)):
+            if context.id == state.context.id:
+                return state.name
+        return None
+
+    def _who_outside(self, state: State) -> tuple[Actor, str | None]:
+        """Return who changed an entity of another integration, as far as known.
+
+        myUplink often reports a change some time later. Then only an automation
+        that uses the entity and has just run can be behind it.
+        """
+        if (name := self._automation_of(state.context)) is not None:
+            return Actor.AUTOMATION, name
+        if state.context.user_id:
+            return Actor.USER, None
+        ran: list[tuple[datetime, str]] = []
+        for entity_id in automations_with_entity(self.hass, state.entity_id):
+            if (automation := self.hass.states.get(entity_id)) is None:
+                continue
+            last = automation.attributes.get(ATTR_LAST_TRIGGERED)
+            if (
+                isinstance(last, datetime)
+                and timedelta(0) <= state.last_changed - last <= AUTOMATION_RECENT
+            ):
+                ran.append((last, automation.name))
+        return (Actor.AUTOMATION, max(ran)[1]) if ran else (Actor.OUTSIDE, None)
+
+    def _watched(self) -> dict[str, str]:
+        """Return the entities whose changes are logged, with their names.
+
+        These are all settings of the heat pump that its integration offers. So a
+        change in the app or on the display is noticed as well. The start value has
+        its own entries, and the degree minutes move all the time.
+        """
+        registry = er.async_get(self.hass)
+        start = registry.async_get(self.entities[CONF_START_VALUE])
+        result: dict[str, str] = {}
+        if start is not None and start.device_id is not None:
+            for item in er.async_entries_for_device(registry, start.device_id):
+                if (
+                    item.platform == start.platform
+                    and item.domain in SETTING_DOMAINS
+                    and item.unique_id.rpartition("-")[2] not in DEGREE_MINUTES_IDS
+                ):
+                    name = item.name or item.original_name
+                    result[item.entity_id] = name or item.entity_id
+        for entity_id in (
+            *(self.cooling_sources.get(key) for key in COOLING_SETTINGS),
+            *(self.config_entry.options.get(CONF_LOG_ENTITIES) or ()),
+        ):
+            if entity_id is None or entity_id in result:
+                continue
+            entity = registry.async_get(entity_id)
+            if entity is None or entity.platform != DOMAIN:
+                state = self.hass.states.get(entity_id)
+                result[entity_id] = state.name if state else entity_id
+        for key in (CONF_START_VALUE, CONF_DEGREE_MINUTES):
+            result.pop(self.entities.get(key, ""), None)
+        return result
+
+    def _note_entities(self) -> None:
+        """Look for changes of the watched entities. An outage is no change."""
+        watched = self._watched()
+        self._activity.forget_entities(watched)
+        for entity_id, name in watched.items():
+            state = self.hass.states.get(entity_id)
+            if (
+                state is None
+                or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN)
+                or self._activity.seen.get(entity_id) == state.state
+            ):
+                continue
+            actor, by = self._who_outside(state)
+            unit = state.attributes.get(ATTR_UNIT_OF_MEASUREMENT)
+            if self._activity.note(
+                min(state.last_changed, dt_util.utcnow()),
+                {entity_id: state.state},
+                actor,
+                by=by,
+                name=name,
+                unit=unit if isinstance(unit, str) else None,
+            ):
+                self._save_later()
 
     @callback
     def _async_check_conflicts(self) -> None:

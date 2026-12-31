@@ -76,6 +76,10 @@ The start value only decides when a run for heating begins. That is why the over
 
 The automation follows the weather all the time. If another start value has fitted better for 6 hours, it sets that value. This rarely happens, and that is on purpose: the heat pump keeps the value in a memory that wears out a little with every write. NIBE does not publish a limit. The **lock** makes sure that enough time passes between two writes.
 
+**What was changed, and by whom?** The change log at the end of the page *Settings* lists every change: the start value, the sliders and switches of this integration, and the other settings of the heat pump, for example the ventilation. It also notices what you change in the app or on the display ([how it works](docs/guide.md#change-log)).
+
+![Change log with time, change and who made it](docs/change-log.png)
+
 ### 5. Wanted temperatures: is it warm enough?
 
 ![Sliders for the wanted temperatures](docs/rooms.png)

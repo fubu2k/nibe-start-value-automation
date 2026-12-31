@@ -209,6 +209,7 @@
           "alarm": "Alarm der Wärmepumpe",
           "alarm_count": "Nummer des aktiven Alarms",
           "block": "Sperrzeit des Netzbetreibers",
+          "log_entities": "Weitere Werte im Änderungsprotokoll",
           "weather": "Wetter-Entität",
           "forecast_hours": "Vorausschau"
         },
@@ -226,6 +227,7 @@
           "alarm": "Solange ein Alarm aktiv ist, schreibt die Automatik nichts.",
           "alarm_count": "Geht statt oder zusätzlich zum Alarm oben. 0 heißt: kein Alarm. 183 heißt bei NIBE: Abtauung läuft, das ist normal. Jede andere Zahl zählt als Alarm.",
           "block": "Freiwillig. Manche Netzbetreiber schalten Wärmepumpen zeitweise ab. Die Integration erkennt das nicht von selbst. Hast du ein Signal dafür, wähle es hier, zum Beispiel einen Kontakt am Rundsteuerempfänger (er empfängt die Schaltbefehle). Ist es an, schreibt die Automatik nichts.",
+          "log_entities": "Freiwillig. Die Einstellungen der Wärmepumpe stehen von selbst im Änderungsprotokoll, solange ihre Entität eingeschaltet ist. Hier kannst du andere Werte ergänzen, die sich selten ändern, zum Beispiel von einem Lüftungsgerät. Die Integration liest nur mit und verstellt nichts.",
           "weather": "Nur Entitäten mit stündlicher Prognose. Leer lassen, wenn du keine Prognose willst.",
           "forecast_hours": "So viele Stunden der Prognose werden berücksichtigt."
         }

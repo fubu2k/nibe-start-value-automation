@@ -314,23 +314,21 @@ def _heating_bands(*, flow: bool) -> str:
 
 
 CHANGES = (
-    "{%- set rows = (state_attr(entity, 'changes') or [])[:30] -%}\n"
+    "{%- set rows = state_attr(entity, 'history') or [] -%}\n"
     "{% if rows -%}\n"
-    "| [[Zeit | von | auf | außen °C||Time | from | to | Outdoor °C]] | |\n"
-    "|:--|--:|--:|--:|:-:|\n"
+    # Three columns, so that the table fits on a phone.
+    "| [[Zeit | Änderung | Durch||Time | Change | By]] |\n"
+    "|:--|:--|:--|\n"
     "{% for row in rows -%}\n"
     "| {{ as_timestamp(row.time) | "
-    "timestamp_custom('[[%d.%m.||%d %b]] %H:%M') }} "
-    "| {{ row['from'] }} | **{{ row.to }}** "
-    "| {{ show(row.outdoor) }}{% if row.forecast %} ([[Prognose||forecast]]"
-    "{{ ' ' ~ show(row.expected) if row.expected is defined }}){% endif %} "
-    "| {{ {'changed': '✅', 'not_confirmed': '❗', 'external': '✋'}"
-    ".get(row.result, '⏳') }} |\n"
+    "timestamp_custom('[[%d.%m.||%d&nbsp;%b]] %H:%M') }} "
+    "| {{ row.what }}<br>{{ row['from'] }} → **{{ row.to }}** | {{ row.by }} |\n"
     "{% endfor %}\n"
     "✅ [[bestätigt||confirmed]] · ❗ [[nicht bestätigt||not confirmed]] · "
-    "⏳ [[läuft||running]] · ✋ [[von außen geändert||changed from outside]]\n"
+    "⏳ [[läuft||running]] · ✋ [[<<App, Display|Display>> oder ein anderes System||"
+    "<<app, display|display>> or another system]]\n"
     "{%- else -%}\n"
-    "[[Noch keine Änderung geschrieben.||No change written yet.]]\n"
+    "[[Noch nichts geändert.||Nothing changed yet.]]\n"
     "{%- endif %}\n"
 )
 

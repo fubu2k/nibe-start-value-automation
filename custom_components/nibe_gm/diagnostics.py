@@ -15,6 +15,8 @@ from .coordinator_cooling import async_cooling_permitted, async_heat_pump_device
 # The actions may contain device names, phone numbers or tokens. Weather entities
 # are often named after the place they are for.
 TO_REDACT = {CONF_NOTIFY_ACTIONS, CONF_WEATHER}
+# It contains the names of automations.
+DATA_TO_REDACT = {"history"}
 
 
 async def async_get_config_entry_diagnostics(
@@ -32,7 +34,7 @@ async def async_get_config_entry_diagnostics(
             hass, async_heat_pump_device(hass, entry.data[CONF_START_VALUE])
         ),
         "options": async_redact_data(dict(entry.options), TO_REDACT),
-        "data": asdict(coordinator.data),
+        "data": async_redact_data(asdict(coordinator.data), DATA_TO_REDACT),
         "sources": {
             key: state.state if (state := hass.states.get(entity_id)) else None
             for key, entity_id in coordinator.entities.items()
