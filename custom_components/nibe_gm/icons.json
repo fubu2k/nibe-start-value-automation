@@ -190,6 +190,9 @@
       "legionella_last": {
         "default": "mdi:bacteria-outline"
       },
+      "legionella_target": {
+        "default": "mdi:thermometer-high"
+      },
       "long_term": {
         "default": "mdi:chart-timeline-variant"
       },

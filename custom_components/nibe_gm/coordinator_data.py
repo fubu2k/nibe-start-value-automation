@@ -101,6 +101,7 @@ class Monitoring:
     hot_water_top: float | None = None
     legionella_last: datetime | None = None
     legionella_days: float | None = None
+    legionella_target: float | None = None
     defrost_duration: float | None = None
     defrost_longest: float | None = None
     defrost_interval: float | None = None

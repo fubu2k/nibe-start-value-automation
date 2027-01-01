@@ -339,6 +339,7 @@
       "not_a_number": "Please enter a number.",
       "stages_not_ascending": "The start values must ascend, for example −300, −220, −150.",
       "thresholds_too_close": "The thresholds are too close together. The gap must be more than twice the buffer.",
+      "own_entity": "This is a sensor of this integration, it only shows the value selected here. Choose the entity of the heat pump.",
       "invalid_actions": "Home Assistant cannot read these actions. Check the spelling and the indentation.",
       "runtime_order": "\"Good from\" must be at least as large as \"at least\".",
       "dew_point_sources": "The dew point needs both sensors from the same room: humidity and temperature. Select both or clear both fields.",
@@ -729,6 +730,9 @@
       },
       "legionella_last": {
         "name": "Last legionella protection"
+      },
+      "legionella_target": {
+        "name": "Legionella protection heats to"
       },
       "defrost_duration": {
         "name": "Defrost mean duration"

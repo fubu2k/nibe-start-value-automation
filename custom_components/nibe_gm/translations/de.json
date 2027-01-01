@@ -339,6 +339,7 @@
       "not_a_number": "Bitte gib eine Zahl ein.",
       "stages_not_ascending": "Die Startwerte müssen aufsteigen, zum Beispiel −300, −220, −150.",
       "thresholds_too_close": "Die Schwellen liegen zu nah beieinander. Ihr Abstand muss größer sein als der doppelte Puffer.",
+      "own_entity": "Das ist ein Sensor dieser Integration, er zeigt nur den hier gewählten Wert. Wähle die Entität der Wärmepumpe.",
       "invalid_actions": "Home Assistant kann diese Aktionen nicht lesen. Prüfe Schreibweise und Einrückung.",
       "runtime_order": "„Gut ab“ muss mindestens so groß sein wie „mindestens“.",
       "dew_point_sources": "Für den Taupunkt braucht es beide Sensoren aus demselben Raum: Luftfeuchte und Temperatur. Wähle beide oder leere beide Felder.",
@@ -729,6 +730,9 @@
       },
       "legionella_last": {
         "name": "Legionellenschutz zuletzt"
+      },
+      "legionella_target": {
+        "name": "Legionellenschutz heizt bis"
       },
       "defrost_duration": {
         "name": "Abtauung Ø Dauer"

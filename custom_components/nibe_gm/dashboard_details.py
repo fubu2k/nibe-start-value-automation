@@ -17,7 +17,6 @@ from .const import (
     CONF_HEAT_OUTPUT,
     CONF_HOT_WATER_CHARGING,
     CONF_HOT_WATER_TOP,
-    CONF_LEGIONELLA,
     CONF_NIBE_AVG,
     CONF_NUMBER_OF_STARTS,
     CONF_OUTDOOR,
@@ -795,7 +794,7 @@ def _hot_water(d: DashboardSources) -> Card | None:
                 color="purple",
             ),
             _tile(
-                source(CONF_LEGIONELLA),
+                sensor("legionella_target"),
                 t("Legionellenschutz heizt bis", "Legionella protection heats to"),
                 color="purple",
             ),
@@ -843,7 +842,7 @@ def _hot_water(d: DashboardSources) -> Card | None:
                 "“Legionella protection heats to” is the temperature set for this. "
                 "It does not mean that you have legionella.",
             )
-            if source(CONF_LEGIONELLA)
+            if sensor("legionella_target")
             else None,
             t(
                 "„Vermeidbar“ sind Starts für Warmwasser höchstens 30 Minuten nach "
