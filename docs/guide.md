@@ -193,14 +193,14 @@ Four questions, each with charts for the last 24 hours, 7 days, 30 days and 12 m
 ![Charts that show how calmly the heat pump runs, with simulated values](history.png)
 
 - **Bars of starts, defrosts and electricity** show how much was added in each hour (24 hours), on each day (7 and 30 days) or in each month (12 months). The runtime of the compressor has bars from 7 days on. Titles with *Ø* show averages, and *Highest compressor frequency* shows the maximum. The current hour appears once it is over, because Home Assistant works out these values at the end of the hour.
-- **Values "today" and "Ø today"** (runtime per cold start, performance factor, supply minus return) are averages since midnight. They start again every night, so there is a gap or a jump at midnight.
+- **Averages called "today"** (runtime per cold start, performance factor, supply minus return) are averages since midnight. They start again every night, so there is a gap or a jump at midnight.
 - **Performance factor, supply minus return and flow over 30 days and 12 months** are averages of these daily values. They are good for trends, not for exact calculations. For 12 months they are bars, so that you see something from the first month on.
 - **Charts for 30 days and 12 months need long-term statistics.** Home Assistant only keeps them for sensors with a *state class*. If your own room sensor has none, it only appears in the charts for 24 hours and 7 days. myUplink gives none for the water flow and the heating pump. For the flow, the integration uses its own sensor *Flow while heating today* instead. For the heating pump, there are only the charts for 24 hours and 7 days.
 - Charts without a source are left out. Some need two: the performance factor needs heat output and electricity, supply minus return and the flow while heating need the compressor frequency too, and the runtime per cold start needs the frequency and the number of starts.
 
 ## Temperature zones with sliders
 
-On the dashboard you set the three start values, the two thresholds and the buffer with sliders. The buffer (hysteresis) stops the value from jumping back and forth. The tile *Target value* shows the result right away.
+On the dashboard you set the three start values, the two thresholds and the buffer with sliders. The buffer (hysteresis) stops the value from jumping back and forth. The tile *Target for the start value* shows the result right away.
 
 - A slider **never writes directly** to the heat pump. The change takes effect after 6 hours or when you press *Check now*, and only once the lock time is over.
 - If you change the start value of the zone that applies right now, this costs one write. So feel free to try things on the slider, but do not change the heat pump every day.
@@ -677,7 +677,7 @@ In some countries the grid operator may switch heat pumps off for a while. myUpl
 
 ### Many cold starts
 
-The push message *Many cold starts* comes if the average of the last 14 days is above 15 a day. That is 5,500 a year, and 9 out of 10 systems in the field test of the Fraunhofer ISE stayed below it. It comes once. The next one is only possible after the average was at 12 or lower, our own target. New setups have it turned on.
+The push message *Many cold starts* comes if the average of the last 14 days is above 15 a day. That is 5,500 a year, and 9 out of 10 systems in the field test of the Fraunhofer ISE stayed below it. It comes once. The next one is only possible after the average was at 10 or lower, our own target. New setups have it turned on.
 
 ### Water flow while defrosting
 

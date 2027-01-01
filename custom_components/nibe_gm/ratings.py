@@ -10,9 +10,10 @@ Sources of the guide values:
 - Performance factor: Fraunhofer ISE field test 2025 in existing buildings,
   annual mean 3.4 for air-to-water and 4.3 for brine-to-water (ground source).
   For water-to-water (ground water) there is no reliable reference value.
-- Cold starts per day: up to 12 is our own target.
-- Runtime per cold start: runs below 10 minutes need more electricity and put
-  strain on the compressor. The 10 minutes are our own target. The goal is set by
+- Cold starts per day: up to 10 is our own target.
+- Runtime per cold start: runs below 30 minutes need more electricity and put
+  strain on the compressor. The 30 minutes are our own target, a lower minimum
+  of the user counts too. The goal is set by
   the user, 45 minutes at least and 60 minutes by default (our own targets too).
 - Cold starts per year: Fraunhofer ISE, 90 % of the plants below 5,500, measured
   in existing buildings.
@@ -293,7 +294,7 @@ class Values:
 def _runtime(values: Values, t: Texts) -> Check | None:
     """Rate the runtime per cold start, staggered by the weather.
 
-    Runs below 10 minutes need more electricity and put strain on the compressor.
+    Runs below 30 minutes need more electricity and put strain on the compressor.
     That limit is our own target. In mild weather the house needs little heat and
     short runs are hard to avoid, so longer ones are only a notice there.
     """

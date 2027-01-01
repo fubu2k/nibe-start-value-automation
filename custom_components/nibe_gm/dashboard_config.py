@@ -1106,7 +1106,15 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 "electricity. 4 means: 4 kWh of heat from 1 kWh of electricity. "
                 "Higher is better.",
             )
-            if sensor("cop_today")
+            if sensor("cop_today") and source(CONF_ENERGY)
+            else None,
+            t(
+                "„Nur Heizen“ zählt diesen Monat, und nur Zeiten, in denen es "
+                "draußen ähnlich kalt war wie jetzt.",
+                "“Heating only” counts this month, and only times when it was "
+                "about as cold outside as now.",
+            )
+            if sensor("cop_heating_band") and source(CONF_ENERGY)
             else None,
             t(
                 "„Nach Wetter bereinigt“ heißt: Strom zum Heizen, geteilt durch die "
@@ -1179,16 +1187,21 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
                 "Warmwasser braucht mehr Strom pro kWh Wärme als Heizen, weil es "
                 "heißer werden muss. Legionellen sind Bakterien, die sich in warmem "
                 "Wasser vermehren. Zum Schutz wird der Speicher regelmäßig stark "
-                "aufgeheizt. Dabei hilft der Heizstab. „Legionellenschutz heizt bis“ "
-                "ist die eingestellte Temperatur dafür. Es heißt nicht, dass du "
-                "Legionellen hast.",
+                "aufgeheizt. Dabei hilft der Heizstab.",
                 "Hot water needs more electricity per kWh of heat than "
                 "heating, because it has to get hotter. Legionella are bacteria "
                 "that multiply in warm water. As a protection, the tank is heated "
                 "up strongly at regular intervals. The immersion heater helps with "
-                "that. “Legionella protection heats to” is the temperature set for "
-                "this. It does not mean that you have legionella.",
+                "that.",
             ),
+            t(
+                "„Legionellenschutz heizt bis“ ist die eingestellte Temperatur "
+                "dafür. Es heißt nicht, dass du Legionellen hast.",
+                "“Legionella protection heats to” is the temperature set for this. "
+                "It does not mean that you have legionella.",
+            )
+            if source(CONF_LEGIONELLA)
+            else None,
             t(
                 "„Vermeidbar“ sind Starts für Warmwasser höchstens 30 Minuten nach "
                 "dem Ende eines Laufs. Der Verdichter war da gerade erst aus. Hätte "

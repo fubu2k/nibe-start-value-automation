@@ -74,7 +74,7 @@ The start value only decides when a run for heating begins. That is why the over
 - **Automation** turns everything on or off.
 - **Pause the automation** stops it for 1 to 30 days, for example while a technician is there. Then it carries on by itself.
 - **Check now** sets a better fitting start value right away, if all safety checks allow it.
-- **EEPROM writes** counts how often a value was written to the heat pump, also by you, for example in the app, or by another system. The tile next to it, **EEPROM in 24 h**, shows the last 24 hours. If there were two already, the automation writes nothing.
+- **Writes in total (EEPROM)** counts how often a value was written to the heat pump, also by you, for example in the app, or by another system. The tile next to it, **Writes in 24 h (EEPROM)**, shows the last 24 hours. If there were two already, the automation writes nothing.
 
 ### 4. When does it change something?
 
@@ -231,7 +231,7 @@ After that, Home Assistant tells you about updates by itself.
 2. Go to *Settings → Devices & services → Add integration → NIBE Start Value Automation*.
 3. Your heat pump is recognised by itself, the fields are already filled in. Language and your own names do not matter. Anything that is still turned off is listed in the form.
 4. **Write down your current start value.** The form shows it. Then check the zones.
-5. After the setup, the automation is **off**. Look at the *Target value* on the dashboard first. Then turn on the switch *Automation*.
+5. After the setup, the automation is **off**. Look at the *Target for the start value* on the dashboard first. Then turn on the switch *Automation*.
 
 Did you use the old blueprint or your own automation before? Read [how to switch](docs/guide.md#switch-from-the-old-automation-or-blueprint) first.
 

@@ -349,7 +349,7 @@ def _cooling_details(
             ),
             reading(
                 "cooling_supply_min",
-                t("Kleinster erlaubter Vorlauf", "Lowest allowed supply"),
+                t("Mindestvorlauf beim Kühlen", "Minimum supply while cooling"),
                 "purple",
             ),
             reading(
@@ -459,7 +459,7 @@ def _cooling_details(
                 "an der Wärmepumpe ein.",
                 "The cooling curve sets how cold the water gets at which outdoor "
                 "temperature. 0 means: your own curve applies. The offset makes "
-                "everything a little warmer or colder. The switching time is the "
+                "everything a little warmer or colder. The waiting time is the "
                 "shortest wait between heating and cooling. You set all three on the "
                 "heat pump.",
             )

@@ -246,7 +246,7 @@
         },
         "data_description": {
           "add_heat_diff": "The additional heat starts this far below the start value. The factory setting is 700 DM for the VVM and 400 DM for the SMO 40 and F1255. On the S series it is called “Relative DM start additional heat”, look it up on the display there. If the heat pump reports the value (entity “start diff additional heat”), that one counts. Otherwise, this one does. If you changed it on the heat pump, enter it here.",
-          "room_target": "For the rating of the room temperature and the heating curve hint.",
+          "room_target": "This is how warm you want it. For the rating of the room temperature and the heating curve hint.",
           "reference_room_target": "Only applies if you selected a reference room under \"Sources, evaluation and weather forecast\".",
           "hot_water_min": "If the top of the tank is colder for more than 2 hours, you get a push message. Default 38 °C, which is our own target.",
           "legionella_temp": "Only applies if no entity for it is selected under \"Sources, evaluation and weather forecast\".",
