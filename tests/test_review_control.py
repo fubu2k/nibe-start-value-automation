@@ -19,7 +19,8 @@ from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
 from custom_components.nibe_gm.const import DOMAIN
-from custom_components.nibe_gm.coordinator import EXTERNAL, NibeGmCoordinator
+from custom_components.nibe_gm.coordinator import NibeGmCoordinator
+from custom_components.nibe_gm.coordinator_write import EXTERNAL
 from custom_components.nibe_gm.history import StepHistory
 from custom_components.nibe_gm.logic import CheckResult, evaluate
 

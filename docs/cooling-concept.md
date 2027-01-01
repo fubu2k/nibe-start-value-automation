@@ -234,7 +234,7 @@ were looked at. Writing a second value would break the first rule of `CLAUDE.md`
   changes.
 - **Missing sources:** if cooling is evaluated and a source is missing, the entity is unavailable, its card is left
   out and a repair hint names the myUplink entity to turn on.
-- **Heat pump:** no new way to write. `coordinator.py` stays the only place that writes, and only the start value.
+- **Heat pump:** no new way to write. `coordinator_write.py` stays the only place that writes, and only the start value.
   During cooling it does not write today either: the priority is neither heating nor idle, and the outdoor average
   is above the heating stop. A test keeps it that way.
 

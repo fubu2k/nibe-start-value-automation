@@ -32,6 +32,7 @@ from homeassistant.util import dt as dt_util
 from custom_components.nibe_gm import (
     coordinator as coordinator_module,
     coordinator_base,
+    coordinator_write,
 )
 from custom_components.nibe_gm.const import (
     BUCKETS_MAX,
@@ -823,7 +824,7 @@ async def test_lock_does_not_follow_a_wrong_clock(
 ) -> None:
     """Only the time in which Home Assistant ran counts, whatever the clock says."""
     timer = 1000.0
-    for module in (coordinator_module, coordinator_base):
+    for module in (coordinator_module, coordinator_base, coordinator_write):
         monkeypatch.setattr(module, "monotonic", lambda: timer)
     coordinator = await setup(hass, entry)
     await switch(hass, entry, "turn_on")
@@ -1012,7 +1013,7 @@ async def test_damaged_lock_with_a_wrong_clock(
     hass_storage: dict[str, Any],
 ) -> None:
     """A lock that starts again does not end when the clock is corrected."""
-    for module in (coordinator_module, coordinator_base):
+    for module in (coordinator_module, coordinator_base, coordinator_write):
         monkeypatch.setattr(module, "monotonic", lambda: 1000.0)
     await setup(hass, entry)
     assert await hass.config_entries.async_unload(entry.entry_id)

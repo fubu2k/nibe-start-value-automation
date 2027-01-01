@@ -30,7 +30,8 @@ Home Assistant Marketplace (HACS before 2026.11).
 
 | File in `custom_components/nibe_gm/` | Task |
 |---|---|
-| `coordinator.py` | Calculates the values, checks every minute, compares two start values, loads and saves the stored data, writes. **The only place that writes.** |
+| `coordinator_write.py` | Decides when the start value is written, runs the last checks, writes, waits for the confirmation and counts every write, also those of others. **The only place that writes.** |
+| `coordinator.py` | Puts everything together: checks every minute, calculates the values, compares two start values, loads and saves the stored data. Writes nothing to the heat pump. |
 | `coordinator_base.py` | Reads the sources, the weather forecast and the recorder history. Never writes. |
 | `coordinator_cooling.py`, `coordinator_messages.py` | Evaluation of cooling, push messages. Never write. |
 | `coordinator_data.py` | Values for the entities and helpers that read a state |
