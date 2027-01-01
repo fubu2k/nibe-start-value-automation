@@ -393,7 +393,7 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
             "mdi:clock-check-outline",
             "title",
         ),
-        _row(
+        _named(
             _tile(
                 sensor("next_check"),
                 t("Nächste Änderung ab", "Next change from"),

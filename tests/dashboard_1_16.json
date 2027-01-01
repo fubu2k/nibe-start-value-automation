@@ -2380,7 +2380,17 @@
       "heading": "Wann wird geändert?"
      },
      {
-      "type": "grid",
+      "type": "tile",
+      "name": "Nächste Änderung ab",
+      "entity": "sensor.nibe_startwert_automatik_nachste_anderung_fruhestens",
+      "grid_options": {
+       "columns": "full"
+      }
+     },
+     {
+      "type": "tile",
+      "name": "Letzte Änderung",
+      "entity": "sensor.nibe_startwert_automatik_letzte_anderung",
       "grid_options": {
        "columns": "full"
       }
