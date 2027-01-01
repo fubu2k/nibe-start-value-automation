@@ -120,8 +120,8 @@ async def test_switch_and_pause(
     freezer.tick(timedelta(days=1, minutes=1))
     coordinator._async_tick(dt_util.utcnow())
     assert shown(hass, entry) == [
-        ("Pause", "1 Tag", "aus", "🤖 von selbst"),
-        ("Pause", "aus", "1 Tag", "👤 von Hand"),
+        ("Automatik pausieren", "1 Tag", "aus", "🤖 von selbst"),
+        ("Automatik pausieren", "aus", "1 Tag", "👤 von Hand"),
         ("Automatik", "aus", "an", "👤 von Hand"),
     ]
     # Turning on what is on already changes nothing.

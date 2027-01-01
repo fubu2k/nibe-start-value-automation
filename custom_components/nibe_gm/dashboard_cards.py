@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from homeassistant.components.sensor import ATTR_STATE_CLASS, SensorStateClass
-from homeassistant.const import STATE_ON
+from homeassistant.const import STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
@@ -200,6 +200,61 @@ def _row(*cards: Card | None, per_row: int = SMALL) -> list[Card | None]:
         {**card, "grid_options": {**card.get("grid_options", {}), "columns": width}}
         for card, width in zip(present, widths, strict=True)
     ]
+
+
+def _named(*tiles: Card | tuple[Card, Card] | None) -> list[Card]:
+    """Place tiles with long names: three in a row, two on a tablet, one on a phone.
+
+    Some tiles get twice the width, so that no row ends early on a computer or a
+    tablet. Of a pair in a tuple only one shows at a time, in the same place.
+    """
+    present = [tile for tile in tiles if tile is not None]
+    count, small = len(present), GRID_COLUMNS
+    wide = 2 * small
+    if count <= PAIR:
+        widths: list[int | str] = ["full"] * count
+    elif count == PAGE_COLUMNS:
+        widths = [small] * count
+    else:
+        both: list[int | str] = [wide, small, small, wide]
+        first: dict[int, list[int | str]] = {
+            1: ["full"],
+            2: both * 2,
+            3: [*both, wide, small],
+            4: both,
+            5: [wide, small],
+        }
+        widths = list(first.get(count % (2 * PAGE_COLUMNS), []))
+        widths += [small] * (count - len(widths))
+    return [
+        {**card, "grid_options": {"columns": width}}
+        for tile, width in zip(present, widths, strict=True)
+        for card in (tile if isinstance(tile, tuple) else (tile,))
+    ]
+
+
+def _if_known(tile: Card | None) -> Card | None:
+    """Show a tile only while its entity has a value."""
+    if tile is None:
+        return None
+    condition = {
+        "condition": "state",
+        "entity": tile["entity"],
+        "state_not": [STATE_UNKNOWN, STATE_UNAVAILABLE],
+    }
+    return {**tile, "visibility": [condition]}
+
+
+def _known_or(tile: Card | None, other: Card | None) -> Card | tuple[Card, Card] | None:
+    """Show another tile as long as the first one has no value."""
+    if tile is None or other is None:
+        return tile
+    missing = [STATE_UNKNOWN, STATE_UNAVAILABLE]
+    condition = {"condition": "state", "entity": tile["entity"]}
+    return (
+        {**tile, "visibility": [{**condition, "state_not": missing}]},
+        {**other, "visibility": [{**condition, "state": missing}]},
+    )
 
 
 def _pairs(*tiles: Card | None) -> list[Card]:

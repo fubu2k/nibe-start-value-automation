@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
 import math
+import re
 from typing import Any
 
 from homeassistant.components.number import ATTR_MAX
@@ -267,6 +268,19 @@ def app_name(hass: HomeAssistant, start_value: str | None) -> str:
 
 
 @callback
+def sensor_code(hass: HomeAssistant, entity_id: str | None) -> str | None:
+    """Return the NIBE name of a sensor, such as BT50, from the name of its entity.
+
+    Sensors of other integrations have none, whatever they are called.
+    """
+    entry = er.async_get(hass).async_get(entity_id) if entity_id else None
+    if entry is None or entry.platform not in (MODBUS_DOMAIN, MYUPLINK_DOMAIN):
+        return None
+    match = _SENSOR_CODE.search(entry.original_name or "")
+    return match[0].upper() if match else None
+
+
+@callback
 def detect_series(hass: HomeAssistant, start_value: str | None) -> Series | None:
     """Return which menus the heat pump has, None if nothing says it for sure."""
     entry = er.async_get(hass).async_get(start_value) if start_value else None
@@ -309,6 +323,8 @@ def start_value_error(hass: HomeAssistant, entity_id: str) -> str | None:
     return None
 
 
+# The number of a sensor, as in the names "Room temperature (BT50)" and "AZ30-BT21"
+_SENSOR_CODE = re.compile(r"(?<![A-Z0-9])BT\d+(?!\d)", re.IGNORECASE)
 # Some integrations write "l/h" instead of "L/h".
 _FLOW_UNITS = {str(unit).lower(): unit for unit in VolumeFlowRateConverter.VALID_UNITS}
 

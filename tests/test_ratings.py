@@ -59,7 +59,9 @@ def test_guide_values() -> None:
         (60, 0.0, "✅"),
         (50, 0.0, "⚠️"),
         (40, 0.0, "❗"),
-        # Mild weather: short runs are hard to avoid, only below 10 minutes is red.
+        # Mild weather: short runs are hard to avoid, only below 30 minutes is red.
+        (30, 8.0, "⚠️"),
+        (29, 8.0, "❗"),
         (40, 8.0, "⚠️"),
         (75, 8.0, "✅"),
         (8, 8.0, "❗"),
@@ -73,6 +75,39 @@ def test_runtime_by_weather(length: float, outdoor: float, icon: str) -> None:
     row = checks(Values(run_length=40, outdoor_mean=0.0))[0].as_dict()
     assert row["value"] == "40 min"
     assert row["guide"] == "mind. 45 min, Ziel 1 h"
+    row = checks(Values(run_length=40, outdoor_mean=8.0))[0].as_dict()
+    assert row["guide"] == "mind. 30 min (mild), Ziel 1 h"
+
+
+def test_lower_target_counts_in_mild_weather_too() -> None:
+    """Whoever accepts runs of 20 minutes in the cold gets no red light for them."""
+    for length, icon in ((20, "⚠️"), (19, "❗")):
+        row = checks(Values(run_length=length, outdoor_mean=8.0, runtime_min=20))[0]
+        assert row.as_dict()["icon"] == icon
+        assert row.guide.startswith("mind. 20 min (mild)")
+
+
+@pytest.mark.parametrize(
+    ("sensor", "name"),
+    [
+        (None, "Raumtemperatur"),
+        ("BT50", "Raumfühler (BT50)"),
+        ("BT20", "Abluft (BT20)"),
+        ("BT51", "Raumtemperatur (BT51)"),
+    ],
+)
+def test_room_is_named_by_its_sensor(sensor: str | None, name: str) -> None:
+    """The user sees which sensor of the heat pump the temperature comes from."""
+    row = checks(Values(room=21.0, room_sensor=sensor))[0]
+    assert row.name == name
+    assert row.guide == "Referenz 21,0 °C"
+
+
+def test_ten_cold_starts_a_day_are_fine() -> None:
+    """More than 10 are a notice, more than 20 a problem."""
+    name = "Kaltstarts pro Tag (Ø 14 Tage)"
+    for per_day, icon in ((10.0, "✅"), (10.1, "⚠️"), (20.1, "❗")):
+        assert rate(cold_per_day=per_day)[name] == icon
 
 
 @pytest.mark.parametrize("outdoor", [0.0, 8.0])
@@ -319,7 +354,7 @@ def test_sentences() -> None:
     rows = checks(Values(cold_per_day=25))
     level, text = describe(rows=rows)
     assert level is Level.PROBLEM
-    assert "springt öfter an als unser Ziel von 12 Mal am Tag" in text
+    assert "springt öfter an als unser Ziel von 10 Mal am Tag" in text
     warm = checks(Values(room=22.5))
     assert describe(rows=warm)[0] is Level.GOOD
     cold = checks(Values(room=16.0))
@@ -327,7 +362,7 @@ def test_sentences() -> None:
         Level.PROBLEM,
         describe(rows=cold)[1],
     )
-    assert "kühler als gewünscht" in describe(rows=cold)[1]
+    assert "kühler als der Referenzwert" in describe(rows=cold)[1]
 
 
 def test_reference_room() -> None:
@@ -339,8 +374,8 @@ def test_reference_room() -> None:
     cold = checks(Values(reference_room=12.0, reference_room_target=23.0))
     assert cold[0].as_dict()["icon"] == "⚠️"
     assert cold[0].hint == (
-        "Dieser Raum ist kühler als gewünscht. 1. Sind die Ventile in diesem Raum "
-        "ganz offen? 2. Sind andere Räume zu warm, dreh sie am Heizkreisverteiler "
+        "Dieser Raum ist kühler als sein Referenzwert. 1. Sind die Ventile in diesem "
+        "Raum ganz offen? 2. Sind andere Räume zu warm, dreh sie am Heizkreisverteiler "
         "etwas zu. Dann fließt hier mehr Wasser. Dabei muss insgesamt genug Wasser "
         "fließen. 3. Reicht das nicht, heb die Heizkurve um 1 an. Warte nach jedem "
         "Schritt ein bis zwei Tage."
@@ -471,13 +506,13 @@ async def test_overview(
     # Every value that is off is explained below the light.
     (odd,) = [row for row in summary.attributes["checks"] if row["icon"] == "⚠️"]
     assert (odd["name"], odd["value"]) == ("Raumtemperatur", "22,4 °C")
-    assert odd["guide"] == "Wunsch 21,0 °C"
+    assert odd["guide"] == "Referenz 21,0 °C"
     assert odd["hint"].startswith("Ein Grad")
 
     # The first one is the help for an alarm, which is empty without one.
     alarm, table, explained = rendered(0)
     assert alarm == ""
-    assert "| Raumtemperatur | 22,4&nbsp;°C | Wunsch 21,0 °C | ⚠️ |" in table
+    assert "| Raumtemperatur | 22,4&nbsp;°C | Referenz 21,0 °C | ⚠️ |" in table
     assert "Sparschwein" in explained
     # The sources of the guide values are at the end of the details.
     assert "Erdwärme (Sole/Wasser)" in rendered(1)[-1]

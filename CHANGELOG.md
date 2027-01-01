@@ -26,8 +26,21 @@
 - The factory setting for the start of the additional heat is 700 DM on the VVM, but 400 DM on the SMO 40 and F1255. The form says so now. Check your value there.
 - The card with the cooling schedule names the menus of both series. For the S series, it says that the NIBE manual does not explain whether a period blocks or allows cooling.
 - "From outside" in the change log can be the app, the website, the display or another system.
+- The help for an alarm names the menus of both series too.
 
-Good to know: nothing changes in what is written to the heat pump and when. Your settings stay as they are. Other models than the VVM 320 E with F2040 are still not tested on a real system, so please report what you find.
+**Names on the dashboard**
+- **Changed: clear names for all readings on the page *Details*.** *Cold today* is now *Cold starts today*, *Counter* is *Compressor starts since installation*, *PF heating* is *Performance factor heating only*. To make room for them, there are three tiles in a row on a computer, two on a tablet and one on a phone.
+- **Changed: *Runtime per cold start today*** shows *0 starts* instead of *Unknown* as long as the heat pump has not started today.
+- **Changed: *Reference* instead of *target* or *wanted temperature*** for the temperatures you want. If the room temperature comes from a sensor of the heat pump, its name is shown, for example *Room sensor (BT50)* or *Exhaust air (BT20)*.
+- *Pause* is now *Pause the automation*, with a sentence on what it does. *Paused until* only shows during a pause.
+- The advice for the heating curve says *fine, change nothing* instead of only *fine*.
+- *Legionella protection heats to* is the temperature set on the heat pump, not a finding. The text says so now.
+
+**Guide values**
+- **Changed: a run should last at least 30 minutes in mild weather as well,** before it was 10. Shorter runs are marked red. If you have set a lower minimum than 30 minutes, yours counts.
+- **Changed: up to 10 cold starts a day are fine,** before it was 12. A message about many starts also only ends at 10.
+
+Good to know: nothing changes in what is written to the heat pump and when. Your settings stay as they are. Entity names change, entity IDs do not. Other models than the VVM 320 E with F2040 are still not tested on a real system, so please report what you find.
 
 ## 1.32.0
 

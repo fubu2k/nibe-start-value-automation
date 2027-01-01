@@ -19,7 +19,7 @@ from .test_control import setup, value
 from .test_safety import minutes
 
 T0 = datetime(2026, 12, 1, tzinfo=UTC)
-SOON = "Warmwasser kurz nach einem Lauf (7 Tage)"
+SOON = "Vermeidbare Starts für Warmwasser (7 Tage)"
 
 # Length in minutes, frequency, priority and defrost signal
 type Step = tuple[int, float | None, int, int]

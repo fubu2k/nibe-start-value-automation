@@ -13,6 +13,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
 from custom_components.nibe_gm.const import SERIES_CHOICES
+from custom_components.nibe_gm.coordinator_data import sensor_code
 from custom_components.nibe_gm.dashboard_config import async_build_dashboard
 from custom_components.nibe_gm.menus import (
     MENUS,
@@ -192,3 +193,27 @@ async def test_the_choice_wins(
     # A saved value that does not exist counts as "automatic".
     await change_options(hass, entry, series="other")
     assert entry.runtime_data.series is CLASSIC
+
+
+@pytest.mark.parametrize(
+    ("platform", "name", "code"),
+    [
+        ("myuplink", "Room temperature (BT50)", "BT50"),
+        ("myuplink", "Exhaust air (AZ30-BT20)", "BT20"),
+        ("nibe_heatpump", "BT50 Room Temp S1", "BT50"),
+        ("myuplink", "Room temperature", None),
+        ("myuplink", None, None),
+        # A thermometer of the user is no sensor of the heat pump.
+        ("zha", "BT50", None),
+    ],
+)
+async def test_sensor_code(
+    hass: HomeAssistant, platform: str, name: str | None, code: str | None
+) -> None:
+    """The number of a NIBE sensor comes from the name of its entity."""
+    item = er.async_get(hass).async_get_or_create(
+        "sensor", platform, "x", original_name=name
+    )
+    assert sensor_code(hass, item.entity_id) == code
+    assert sensor_code(hass, "sensor.without_entry") is None
+    assert sensor_code(hass, None) is None

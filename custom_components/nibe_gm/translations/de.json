@@ -237,8 +237,8 @@
         "description": "Die Push-Meldungen laufen über die Aktionen unter „Benachrichtigung“. Jede Meldung kommt einmal pro Ereignis.",
         "data": {
           "add_heat_diff": "Startdifferenz Zusatzheizung (Menü 4.9.3, S-Serie: 7.1.10.3)",
-          "room_target": "Gewünschte Raumtemperatur",
-          "reference_room_target": "Gewünschte Temperatur im Referenzraum",
+          "room_target": "Referenz Raumtemperatur",
+          "reference_room_target": "Referenz im Referenzraum",
           "hot_water_min": "Warmwasser oben mindestens",
           "legionella_temp": "Temperatur Legionellenschutz",
           "legionella_days": "Legionellenschutz spätestens alle",
@@ -246,7 +246,7 @@
         },
         "data_description": {
           "add_heat_diff": "So weit unter dem Startwert springt der Heizstab an. Ab Werk sind es 700 GM bei den VVM und 400 GM bei SMO 40 und F1255. Bei der S-Serie heißt er „Rel. GM Start Zusatzheizung“, schau dort am Display nach. Meldet die Wärmepumpe den Wert (Entität „start diff additional heat“), zählt dieser. Sonst zählt der Wert hier. Hast du ihn an der Wärmepumpe geändert, trag ihn ein.",
-          "room_target": "Für die Bewertung der Raumtemperatur und den Heizkurven-Hinweis.",
+          "room_target": "So warm möchtest du es haben. Für die Bewertung der Raumtemperatur und den Heizkurven-Hinweis.",
           "reference_room_target": "Gilt nur, wenn du unter „Quellen, Auswertung und Wetterprognose“ einen Referenzraum gewählt hast.",
           "hot_water_min": "Ist es oben im Speicher länger als 2 Stunden kälter, kommt eine Push-Meldung. Standard 38 °C, das ist unser eigener Zielwert.",
           "legionella_temp": "Gilt nur, wenn unter „Quellen, Auswertung und Wetterprognose“ keine Entität dafür gewählt ist.",
@@ -357,7 +357,7 @@
     },
     "select": {
       "pause": {
-        "name": "Pause",
+        "name": "Automatik pausieren",
         "state": {
           "off": "Keine Pause",
           "1_day": "1 Tag",
@@ -432,10 +432,10 @@
         "name": "Sperrzeit nach Schreiben"
       },
       "room_target": {
-        "name": "Gewünschte Raumtemperatur"
+        "name": "Referenz Raumtemperatur"
       },
       "reference_room_target": {
-        "name": "Gewünschte Temperatur im Referenzraum"
+        "name": "Referenz im Referenzraum"
       },
       "compare_value": {
         "name": "Vergleichswert"
@@ -623,7 +623,7 @@
         "unit_of_measurement": "Abtauungen"
       },
       "paused_until": {
-        "name": "Pause bis"
+        "name": "Automatik pausiert bis"
       },
       "forecast_mean": {
         "name": "Erwartete Außentemperatur"
@@ -677,7 +677,7 @@
         "name": "Laufzeit beim Heizen"
       },
       "runtime_hot_water": {
-        "name": "Laufzeit mit Warmwasser zuerst"
+        "name": "Laufzeit für Warmwasser"
       },
       "energy_today": {
         "name": "Strom heute"
@@ -715,7 +715,7 @@
         "unit_of_measurement": "Starts"
       },
       "hot_water_soon_today": {
-        "name": "Warmwasser kurz nach einem Lauf heute",
+        "name": "Vermeidbare Starts für Warmwasser heute",
         "unit_of_measurement": "Starts"
       },
       "hot_water_runtime_today": {
@@ -740,10 +740,10 @@
         "name": "Abtauung Ø Abstand"
       },
       "kwh_per_degree_day": {
-        "name": "Heizstrom pro Heizgradtag"
+        "name": "Heizstrom pro Heizgradtag (nach Wetter bereinigt)"
       },
       "cop_heating_band": {
-        "name": "Arbeitszahl Heizen im Temperaturbereich (Schätzung)"
+        "name": "Arbeitszahl nur Heizen (Schätzung)"
       },
       "room_7d": {
         "name": "Raumtemperatur Ø 7 Tage"
@@ -751,8 +751,8 @@
       "heating_curve": {
         "name": "Heizkurve",
         "state": {
+          "ok": "passt, nichts ändern",
           "lower": "um 1 senken prüfen",
-          "ok": "passt",
           "raise": "um 1 anheben prüfen"
         }
       },

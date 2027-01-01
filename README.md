@@ -72,9 +72,9 @@ The start value only decides when a run for heating begins. That is why the over
 ![Switch, pause and check now](docs/automation.png)
 
 - **Automation** turns everything on or off.
-- **Pause** stops the automation for 1 to 30 days, for example while a technician is there. Then it carries on by itself.
+- **Pause the automation** stops it for 1 to 30 days, for example while a technician is there. Then it carries on by itself.
 - **Check now** sets a better fitting start value right away, if all safety checks allow it.
-- **EEPROM writes** counts how often a value was written to the heat pump, also by you, for example in the app, or by another system. The tile next to it, **EEPROM in 24 h**, shows the last 24 hours. If there were two already, the automation writes nothing.
+- **Writes in total (EEPROM)** counts how often a value was written to the heat pump, also by you, for example in the app, or by another system. The tile next to it, **Writes in 24 h (EEPROM)**, shows the last 24 hours. If there were two already, the automation writes nothing.
 
 ### 4. When does it change something?
 
@@ -86,15 +86,15 @@ The automation follows the weather all the time. If another start value has fitt
 
 ![Change log with time, change and who made it](docs/change-log.png)
 
-### 5. Wanted temperatures: is it warm enough?
+### 5. Reference temperatures: is it warm enough?
 
-![Sliders for the wanted temperatures](docs/rooms.png)
+![Sliders for the reference temperatures](docs/rooms.png)
 
 Say how warm you want it. The overview then tells you whether it is too warm or too cool. This is only a comparison, the heat pump does not change because of it.
 
 A new setup uses the room sensor of your heat pump (BT50) by itself if it is turned on in myUplink. You can also choose another sensor.
 
-**Reference room (optional):** Choose the room that should be the warmest and that gets too cool first when all valves are fully open. Often this is the bathroom. If it is warm enough there, it is usually warm enough in the other rooms too. The room is only shown and does not change anything on the heat pump. It is not the room that happens to be the warmest right now. Sun, a stove or many devices distort the reading. You set its wanted temperature with its own slider. If the room is too cool, the overview tells you [what to do step by step](docs/guide.md#reference-room).
+**Reference room (optional):** Choose the room that should be the warmest and that gets too cool first when all valves are fully open. Often this is the bathroom. If it is warm enough there, it is usually warm enough in the other rooms too. The room is only shown and does not change anything on the heat pump. It is not the room that happens to be the warmest right now. Sun, a stove or many devices distort the reading. You set its reference temperature with its own slider. If the room is too cool, the overview tells you [what to do step by step](docs/guide.md#reference-room).
 
 ### 6. History: what did the heat pump do?
 
@@ -231,7 +231,7 @@ After that, Home Assistant tells you about updates by itself.
 2. Go to *Settings → Devices & services → Add integration → NIBE Start Value Automation*.
 3. Your heat pump is recognised by itself, the fields are already filled in. Language and your own names do not matter. Anything that is still turned off is listed in the form.
 4. **Write down your current start value.** The form shows it. Then check the zones.
-5. After the setup, the automation is **off**. Look at the *Target value* on the dashboard first. Then turn on the switch *Automation*.
+5. After the setup, the automation is **off**. Look at the *Target for the start value* on the dashboard first. Then turn on the switch *Automation*.
 
 Did you use the old blueprint or your own automation before? Read [how to switch](docs/guide.md#switch-from-the-old-automation-or-blueprint) first.
 

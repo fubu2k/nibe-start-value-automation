@@ -116,7 +116,7 @@ async def test_wanted_temperatures(
         hass.states.async_set(f"sensor.{name}", degrees, {"unit_of_measurement": "°C"})
     await setup(hass, entry)
     assert not exists("room_target")
-    assert "Wunschtemperaturen" not in str(async_build_dashboard(hass, entry))
+    assert "Referenztemperaturen" not in str(async_build_dashboard(hass, entry))
 
     async def use(**options: str | None) -> None:
         await hass.config_entries.async_unload(entry.entry_id)
@@ -136,11 +136,11 @@ async def test_wanted_temperatures(
     assert entry.options["room_target"] == 24
     assert entry.options["reference_room_target"] == 22.5
     rows = {row["name"]: row for row in entry.runtime_data.data.checks}
-    assert rows["Raumtemperatur"]["guide"] == "Wunsch 24,0 °C"
+    assert rows["Raumtemperatur"]["guide"] == "Referenz 24,0 °C"
     assert rows["Raumtemperatur"]["icon"] == "⚠️"
     assert value(hass, entry, "target") == target
     assert pump.writes == []
-    assert "Wunschtemperaturen" in str(async_build_dashboard(hass, entry))
+    assert "Referenztemperaturen" in str(async_build_dashboard(hass, entry))
     await use(reference_room=None)
     assert exists("room_target")
     assert not exists("reference_room_target")

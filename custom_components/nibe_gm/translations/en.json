@@ -237,8 +237,8 @@
         "description": "Push messages use the actions under \"Notification\". Each message comes once per event.",
         "data": {
           "add_heat_diff": "Start difference additional heat (menu 4.9.3, S series: 7.1.10.3)",
-          "room_target": "Desired room temperature",
-          "reference_room_target": "Desired temperature in the reference room",
+          "room_target": "Reference room temperature",
+          "reference_room_target": "Reference in the reference room",
           "hot_water_min": "Hot water top at least",
           "legionella_temp": "Legionella protection temperature",
           "legionella_days": "Legionella protection at least every",
@@ -246,7 +246,7 @@
         },
         "data_description": {
           "add_heat_diff": "The additional heat starts this far below the start value. The factory setting is 700 DM for the VVM and 400 DM for the SMO 40 and F1255. On the S series it is called “Relative DM start additional heat”, look it up on the display there. If the heat pump reports the value (entity “start diff additional heat”), that one counts. Otherwise, this one does. If you changed it on the heat pump, enter it here.",
-          "room_target": "For the rating of the room temperature and the heating curve hint.",
+          "room_target": "This is how warm you want it. For the rating of the room temperature and the heating curve hint.",
           "reference_room_target": "Only applies if you selected a reference room under \"Sources, evaluation and weather forecast\".",
           "hot_water_min": "If the top of the tank is colder for more than 2 hours, you get a push message. Default 38 °C, which is our own target.",
           "legionella_temp": "Only applies if no entity for it is selected under \"Sources, evaluation and weather forecast\".",
@@ -357,7 +357,7 @@
     },
     "select": {
       "pause": {
-        "name": "Pause",
+        "name": "Pause the automation",
         "state": {
           "off": "No pause",
           "1_day": "1 day",
@@ -432,10 +432,10 @@
         "name": "Lock after writing"
       },
       "room_target": {
-        "name": "Desired room temperature"
+        "name": "Reference room temperature"
       },
       "reference_room_target": {
-        "name": "Desired temperature in the reference room"
+        "name": "Reference in the reference room"
       },
       "compare_value": {
         "name": "Second value for the comparison"
@@ -623,7 +623,7 @@
         "unit_of_measurement": "defrosts"
       },
       "paused_until": {
-        "name": "Paused until"
+        "name": "Automation paused until"
       },
       "forecast_mean": {
         "name": "Expected outdoor temperature"
@@ -677,7 +677,7 @@
         "name": "Runtime while heating"
       },
       "runtime_hot_water": {
-        "name": "Runtime with hot water first"
+        "name": "Runtime for hot water"
       },
       "energy_today": {
         "name": "Electricity today"
@@ -715,7 +715,7 @@
         "unit_of_measurement": "starts"
       },
       "hot_water_soon_today": {
-        "name": "Hot water soon after a run today",
+        "name": "Avoidable starts for hot water today",
         "unit_of_measurement": "starts"
       },
       "hot_water_runtime_today": {
@@ -740,10 +740,10 @@
         "name": "Defrost mean interval"
       },
       "kwh_per_degree_day": {
-        "name": "Heating electricity per degree day"
+        "name": "Heating electricity per degree day (weather-adjusted)"
       },
       "cop_heating_band": {
-        "name": "Heating performance factor in band (estimate)"
+        "name": "Performance factor heating only (estimate)"
       },
       "room_7d": {
         "name": "Room temperature 7-day mean"
@@ -751,8 +751,8 @@
       "heating_curve": {
         "name": "Heating curve",
         "state": {
+          "ok": "fine, change nothing",
           "lower": "check lowering by 1",
-          "ok": "fine",
           "raise": "check raising by 1"
         }
       },

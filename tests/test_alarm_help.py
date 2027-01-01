@@ -100,7 +100,12 @@ def test_filter_overheating_and_frost() -> None:
     # The additional heat cannot take over, so nobody is told to use it.
     assert "Hilfsbetrieb" not in hot["service"]
     assert "Hilfsbetrieb" in get_help(220)["service"]
-    assert "Menü 4.2" in get_help(180)["steps"][0]
+    # The menus of both series as long as nobody knows which one it is
+    assert "Menü 4.2, S-Serie: Menü 4.1" in get_help(180)["steps"][0]
+    places = " ".join(get_help(180)["places"])
+    assert "Frühere Alarme findest du in Menü 3.4" in places
+    assert "VVM S320" in places
+    assert "{" not in " ".join((*get_help(180)["steps"], places))
     # A reminder comes back regularly. That is no reason to call the service.
     assert "das ist normal" in clean["steps"][1]
     assert "ruf den Service" not in " ".join(clean["steps"])

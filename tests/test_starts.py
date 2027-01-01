@@ -15,7 +15,7 @@ from pytest_homeassistant.components.recorder.common import (
 from homeassistant.components.recorder import Recorder
 from homeassistant.core import HomeAssistant
 
-from custom_components.nibe_gm.dashboard_cards import _pairs, _row
+from custom_components.nibe_gm.dashboard_cards import _named, _pairs, _row
 from custom_components.nibe_gm.dashboard_config import async_build_dashboard
 from custom_components.nibe_gm.history import CompressorTracker, StartKind
 
@@ -243,6 +243,20 @@ def test_widths(count: int) -> None:
             assert used % size + columns <= size, cards
             used += columns
         assert used % size == 0, cards
+
+
+@pytest.mark.parametrize("count", [1, 2, *range(4, 26)])
+def test_widths_of_tiles_with_long_names(count: int) -> None:
+    """No row ends early with three, two or one column."""
+    tiles = [{"type": "tile"} for _ in range(count)]
+    for size in (36, 24, 12):
+        used = 0
+        for card in _named(*tiles):
+            columns = card["grid_options"]["columns"]
+            columns = size if columns == "full" else min(columns, size)
+            assert used % size + columns <= size, count
+            used += columns
+        assert used % size == 0, count
 
 
 async def test_rows_are_filled(

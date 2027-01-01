@@ -131,7 +131,8 @@ Dashboard:
   Do not show more at once: too much on one page helps nobody.
 - Charts for 30 days and 12 months need a sensor with a `state_class`. myUplink gives none for the water flow and the
   pump speed. Use an own sensor, or look the source up with `averaged`, which leaves out sensors without one.
-- No empty spaces: build topics with `_topic`, tiles with `_row` and charts with `_charts`. They fill every row
+- No empty spaces: build topics with `_topic`, tiles with `_named` (long names, one in a row on
+  a phone) or `_row`, and charts with `_charts`. They fill every row
   on a computer, a tablet and a phone. The small tiles of the overview use `_pairs`.
 - Cards without a source are left out, also if a sensor needs two sources and one is missing. The dashboard must also
   work with the required entities alone.

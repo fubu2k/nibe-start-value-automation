@@ -10,9 +10,10 @@ Sources of the guide values:
 - Performance factor: Fraunhofer ISE field test 2025 in existing buildings,
   annual mean 3.4 for air-to-water and 4.3 for brine-to-water (ground source).
   For water-to-water (ground water) there is no reliable reference value.
-- Cold starts per day: up to 12 is our own target.
-- Runtime per cold start: runs below 10 minutes need more electricity and put
-  strain on the compressor. The 10 minutes are our own target. The goal is set by
+- Cold starts per day: up to 10 is our own target.
+- Runtime per cold start: runs below 30 minutes need more electricity and put
+  strain on the compressor. The 30 minutes are our own target, a lower minimum
+  of the user counts too. The goal is set by
   the user, 45 minutes at least and 60 minutes by default (our own targets too).
 - Cold starts per year: Fraunhofer ISE, 90 % of the plants below 5,500, measured
   in existing buildings.
@@ -78,7 +79,7 @@ class CurveAdvice(StrEnum):
 
 # Guide values: (good up to / from, still acceptable up to / from). The starts per
 # day are our own targets.
-STARTS_GOOD, STARTS_ACCEPTABLE = 12, 20
+STARTS_GOOD, STARTS_ACCEPTABLE = 10, 20
 # Kelvin around the temperature the user wants
 ROOM_GOOD = 1.0
 ROOM_ACCEPTABLE = 2.0
@@ -251,6 +252,8 @@ class Values:
     room: float | None = None
     room_7d: float | None = None
     room_target: float = 21.0
+    # The sensor of the heat pump behind the room temperature, for example BT50
+    room_sensor: str | None = None
     # Mean of the last 24 hours in a room of the user's choice
     reference_room: float | None = None
     reference_room_target: float = 21.0
@@ -291,7 +294,7 @@ class Values:
 def _runtime(values: Values, t: Texts) -> Check | None:
     """Rate the runtime per cold start, staggered by the weather.
 
-    Runs below 10 minutes need more electricity and put strain on the compressor.
+    Runs below 30 minutes need more electricity and put strain on the compressor.
     That limit is our own target. In mild weather the house needs little heat and
     short runs are hard to avoid, so longer ones are only a notice there.
     """
@@ -312,7 +315,9 @@ def _runtime(values: Values, t: Texts) -> Check | None:
     # the rating may be, so it is the gentle one.
     unknown = values.outdoor_mean is None
     mild = values.outdoor_mean is not None and values.outdoor_mean >= values.mild_from
-    if length < RUNTIME_HARMFUL:
+    # A lower target from the settings counts in mild weather as well.
+    shortest = min(RUNTIME_HARMFUL, values.runtime_min)
+    if length < shortest:
         level = Level.PROBLEM
         hint = t(
             f"Ein Lauf dauert im Schnitt nur {_hours(length, t)}. So kurze Läufe "
@@ -357,8 +362,9 @@ def _runtime(values: Values, t: Texts) -> Check | None:
         )
     guide = (
         t(
-            f"ab {RUNTIME_HARMFUL} min (mild), Ziel {_hours(values.runtime_good, t)}",
-            f"from {RUNTIME_HARMFUL} min (mild), target "
+            f"mind. {_hours(shortest, t)} (mild), Ziel "
+            f"{_hours(values.runtime_good, t)}",
+            f"at least {_hours(shortest, t)} (mild), target "
             f"{_hours(values.runtime_good, t)}",
         )
         if mild
@@ -564,16 +570,16 @@ def _curve_hint(advice: CurveAdvice, t: Texts) -> str:
     menu = t.menu("heating_curve")
     if advice is CurveAdvice.LOWER:
         return t(
-            f"Es ist im Schnitt wärmer als gewünscht. Heizkurve ({menu}) "
+            f"Es ist im Schnitt wärmer als der Referenzwert. Heizkurve ({menu}) "
             "um 1 senken prüfen. Das spart Strom.",
-            "On average it is warmer than you want. Check lowering the "
+            "On average it is warmer than the reference value. Check lowering the "
             f"heating curve ({menu}) by 1. That saves electricity.",
         )
     if advice is CurveAdvice.RAISE:
         return t(
-            f"Es ist im Schnitt kühler als gewünscht. Heizkurve ({menu}) "
+            f"Es ist im Schnitt kühler als der Referenzwert. Heizkurve ({menu}) "
             "um 1 anheben prüfen, nicht den Startwert ändern.",
-            "On average it is cooler than you want. Check raising the "
+            "On average it is cooler than the reference value. Check raising the "
             f"heating curve ({menu}) by 1. Do not change the start "
             "value for this.",
         )
@@ -587,6 +593,17 @@ def _curve_hint(advice: CurveAdvice, t: Texts) -> str:
     return ""
 
 
+def room_name(sensor: str | None, t: Texts) -> str:
+    """Name the room temperature by the sensor of the heat pump it comes from."""
+    if sensor is None:
+        return t("Raumtemperatur", "Room temperature")
+    if sensor == "BT50":
+        return t("Raumfühler (BT50)", "Room sensor (BT50)")
+    if sensor == "BT20":
+        return t("Abluft (BT20)", "Exhaust air (BT20)")
+    return t(f"Raumtemperatur ({sensor})", f"Room temperature ({sensor})")
+
+
 def _comfort(values: Values, t: Texts) -> list[Check]:
     """Rate the room temperature and give the heating curve hint."""
     rows = []
@@ -595,11 +612,11 @@ def _comfort(values: Values, t: Texts) -> list[Check]:
         diff = _difference(room, values.room_target)
         rows.append(
             Check(
-                t("Raumtemperatur", "Room temperature"),
+                room_name(values.room_sensor, t),
                 f"{t.number(room)} °C",
                 t(
-                    f"Wunsch {t.number(values.room_target)} °C",
-                    f"target {t.number(values.room_target)} °C",
+                    f"Referenz {t.number(values.room_target)} °C",
+                    f"reference {t.number(values.room_target)} °C",
                 ),
                 _rate(
                     abs(diff) <= ROOM_GOOD,
@@ -618,11 +635,11 @@ def _comfort(values: Values, t: Texts) -> list[Check]:
                 )
                 if diff > 0
                 else t(
-                    "Es ist kühler als gewünscht. Prüfe, ob Thermostate zu oder "
+                    "Es ist kühler als der Referenzwert. Prüfe, ob Thermostate zu oder "
                     "Fenster offen sind. Bleibt es so, beachte die Zeile „Heizkurve“.",
-                    "It is cooler than you want. Check whether thermostats are closed "
-                    "or windows are open. If it stays like this, see the row "
-                    "“Heating curve”.",
+                    "It is cooler than the reference value. Check whether thermostats "
+                    "are closed or windows are open. If it stays like this, see the "
+                    "row “Heating curve”.",
                 ),
                 comfort=True,
                 core=True,
@@ -640,9 +657,9 @@ def _comfort(values: Values, t: Texts) -> list[Check]:
                 t("Heizkurve (Raum Ø 7 Tage)", "Heating curve (room Ø 7 days)"),
                 f"{t.number(values.room_7d)} °C",
                 t(
-                    f"Wunsch {t.number(values.room_target)} °C ± "
+                    f"Referenz {t.number(values.room_target)} °C ± "
                     f"{t.number(CURVE_STEP)}",
-                    f"target {t.number(values.room_target)} °C ± "
+                    f"reference {t.number(values.room_target)} °C ± "
                     f"{t.number(CURVE_STEP)}",
                 ),
                 Level.GOOD if advice is CurveAdvice.OK else Level.NOTICE,
@@ -661,11 +678,11 @@ def _too_cool_hint(advice: CurveAdvice | None, t: Texts) -> str:
     In a house that is already too warm, raising the heating curve is no option.
     """
     steps = t(
-        "Dieser Raum ist kühler als gewünscht. 1. Sind die Ventile in diesem "
+        "Dieser Raum ist kühler als sein Referenzwert. 1. Sind die Ventile in diesem "
         "Raum ganz offen? 2. Sind andere Räume zu warm, dreh sie am "
         "Heizkreisverteiler etwas zu. Dann fließt hier mehr Wasser. Dabei muss "
         "insgesamt genug Wasser fließen. ",
-        "This room is cooler than you want. 1. Are the valves in this room "
+        "This room is cooler than its reference value. 1. Are the valves in this room "
         "fully open? 2. If other rooms are too warm, close them a little at the "
         "heating manifold. Then more water flows here. Enough water has to flow "
         "overall. ",
@@ -695,17 +712,18 @@ def _reference_room(
     elif diff > 0:
         level = Level.NOTICE
         hint = t(
-            "Dieser Raum ist wärmer als gewünscht. Stell zuerst den Thermostat in "
-            "diesem Raum niedriger. Die Heizkurve wirkt auf das ganze Haus.",
-            "This room is warmer than you want. Turn down the thermostat in this "
-            "room first. The heating curve affects the whole house.",
+            "Dieser Raum ist wärmer als sein Referenzwert. Stell zuerst den "
+            "Thermostat in diesem Raum niedriger. Die Heizkurve wirkt auf das "
+            "ganze Haus.",
+            "This room is warmer than its reference value. Turn down the thermostat "
+            "in this room first. The heating curve affects the whole house.",
         )
     else:
         level, hint = Level.NOTICE, _too_cool_hint(advice, t)
     return Check(
         t("Referenzraum (Ø 24 h)", "Reference room (Ø 24 h)"),
         f"{t.number(room)} °C",
-        t(f"Wunsch {t.number(target)} °C", f"target {t.number(target)} °C"),
+        t(f"Referenz {t.number(target)} °C", f"reference {t.number(target)} °C"),
         level,
         hint,
         comfort=True,
@@ -1067,8 +1085,8 @@ def _hot_water_runs(values: Values, t: Texts) -> list[Check]:
         rows.append(
             Check(
                 t(
-                    "Laufzeit, wenn Warmwasser zuerst dran ist",
-                    "Runtime if hot water goes first",
+                    "Laufzeit je Lauf für Warmwasser",
+                    "Runtime per run for hot water",
                 )
                 + over,
                 _hours(split.hot_water.minutes, t),
@@ -1085,7 +1103,7 @@ def _hot_water_starts(starts: HotWaterStarts, t: Texts) -> list[Check]:
     often = starts.soon >= HOT_WATER_SOON_OFTEN
     return [
         Check(
-            t("Warmwasser kurz nach einem Lauf", "Hot water soon after a run")
+            t("Vermeidbare Starts für Warmwasser", "Avoidable starts for hot water")
             + t(
                 f" ({starts.days} Tag{'' if starts.days == 1 else 'e'})",
                 f" ({starts.days} day{'' if starts.days == 1 else 's'})",

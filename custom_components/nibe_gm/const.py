@@ -678,9 +678,9 @@ GAP_RECENT: Final = timedelta(minutes=10)
 DATA_AGE_STEP: Final = 5
 # Readings myUplink reports on every poll, used to judge the data age
 FRESH_KEYS: Final = ("outdoor_raw", "supply_actual", "degree_minutes")
-# Runs below this need more electricity and put strain on the compressor. The 10
-# minutes are our own target.
-RUNTIME_HARMFUL: Final = 10
+# Runs below this need more electricity and put strain on the compressor, also in
+# mild weather. The 30 minutes are our own target.
+RUNTIME_HARMFUL: Final = 30
 MONITOR_DAYS: Final = 400
 CHANGE_LOG_SIZE: Final = 100
 

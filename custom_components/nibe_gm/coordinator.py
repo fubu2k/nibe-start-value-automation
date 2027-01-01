@@ -140,6 +140,7 @@ from .coordinator_data import (
     Monitoring,
     NibeGmData,
     parse_number,
+    sensor_code,
 )
 from .coordinator_messages import MessagesCoordinator
 from .history import (
@@ -1094,6 +1095,7 @@ class NibeGmCoordinator(MessagesCoordinator):
                     room=self.value(CONF_ROOM),
                     room_7d=monitoring.room_7d,
                     room_target=self.settings.room_target,
+                    room_sensor=sensor_code(self.hass, self.entities.get(CONF_ROOM)),
                     reference_room=reference_room,
                     reference_room_target=self.settings.reference_room_target,
                     cop_today=cop_today,
