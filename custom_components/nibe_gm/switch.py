@@ -35,18 +35,24 @@ class NibeGmSwitch(NibeGmEntity, SwitchEntity):
     @property
     @override
     def is_on(self) -> bool:
-        """Return whether the automation is active."""
-        return self.coordinator.data.enabled
+        """Return whether the automation is active.
+
+        Not from the calculated data: that can be a second old, and "toggle" would
+        then do the opposite.
+        """
+        return self.coordinator.enabled
 
     @override
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Turn the automation on."""
         await self.coordinator.async_set_enabled(True, context=self._context)
+        self.async_write_ha_state()
 
     @override
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn the automation off."""
         await self.coordinator.async_set_enabled(False, context=self._context)
+        self.async_write_ha_state()
 
 
 class NibeGmForecastSwitch(NibeGmEntity, SwitchEntity):

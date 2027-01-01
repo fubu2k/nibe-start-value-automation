@@ -20,6 +20,7 @@ from homeassistant.util import dt as dt_util
 from custom_components.nibe_gm.activity import (
     CHANGES_PER_DAY,
     LOG_SIZE,
+    ROWS_SHOWN,
     ActivityLog,
     Actor,
     history_rows,
@@ -583,3 +584,146 @@ def test_every_setting_has_a_name() -> None:
         for row in history_rows(log.entries, [], texts):
             assert "_" not in row["what"]
             assert row["what"] != "compare"
+
+
+def test_nobody_hides_changes_with_many_others() -> None:
+    """Toggling everything leaves room for others and for an own change before."""
+    log = ActivityLog(
+        seen={"t_low": 2.0, "enabled": True, "pause": "off", "compare": "off"}
+        | {"use_forecast": False, "lock_hours": 24}
+    )
+    log.note(T0, {"lock_hours": 20}, Actor.AUTOMATION, by="Night")
+    log.note(T0 + timedelta(minutes=1), {"t_low": 3.0}, Actor.USER)
+    write = {
+        "time": (T0 + timedelta(minutes=2)).isoformat(),
+        "from": -300,
+        "to": -220,
+        "outdoor": None,
+        "forecast": False,
+        "result": "changed",
+    }
+    for number in range(40):
+        now = T0 + timedelta(minutes=10, seconds=number)
+        on = number % 2 == 1
+        log.note(
+            now,
+            {
+                "enabled": on,
+                "use_forecast": not on,
+                "pause": "off" if on else "1_day",
+                "compare": "off" if on else "mild",
+            },
+            Actor.USER,
+        )
+    rows = history_rows(log.entries, [write], ENGLISH)
+    assert len(rows) == ROWS_SHOWN
+    names = [row["what"] for row in rows[-3:]]
+    assert names == ["Start value heat pump", "Threshold cold", "Lock"]
+    assert [row["time"] for row in rows] == sorted(
+        (row["time"] for row in rows), reverse=True
+    )
+
+
+@pytest.mark.parametrize("hour", [9, 23])
+def test_midnight_gives_no_second_chance(hour: int) -> None:
+    """Many changes before and after midnight hide nothing either."""
+    start = T0.replace(hour=hour, minute=50)
+    log = ActivityLog(
+        seen={"lock_hours": 24, **{f"switch.{n}": "off" for n in range(10)}}
+    )
+    log.note(start - timedelta(hours=3), {"lock_hours": 20}, Actor.FORM)
+    for number in range(10):
+        moment = start + timedelta(minutes=number * 2)
+        values = {f"switch.{n}": str(number) for n in range(10)}
+        log.note(moment, values, Actor.USER)
+    rows = history_rows(log.entries, [], ENGLISH)
+    assert len(rows) == ROWS_SHOWN
+    assert rows[-1]["what"] == "Lock"
+
+
+def test_the_newest_changes_are_shown_as_long_as_nobody_floods() -> None:
+    """On normal days, the list is simply the newest changes."""
+    log = ActivityLog(seen={"enabled": False})
+    for hour in range(0, 300, 3):
+        now = T0 + timedelta(hours=hour)
+        log.note(now, {"enabled": hour % 2 == 0}, Actor.USER)
+    rows = history_rows(log.entries, [], GERMAN)
+    newest = [item["time"] for item in reversed(log.entries)][:ROWS_SHOWN]
+    assert [row["time"] for row in rows] == newest
+
+
+def test_one_sender_never_fills_the_whole_list() -> None:
+    """Over many days, the changes of others stay stored as well."""
+    log = ActivityLog(seen={"t_low": 2.0, **{f"switch.{n}": "off" for n in range(9)}})
+    log.note(T0, {"t_low": 3.0}, Actor.FORM)
+    for hour in range(24 * 10):
+        values = {f"switch.{n}": str(hour) for n in range(9)}
+        log.note(T0 + timedelta(hours=hour), values, Actor.USER)
+    assert len(log.entries) <= LOG_SIZE
+    assert log.entries[0]["key"] == "t_low"
+
+
+def test_one_sender_does_not_use_up_the_changes_of_others() -> None:
+    """The limit of an entity counts for everybody separately."""
+    log = ActivityLog(seen={"switch.pump": "0"})
+    for number in range(1, 50):
+        now = T0 + timedelta(minutes=number)
+        log.note(now, {"switch.pump": str(number)}, Actor.USER)
+    log.note(T0 + timedelta(hours=2), {"switch.pump": "x"}, Actor.OUTSIDE)
+    assert log.entries[-1]["actor"] is Actor.OUTSIDE
+
+
+def test_texts_from_outside_are_kept_short() -> None:
+    """A name of several megabytes is neither stored nor looked at again."""
+    log = ActivityLog(seen={"number.x": "1"})
+    long = "x" * 1_000_000
+    log.note(T0, {"number.x": "2"}, Actor.AUTOMATION, by=long, name=long, unit=long)
+    (entry,) = log.entries
+    assert {len(entry[key]) for key in ("by", "name", "unit")} == {60}
+    # Stored by an older version
+    old = {**entry, "by": long, "name": long, "unit": None}
+    (restored,) = ActivityLog.from_dict({"entries": [old], "seen": {}}).entries
+    assert (len(restored["by"]), len(restored["name"])) == (60, 60)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "see https://evil.example/fix",
+        "HTTP://evil.example",
+        "WWW.evil.example",
+        "xwww.evil.example",
+        "ftp://evil.example",
+        "me@evil.example",
+        "http:\\//evil.example",
+    ],
+)
+def test_no_address_becomes_a_link(text: str) -> None:
+    """The table would show a web or mail address as a link."""
+    shown = plain(text).lower()
+    assert "evil.example" in shown
+    assert not {item for item in ("://", "www.", "@") if item in shown}
+
+
+async def test_choosing_the_same_again_is_listed(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """A pause that lasts longer, and a comparison that begins anew."""
+    coordinator = await setup(hass, entry)
+    for key, option in (("pause", "30_days"), ("compare", "transition")):
+        for _ in range(2):
+            freezer.tick(3600)
+            await by_user(hass, entry, "select.select_option", key, option=option)
+    assert coordinator.paused_until == dt_util.utcnow() - timedelta(
+        hours=2
+    ) + timedelta(days=30)
+    hand = "👤 von Hand"
+    assert shown(hass, entry) == [
+        ("Vergleich", "Übergang", "Übergang, neu begonnen", hand),
+        ("Vergleich", "aus", "Übergang", hand),
+        ("Automatik pausieren", "30 Tage", "30 Tage, neu begonnen", hand),
+        ("Automatik pausieren", "aus", "30 Tage", hand),
+    ]

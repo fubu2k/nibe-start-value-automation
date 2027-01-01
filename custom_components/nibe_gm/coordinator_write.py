@@ -45,6 +45,7 @@ from .const import (
     CHANGE_LOG_SIZE,
     CONF_START_VALUE,
     DOMAIN,
+    EXTERNAL,
     FOREIGN_MAX,
     FOREIGN_WINDOW,
     ISSUE_FOREIGN,
@@ -73,7 +74,6 @@ from .logic import (
 )
 
 # Result in the change log for a change that did not come from this integration
-EXTERNAL = "external"
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -568,13 +568,14 @@ class WriteCoordinator(MessagesCoordinator):
     @callback
     def _async_check_foreign_writes(self, now: datetime) -> None:
         """Warn if somebody else changes the start value again and again."""
-        recent = [
-            item
+        recent = sum(
+            # One entry can stand for several changes.
+            item.get("times", 1)
             for item in self._monitor.changes
             if item["result"] == EXTERNAL
             and now - stored_time(item["time"]) <= FOREIGN_WINDOW
-        ]
-        if not self.enabled or len(recent) < FOREIGN_MAX:
+        )
+        if not self.enabled or recent < FOREIGN_MAX:
             ir.async_delete_issue(self.hass, DOMAIN, ISSUE_FOREIGN)
             return
         ir.async_create_issue(
@@ -585,7 +586,7 @@ class WriteCoordinator(MessagesCoordinator):
             severity=ir.IssueSeverity.WARNING,
             translation_key=ISSUE_FOREIGN,
             translation_placeholders={
-                "count": str(len(recent)),
+                "count": str(recent),
                 "days": str(FOREIGN_WINDOW.days),
             },
         )
@@ -660,7 +661,8 @@ class WriteCoordinator(MessagesCoordinator):
         """Allow the next check and save the result."""
         self._busy = False
         self._save_later()
-        self.async_refresh_data()
+        # Everybody with a login can press "Check now" again and again.
+        self._refresh.async_schedule_call()
 
     async def _async_lock_saved(self) -> bool:
         """Return whether the lock time is really in the storage.

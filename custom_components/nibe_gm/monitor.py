@@ -13,8 +13,9 @@ from itertools import pairwise
 import math
 from typing import Any, Self
 
-from .activity import Actor
+from .activity import CHANGES_PER_DAY, Actor, sender, without_oldest
 from .const import (
+    CHANGE_LOG_SIZE,
     CONF_DEFROST,
     CONF_DEGREE_MINUTES,
     CONF_ENERGY,
@@ -34,6 +35,7 @@ from .const import (
     DEFAULT_HIGH_OUTPUT_FROM,
     DEFROST_LONG_MINUTES,
     EVENTS_MAX,
+    EXTERNAL,
     MILD_DEFROST_FROM,
     MONITOR_DAYS,
     READING_LIMITS,
@@ -965,8 +967,29 @@ class Monitor:
         self.defrosts = self.defrosts[-EVENTS_MAX:]
 
     def log_change(self, entry: dict[str, Any], size: int) -> None:
-        """Remember a write to the heat pump."""
-        self.changes = [*self.changes, entry][-size:]
+        """Remember a write to the heat pump.
+
+        After too many changes from outside by the same sender within a day, the
+        newest one is continued. Those from outside never push out all our own.
+        """
+        if entry["result"] == EXTERNAL:
+            who, now = sender(entry), stored_time(entry["time"])
+            today = [
+                index
+                for index, item in enumerate(self.changes)
+                if item["result"] == EXTERNAL
+                and sender(item) == who
+                and now - stored_time(item["time"]) < timedelta(days=1)
+            ]
+            if len(today) >= CHANGES_PER_DAY:
+                last = self.changes[today[-1]]
+                entry["times"] = last.get("times", 1) + 1
+                if last is self.changes[-1]:
+                    entry["from"] = last["from"]
+                self.changes = [item for item in self.changes if item is not last]
+        self.changes = without_oldest(
+            [*self.changes, entry], size, lambda item: item["result"] == EXTERNAL
+        )
 
     def _prune(self, today: date) -> None:
         """Drop old days and months."""
@@ -1314,7 +1337,9 @@ class Monitor:
             ),
             # Missing in data stored before version 1.15.1
             charging_source=source if isinstance(source, str) else None,
-            changes=restore_items("changes", data.get("changes", []), _restore_change),
+            changes=restore_items("changes", data.get("changes", []), _restore_change)[
+                -CHANGE_LOG_SIZE:
+            ],
             # These keys are missing in data stored before version 1.21.
             defrost_unseen=data.get("defrost_unseen") is True,
             energy_source=meter if isinstance(meter, str) else None,
@@ -1410,4 +1435,7 @@ def _restore_change(item: dict[str, Any]) -> dict[str, Any]:
         Actor(actor)
     if not isinstance(item.get("by"), str | None):
         raise TypeError("Not a text")
+    # This key is missing in data stored before version 1.40.2.
+    if not isinstance(times := item.get("times", 1), int) or times < 1:
+        raise TypeError("Not a number of changes")
     return item

@@ -106,6 +106,7 @@ from .const import (
     UNIT_SETTLE,
     UPDATE_INTERVAL,
     VIEW_AUTO,
+    WRITES_KEPT,
     WRITES_MAX,
     WRITES_PER_DAY,
     ZONES_SAVE_INTERVAL,
@@ -289,6 +290,7 @@ class NibeGmCoordinator(WriteCoordinator):
         """Follow the readings and the clock."""
         entry = self.config_entry
         entry.async_on_unload(self._refresh.async_shutdown)
+        entry.async_on_unload(self._save_now.async_shutdown)
         for stop in self._callers.async_listen():
             entry.async_on_unload(stop)
         keys = self._listened()
@@ -327,6 +329,7 @@ class NibeGmCoordinator(WriteCoordinator):
         def stopping(_: Event) -> None:
             """Save when Home Assistant stops. It does not unload the integration."""
             self._count_last_reports()
+            self._save_now.async_shutdown()
             self._save_later(0)
 
         entry.async_on_unload(
@@ -476,7 +479,10 @@ class NibeGmCoordinator(WriteCoordinator):
                 self._recent_writes = (self.last_attempt,)
             return
         try:
-            self._recent_writes = tuple(stored_time(item) for item in data)
+            # The newest are at the end. Older versions did not limit the list.
+            self._recent_writes = tuple(
+                stored_time(item) for item in list(data)[-WRITES_KEPT:]
+            )
         except TypeError, ValueError:
             _LOGGER.warning("The stored times of the last writes are damaged")
             self._recent_writes = (now,) * WRITES_PER_DAY
@@ -1001,9 +1007,7 @@ class NibeGmCoordinator(WriteCoordinator):
             zone_days=self._zones.days,
             zones=self._zones.by_start_value(),
             zone_comparison=self._zones.comparison(),
-            compare_zone=(
-                self._comparison.zone if self._comparison else CompareZone.OFF
-            ),
+            compare_zone=self.compare_zone,
             compare_text=self._compare_text(now),
             supply_above_target=self._monitor.supply_above_target(today.date()),
             energy_today=self._total(
@@ -1307,14 +1311,16 @@ class NibeGmCoordinator(WriteCoordinator):
         self, enabled: bool, *, context: Context | None = None
     ) -> None:
         """Turn the automation on or off."""
+        if enabled == self.enabled and not (enabled and self.errors):
+            return
         self.enabled = enabled
         self._note_activity(*self._callers.who(context))
         if enabled:
             self.errors = 0
             ir.async_delete_issue(self.hass, DOMAIN, ISSUE_SELF_DISABLED)
         self._async_check_conflicts()
-        await self._store.async_save(self._stored_data())
-        self.async_refresh_data()
+        self._save_now.async_schedule_call()
+        self._refresh.async_schedule_call()
 
     @callback
     def _clear_pause(self) -> None:
@@ -1326,21 +1332,27 @@ class NibeGmCoordinator(WriteCoordinator):
         self, option: str, *, context: Context | None = None
     ) -> None:
         """Start a pause of the given length or end it."""
+        again: tuple[str, ...] = ()
         if option == PAUSE_OFF:
+            if self.pause == PAUSE_OFF:
+                return
             self._clear_pause()
         else:
+            # The same one again begins anew, so it lasts longer.
+            again = (PAUSE,) if option == self.pause else ()
             self.pause = option
             self.paused_until = dt_util.utcnow() + timedelta(days=PAUSE_DAYS[option])
-        self._note_activity(*self._callers.who(context))
-        await self._store.async_save(self._stored_data())
-        self.async_refresh_data()
+        self._note_activity(*self._callers.who(context), again=again)
+        self._save_now.async_schedule_call()
+        self._refresh.async_schedule_call()
 
     async def async_set_use_forecast(
         self, enabled: bool, *, context: Context | None = None
     ) -> None:
         """Let the forecast take part in the decision or not."""
+        before = self.uses_forecast
         self.async_change_setting(CONF_USE_FORECAST, enabled, context=context)
-        if enabled:
+        if enabled and not before:
             await self._async_update_forecast()
 
     # --- Guided comparison -----------------------------------------------------
@@ -1401,6 +1413,11 @@ class NibeGmCoordinator(WriteCoordinator):
                 self._compared = item
                 self._second_left = False
 
+    @property
+    def compare_zone(self) -> CompareZone:
+        """Return the zone that is compared, also before the next calculation."""
+        return self._comparison.zone if self._comparison else CompareZone.OFF
+
     async def async_set_comparison(
         self, option: str, *, context: Context | None = None
     ) -> None:
@@ -1412,6 +1429,11 @@ class NibeGmCoordinator(WriteCoordinator):
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="compare_value_unfit"
             )
+        if zone is CompareZone.OFF and self._comparison is None:
+            return
+        # The same one again begins anew.
+        before = self._comparison
+        again = (COMPARE,) if before is not None and before.zone is zone else ()
         self._end_comparison(finished=False)
         if zone is not CompareZone.OFF:
             self._comparison = Comparison(
@@ -1423,9 +1445,9 @@ class NibeGmCoordinator(WriteCoordinator):
                 stages=self.settings.stages,
             )
             self._begin_comparison(dt_util.utcnow())
-        self._note_activity(*self._callers.who(context))
-        await self._store.async_save(self._stored_data())
-        self.async_refresh_data()
+        self._note_activity(*self._callers.who(context), again=again)
+        self._save_now.async_schedule_call()
+        self._refresh.async_schedule_call()
 
     @callback
     def _begin_comparison(self, now: datetime) -> None:
@@ -1520,8 +1542,8 @@ class NibeGmCoordinator(WriteCoordinator):
         self._zones = ZoneEvaluation(
             energy_kind=self.energy_kind, sources=self._zone_sources()
         )
-        await self._store.async_save(self._stored_data())
-        self.async_refresh_data()
+        self._save_now.async_schedule_call()
+        self._refresh.async_schedule_call()
 
     @callback
     def async_change_setting(
@@ -1542,13 +1564,15 @@ class NibeGmCoordinator(WriteCoordinator):
                 translation_key="between_steps",
                 translation_placeholders={"step": str(STAGE_STEP)},
             )
+        if self.config_entry.options.get(key) == value:
+            return
         self.hass.config_entries.async_update_entry(self.config_entry, options=options)
         self.settings = Settings.from_options(options)
         if key in COMPARED_KEYS:
             # The comparison was about other values.
             self._end_comparison(finished=False)
         self._note_activity(*self._callers.who(context))
-        self.async_refresh_data()
+        self._refresh.async_schedule_call()
         # The calculated data may be unchanged, but the limits have moved.
         self.async_update_listeners()
 
@@ -1556,9 +1580,16 @@ class NibeGmCoordinator(WriteCoordinator):
 
     @override
     def _note_activity(
-        self, actor: Actor, by: str | None = None, only: Collection[str] | None = None
+        self,
+        actor: Actor,
+        by: str | None = None,
+        only: Collection[str] | None = None,
+        again: Collection[str] = (),
     ) -> None:
-        """Compare the settings with those from before and keep what is new."""
+        """Compare the settings with those from before and keep what is new.
+
+        Those in "again" were chosen once more and began anew with the same value.
+        """
         options = {
             **DEFAULT_OPTIONS,
             **repaired(self.config_entry.options),
@@ -1570,7 +1601,9 @@ class NibeGmCoordinator(WriteCoordinator):
         values[PAUSE] = self.pause
         comparison = self._comparison
         values[COMPARE] = str(comparison.zone if comparison else CompareZone.OFF)
-        if self._activity.note(dt_util.utcnow(), values, actor, by=by, only=only):
+        if self._activity.note(
+            dt_util.utcnow(), values, actor, by=by, only=only, again=again
+        ):
             self._save_later()
 
     def _watched(self) -> dict[str, str]:

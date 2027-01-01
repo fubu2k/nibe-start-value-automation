@@ -694,9 +694,11 @@ class CoolingCoordinator(ReadingsCoordinator):
 
     async def async_set_view(self, view: str) -> None:
         """Choose which charts the dashboard shows. Nothing is written."""
-        self.view = valid_view(view)
-        await self._store.async_save(self._stored_data())
-        self.async_refresh_data()
+        if (view := valid_view(view)) == self.view:
+            return
+        self.view = view
+        self._save_now.async_schedule_call()
+        self._refresh.async_schedule_call()
 
     def _unseen_time(self, now: datetime) -> timedelta:
         """Return for how long nobody saw the heat pump in the last 14 days."""

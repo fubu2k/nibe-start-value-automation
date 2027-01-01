@@ -6,6 +6,7 @@ from datetime import timedelta
 from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
+import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
 from homeassistant.core import HomeAssistant
@@ -14,12 +15,19 @@ from homeassistant.helpers import (
 )
 from homeassistant.util import dt as dt_util
 
-from custom_components.nibe_gm.const import DOMAIN
-from custom_components.nibe_gm.coordinator_write import EXTERNAL
+from custom_components.nibe_gm.activity import CHANGES_PER_DAY
+from custom_components.nibe_gm.const import (
+    CHANGE_LOG_SIZE,
+    DOMAIN,
+    EXTERNAL,
+    ISSUE_FOREIGN,
+    WRITES_KEPT,
+)
 from custom_components.nibe_gm.logic import CheckResult
+from custom_components.nibe_gm.monitor import Monitor
 
 from .conftest import ENTITIES, START, HeatPump
-from .helpers import log, next_minute, outside, rows
+from .helpers import MORNING, log, next_minute, outside, rows
 from .test_control import fail_check, press, run_until_waiting, setup, switch
 
 
@@ -395,3 +403,77 @@ async def test_own_write_that_arrives_after_a_change_from_outside(
     assert coordinator.writes == 20
     # Nobody knows for sure, so the series of errors goes on.
     assert coordinator.errors == 1
+
+
+async def test_a_flickering_start_value_has_limits(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """It neither fills the memory nor pushes the own writes out of the log."""
+    coordinator = await setup(hass, entry)
+    await switch(hass, entry, "turn_on")
+    await next_minute(hass, freezer)
+    await press(hass, entry)
+    assert pump.writes == [-220]
+    for minute in range(30):
+        for number in range(20):
+            pump.set("start_value", -400.0 - 10 * ((minute + number) % 2))
+        await next_minute(hass, freezer)
+    counted = coordinator.writes - 19
+    assert counted > 500
+    assert len(coordinator._recent_writes) == WRITES_KEPT
+    assert len(coordinator._stored_data()["recent_writes"]) == WRITES_KEPT
+    changes = coordinator._monitor.changes
+    assert changes[0]["result"] == "changed"
+    assert len(changes) == CHANGES_PER_DAY + 1
+    # None of them is lost: the newest entry stands for all that followed.
+    assert sum(item.get("times", 1) for item in changes[1:]) == counted
+    assert changes[-1]["to"] == round(float(hass.states.get(START).state))
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, ISSUE_FOREIGN)
+    assert issue is not None
+    assert issue.translation_placeholders["count"] == str(counted)
+    rows = coordinator.data.monitoring.history
+    assert f"{counted - CHANGES_PER_DAY + 1} Änderungen" in rows[0]["by"]
+    # Still no write within the 24 hours after the last one
+    freezer.tick(timedelta(hours=23))
+    await press(hass, entry)
+    assert pump.writes == [-220]
+    # The limits also apply to what an older version stored.
+    data = coordinator._stored_data()
+    data["recent_writes"] = data["recent_writes"] * 50
+    coordinator._restore_recent_writes(data)
+    assert len(coordinator._recent_writes) == WRITES_KEPT
+    data["monitor"]["changes"] = changes * 50
+    assert len(Monitor.from_dict(data["monitor"]).changes) == CHANGE_LOG_SIZE
+
+
+def test_own_writes_stay_in_the_log_for_weeks() -> None:
+    """Changes from outside on every day never push out all own ones."""
+    monitor = Monitor()
+    for hour in range(24 * 30):
+        entry = {
+            "time": (MORNING + timedelta(hours=hour)).isoformat(),
+            "from": -300 - hour % 2,
+            "to": -301 + hour % 2,
+            "result": "changed" if hour == 0 else EXTERNAL,
+        }
+        monitor.log_change(entry, CHANGE_LOG_SIZE)
+    assert len(monitor.changes) <= CHANGE_LOG_SIZE
+    assert monitor.changes[0]["result"] == "changed"
+
+
+@pytest.mark.parametrize("times", [0, -1, "2", None, 1.5])
+def test_damaged_number_of_changes(times: object) -> None:
+    """Such an entry is left out."""
+    good = {
+        "time": MORNING.isoformat(),
+        "from": -300,
+        "to": -400,
+        "outdoor": None,
+        "result": EXTERNAL,
+        "times": 3,
+    }
+    data = Monitor().as_dict() | {"changes": [good, {**good, "times": times}]}
+    assert Monitor.from_dict(data).changes == [good]

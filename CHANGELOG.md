@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.40.2
+
+**In short:** a second security check led to twelve small fixes. None of them was urgent. Most of them only matter if a sensor is faulty or a user with a login misbehaves on purpose.
+
+**Change log**
+- **Fixed: somebody who switched many things on and off could hide other changes.** If there are more than 30 changes, those of one person, automation or source within 24 hours now fill at most 20 rows, as long as there are others to show. The newest change of each setting comes first.
+- **Fixed: a start value that jumps back and forth pushed all other entries out.** After 10 changes from outside within 24 hours, further ones by the same sender are added to the newest entry, for example *from outside, 25 changes*. All of them still count for the limit of two writes per day.
+- **Fixed: some changes by hand were listed as *from outside*,** for example if a command named several entities in one text, or *all*.
+- **Fixed: a change by hand could be listed under the name of an automation** that was only turned on or off at the same moment.
+- **New: if you choose the same pause or the same comparison again, the log says so** (*started again*). The pause already lasted longer before, but nobody could see why.
+- For the settings of the heat pump, the limit of 10 changes per day now counts for each sender separately, and the newest change is always kept.
+- Web and mail addresses in names from other integrations are never shown as links.
+
+**Load**
+- **Fixed: very many commands could slow down Home Assistant.** The switches, selections, sliders and *Check now* now save and calculate at most once a second, and *Check now* fetches the forecast at most every 10 seconds. A command that changes nothing does nothing.
+- **Fixed: a start counter that changes all the time could block Home Assistant for minutes during the first setup.** The recorded starts are now evaluated much faster and in the background, with the same results.
+- **Fixed: the list of the writes within 24 hours and very long names from other integrations had no limit.**
+
+**For developers**
+- `AGENTS.md` has new rules, so that such problems do not come back.
+
+Good to know: nothing changes in what is written to the heat pump and when. Your settings and your history stay. Version 1.40.1 was never published, its change is part of this version.
+
 ## 1.40.1
 
 **In short:** the temperature of the legionella protection now has its unit.

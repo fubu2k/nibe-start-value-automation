@@ -213,14 +213,11 @@ class StepHistory:
 
     def last_valid(self, moment: datetime) -> float | None:
         """Return the last real reading up to a moment, also from before a gap."""
-        return next(
-            (
-                value
-                for timestamp, value in reversed(self._samples)
-                if timestamp <= moment and value is not None
-            ),
-            None,
-        )
+        # Two gaps never follow each other, so this looks at two readings at most.
+        for index in range(bisect_right(self._samples, moment, key=_MOMENT), 0, -1):
+            if (value := self._samples[index - 1][1]) is not None:
+                return value
+        return None
 
     @property
     def first(self) -> datetime | None:
@@ -910,6 +907,8 @@ class CompressorTracker:
         again in the middle of a run, and the operating mode did not change.
         """
         missed: list[datetime] = []
+        if not self.running:
+            return missed
         kinds: dict[datetime, StartKind] = {}
         waiting: list[datetime] = []
         for timestamp in self.running:
@@ -937,16 +936,24 @@ class CompressorTracker:
                     self.defrost_ended = timestamp
         self.running = waiting
         self._sort(kinds)
-        self.defrosts = sorted([*self.defrosts, *missed])
+        if missed:
+            self.defrosts = sorted([*self.defrosts, *missed])
         return missed
 
     def _sort(self, kinds: dict[datetime, StartKind]) -> None:
-        """Give waiting starts their kind."""
-        if kinds:
-            self.starts = [
-                (timestamp, count, kinds.get(timestamp) if kind is None else kind)
-                for timestamp, count, kind in self.starts
-            ]
+        """Give waiting starts their kind.
+
+        They are among the newest, so this looks from the end and not at all of them.
+        """
+        missing = set(kinds)
+        for index in range(len(self.starts) - 1, -1, -1):
+            timestamp, count, kind = self.starts[index]
+            if timestamp in kinds:
+                missing.discard(timestamp)
+                if kind is None:
+                    self.starts[index] = (timestamp, count, kinds[timestamp])
+            elif not missing:
+                break
 
     def resolve_pending(
         self,
@@ -991,16 +998,22 @@ class CompressorTracker:
         A start in weather that is too warm for heating belongs to cooling, unless
         the heat pump makes hot water or heats within the next minutes.
         """
-        other_mode = self.mode in MODES_WITH_DEFROST
-        for timestamp in list(self.pending):
-            # Between two readings nothing changes, so the end of the wait counts.
-            moment = min(now, timestamp + COOLING_PENDING)
-            self.resolve_pending(
-                moment,
-                cooling=False,
-                other_mode=other_mode,
-                detected=moment - timestamp >= COOLING_PENDING,
-            )
+        if not self.pending:
+            return
+        # Between two readings nothing changes, so the end of a wait counts. All
+        # starts are sorted in one go, however many are waiting.
+        if self.mode in MODES_WITH_DEFROST:
+            kind, moment = StartKind.COLD, now
+        else:
+            over = [item for item in self.pending if now - item >= COOLING_PENDING]
+            if not over:
+                return
+            kind, moment = StartKind.COOLING, max(over) + COOLING_PENDING
+        settled = {
+            item: kind for item in self.pending if moment - item >= COOLING_SETTLE
+        }
+        self.pending = [item for item in self.pending if item not in settled]
+        self._sort(settled)
 
     def count_starts(
         self,
@@ -1071,13 +1084,19 @@ class CompressorTracker:
     def _prune(self, now: datetime) -> None:
         """Drop events that no evaluation needs any more."""
         cutoff = now - STARTS_WINDOW - timedelta(days=1)
-        starts = [event for event in self.starts if event[0] >= cutoff]
-        defrosts = [event for event in self.defrosts if event >= cutoff]
-        unseen = [event for event in self.unseen if event >= cutoff]
-        # A source that changes all the time must not fill the memory.
-        self.starts = starts[-EVENTS_MAX:]
-        self.defrosts = defrosts[-EVENTS_MAX:]
-        self.unseen = unseen[-EVENTS_MAX:]
+        # This runs for every event, so it only looks at the oldest ones.
+        old = 0
+        while old < len(self.starts) and self.starts[old][0] < cutoff:
+            old += 1
+        del self.starts[:old]
+        for events in (self.defrosts, self.unseen, self.pending, self.running):
+            old = 0
+            while old < len(events) and events[old] < cutoff:
+                old += 1
+            del events[:old]
+            # A source that changes all the time must not fill the memory.
+            del events[:-EVENTS_MAX]
+        del self.starts[:-EVENTS_MAX]
 
     def as_dict(self) -> dict[str, Any]:
         """Return a JSON-serializable representation."""
