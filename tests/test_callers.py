@@ -241,7 +241,7 @@ async def test_a_script_in_the_same_command(
     await hass.async_block_till_done()
     script = (Actor.AUTOMATION, "Night")
     expected = (Actor.USER, None) if together else script
-    assert callers.who(context) == expected
+    assert callers.who(context, own.entity_id) == expected
     assert callers.who(context, "switch.pump") == expected
     # What the script does to something else is its own change.
     assert callers.who(context, START) == script
@@ -314,3 +314,31 @@ async def test_turning_on_a_running_automation_hides_nobody(
         "automation.night", "on", waiting, force_update=True, context=context
     )
     assert callers.who(context, "switch.pump") == (Actor.USER, None)
+
+
+@pytest.mark.parametrize("script_first", [True, False])
+async def test_a_voice_command_for_everything(
+    hass: HomeAssistant,
+    callers: Callers,
+    freezer: FrozenDateTimeFactory,
+    script_first: bool,
+) -> None:
+    """Each entity gets its own command, and one of them starts a script."""
+    hass.services.async_register("homeassistant", "turn_on", lambda _call: None)
+    context = Context(user_id="somebody")
+
+    async def turn_on(entity: str) -> None:
+        await hass.services.async_call(
+            "homeassistant", "turn_on", {"entity_id": entity}, True, context
+        )
+        if entity == "script.night":
+            hass.bus.async_fire("script_started", {"name": "Night"}, context=context)
+        await hass.async_block_till_done()
+
+    for entity in sorted(["script.night", "switch.pump"], reverse=not script_first):
+        await turn_on(entity)
+    assert callers.who(context, "switch.pump") == (Actor.USER, None)
+    # Later on, the script itself sends commands.
+    freezer.tick(5)
+    await turn_on("select.fan")
+    assert callers.who(context, "select.fan") == (Actor.AUTOMATION, "Night")

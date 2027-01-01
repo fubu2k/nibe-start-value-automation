@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 import math
 from typing import Any
 
@@ -72,6 +72,8 @@ RUNS_KEPT = 1000
 # So many commands of one sender wait for their change per entity (our own value).
 # Everybody with a login can send them, so there has to be a limit.
 CALLS_KEPT = 20
+# Commands for several entities at once arrive within this time (our own value).
+SAME_COMMAND = timedelta(seconds=1)
 NUMBER_DOMAINS = (NUMBER_DOMAIN, "input_number")
 
 
@@ -167,9 +169,9 @@ class Callers:
         # Names of automations and scripts by the ID of the context of their run.
         # A run with a long wait still has the same one at its end.
         self._runs: dict[str, str] = {}
-        # Commands by hand for a script or an automation and something else at once,
-        # with the entities that matter here. Neither of them is behind their change.
-        self._mixed: dict[str, set[str | None]] = {}
+        # Commands by hand that can start a script and change something else at once:
+        # their time and the entities that matter here. The script did not change them.
+        self._by_hand: dict[str, tuple[datetime, set[str]]] = {}
         self._calls: dict[str, list[Call]] = {}
         self._since = dt_util.utcnow()
         self.watched: Collection[str] = ()
@@ -222,8 +224,8 @@ class Callers:
     def _remember(self, event: Event) -> None:
         """Remember a command. Raise an error if Home Assistant refuses it."""
         domain, data = event.data[ATTR_DOMAIN], event.data[ATTR_SERVICE_DATA]
-        if domain == HOMEASSISTANT_DOMAIN and event.context.id not in self._runs:
-            self._note_mixed(event.context, self._targets(domain, data))
+        if domain == HOMEASSISTANT_DOMAIN:
+            self._note_by_hand(event.context, self._targets(domain, data))
         possible = {
             entity_id
             for entity_id in self.watched
@@ -242,29 +244,32 @@ class Callers:
             ]
             self._calls[entity_id] = _limited([*calls, call])
 
-    def _note_mixed(self, context: Context, targets: Collection[str]) -> None:
-        """Remember a command by hand for a script together with something else."""
-        runs = [
+    def _note_by_hand(self, context: Context, targets: Collection[str]) -> None:
+        """Remember what somebody switches by hand, maybe together with a script.
+
+        A voice command sends one command per entity, all at the same moment.
+        """
+        now = dt_util.utcnow()
+        if (known := self._by_hand.get(context.id)) is None:
+            if not context.user_id or context.id in self._runs:
+                return
+            known = self._by_hand[context.id] = (now, set())
+            if len(self._by_hand) > RUNS_KEPT:
+                del self._by_hand[next(iter(self._by_hand))]
+        begun, entities = known
+        if now - begun > SAME_COMMAND:
+            # By now, it is the script that sends commands.
+            return
+        registry = er.async_get(self._hass)
+        entities.update(
             item
             for item in targets
-            if split_entity_id(item)[0] in (AUTOMATION_DOMAIN, SCRIPT_DOMAIN)
-        ]
-        if context.user_id and runs and len(runs) < len(targets):
-            registry = er.async_get(self._hass)
-            # None stands for our own switches, selections and sliders.
-            entries = (registry.async_get(item) for item in targets)
-            own = {None for entry in entries if entry and entry.platform == DOMAIN}
-            self._mixed[context.id] = own.union(
-                item for item in targets if item in self.watched
-            )
-            if len(self._mixed) > RUNS_KEPT:
-                del self._mixed[next(iter(self._mixed))]
+            if item in self.watched
+            or ((entry := registry.async_get(item)) and entry.platform == DOMAIN)
+        )
 
     def who(self, context: Context | None, entity_id: str | None = None) -> Who:
-        """Return who is behind a command, and the name of an automation.
-
-        Without an entity, the command was for one of our own.
-        """
+        """Return who is behind a command, and the name of an automation."""
         if context is None:
             return Actor.OUTSIDE, None
         # First of all, because an automation can carry the user who started it.
@@ -297,7 +302,7 @@ class Callers:
 
     def _name(self, context: Context, entity_id: str | None) -> str | None:
         """Return the name of the automation or script with this context."""
-        if entity_id in self._mixed.get(context.id, ()):
+        if (known := self._by_hand.get(context.id)) and entity_id in known[1]:
             return None
         if name := self._runs.get(context.id):
             return name

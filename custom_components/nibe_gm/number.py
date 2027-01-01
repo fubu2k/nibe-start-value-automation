@@ -250,6 +250,9 @@ class NibeGmNumber(NibeGmEntity, NumberEntity):
     async def async_set_native_value(self, value: float) -> None:
         """Save the setting."""
         self.coordinator.async_change_setting(
-            self.entity_description.key, value, context=self._context
+            self.entity_description.key,
+            value,
+            context=self._context,
+            entity_id=self.entity_id,
         )
         self.async_write_ha_state()

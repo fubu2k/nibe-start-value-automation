@@ -70,7 +70,9 @@ class NibeGmPauseSelect(NibeGmEntity, SelectEntity):
     @override
     async def async_select_option(self, option: str) -> None:
         """Start or end a pause."""
-        await self.coordinator.async_set_pause(option, context=self._context)
+        await self.coordinator.async_set_pause(
+            option, context=self._context, entity_id=self.entity_id
+        )
         self.async_write_ha_state()
 
 
@@ -86,7 +88,9 @@ class NibeGmCompareSelect(NibeGmEntity, SelectEntity):
     @override
     async def async_select_option(self, option: str) -> None:
         """Start or end a comparison."""
-        await self.coordinator.async_set_comparison(option, context=self._context)
+        await self.coordinator.async_set_comparison(
+            option, context=self._context, entity_id=self.entity_id
+        )
         self.async_write_ha_state()
 
 

@@ -1308,13 +1308,17 @@ class NibeGmCoordinator(WriteCoordinator):
     # --- Control ---------------------------------------------------------------
 
     async def async_set_enabled(
-        self, enabled: bool, *, context: Context | None = None
+        self,
+        enabled: bool,
+        *,
+        context: Context | None = None,
+        entity_id: str | None = None,
     ) -> None:
         """Turn the automation on or off."""
         if enabled == self.enabled and not (enabled and self.errors):
             return
         self.enabled = enabled
-        self._note_activity(*self._callers.who(context))
+        self._note_activity(*self._callers.who(context, entity_id))
         if enabled:
             self.errors = 0
             ir.async_delete_issue(self.hass, DOMAIN, ISSUE_SELF_DISABLED)
@@ -1329,7 +1333,11 @@ class NibeGmCoordinator(WriteCoordinator):
         self.paused_until = None
 
     async def async_set_pause(
-        self, option: str, *, context: Context | None = None
+        self,
+        option: str,
+        *,
+        context: Context | None = None,
+        entity_id: str | None = None,
     ) -> None:
         """Start a pause of the given length or end it."""
         again: tuple[str, ...] = ()
@@ -1342,16 +1350,22 @@ class NibeGmCoordinator(WriteCoordinator):
             again = (PAUSE,) if option == self.pause else ()
             self.pause = option
             self.paused_until = dt_util.utcnow() + timedelta(days=PAUSE_DAYS[option])
-        self._note_activity(*self._callers.who(context), again=again)
+        self._note_activity(*self._callers.who(context, entity_id), again=again)
         self._save_now.async_schedule_call()
         self._refresh.async_schedule_call()
 
     async def async_set_use_forecast(
-        self, enabled: bool, *, context: Context | None = None
+        self,
+        enabled: bool,
+        *,
+        context: Context | None = None,
+        entity_id: str | None = None,
     ) -> None:
         """Let the forecast take part in the decision or not."""
         before = self.uses_forecast
-        self.async_change_setting(CONF_USE_FORECAST, enabled, context=context)
+        self.async_change_setting(
+            CONF_USE_FORECAST, enabled, context=context, entity_id=entity_id
+        )
         if enabled and not before:
             await self._async_update_forecast()
 
@@ -1419,7 +1433,11 @@ class NibeGmCoordinator(WriteCoordinator):
         return self._comparison.zone if self._comparison else CompareZone.OFF
 
     async def async_set_comparison(
-        self, option: str, *, context: Context | None = None
+        self,
+        option: str,
+        *,
+        context: Context | None = None,
+        entity_id: str | None = None,
     ) -> None:
         """Start or end a comparison. This alone never writes to the heat pump."""
         zone = CompareZone(option)
@@ -1445,7 +1463,7 @@ class NibeGmCoordinator(WriteCoordinator):
                 stages=self.settings.stages,
             )
             self._begin_comparison(dt_util.utcnow())
-        self._note_activity(*self._callers.who(context), again=again)
+        self._note_activity(*self._callers.who(context, entity_id), again=again)
         self._save_now.async_schedule_call()
         self._refresh.async_schedule_call()
 
@@ -1547,7 +1565,12 @@ class NibeGmCoordinator(WriteCoordinator):
 
     @callback
     def async_change_setting(
-        self, key: str, value: float | bool | str, *, context: Context | None = None
+        self,
+        key: str,
+        value: float | bool | str,
+        *,
+        context: Context | None = None,
+        entity_id: str | None = None,
     ) -> None:
         """Save a setting. This alone never writes to the heat pump.
 
@@ -1571,7 +1594,7 @@ class NibeGmCoordinator(WriteCoordinator):
         if key in COMPARED_KEYS:
             # The comparison was about other values.
             self._end_comparison(finished=False)
-        self._note_activity(*self._callers.who(context))
+        self._note_activity(*self._callers.who(context, entity_id))
         # This also updates the limits of the other sliders.
         self._refresh.async_schedule_call()
 
