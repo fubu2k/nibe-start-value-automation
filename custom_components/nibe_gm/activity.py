@@ -187,8 +187,8 @@ class ActivityLog:
         """Add a change, or continue the last one of the same slider.
 
         After too many changes within a day, those of an entity are left out. Of our
-        own settings, the newest change of the same person or automation is replaced.
-        So the list ends with the real value, and nobody removes changes of others.
+        own settings, the newest change that was made in the same way is replaced: by
+        hand or by the same automation. So the list ends with the real value.
         """
         now = stored_time(entry["time"])
         entity = is_entity(entry["key"])

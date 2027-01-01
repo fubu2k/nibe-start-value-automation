@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
+from freezegun.api import FrozenDateTimeFactory
 import pytest
 
 from homeassistant.core import Context, HomeAssistant, State
 
 from custom_components.nibe_gm.activity import Actor
 from custom_components.nibe_gm.callers import CALLS_KEPT, Callers
+from custom_components.nibe_gm.const import CALL_RECENT
 
 from .conftest import START, HeatPump
 
@@ -103,6 +105,25 @@ async def test_a_flood_of_commands_is_not_kept(
     assert callers.who_changed(state("-350.0"))[0] is Actor.AUTOMATION
     # The first command of the flood is gone, but not who sent it.
     assert callers.who_changed(state("-400.0"))[0] is Actor.USER
+
+
+async def test_a_flood_after_the_change_does_not_hide_it(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    callers: Callers,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """The change came before the flood, but is only looked at after it."""
+    await command(hass, "number.set_value", START, value=-400)
+    freezer.tick(1)
+    changed = state("-400.0")
+    for number in range(CALLS_KEPT * 3):
+        freezer.tick(1)
+        await command(hass, "number.set_value", START, value=-number)
+    assert callers.who_changed(changed)[0] is Actor.USER
+    # Once the commands are old, a change comes from outside again.
+    freezer.tick(CALL_RECENT + timedelta(seconds=1))
+    assert callers.who_changed(state("-210.0"))[0] is Actor.OUTSIDE
 
 
 async def test_a_long_text_can_be_a_number(

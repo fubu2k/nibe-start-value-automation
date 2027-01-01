@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, replace
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Any
 
 from homeassistant.components.automation import (
@@ -71,6 +71,12 @@ class Call:
     # What it asked for, None if the command does not say it, for example "toggle"
     wanted: str | None
     user_id: str | None = None
+    # The time of the newest command, if it stands for several
+    last: datetime | None = None
+
+    def recent(self, now: datetime) -> bool:
+        """Return whether a change at this time can still belong to it."""
+        return now - (self.last or self.time) <= CALL_RECENT
 
     def fits(self, state: State) -> bool | None:
         """Return whether the entity has what was asked for, None if unknown."""
@@ -110,7 +116,10 @@ def _limited(calls: list[Call]) -> list[Call]:
         index for index, call in enumerate(calls) if (call.who, call.user_id) == sender
     ]
     if len(own) > CALLS_KEPT:
-        calls[own[1]] = replace(calls[own[1]], wanted=None)
+        first, second = (calls[index] for index in own[:2])
+        calls[own[1]] = replace(
+            second, time=first.time, wanted=None, last=second.last or second.time
+        )
         del calls[own[0]]
     return calls
 
@@ -176,9 +185,7 @@ class Callers:
         call = Call(now, self.who(event.context), wanted, event.context.user_id)
         for entity_id in possible & (target.referenced | target.indirectly_referenced):
             calls = [
-                item
-                for item in self._calls.get(entity_id, ())
-                if now - item.time <= CALL_RECENT
+                item for item in self._calls.get(entity_id, ()) if item.recent(now)
             ]
             self._calls[entity_id] = _limited([*calls, call])
 
@@ -201,8 +208,12 @@ class Callers:
         calls = self._calls.get(state.entity_id, [])
         for wanted in (True, None):
             for index, call in reversed(list(enumerate(calls))):
-                age = state.last_changed - call.time
-                if timedelta(0) <= age <= CALL_RECENT and call.fits(state) is wanted:
+                changed = state.last_changed
+                if (
+                    call.time <= changed
+                    and call.recent(changed)
+                    and call.fits(state) is wanted
+                ):
                     # Later commands are still waiting for their change.
                     self._calls[state.entity_id] = calls[index + 1 :]
                     return call.who
