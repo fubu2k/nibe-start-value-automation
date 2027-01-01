@@ -106,13 +106,20 @@ def test_choices_match_the_series() -> None:
 
 
 def register_start(
-    hass: HomeAssistant, platform: str, number: str, model: str | None
+    hass: HomeAssistant,
+    platform: str,
+    number: str,
+    model: str | None,
+    manufacturer: str | None = None,
 ) -> None:
     """Create the start value on a device with this model."""
     source = MockConfigEntry(domain=platform)
     source.add_to_hass(hass)
     device = dr.async_get(hass).async_get_or_create(
-        config_entry_id=source.entry_id, identifiers={(platform, "x")}, model=model
+        config_entry_id=source.entry_id,
+        identifiers={(platform, "x")},
+        manufacturer=manufacturer,
+        model=model,
     )
     state = hass.states.get(START)
     assert state is not None
@@ -171,6 +178,34 @@ async def test_series_is_detected(
     assert ("| 7.1.10.3 |" in text) is (series is not CLASSIC)
     assert ("nicht erkennen" in text) is (series is None)
     assert pump.writes == []
+
+
+@pytest.mark.parametrize(
+    ("manufacturer", "model", "series"),
+    [
+        # How myUplink names a VVM 320 E
+        ("VVM", "320 E", CLASSIC),
+        ("VVM", "S320", S),
+        ("SMO", "40", CLASSIC),
+        ("NIBE", "VVM S320", S),
+        ("NIBE", "320 E", None),
+        (None, "320 E", None),
+        ("VVM", None, None),
+    ],
+)
+async def test_name_split_into_manufacturer_and_model(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    manufacturer: str | None,
+    model: str | None,
+    series: Series | None,
+) -> None:
+    """The series is also found if the name of the heat pump is split in two."""
+    register_start(hass, "myuplink", "47206", model, manufacturer)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.runtime_data.series is series
 
 
 @pytest.mark.parametrize("language", ["de", "en"])

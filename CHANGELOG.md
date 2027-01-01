@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.33.3
+
+- **Fixed: the help for an alarm only appeared after you loaded the page again.** If the overview was already open when the alarm came, for example on a tablet on the wall, it only showed that there is an alarm, but not what you can check. The help now appears and disappears by itself. The push message was not affected.
+- **Fixed: the same for the hints for cooling** on the overview.
+- **Easier to read: the status card at the top of the overview.** The colors are darker, and the text on yellow is now dark instead of white.
+- **Fixed: the integration did not recognize a heat pump whose name myUplink splits in two,** for example *VVM* and *320 E*. It then showed the menus of both series. Now it only shows yours.
+- **Fixed: on tablets and many notebooks, some names on the overview were cut off,** such as *Cold starts today*. Tiles with a long name now use the whole row there.
+- The status card only redraws when one of its own values changes.
+
+Good to know: only the dashboard and the names of the menus change. Nothing changes in what is written to the heat pump and when.
+
 ## 1.33.2
 
 - **Fixed: on narrow phones, for example with 360 pixels, some names were cut off,** such as *Cold starts today* on the overview and *Does the heat flow well?* on the page *History*. Tiles with a long name now use the whole row there. Next to a long heading, the small values only show where there is room for both. On wider phones, tablets and computers, the overview looks as before.

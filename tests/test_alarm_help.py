@@ -239,13 +239,34 @@ async def test_overview_and_push(
     """During an alarm, both say what to check. Afterwards the card is gone."""
     code, calls = await start(hass, entry, CODE_ID)
     found, text = card(hass, entry)
-    # Home Assistant hides an empty card with this.
-    assert found["show_empty"] is False
     assert text == ""
+    # An empty card with "show_empty" would only come back after a reload of the page.
+    assert "show_empty" not in found
+    summary = entity_id(hass, entry, "sensor", "summary")
+    assert found["visibility"] == [
+        {
+            "condition": "state",
+            "entity": summary,
+            "attribute": "has_alarm_help",
+            "state": "on",
+        }
+    ]
+
+    def shows() -> bool:
+        """Return the attribute that the frontend looks at."""
+        state = hass.states.get(summary)
+        assert state is not None
+        shown = state.attributes["has_alarm_help"]
+        # The frontend compares texts. A true or false would never match.
+        assert shown in ("on", "off")
+        return shown == "on"
+
+    assert not shows()
 
     hass.states.async_set(code, "220")
     await press(hass, entry)
     text = card(hass, entry)[1]
+    assert shows()
     assert "**❗ Hochdruck (Nummer 220)**" in text
     assert "\n1. Öffne alle Heizkreise" in text
     assert "\n2. Schau auf die Druckanzeige" in text
@@ -266,6 +287,7 @@ async def test_overview_and_push(
     hass.states.async_set(code, "0")
     await minutes(hass, freezer, 1)
     assert card(hass, entry)[1] == ""
+    assert not shows()
     assert "Alarm beendet" in calls[-1].data["message"]
 
 

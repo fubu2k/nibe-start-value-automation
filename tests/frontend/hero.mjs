@@ -93,9 +93,36 @@ function keys() {
   }));
 }
 
+// How often the card draws: first time, same states again, another entity, own entity,
+// another way to write a state
+function draws() {
+  const element = new card();
+  element.setConfig({
+    entity: "sensor.summary", labels: LABELS,
+    chips: [{ entity: "sensor.outdoor", name: "Outdoors", icon: "mdi:thermometer" }],
+  });
+  let count = 0;
+  const update = element._update;
+  element._update = function counted() { count += 1; update.call(this); };
+  const states = {
+    "sensor.summary": { state: "good", attributes: {} },
+    "sensor.outdoor": { state: "1", attributes: {} },
+  };
+  const write = (state) => state.state;
+  const steps = [
+    { states, formatEntityState: write },
+    { states: { ...states }, formatEntityState: write },
+    { states: { ...states, "light.other": { state: "on", attributes: {} } }, formatEntityState: write },
+    { states: { ...states, "sensor.outdoor": { state: "2", attributes: {} } }, formatEntityState: write },
+    { states: { ...states, "sensor.outdoor": { state: "2", attributes: {} } }, formatEntityState: () => "x" },
+  ];
+  return steps.map((hass) => { element.hass = hass; return count; });
+}
+
 const script = "<img src=x onerror=alert(1)>";
 console.log(JSON.stringify({
   keys: keys(),
+  draws: draws(),
   running: show({
     "sensor.summary": { state: "good", attributes: { text: "Fine.", checks: [] } },
     "sensor.frequency": "42", "sensor.defrost": "0", "sensor.outdoor": "3.5",

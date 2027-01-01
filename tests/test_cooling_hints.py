@@ -245,9 +245,12 @@ async def test_hints_on_the_overview(
     )
     await hass.async_block_till_done()
     assert shown(hass, entry) == [CURVE, ABORTS]
+    view = hass.states.get(entity_id(hass, entry, "binary_sensor", "cooling_view"))
+    assert view is not None
+    assert view.attributes["has_hints"] == "on"
 
     (card,) = [
-        card for card in page(config, 0, "on")[1]["cards"] if "show_empty" in card
+        card for card in page(config, 0, "on")[1]["cards"] if "has_hints" in str(card)
     ]
     assert card not in page(config, 0, "off")[1]["cards"]
     text = Template(card["content"], hass).async_render(parse_result=False)
@@ -271,7 +274,7 @@ async def test_hints_on_the_overview(
     await change_options(hass, entry, language="en")
     english = async_build_dashboard(hass, entry)
     (card,) = [
-        card for card in page(english, 0, "on")[1]["cards"] if "show_empty" in card
+        card for card in page(english, 0, "on")[1]["cards"] if "has_hints" in str(card)
     ]
     assert_english(Template(card["content"], hass).async_render(parse_result=False))
 

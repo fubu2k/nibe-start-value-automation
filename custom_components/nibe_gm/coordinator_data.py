@@ -295,7 +295,13 @@ def detect_series(hass: HomeAssistant, start_value: str | None) -> Series | None
     if entry.platform not in (MODBUS_DOMAIN, MYUPLINK_DOMAIN) or not entry.device_id:
         return None
     device = dr.async_get(hass).async_get(entry.device_id)
-    return series_of_model(device.model) if isinstance(device, dr.DeviceEntry) else None
+    if not isinstance(device, dr.DeviceEntry) or not device.model:
+        return None
+    # myUplink splits the name "VVM 320 E" into the manufacturer "VVM" and the
+    # model "320 E".
+    return series_of_model(device.model) or series_of_model(
+        f"{device.manufacturer or ''} {device.model}"
+    )
 
 
 def start_value_error(hass: HomeAssistant, entity_id: str) -> str | None:

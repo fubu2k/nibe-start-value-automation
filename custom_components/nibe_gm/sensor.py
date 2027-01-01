@@ -15,6 +15,8 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.const import (
     PERCENTAGE,
+    STATE_OFF,
+    STATE_ON,
     EntityCategory,
     UnitOfEnergy,
     UnitOfFrequency,
@@ -918,7 +920,14 @@ class NibeGmSummarySensor(NibeGmSensor):
     """Traffic light, the sentences and the guide values are in the attributes."""
 
     _unrecorded_attributes = frozenset(
-        {"text", "checks", "pump_type", "cop_source", "alarm_help"}
+        {
+            "text",
+            "checks",
+            "pump_type",
+            "cop_source",
+            "alarm_help",
+            "has_alarm_help",
+        }
     )
 
     @property
@@ -932,4 +941,7 @@ class NibeGmSummarySensor(NibeGmSensor):
             "pump_type": self.coordinator.texts(*kind.name),
             "cop_source": self.coordinator.texts(*kind.source),
             "alarm_help": self.coordinator.data.alarm_help,
+            "has_alarm_help": (
+                STATE_OFF if self.coordinator.data.alarm_help is None else STATE_ON
+            ),
         }

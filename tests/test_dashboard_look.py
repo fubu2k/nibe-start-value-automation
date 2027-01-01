@@ -477,6 +477,47 @@ def test_card_is_safe() -> None:
     assert "prefers-reduced-motion" in code
 
 
+def rgb(color: str) -> list[float]:
+    """Return the three parts of a color such as #0b7a52."""
+    return [int(color[index : index + 2], 16) for index in (1, 3, 5)]
+
+
+def contrast(first: list[float], second: list[float]) -> float:
+    """Return the contrast of two colors as WCAG 2 defines it."""
+
+    def brightness(color: list[float]) -> float:
+        parts = [part / 255 for part in color]
+        red, green, blue = (
+            part / 12.92 if part <= 0.04045 else ((part + 0.055) / 1.055) ** 2.4
+            for part in parts
+        )
+        return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+    dark, light = sorted((brightness(first), brightness(second)))
+    return (light + 0.05) / (dark + 0.05)
+
+
+@pytest.mark.parametrize("level", ["good", "notice", "problem", "unknown"])
+def test_text_on_the_card_is_easy_to_read(level: str) -> None:
+    """Text has a contrast of at least 4.5 to 1, also on the values (chips)."""
+    look: dict[str, str] = {}
+    for rules in re.findall(rf"ha-card(?:\.{level})? {{([^}}]*)}}", CODE):
+        look |= dict(re.findall(r"--([\w-]+): ([^;]+);", rules))
+    ink = rgb(look["ink"])
+    for name in "abc":
+        below = rgb(look[name])
+        assert contrast(ink, below) >= 4.5
+        for chip in ("chip", "chip-hover"):
+            *over, alpha = map(float, re.findall(r"[\d.]+", look[chip]))
+            mixed = [
+                low * (1 - alpha) + high * alpha
+                for low, high in zip(below, over, strict=True)
+            ]
+            assert contrast(ink, mixed) >= 4.5
+    # Nothing makes the text paler again.
+    assert "opacity" not in re.findall(r"\.mode {([^}]*)}", CODE)[0]
+
+
 def test_card_in_action() -> None:
     """The card shows the level, what the compressor does and what is off.
 
@@ -496,6 +537,8 @@ def test_card_in_action() -> None:
 
     # The space bar works as well, without scrolling the page.
     assert shown["keys"] == {"Enter": [1, True], " ": [1, True], "a": [0, False]}
+    # Only a change of an own entity or of the way to write it draws the card again.
+    assert shown["draws"] == [1, 1, 1, 2, 3]
     running = shown["running"]
     assert (running["level"], running["title"]) == ("good", "GOOD")
     assert (running["mode"], running["icon"]) == ("RUNNING", "mdi:fan")

@@ -7,17 +7,22 @@ const STYLE = `
   :host { display: block; height: 100%; }
   ha-card {
     position: relative; overflow: hidden; height: 100%; border: none;
-    color: #fff; padding: 26px 28px 62px; box-sizing: border-box;
+    color: var(--ink); padding: 26px 28px 62px; box-sizing: border-box;
     background: linear-gradient(120deg, var(--a), var(--b), var(--c), var(--a));
     background-size: 300% 300%;
     animation: drift 24s ease-in-out infinite, rise .6s ease-out both;
     transition: box-shadow .3s ease;
     box-shadow: 0 6px 24px -12px var(--b);
   }
-  ha-card.good { --a: #12996b; --b: #1fb3a3; --c: #2f9fd0; }
-  ha-card.notice { --a: #e08a1e; --b: #f2b33a; --c: #e9a04b; }
-  ha-card.problem { --a: #d13b45; --b: #ea6a47; --c: #c9356b; }
-  ha-card.unknown { --a: #5f7389; --b: #7e93a8; --c: #6a86a6; }
+  /* Text needs a contrast of 4.5 to 1 on every color. White cannot do that on yellow. */
+  ha-card { --ink: #ffffff; --chip: rgba(0,0,0,.14); --chip-hover: rgba(0,0,0,.26); }
+  ha-card.good { --a: #0b7a52; --b: #0c7d72; --c: #1a75a1; }
+  ha-card.notice {
+    --a: #f0a030; --b: #f7bd45; --c: #f0ad58;
+    --ink: #2b1c00; --chip: rgba(255,255,255,.3); --chip-hover: rgba(255,255,255,.5);
+  }
+  ha-card.problem { --a: #bd2f3a; --b: #bf4826; --c: #b02a5c; }
+  ha-card.unknown { --a: #52667b; --b: #5d7186; --c: #546f8d; }
   .top { display: flex; align-items: center; gap: 16px; }
   .orb {
     flex: none; width: 56px; height: 56px; border-radius: 50%;
@@ -29,17 +34,17 @@ const STYLE = `
   .running .orb ha-icon { animation: spin 2.2s linear infinite; }
   .defrost .orb ha-icon { animation: sway 2s ease-in-out infinite; }
   h2 { margin: 0; font-size: 1.75rem; line-height: 1.2; font-weight: 600; letter-spacing: -0.01em; }
-  .mode { opacity: .9; font-size: .875rem; margin-top: 2px; }
+  .mode { font-size: .875rem; margin-top: 2px; }
   p { margin: 16px 0 0; line-height: 1.5; font-size: 1rem; max-width: 70ch; }
   ul { margin: 6px 0 0; padding-left: 20px; line-height: 1.5; }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
   .chip {
     display: flex; align-items: center; gap: 6px; padding: 6px 12px;
-    border-radius: 999px; background: rgba(255,255,255,.18);
+    border-radius: 999px; background: var(--chip);
     backdrop-filter: blur(4px); cursor: pointer; font-size: .875rem;
     transition: background .25s ease, transform .25s ease;
   }
-  .chip:hover, .chip:focus-visible { background: rgba(255,255,255,.3); transform: translateY(-1px); outline: none; }
+  .chip:hover, .chip:focus-visible { background: var(--chip-hover); transform: translateY(-1px); outline: none; }
   .chip ha-icon { --mdc-icon-size: 18px; }
   .chip b { font-weight: 600; display: inline-block; }
   .chip b.bump { animation: bump .6s ease-out; }
@@ -69,6 +74,9 @@ class NibeGmHero extends HTMLElement {
     if (!config || !config.entity) throw new Error("entity is required");
     this._config = config;
     this._built = false;
+    this._shown = null;
+    this._sources = [config.entity, config.frequency, config.defrost,
+      ...(config.chips || []).map((chip) => chip.entity)].filter(Boolean);
   }
 
   getCardSize() { return 4; }
@@ -78,6 +86,11 @@ class NibeGmHero extends HTMLElement {
   set hass(hass) {
     this._hass = hass;
     if (!this._built) this._build();
+    // Home Assistant calls this for every change of any entity. The function that
+    // writes a state is a new one after a change of the language or the units.
+    const shown = [hass.formatEntityState, ...this._sources.map((id) => hass.states[id])];
+    if (this._shown && shown.every((item, index) => item === this._shown[index])) return;
+    this._shown = shown;
     this._update();
   }
 

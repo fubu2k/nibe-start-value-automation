@@ -115,6 +115,8 @@ def view_conditions(node: Any) -> list[dict[str, Any]]:
         condition
         for condition in node.get("visibility", [])
         if condition["condition"] != "screen"
+        # An attribute says whether a card has any text, not which view it is for.
+        and "attribute" not in condition
         and not condition["entity"].startswith(SELECT)
         # Lists are about a missing value, not about the view.
         and not isinstance(condition.get("state", condition.get("state_not")), list)
@@ -320,8 +322,21 @@ async def test_block_on_the_overview(
     before = page(config, 0, "off")[1]["cards"]
     heading, hints, table = first[-3:]
     assert first[:-3] == before
-    # Without hints, the frontend leaves the card out.
-    assert hints["show_empty"] is False
+    # Without hints, the frontend leaves the card out. This condition makes it
+    # appear without a reload of the page, "show_empty" would not.
+    view = entity_id(hass, entry, "binary_sensor", "cooling_view")
+    assert "show_empty" not in hints
+    assert hints["visibility"] == [
+        {
+            "condition": "state",
+            "entity": view,
+            "attribute": "has_hints",
+            "state": "on",
+        },
+    ]
+    state = hass.states.get(view)
+    assert state is not None
+    assert state.attributes["has_hints"] == "off"
     assert Template(hints["content"], hass).async_render(parse_result=False) == ""
     assert heading["heading"] == "Kühlung"
 
