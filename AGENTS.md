@@ -1,8 +1,8 @@
 # AGENTS.md - binding rules for work on this repository
 
-This file is the rule set for everybody who changes this repository, people and AI tools. `CLAUDE.md` only points
-here, so change the rules in this file. Read it completely before the first change. If a rule
-and the code disagree, find out which one is right and fix the other in the same pull request.
+This file is the rule set for everybody who changes this repository, people and AI tools. Read it completely before the
+first change. If a rule and the code disagree, find out which one is right and fix the other in the same pull request.
+Do not add a `CLAUDE.md`: Claude Code would then no longer read this file by itself.
 
 ## 0. The rules that matter most
 
