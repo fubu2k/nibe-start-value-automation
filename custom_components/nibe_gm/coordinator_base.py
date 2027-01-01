@@ -1289,8 +1289,10 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         A check must never decide while the forecast is still on its way.
         """
         async with self._forecast_lock:
+            failed = self._forecast_fetched != self._forecast_tried
+            pause = timedelta(seconds=REFRESH_COOLDOWN) if failed else FORECAST_AGAIN
             ended = self._forecast_ended
-            if ended and abs(dt_util.utcnow() - ended) < FORECAST_AGAIN:
+            if ended and abs(dt_util.utcnow() - ended) < pause:
                 return
             await self._async_fetch_forecast()
             self._forecast_ended = dt_util.utcnow()

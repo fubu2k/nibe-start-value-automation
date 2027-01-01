@@ -9,11 +9,12 @@ from freezegun.api import FrozenDateTimeFactory
 import pytest
 
 from homeassistant.core import Context, HomeAssistant, State
+from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from custom_components.nibe_gm.activity import Actor
 from custom_components.nibe_gm.callers import CALLS_KEPT, Callers
-from custom_components.nibe_gm.const import CALL_RECENT
+from custom_components.nibe_gm.const import CALL_RECENT, DOMAIN
 
 from .conftest import START, HeatPump
 
@@ -201,11 +202,17 @@ async def test_switching_an_automation_does_not_blame_it(
 
 
 async def test_an_automation_that_began_before_us(
-    hass: HomeAssistant, now: datetime
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory
 ) -> None:
     """It is still running after a reload of the integration."""
     context = Context()
     began = {"friendly_name": "N" * 500, "last_triggered": now}
+    hass.states.async_set("automation.night", "on")
+    freezer.tick(60)
+    began["last_triggered"] = dt_util.utcnow()
+    hass.states.async_set("automation.night", "on", {**began, "current": 1})
+    # Its state is written once more at the end.
+    freezer.tick(4)
     hass.states.async_set("automation.night", "on", began, context=context)
     who, name = Callers(hass).who(context)
     assert who is Actor.AUTOMATION
@@ -224,14 +231,20 @@ async def test_a_script_in_the_same_command(
     """Starting a script along with a change does not put the change on the script."""
     hass.services.async_register("homeassistant", "turn_on", lambda _call: None)
     context = Context(user_id="somebody")
-    targets = ["script.night", *(["switch.other"] if together else [])]
+    own = er.async_get(hass).async_get_or_create("switch", DOMAIN, "automation")
+    others = [own.entity_id, "switch.pump", "switch.other"]
+    targets = ["script.night", *(others if together else [])]
     await hass.services.async_call(
         "homeassistant", "turn_on", {"entity_id": targets}, True, context
     )
     hass.bus.async_fire("script_started", {"name": "Night"}, context=context)
     await hass.async_block_till_done()
-    expected = (Actor.USER, None) if together else (Actor.AUTOMATION, "Night")
+    script = (Actor.AUTOMATION, "Night")
+    expected = (Actor.USER, None) if together else script
     assert callers.who(context) == expected
+    assert callers.who(context, "switch.pump") == expected
+    # What the script does to something else is its own change.
+    assert callers.who(context, START) == script
 
 
 async def test_a_script_that_goes_on_after_a_reload(
@@ -258,6 +271,8 @@ async def test_an_automation_that_begins_during_the_setup(
     callers = Callers(hass)
     freezer.tick(10)
     context = Context()
+    hass.states.async_set("automation.night", "on")
+    freezer.tick(1)
     began = {"friendly_name": "Night", "last_triggered": dt_util.utcnow()}
     hass.states.async_set("automation.night", "on", began, context=context)
     freezer.tick(20)
@@ -298,4 +313,4 @@ async def test_turning_on_a_running_automation_hides_nobody(
     hass.states.async_set(
         "automation.night", "on", waiting, force_update=True, context=context
     )
-    assert callers.who(context) == (Actor.USER, None)
+    assert callers.who(context, "switch.pump") == (Actor.USER, None)

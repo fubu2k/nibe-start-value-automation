@@ -182,7 +182,7 @@ async def test_forecast_brings_stage_forward(
     assert value(hass, entry, "target") == "-300"
 
     weather.fails = False
-    freezer.tick(11)  # *Check now* does not ask again right away
+    freezer.tick(2)  # *Check now* does not ask again right away
     await press(hass, entry)
     assert pump.writes == [-220]
     assert value(hass, entry, "decision_basis") == "forecast"

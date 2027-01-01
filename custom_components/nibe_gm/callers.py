@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, replace
-from datetime import datetime, timedelta
+from datetime import datetime
 import math
 from typing import Any
 
@@ -53,8 +53,7 @@ from homeassistant.core import (
     callback,
     split_entity_id,
 )
-from homeassistant.helpers import config_validation as cv
-from homeassistant.helpers.script import ATTR_CUR
+from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers.target import (
     TargetSelection,
     async_extract_excluded_entity_ids,
@@ -63,7 +62,7 @@ from homeassistant.helpers.target import (
 from homeassistant.util import dt as dt_util
 
 from .activity import Actor, shortened
-from .const import CALL_RECENT
+from .const import CALL_RECENT, DOMAIN
 from .coordinator_data import parse_number
 
 type Who = tuple[Actor, str | None]
@@ -74,8 +73,6 @@ RUNS_KEPT = 1000
 # Everybody with a login can send them, so there has to be a limit.
 CALLS_KEPT = 20
 NUMBER_DOMAINS = (NUMBER_DOMAIN, "input_number")
-# An automation notes its start and its new state almost at the same moment.
-RUN_BEGINS = timedelta(seconds=1)
 
 
 @dataclass(frozen=True, slots=True)
@@ -170,9 +167,9 @@ class Callers:
         # Names of automations and scripts by the ID of the context of their run.
         # A run with a long wait still has the same one at its end.
         self._runs: dict[str, str] = {}
-        # Commands by hand for a script or an automation and something else at once.
-        # Neither of them is behind that change.
-        self._mixed: dict[str, None] = {}
+        # Commands by hand for a script or an automation and something else at once,
+        # with the entities that matter here. Neither of them is behind their change.
+        self._mixed: dict[str, set[str | None]] = {}
         self._calls: dict[str, list[Call]] = {}
         self._since = dt_util.utcnow()
         self.watched: Collection[str] = ()
@@ -237,8 +234,9 @@ class Callers:
         targets = self._targets(domain, data)
         wanted = _wanted(domain, event.data[ATTR_SERVICE], data)
         now = dt_util.utcnow()
-        call = Call(now, self.who(event.context), wanted, event.context.user_id)
         for entity_id in possible & targets:
+            who = self.who(event.context, entity_id)
+            call = Call(now, who, wanted, event.context.user_id)
             calls = [
                 item for item in self._calls.get(entity_id, ()) if item.recent(now)
             ]
@@ -252,16 +250,25 @@ class Callers:
             if split_entity_id(item)[0] in (AUTOMATION_DOMAIN, SCRIPT_DOMAIN)
         ]
         if context.user_id and runs and len(runs) < len(targets):
-            self._mixed[context.id] = None
+            registry = er.async_get(self._hass)
+            # None stands for our own switches, selections and sliders.
+            entries = (registry.async_get(item) for item in targets)
+            own = {None for entry in entries if entry and entry.platform == DOMAIN}
+            self._mixed[context.id] = own.union(
+                item for item in targets if item in self.watched
+            )
             if len(self._mixed) > RUNS_KEPT:
                 del self._mixed[next(iter(self._mixed))]
 
-    def who(self, context: Context | None) -> Who:
-        """Return who is behind a command, and the name of an automation."""
+    def who(self, context: Context | None, entity_id: str | None = None) -> Who:
+        """Return who is behind a command, and the name of an automation.
+
+        Without an entity, the command was for one of our own.
+        """
         if context is None:
             return Actor.OUTSIDE, None
         # First of all, because an automation can carry the user who started it.
-        if name := self._name(context):
+        if name := self._name(context, entity_id):
             return Actor.AUTOMATION, name
         return (Actor.USER if context.user_id else Actor.AUTOMATION), None
 
@@ -284,34 +291,33 @@ class Callers:
                     # Later commands are still waiting for their change.
                     self._calls[state.entity_id] = calls[index + 1 :]
                     return call.who
-        if self._name(state.context) or state.context.user_id:
-            return self.who(state.context)
+        if self._name(state.context, state.entity_id) or state.context.user_id:
+            return self.who(state.context, state.entity_id)
         return Actor.OUTSIDE, None
 
-    def _name(self, context: Context) -> str | None:
+    def _name(self, context: Context, entity_id: str | None) -> str | None:
         """Return the name of the automation or script with this context."""
-        if context.id in self._mixed:
+        if entity_id in self._mixed.get(context.id, ()):
             return None
         if name := self._runs.get(context.id):
             return name
-        # It may have started before this integration. Who only turns an automation on
-        # or off leaves the same mark, but then it did not run at that moment.
+        # It may have started before this integration.
         for state in self._hass.states.async_all((AUTOMATION_DOMAIN, SCRIPT_DOMAIN)):
             if context.id == state.context.id and self._ran_before(state):
                 return shortened(state.name)
         return None
 
     def _ran_before(self, state: State) -> bool:
-        """Return whether an automation or script began before we were listening.
+        """Return whether an automation or script ran before we were listening.
 
-        It is still running, or nothing was written since its start. Turning it on or
-        off changes its state, a run that goes on does not.
+        Who only turns an automation on or off leaves the same mark, but changes its
+        state. A run of an automation only changes its attributes.
         """
-        if state.last_changed > self._since:
-            return False
-        running = _number(state.attributes.get(ATTR_CUR)) or 0
         started = state.attributes.get(ATTR_LAST_TRIGGERED)
-        return (running > 0 and state.state == STATE_ON) or (
+        return (
             isinstance(started, datetime)
-            and abs(state.last_updated - started) <= RUN_BEGINS
+            and started <= self._since
+            and (
+                state.domain == SCRIPT_DOMAIN or state.last_updated > state.last_changed
+            )
         )
