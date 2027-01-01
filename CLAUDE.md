@@ -151,14 +151,15 @@ python3.14 -m venv .venv && . .venv/bin/activate
 pip install -r requirements_test.txt
 ruff check . && ruff format --check .
 mypy
-pytest --cov=custom_components/nibe_gm
+pytest -n auto --cov=custom_components/nibe_gm
 ```
 
 `requirements_test.txt` holds the newest Home Assistant version the tests run against, `requirements_test_oldest.txt` the
 oldest supported one. It has to match `hacs.json`. Tests use the official `pytest-homeassistant` package.
 
 1. All of the above is green. Fix the cause of a warning, do not add exceptions to `pyproject.toml`.
-2. New behavior has a test, a fixed bug has a test that failed before.
+2. New behavior has a test, a fixed bug has a test that failed before. It goes into the file for its topic, not into a
+   new one for the review that found it. New helpers for several files go into `tests/helpers.py`.
 3. Code review with the plugin `code-review` (`/code-review`).
 4. Scan with the plugin `claude-security`. If it is not available in the session, say so in the pull request and ask
    the owner whether to go on.

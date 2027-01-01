@@ -1,4 +1,5 @@
 pytest-cov
+pytest-xdist
 fnv-hash-fast
 home-assistant-frontend
 psutil-home-assistant
