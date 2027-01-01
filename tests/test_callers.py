@@ -9,10 +9,13 @@ from freezegun.api import FrozenDateTimeFactory
 import pytest
 
 from homeassistant.core import Context, HomeAssistant, State
+from homeassistant.helpers import entity_registry as er
+from homeassistant.setup import async_setup_component
+from homeassistant.util import dt as dt_util
 
 from custom_components.nibe_gm.activity import Actor
 from custom_components.nibe_gm.callers import CALLS_KEPT, Callers
-from custom_components.nibe_gm.const import CALL_RECENT
+from custom_components.nibe_gm.const import CALL_RECENT, DOMAIN
 
 from .conftest import START, HeatPump
 
@@ -134,3 +137,207 @@ async def test_a_long_text_can_be_a_number(
     (call,) = callers._calls[START]
     assert call.wanted == "-400.0"
     assert callers.who_changed(state("-400.0"))[0] is Actor.USER
+
+
+@pytest.mark.parametrize(
+    "target", [f"{START},{START}", f" {START.upper()} , number.other", "all", "ALL"]
+)
+async def test_every_way_to_name_an_entity(
+    hass: HomeAssistant, callers: Callers, target: str
+) -> None:
+    """Home Assistant carries all of them out, so the sender has to be known."""
+    await command(hass, "number.set_value", target, value=-400)
+    assert callers.who_changed(state("-400.0"))[0] is Actor.USER
+
+
+@pytest.mark.parametrize("target", ["none", "nonsense", None, ["all"]])
+async def test_a_command_for_nothing(
+    hass: HomeAssistant, callers: Callers, target: Any
+) -> None:
+    """Home Assistant refuses it or does nothing."""
+    hass.bus.async_fire(
+        "call_service",
+        {
+            "domain": "number",
+            "service": "set_value",
+            "service_data": {"entity_id": target, "value": -400},
+        },
+        context=Context(user_id="somebody"),
+    )
+    await hass.async_block_till_done()
+    assert callers.who_changed(state("-400.0"))[0] is Actor.OUTSIDE
+
+
+@pytest.mark.parametrize(("sent", "reported"), [(True, "1.0"), (False, "0.0")])
+async def test_true_and_false_are_numbers_too(
+    hass: HomeAssistant, callers: Callers, sent: bool, reported: str
+) -> None:
+    """Home Assistant takes them for 1 and 0."""
+    await command(hass, "number.set_value", START, value=sent)
+    assert callers.who_changed(state(reported))[0] is Actor.USER
+
+
+@pytest.mark.parametrize("step", [10**400, float("inf"), float("nan"), "x", None])
+async def test_an_odd_step_fits_nothing_else(
+    hass: HomeAssistant, pump: HeatPump, callers: Callers, step: Any
+) -> None:
+    """The step comes from outside. It must neither fail nor make everything fit."""
+    await command(hass, "number.set_value", START, value=-400)
+    other = State(START, "-250.0", {**LIMITS, "step": step})
+    assert callers.who_changed(other)[0] is Actor.OUTSIDE
+
+
+async def test_switching_an_automation_does_not_blame_it(
+    hass: HomeAssistant, callers: Callers, freezer: FrozenDateTimeFactory
+) -> None:
+    """It gets the mark of the command, but it did not run."""
+    context = Context(user_id="somebody")
+    freezer.tick(60)
+    hass.states.async_set(
+        "automation.night",
+        "off",
+        {"friendly_name": "Night", "last_triggered": dt_util.utcnow()},
+        context=context,
+    )
+    assert callers.who(context) == (Actor.USER, None)
+
+
+async def test_an_automation_that_began_before_us(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory
+) -> None:
+    """It is still running after a reload of the integration."""
+    context = Context()
+    began = {"friendly_name": "N" * 500, "last_triggered": now}
+    hass.states.async_set("automation.night", "on")
+    freezer.tick(60)
+    began["last_triggered"] = dt_util.utcnow()
+    hass.states.async_set("automation.night", "on", {**began, "current": 1})
+    # Its state is written once more at the end.
+    freezer.tick(4)
+    hass.states.async_set("automation.night", "on", began, context=context)
+    who, name = Callers(hass).who(context)
+    assert who is Actor.AUTOMATION
+    assert name == "N" * 59 + "…"
+    # Only turned on or off before, long after its last run
+    other = Context(user_id="somebody")
+    began["last_triggered"] = now - timedelta(hours=1)
+    hass.states.async_set("automation.night", "off", began, context=other)
+    assert Callers(hass).who(other) == (Actor.USER, None)
+
+
+@pytest.mark.parametrize("together", [True, False])
+async def test_a_script_in_the_same_command(
+    hass: HomeAssistant, callers: Callers, together: bool
+) -> None:
+    """Starting a script along with a change does not put the change on the script."""
+    hass.services.async_register("homeassistant", "turn_on", lambda _call: None)
+    context = Context(user_id="somebody")
+    own = er.async_get(hass).async_get_or_create("switch", DOMAIN, "automation")
+    others = [own.entity_id, "switch.pump", "switch.other"]
+    targets = ["script.night", *(others if together else [])]
+    await hass.services.async_call(
+        "homeassistant", "turn_on", {"entity_id": targets}, True, context
+    )
+    hass.bus.async_fire("script_started", {"name": "Night"}, context=context)
+    await hass.async_block_till_done()
+    script = (Actor.AUTOMATION, "Night")
+    expected = (Actor.USER, None) if together else script
+    assert callers.who(context, own.entity_id) == expected
+    assert callers.who(context, "switch.pump") == expected
+    # What the script does to something else is its own change.
+    assert callers.who(context, START) == script
+
+
+async def test_a_script_that_goes_on_after_a_reload(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory
+) -> None:
+    """It still has its name, although its state moves with every step."""
+    context = Context(user_id="somebody")
+    running = {"friendly_name": "Night", "last_triggered": now, "current": 1}
+    hass.states.async_set("script.night", "on", running, context=context)
+    freezer.tick(60)
+    callers = Callers(hass)
+    callers.async_listen()
+    for step in ("delay", "call_service"):
+        freezer.tick(60)
+        moved = {**running, "last_action": step}
+        hass.states.async_set("script.night", "on", moved, context=context)
+        assert callers.who(context) == (Actor.AUTOMATION, "Night")
+
+
+async def test_an_automation_that_begins_during_the_setup(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory
+) -> None:
+    """Reading the recorder takes a while. Nobody is listening until then."""
+    callers = Callers(hass)
+    freezer.tick(10)
+    context = Context()
+    hass.states.async_set("automation.night", "on")
+    freezer.tick(1)
+    began = {"friendly_name": "Night", "last_triggered": dt_util.utcnow()}
+    hass.states.async_set("automation.night", "on", began, context=context)
+    freezer.tick(20)
+    callers.async_listen()
+    assert callers.who(context) == (Actor.AUTOMATION, "Night")
+
+
+async def test_all_except_some(hass: HomeAssistant, callers: Callers) -> None:
+    """An entity that is left out of a command gets no sender from it."""
+    callers.watched = (START, "number.other")
+    await command(
+        hass, "number.set_value", "all", value=-400, exclude={"entity_id": [START]}
+    )
+    assert callers.who_changed(state("-400.0"))[0] is Actor.OUTSIDE
+    assert callers.who_changed(state("-400.0", "number.other"))[0] is Actor.USER
+
+
+async def test_turning_on_a_running_automation_hides_nobody(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory
+) -> None:
+    """It gets the context of the user, but it is not behind the other change."""
+    waiting = {"friendly_name": "Night", "last_triggered": now, "current": 1}
+    hass.states.async_set("automation.night", "on", waiting)
+    freezer.tick(60)
+    callers = Callers(hass)
+    callers.async_listen()
+    freezer.tick(60)
+    context = Context(user_id="somebody")
+    hass.bus.async_fire(
+        "call_service",
+        {
+            "domain": "homeassistant",
+            "service": "turn_on",
+            "service_data": {"entity_id": ["automation.night", "switch.pump"]},
+        },
+        context=context,
+    )
+    hass.states.async_set(
+        "automation.night", "on", waiting, force_update=True, context=context
+    )
+    assert callers.who(context, "switch.pump") == (Actor.USER, None)
+
+
+@pytest.mark.parametrize("script_first", [True, False])
+async def test_a_voice_command_for_everything(
+    hass: HomeAssistant, callers: Callers, script_first: bool
+) -> None:
+    """Each entity gets its own command, and one of them starts a real script.
+
+    The script switches something by itself, at the same moment.
+    """
+    assert await async_setup_component(hass, "homeassistant", {})
+    for domain in ("switch", "select"):
+        hass.services.async_register(domain, "turn_on", lambda _call: None)
+    sequence = [
+        {"action": "homeassistant.turn_on", "target": {"entity_id": "select.fan"}}
+    ]
+    script = {"night": {"alias": "Night", "sequence": sequence}}
+    assert await async_setup_component(hass, "script", {"script": script})
+    context = Context(user_id=(await hass.auth.async_create_user("Somebody")).id)
+    for entity in sorted(["script.night", "switch.pump"], reverse=not script_first):
+        await hass.services.async_call(
+            "homeassistant", "turn_on", {"entity_id": entity}, True, context
+        )
+    await hass.async_block_till_done()
+    assert callers.who(context, "switch.pump") == (Actor.USER, None)
+    assert callers.who(context, "select.fan") == (Actor.AUTOMATION, "Night")

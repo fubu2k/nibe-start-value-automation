@@ -8,7 +8,8 @@ writes to the heat pump.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Iterable, Mapping
+from collections import Counter
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import StrEnum
@@ -28,6 +29,7 @@ from .const import (
     CONF_T_HIGH,
     CONF_T_LOW,
     CONF_USE_FORECAST,
+    EXTERNAL,
 )
 from .history import restore_items, stored_time
 from .texts import Texts
@@ -37,12 +39,17 @@ type Value = str | float | bool
 # So many changes are kept, and so many are shown.
 LOG_SIZE = 200
 ROWS_SHOWN = 30
+# So many rows are always for the newest changes (our own value).
+ROWS_NEWEST = 10
 # Moving a slider several times in a row is one change (our own value).
 SAME_CHANGE = timedelta(minutes=5)
 # At most so many changes of one entity or setting are added within a day (our own
 # value). Otherwise a restless one would push everything else out of the list.
 CHANGES_PER_DAY = 10
+DAY = timedelta(days=1)
 TEXT_MAX = 60
+# No state of Home Assistant is longer. The rest is cut off before any other work.
+TEXT_READ = 255
 
 ENABLED = "enabled"
 PAUSE = "pause"
@@ -109,6 +116,12 @@ _WORDS: dict[str, tuple[str, str]] = {
 _NUMBER = re.compile(r"-?\d{1,12}(\.\d{1,12})?")
 # Characters that would break the table or format the text
 _MARKUP = re.compile(r"[|<>\[\]{}*_`~\\\s]+")
+# What the table would turn into a link: web and mail addresses
+_LINKS = (
+    (re.compile(r"://"), ": "),
+    (re.compile(r"www\.", re.IGNORECASE), "www "),
+    (re.compile(r"@"), "(at)"),
+)
 
 
 class Actor(StrEnum):
@@ -128,6 +141,32 @@ _ACTORS: dict[Actor, tuple[str, str]] = {
     Actor.ITSELF: ("🤖 von selbst", "🤖 by itself"),
     Actor.OUTSIDE: ("✋ von außen", "✋ from outside"),
 }
+
+
+def shortened(text: str) -> str:
+    """Return a text from outside in a length that can be kept and shown."""
+    return text if len(text) <= TEXT_MAX else f"{text[: TEXT_MAX - 1]}…"
+
+
+def sender(change: Mapping[str, Any]) -> tuple[str, str | None]:
+    """Return who made a change that is not our own write."""
+    # These keys are missing in data stored before version 1.31.0.
+    return change.get("actor") or Actor.OUTSIDE, change.get("by")
+
+
+def without_oldest[K](
+    entries: list[dict[str, Any]], size: int, group: Callable[[dict[str, Any]], K]
+) -> list[dict[str, Any]]:
+    """Return a list without its oldest entry if it has become too long.
+
+    The oldest entry of the largest group goes. So nobody pushes out what came from
+    others, and neither do several together.
+    """
+    if len(entries) <= size:
+        return entries
+    groups = [group(entry) for entry in entries]
+    index = groups.index(Counter(groups).most_common(1)[0][0])
+    return [*entries[:index], *entries[index + 1 :]]
 
 
 def is_entity(key: str) -> bool:
@@ -152,12 +191,17 @@ class ActivityLog:
         only: Collection[str] | None = None,
         name: str | None = None,
         unit: str | None = None,
+        again: Collection[str] = (),
     ) -> bool:
         """Compare the values with those from before. Return True if one is new.
 
         A value that was never seen is no change. With "only", changes of the other
-        values are left for the next time.
+        values are left for the next time. A value in "again" counts although it is
+        the same: it was chosen once more and began anew.
         """
+        by, name, unit = (
+            None if text is None else shortened(text) for text in (by, name, unit)
+        )
         changed = False
         for key, value in values.items():
             if key not in self.seen:
@@ -165,7 +209,9 @@ class ActivityLog:
                 changed = True
                 continue
             before = self.seen[key]
-            if value == before or (only is not None and key not in only):
+            if (value == before and key not in again) or (
+                only is not None and key not in only
+            ):
                 continue
             self.seen[key] = value
             self._add(
@@ -186,13 +232,12 @@ class ActivityLog:
     def _add(self, entry: dict[str, Any]) -> None:
         """Add a change, or continue the last one of the same slider.
 
-        After too many changes within a day, those of an entity are left out. Of our
-        own settings, the newest change that was made in the same way is replaced: by
-        hand or by the same automation. So the list ends with the real value.
+        After too many changes within a day, the newest one that was made in the same
+        way is replaced: by hand or by the same automation. So the list ends with the
+        real value, and nobody uses up the changes of others.
         """
         now = stored_time(entry["time"])
-        entity = is_entity(entry["key"])
-        who = (entry["actor"], entry["by"])
+        who = sender(entry)
         same = [
             (index, last)
             for index, last in enumerate(self.entries)
@@ -201,24 +246,23 @@ class ActivityLog:
         today = [
             index
             for index, last in same
-            if (entity or (last["actor"], last["by"]) == who)
-            and now - stored_time(last["time"]) < timedelta(days=1)
+            if sender(last) == who and now - stored_time(last["time"]) < DAY
         ]
         index, last = same[-1] if same else (0, None)
         if (
             last is not None
             and entry["key"] in _UNITS
-            and (last["actor"], last["by"]) == who
+            and sender(last) == who
             and timedelta(0) <= now - stored_time(last["time"]) <= SAME_CHANGE
         ):
             del self.entries[index]
             entry["from"] = last["from"]
         elif len(today) >= CHANGES_PER_DAY:
-            if entity:
-                return
             del self.entries[today[-1]]
-        if entry["from"] != entry["to"]:
-            self.entries = [*self.entries, entry][-LOG_SIZE:]
+        # A slider that is back where it was did not change. A selection with the same
+        # value was chosen again.
+        if entry["from"] != entry["to"] or entry["key"] not in _UNITS:
+            self.entries = without_oldest([*self.entries, entry], LOG_SIZE, sender)
 
     def forget_entities(self, keep: Collection[str]) -> None:
         """Stop comparing entities that are no longer selected."""
@@ -236,7 +280,9 @@ class ActivityLog:
     def from_dict(cls, data: dict[str, Any]) -> ActivityLog:
         """Restore from the stored representation. Damaged entries are left out."""
         return cls(
-            entries=restore_items("activity", data["entries"], _restore_entry),
+            entries=restore_items("activity", data["entries"], _restore_entry)[
+                -LOG_SIZE:
+            ],
             seen=dict(restore_items("activity", data["seen"].items(), _restore_seen)),
         )
 
@@ -261,11 +307,16 @@ def _restore_entry(item: dict[str, Any]) -> dict[str, Any]:
     stored_time(item["time"])
     if not isinstance(item["key"], str):
         raise TypeError("Not a key")
-    for text in ("by", "name", "unit"):
-        if item[text] is not None and not isinstance(item[text], str):
+    texts: dict[str, str | None] = {}
+    for key in ("by", "name", "unit"):
+        text = item[key]
+        if text is not None and not isinstance(text, str):
             raise TypeError("Not a text")
+        texts[key] = None if text is None else shortened(text)
     return {
-        **{key: item[key] for key in ("time", "key", "by", "name", "unit")},
+        "time": item["time"],
+        "key": item["key"],
+        **texts,
         "from": _checked(item["from"]),
         "to": _checked(item["to"]),
         "actor": Actor(item["actor"]),
@@ -274,8 +325,10 @@ def _restore_entry(item: dict[str, Any]) -> dict[str, Any]:
 
 def plain(text: str) -> str:
     """Return a text from outside so that it cannot break or format the table."""
-    text = _MARKUP.sub(" ", text).strip()
-    return text if len(text) <= TEXT_MAX else f"{text[: TEXT_MAX - 1]}…"
+    text = _MARKUP.sub(" ", text[:TEXT_READ]).strip()
+    for pattern, harmless in _LINKS:
+        text = pattern.sub(harmless, text)
+    return shortened(text)
 
 
 def _show(entry: Mapping[str, Any], value: Value, t: Texts) -> str:
@@ -305,9 +358,10 @@ def _by(actor: str, name: str | None, t: Texts) -> str:
 def _write_row(change: Mapping[str, Any], t: Texts) -> dict[str, str]:
     """Describe a change of the start value of the heat pump."""
     result = change["result"]
-    if result == "external":
-        # These keys are missing in data stored before version 1.31.0.
-        by = _by(change.get("actor") or Actor.OUTSIDE, change.get("by"), t)
+    if result == EXTERNAL:
+        by = _by(*sender(change), t)
+        if (times := change.get("times", 1)) > 1:
+            by += t(f", {times} Änderungen", f", {times} changes")
     else:
         icon = {"changed": "✅", "not_confirmed": "❗"}.get(result, "⏳")
         who = (
@@ -337,11 +391,14 @@ def _write_row(change: Mapping[str, Any], t: Texts) -> dict[str, str]:
 def _entry_row(entry: Mapping[str, Any], t: Texts) -> dict[str, str]:
     """Describe a change of a setting or of a selected entity."""
     names = _NAMES.get(entry["key"])
+    after = _show(entry, entry["to"], t)
+    if entry["from"] == entry["to"]:
+        after += t(", neu begonnen", ", started again")
     return {
         "time": entry["time"],
         "what": t(*names) if names else plain(entry["name"] or entry["key"]),
         "from": _show(entry, entry["from"], t),
-        "to": _show(entry, entry["to"], t),
+        "to": after,
         "by": _by(entry["actor"], entry["by"], t),
     }
 
@@ -349,10 +406,44 @@ def _entry_row(entry: Mapping[str, Any], t: Texts) -> dict[str, str]:
 def history_rows(
     entries: Iterable[Mapping[str, Any]], changes: Iterable[Mapping[str, Any]], t: Texts
 ) -> list[dict[str, str]]:
-    """Return all changes in simple words, the newest first."""
-    rows = [_entry_row(entry, t) for entry in entries]
-    rows += [_write_row(change, t) for change in changes]
+    """Return the changes to show in simple words, the newest first."""
     # At the same time, the one that was added last is the newest.
-    rows.reverse()
-    rows.sort(key=lambda row: stored_time(row["time"]), reverse=True)
-    return rows[:ROWS_SHOWN]
+    newest = [*entries, *changes]
+    newest.reverse()
+    newest.sort(key=lambda item: stored_time(item["time"]), reverse=True)
+    return [
+        _write_row(item, t) if "result" in item else _entry_row(item, t)
+        for item in _to_show(newest)
+    ]
+
+
+def _to_show(newest: Sequence[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
+    """Choose the rows from all changes, the newest first.
+
+    Somebody who changes many things in a row must not hide what others did, nor an
+    own change before that. So only some rows are simply for the newest changes. All
+    senders share the others evenly, and the newest change of each setting goes first.
+    """
+    if len(newest) <= ROWS_SHOWN:
+        return list(newest)
+    newer: Counter[Any] = Counter()
+    senders: dict[Any, list[tuple[int, bool, int]]] = {}
+    for index, item in enumerate(newest):
+        who, key = _pool(item), item.get("key", "")
+        if index >= ROWS_NEWEST:
+            rank = newer[who, key]
+            senders.setdefault(who, []).append((rank, is_entity(key), index))
+        newer[who, key] += 1
+    # The first row of everybody, then the second row of everybody and so on
+    shared = sorted(
+        (place, index)
+        for changes in senders.values()
+        for place, (_, _, index) in enumerate(sorted(changes))
+    )
+    others = sorted(index for _, index in shared[: ROWS_SHOWN - ROWS_NEWEST])
+    return [*newest[:ROWS_NEWEST], *(newest[index] for index in others)]
+
+
+def _pool(item: Mapping[str, Any]) -> tuple[str, str | None] | None:
+    """Return who made a change, None for our own writes."""
+    return None if item.get("result", EXTERNAL) != EXTERNAL else sender(item)

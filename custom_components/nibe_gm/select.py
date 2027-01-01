@@ -14,6 +14,8 @@ from .const import PAUSE_DAYS, PAUSE_OFF, VIEWS
 from .coordinator import NibeGmConfigEntry, NibeGmCoordinator
 from .entity import NibeGmEntity
 
+# The selections show what is set right now. The calculated data can be a second old,
+# and "next option" would then go on from the wrong one.
 PARALLEL_UPDATES = 0
 
 PAUSE = SelectEntityDescription(
@@ -63,12 +65,15 @@ class NibeGmPauseSelect(NibeGmEntity, SelectEntity):
     @override
     def current_option(self) -> str:
         """Return the length of the active pause."""
-        return self.coordinator.data.pause
+        return self.coordinator.pause
 
     @override
     async def async_select_option(self, option: str) -> None:
         """Start or end a pause."""
-        await self.coordinator.async_set_pause(option, context=self._context)
+        await self.coordinator.async_set_pause(
+            option, context=self._context, entity_id=self.entity_id
+        )
+        self.async_write_ha_state()
 
 
 class NibeGmCompareSelect(NibeGmEntity, SelectEntity):
@@ -78,12 +83,15 @@ class NibeGmCompareSelect(NibeGmEntity, SelectEntity):
     @override
     def current_option(self) -> str:
         """Return the zone that is compared."""
-        return self.coordinator.data.compare_zone
+        return self.coordinator.compare_zone
 
     @override
     async def async_select_option(self, option: str) -> None:
         """Start or end a comparison."""
-        await self.coordinator.async_set_comparison(option, context=self._context)
+        await self.coordinator.async_set_comparison(
+            option, context=self._context, entity_id=self.entity_id
+        )
+        self.async_write_ha_state()
 
 
 class NibeGmViewSelect(NibeGmEntity, SelectEntity):
@@ -96,12 +104,13 @@ class NibeGmViewSelect(NibeGmEntity, SelectEntity):
     @override
     def current_option(self) -> str:
         """Return the selected view."""
-        return self.coordinator.data.view
+        return self.coordinator.view
 
     @override
     async def async_select_option(self, option: str) -> None:
         """Change the view."""
         await self.coordinator.async_set_view(option)
+        self.async_write_ha_state()
 
 
 class NibeGmDisplaySelect(NibeGmEntity, SelectEntity, RestoreEntity):

@@ -94,14 +94,30 @@ Code and data:
 - **Everything from outside has a limit.** Any source can flicker every few seconds, report nonsense or drop out again and
   again, and everybody with a login can send commands, without being an administrator. So:
   - Every list that grows with readings, commands or changes gets a maximum number of entries (in `const.py` or next to
-    the list), also when it is loaded from the storage. A maximum age alone is not enough. Texts get a maximum length.
+    the list), also when it is loaded from the storage. A maximum age alone is not enough. A list that is only used for
+    a moment, for example starts that wait to be sorted, needs one as well.
+  - A text from another integration (name, unit, name of an automation) goes through `shortened` **before** it is stored
+    and through `plain` before it is shown. `plain` also makes sure that no address turns into a link.
   - The evaluation runs in the event loop, up to once a second. Its work may grow with the number of readings, never
     with readings times starts, gaps or runs. So no search through a whole history inside a loop: go through both
-    together or use `bisect`.
+    together or use `bisect`. Do not sort, copy or filter a whole list for every single event either.
+  - The same applies to everything that is filled from the recorder during the setup. There can be hundreds of thousands
+    of readings, so the evaluation also runs with `async_add_executor_job`.
+  - A command (switch, selection, slider, button) that changes nothing returns at once. Everything else ends with
+    `_save_now.async_schedule_call()` and `_refresh.async_schedule_call()`, never with `async_save` or
+    `async_refresh_data`. So many commands cause one save and one calculation per second. The only exception is the lock
+    before a write.
   - A reading may only trigger something expensive, for example a reload, once it has stayed the same for a while.
   - No setting and no source may push the entries of others out of a log, or hold back the message about an alarm, also
-    not through a reload.
-  - A new list or evaluation gets a test with a source that changes all the time.
+    not through a reload. Limits count per sender **and** over all settings together, for the stored list and for the
+    rows that are shown.
+  - The change log says who did it, so nobody may be able to hide behind somebody else. Everything with an effect gets an
+    entry, also choosing the same value again. The event of a command has its data as it was sent: read it the way Home
+    Assistant does (several entities in one text, capital letters, `all`, `true` as 1). The context of a state is no proof
+    that an automation ran, because turning it on or off leaves the same one.
+  - A new list, evaluation or command gets a test with a source that changes all the time, or with a user who sends it
+    again and again.
+  - If a finding is about one place, look for the same pattern in all others before you call it fixed.
 - Never block the event loop. Catch specific exceptions and log them with `_LOGGER`. `except Exception` only
   where foreign code runs (user actions, services), with a comment.
 - Security problems go through the private report described in `SECURITY.md`, never into a public issue. If a change

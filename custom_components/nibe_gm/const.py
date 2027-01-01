@@ -247,6 +247,9 @@ LOCK_RANGE: Final = (12, 24, 1)
 # because they wear out the memory just the same.
 WRITES_PER_DAY: Final = 2
 WRITES_WINDOW: Final = timedelta(hours=24)
+# So many writes of that time are remembered. The limit only needs the newest two
+# (our own value).
+WRITES_KEPT: Final = 100
 # After a stop, NIBE keeps the compressor off for a while (user manual VVM 500: wait
 # at least 30 minutes). Until then, the start value stays as it is.
 START_LOCK: Final = timedelta(minutes=30)
@@ -690,9 +693,13 @@ FRESH_KEYS: Final = ("outdoor_raw", "supply_actual", "degree_minutes")
 RUNTIME_HARMFUL: Final = 30
 MONITOR_DAYS: Final = 400
 CHANGE_LOG_SIZE: Final = 100
+# The result of a change of the start value that did not come from us
+EXTERNAL: Final = "external"
 
 FORECAST_REFRESH: Final = timedelta(minutes=30)
 FORECAST_RETRY: Final = timedelta(minutes=5)
+# *Check now* does not fetch the forecast more often than this (our own value).
+FORECAST_AGAIN: Final = timedelta(seconds=10)
 FORECAST_MAX_AGE: Final = timedelta(hours=3)
 FORECAST_TIMEOUT: Final = 20
 

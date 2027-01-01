@@ -97,6 +97,7 @@ from .const import (
     EXTRA_ENTITIES,
     EXTRA_PARAMETER_IDS,
     FAHRENHEIT_KEYS,
+    FORECAST_AGAIN,
     FORECAST_MAX_AGE,
     FORECAST_REFRESH,
     FORECAST_RETRY,
@@ -127,6 +128,7 @@ from .const import (
     STORAGE_KEY,
     STORAGE_SAVE_DELAY,
     STORAGE_VERSION,
+    WRITES_KEPT,
     WRITES_PER_DAY,
     WRITES_WINDOW,
     ZONE_KEYS,
@@ -215,6 +217,58 @@ def _replay_defrost(
         tracker.update_defrost(timestamp, signal)
 
 
+def _replay_starts(
+    events: list[tuple[datetime, int, str, float | None]],
+    frequency: StepHistory,
+    now: datetime,
+) -> CompressorTracker:
+    """Count and classify recorded starts and defrosts in the order of their time.
+
+    There can be very many of them, so this does not run in the event loop.
+    """
+    tracker = CompressorTracker()
+    signals: dict[str, float | None] = {}
+    gap: datetime | None = None
+    code_known = False
+    counter = KeptCounter()
+    for timestamp, _order, key, value in sorted(events, key=itemgetter(0, 1)):
+        tracker.resolve_running(timestamp)
+        tracker.resolve_recorded(timestamp)
+        known = signals.get(key) is not None or key not in signals
+        signals[key] = value
+        if not known:
+            # Until the readings are back, as in the live evaluation
+            gap = timestamp
+        if value is None:
+            gap = timestamp
+        elif key in (CONF_DEFROST, CONF_ALARM_COUNT):
+            code_known = code_known or key == CONF_ALARM_COUNT
+            # Before its first reading, the sensor was not there yet.
+            _replay_defrost(tracker, timestamp, signals, has_code=code_known)
+        elif key == CONF_PRIORITY:
+            tracker.update_mode(timestamp, value)
+            tracker.resolve_recorded(timestamp)
+        elif key == CONF_COMPRESSOR_STATUS:
+            tracker.update_status(timestamp, value)
+        elif key == CONF_NUMBER_OF_STARTS:
+            tracker.update_count(
+                timestamp,
+                value,
+                classify=counter.seen(
+                    timestamp, value, tracker.last_count, known=known
+                ),
+                cooling=_recorded_cooling(signals),
+                gapless=gap is None or timestamp - gap > GAP_RECENT,
+                standstill=frequency.last_valid(timestamp - SAME_REPORT) == 0,
+            )
+    tracker.resolve_recorded(now)
+    tracker.resolve_running(now)
+    if tracker.classified_since is None:
+        # Nothing recorded: classification starts with the first reading.
+        tracker.classified_since = now
+    return tracker
+
+
 class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
     """Knows every source and turns its states into readings."""
 
@@ -240,6 +294,7 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
     _fresh_readings: Mapping[str, float] = MappingProxyType({})
     _busy: bool = False
     _closed: bool = False
+    _script: Script | None = None
     # When the statistics about the electricity per month were last read
     _meter_read: datetime | None = None
     # When the data was saved for the last time before this start
@@ -261,6 +316,10 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
     evaluates_cooling: bool
     # The long outages of the last weeks, for the averages per day
     _outages: tuple[tuple[datetime, datetime], ...] = ()
+
+    # When the last forecast was asked for, and when that was over
+    _forecast_tried: datetime | None = None
+    _forecast_ended: datetime | None = None
 
     def __init__(self, hass: HomeAssistant, entry: NibeGmConfigEntry) -> None:
         """Initialize the coordinator."""
@@ -291,7 +350,6 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         self.add_heat_diff_source = self._find_add_heat_diff()
         self._meter_months: list[dict[str, Any]] = []
         self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, STORAGE_KEY)
-        self._script: Script | None = None
         self._check_task: asyncio.Task[None] | None = None
         # Many readings arrive at the same moment. One recalculation is enough.
         self._refresh: Debouncer[None] = Debouncer(
@@ -300,6 +358,16 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
             cooldown=REFRESH_COOLDOWN,
             immediate=True,
             function=self.async_refresh_data,
+            background=True,
+        )
+        # Everybody with a login can send commands. They are saved at once, but not
+        # more often than once a second.
+        self._save_now: Debouncer[None] = Debouncer(
+            hass,
+            _LOGGER,
+            cooldown=REFRESH_COOLDOWN,
+            immediate=True,
+            function=self._save_at_once,
             background=True,
         )
 
@@ -316,7 +384,7 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         self.weather: str | None = entry.options.get(CONF_WEATHER)
         self._forecast: list[tuple[datetime, float]] = []
         self._forecast_fetched: datetime | None = None
-        self._forecast_tried: datetime | None = None
+        self._forecast_lock = asyncio.Lock()
         # Whether the first forecast after a start has arrived or failed
         self._forecast_known = False
 
@@ -906,7 +974,7 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
     def _count_write(self, moment: datetime) -> None:
         """Count a write to the memory of the heat pump."""
         self.writes += 1
-        self._recent_writes = (*self._writes_24h(moment), moment)
+        self._recent_writes = (*self._writes_24h(moment), moment)[-WRITES_KEPT:]
 
     def _budget_end(self, now: datetime) -> datetime | None:
         """Return when the next write fits into the 24 hours, None if it does now."""
@@ -1080,47 +1148,9 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
                     key, await self._async_recorded(key, STARTS_WINDOW)
                 )
             )
-        tracker = CompressorTracker()
-        signals: dict[str, float | None] = {}
-        gap: datetime | None = None
-        code_known = False
-        counter = KeptCounter()
-        for timestamp, _order, key, value in sorted(events, key=itemgetter(0, 1)):
-            tracker.resolve_running(timestamp)
-            tracker.resolve_recorded(timestamp)
-            known = signals.get(key) is not None or key not in signals
-            signals[key] = value
-            if not known:
-                # Until the readings are back, as in the live evaluation
-                gap = timestamp
-            if value is None:
-                gap = timestamp
-            elif key in (CONF_DEFROST, CONF_ALARM_COUNT):
-                code_known = code_known or key == CONF_ALARM_COUNT
-                # Before its first reading, the sensor was not there yet.
-                _replay_defrost(tracker, timestamp, signals, has_code=code_known)
-            elif key == CONF_PRIORITY:
-                tracker.update_mode(timestamp, value)
-                tracker.resolve_recorded(timestamp)
-            elif key == CONF_COMPRESSOR_STATUS:
-                tracker.update_status(timestamp, value)
-            elif key == CONF_NUMBER_OF_STARTS:
-                tracker.update_count(
-                    timestamp,
-                    value,
-                    classify=counter.seen(
-                        timestamp, value, tracker.last_count, known=known
-                    ),
-                    cooling=_recorded_cooling(signals),
-                    gapless=gap is None or timestamp - gap > GAP_RECENT,
-                    standstill=self._frequency.last_valid(timestamp - SAME_REPORT) == 0,
-                )
-        tracker.resolve_recorded(dt_util.utcnow())
-        tracker.resolve_running(dt_util.utcnow())
-        if tracker.classified_since is None:
-            # Nothing recorded: classification starts with the first reading.
-            tracker.classified_since = dt_util.utcnow()
-        self._tracker = tracker
+        self._tracker = await self.hass.async_add_executor_job(
+            _replay_starts, events, self._frequency, dt_util.utcnow()
+        )
 
     def _zone_keys(self) -> list[str]:
         """Return every source the evaluation per start value reads.
@@ -1254,6 +1284,20 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         return now - self._forecast_tried >= interval
 
     async def _async_update_forecast(self) -> None:
+        """Get a new forecast, or wait for the one that is being fetched.
+
+        A check must never decide while the forecast is still on its way.
+        """
+        async with self._forecast_lock:
+            failed = self._forecast_fetched != self._forecast_tried
+            pause = timedelta(seconds=REFRESH_COOLDOWN) if failed else FORECAST_AGAIN
+            ended = self._forecast_ended
+            if ended and abs(dt_util.utcnow() - ended) < pause:
+                return
+            await self._async_fetch_forecast()
+            self._forecast_ended = dt_util.utcnow()
+
+    async def _async_fetch_forecast(self) -> None:
         """Fetch the hourly forecast. Errors only disable the forecast."""
         weather = self.weather
         if weather is None:
@@ -1279,7 +1323,7 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
             self._forecast_known = True
         # Not called right here: an error in the figures must not stop the check
         # that waits for the forecast.
-        self.hass.loop.call_soon(self.async_refresh_data)
+        self.hass.loop.call_soon(self._refresh.async_schedule_call)
 
     def _parse_forecast(
         self, weather: str, response: Any
@@ -1333,6 +1377,14 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
         """Save in a moment, unless the data was already saved for the last time."""
         if not self._closed:
             self._store.async_delay_save(self._stored_data, delay)
+
+    @callback
+    def _save_at_once(self) -> None:
+        """Save right away, unless the data was already saved for the last time."""
+        if not self._closed:
+            self.hass.async_create_task(
+                self._store.async_save(self._stored_data()), f"{DOMAIN} save"
+            )
 
     @property
     def _lock_timer(self) -> float | None:

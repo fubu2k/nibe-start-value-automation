@@ -5,9 +5,10 @@ from __future__ import annotations
 import asyncio
 from copy import deepcopy
 from dataclasses import replace
-from datetime import timedelta
+from datetime import datetime, timedelta
 import json
 from pathlib import Path
+from time import process_time
 from typing import Any
 from unittest.mock import patch
 
@@ -21,7 +22,7 @@ from pytest_homeassistant.common import (
 from pytest_homeassistant.typing import ClientSessionGenerator
 
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.core import HomeAssistant, ServiceCall, State
+from homeassistant.core import HomeAssistant, ServiceCall, State, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.json import json_bytes
@@ -38,11 +39,12 @@ from custom_components.nibe_gm.const import (
     BUCKETS_MAX,
     DEFAULT_OPTIONS,
     DOMAIN,
+    EVENTS_MAX,
     SAMPLES_MAX,
 )
 from custom_components.nibe_gm.cooling import dew_point
 from custom_components.nibe_gm.coordinator import NibeGmCoordinator
-from custom_components.nibe_gm.coordinator_base import LOCK_TIMER
+from custom_components.nibe_gm.coordinator_base import LOCK_TIMER, _replay_starts
 from custom_components.nibe_gm.history import CompressorTracker, StepHistory
 from custom_components.nibe_gm.logic import (
     CheckResult,
@@ -50,11 +52,11 @@ from custom_components.nibe_gm.logic import (
     evaluate,
     stage_errors,
 )
-from custom_components.nibe_gm.monitor import Monitor
+from custom_components.nibe_gm.monitor import Monitor, _restore_change
 from custom_components.nibe_gm.zones import ZoneEvaluation
 
 from .conftest import START, HeatPump
-from .test_control import press, run_until_waiting, setup, switch, value
+from .test_control import entity_id, press, run_until_waiting, setup, switch, value
 
 ROOM = "sensor.room"
 HUMIDITY = "sensor.humidity"
@@ -1137,3 +1139,234 @@ async def test_no_save_after_a_failed_setup(
     with patch.object(coordinators[0]._store, "async_delay_save") as save:
         coordinators[0]._save_later()
     save.assert_not_called()
+
+
+@pytest.mark.cooldown
+async def test_many_commands_are_saved_and_calculated_once(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Everybody with a login can send commands as fast as they like."""
+    coordinator = await setup(hass, entry)
+    commands = (
+        ("select", "pause", {"option": "1_day"}, {"option": "3_days"}),
+        ("select", "compare", {"option": "transition"}, {"option": "off"}),
+        ("number", "lock_hours", {"value": 20}, {"value": 30}),
+    )
+    with (
+        patch.object(
+            coordinator, "_calculate", wraps=coordinator._calculate
+        ) as calculate,
+        patch.object(
+            coordinator._store, "async_save", wraps=coordinator._store.async_save
+        ) as save,
+    ):
+        for number in range(40):
+            service = "turn_off" if number % 2 else "turn_on"
+            await hass.services.async_call(
+                "switch",
+                service,
+                {"entity_id": entity_id(hass, entry, "switch", "automation")},
+                blocking=True,
+            )
+            for domain, key, *given in commands:
+                if domain == "number":
+                    coordinator.async_change_setting(key, given[number % 2]["value"])
+                    continue
+                await hass.services.async_call(
+                    domain,
+                    "select_option",
+                    {"entity_id": entity_id(hass, entry, domain, key)}
+                    | given[number % 2],
+                    blocking=True,
+                )
+            await press(hass, entry)
+        assert calculate.call_count <= 3
+        assert save.call_count <= 2
+        freezer.tick(2)
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done(wait_background_tasks=True)
+        # Nothing is lost: the last command is shown and saved.
+        assert coordinator.data.pause == "3_days"
+        assert not coordinator.data.enabled
+        assert 1 <= save.call_count <= 4
+    assert pump.writes == []
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_commands_that_change_nothing(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """They neither save nor calculate anything."""
+    coordinator = await setup(hass, entry)
+    await switch(hass, entry, "turn_on")
+    with (
+        patch.object(coordinator, "_calculate") as calculate,
+        patch.object(coordinator._store, "async_save") as save,
+    ):
+        await coordinator.async_set_enabled(True)
+        await coordinator.async_set_pause("off")
+        await coordinator.async_set_comparison("off")
+        await coordinator.async_set_view(coordinator.view)
+        for key, given in entry.options.items():
+            coordinator.async_change_setting(key, given)
+    calculate.assert_not_called()
+    save.assert_not_called()
+    # After an error, turning it on once more still clears the error.
+    coordinator.errors = 1
+    await coordinator.async_set_enabled(True)
+    assert coordinator.errors == 0
+
+
+def test_a_restless_counter_is_replayed_quickly() -> None:
+    """The work grows with the number of readings, not with readings times starts."""
+    now = dt_util.utcnow()
+    frequency = StepHistory(timedelta(days=15))
+    events: list[tuple[datetime, int, str, float | None]] = [
+        (now, 0, "nibe_avg", 15.0),
+        (now, 1, "heating_stop", 11.0),
+        (now, 4, "priority", 10.0),
+    ]
+    for number in range(40_000):
+        now += timedelta(seconds=25)
+        frequency.add(now, float(number % 2))
+        events.append((now, 2, "defrost", float(number // 9 % 2)))
+        events.append((now, 6, "number_of_starts", 100.0 + number % 2))
+    began = process_time()
+    tracker = _replay_starts(events, frequency, now)
+    assert process_time() - began < 4
+    assert len(tracker.starts) == EVENTS_MAX
+
+
+def test_a_reading_from_long_ago_is_found_directly() -> None:
+    """A search from the newest reading back would look at all of them."""
+    history = StepHistory(timedelta(days=15))
+    start = dt_util.utcnow()
+    for number in range(1000):
+        history.add(start + timedelta(minutes=number), number if number % 2 else None)
+    for number in range(1, 1000):
+        expected = number if number % 2 else number - 1
+        assert history.last_valid(start + timedelta(minutes=number)) == expected
+    assert history.last_valid(start) is None
+
+
+@pytest.mark.cooldown
+async def test_commands_act_on_what_is_set_now(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """The calculated data can be a second old. Twice "toggle" is off again."""
+    coordinator = await setup(hass, entry)
+    pump.set("degree_minutes", -77)
+    before = coordinator.data
+    automation = entity_id(hass, entry, "switch", "automation")
+    for expected in ("on", "off"):
+        await hass.services.async_call(
+            "switch", "toggle", {"entity_id": automation}, blocking=True
+        )
+        assert value_of(hass, automation) == expected
+        assert coordinator.enabled is (expected == "on")
+    pause = entity_id(hass, entry, "select", "pause")
+    for expected in ("1_day", "3_days"):
+        await hass.services.async_call(
+            "select", "select_next", {"entity_id": pause}, blocking=True
+        )
+        assert value_of(hass, pause) == expected
+    zone = entity_id(hass, entry, "select", "compare")
+    await hass.services.async_call(
+        "select", "select_option", {"entity_id": zone, "option": "transition"}, True
+    )
+    assert value_of(hass, zone) == "transition"
+    assert before.pause == "off"
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+def value_of(hass: HomeAssistant, entity: str) -> str:
+    """Return the state of an entity."""
+    state = hass.states.get(entity)
+    assert state is not None
+    return state.state
+
+
+async def test_check_now_does_not_flood_the_weather_service(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """The forecast of a few seconds ago is good enough."""
+    hass.states.async_set("weather.home", "cloudy")
+    with_options(hass, entry, weather="weather.home", use_forecast=True)
+    calls = async_mock_service(
+        hass,
+        "weather",
+        "get_forecasts",
+        response={"weather.home": {"forecast": []}},
+        supports_response=SupportsResponse.ONLY,
+    )
+    await setup(hass, entry)
+    freezer.tick(60)
+    calls.clear()
+    for _ in range(10):
+        await press(hass, entry)
+    assert len(calls) == 1
+    freezer.tick(11)
+    await press(hass, entry)
+    assert len(calls) == 2
+
+
+async def test_a_slider_works_although_a_saved_value_is_broken(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """What counts is the value in effect, not the one in the file."""
+    hass.config_entries.async_update_entry(
+        entry,
+        options={**entry.options, "stage_warm": None, "stage_mild": -400},
+    )
+    coordinator = await setup(hass, entry)
+    assert coordinator.settings.stages == (-300, -220, -150)
+    hass.config_entries.async_update_entry(
+        entry,
+        options={**entry.options, "stage_warm": None, "stage_mild": -400},
+    )
+    coordinator.settings = Settings.from_options(dict(entry.options))
+    coordinator.async_change_setting("stage_cold", -150)
+    assert entry.options["stage_warm"] == -300
+    assert entry.options["stage_mild"] == -220
+
+
+@pytest.mark.cooldown
+async def test_many_slider_commands_update_everything_once(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """Only the slider itself changes at once."""
+    coordinator = await setup(hass, entry)
+    pump.set("degree_minutes", -77)
+    updates: list[None] = []
+    remove = coordinator.async_add_listener(lambda: updates.append(None))
+    slider = entity_id(hass, entry, "number", "t_low")
+    for number in range(20):
+        await (
+            hass.data["number"]
+            .get_entity(slider)
+            .async_set_native_value(1 + number % 2)
+        )
+        assert float(value_of(hass, slider)) == 1 + number % 2
+    assert len(updates) <= 2
+    remove()
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+def test_a_long_name_from_an_older_version_gets_shorter() -> None:
+    """It was stored with a change of the start value."""
+    change = {
+        "time": "2026-12-01T08:00:00+00:00",
+        "from": -300,
+        "to": -220,
+        "outdoor": None,
+        "result": "external",
+        "actor": "automation",
+        "by": "x" * 100_000,
+    }
+    assert len(_restore_change(change)["by"]) < 1000

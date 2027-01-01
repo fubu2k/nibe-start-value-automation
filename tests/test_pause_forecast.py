@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -181,6 +182,7 @@ async def test_forecast_brings_stage_forward(
     assert value(hass, entry, "target") == "-300"
 
     weather.fails = False
+    freezer.tick(2)  # *Check now* does not ask again right away
     await press(hass, entry)
     assert pump.writes == [-220]
     assert value(hass, entry, "decision_basis") == "forecast"
@@ -248,3 +250,45 @@ async def test_extras_can_be_removed(
     assert not extras & keys()
     assert zones <= keys()
     assert entry.domain == DOMAIN
+
+
+async def test_check_now_waits_for_the_running_forecast(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """A check never decides while the forecast is still on its way."""
+    weather = Weather(hass, -6.0)
+    asked = asyncio.Event()
+    gate = asyncio.Event()
+    calls = 0
+
+    async def slow(service: ServiceCall) -> dict[str, Any]:
+        nonlocal calls
+        calls += 1
+        asked.set()
+        await gate.wait()
+        return await weather.forecast(service)
+
+    hass.services.async_register(
+        "weather", "get_forecasts", slow, supports_response=SupportsResponse.ONLY
+    )
+    pump.set("outdoor_raw", 8.0)
+    pump.set("nibe_avg", 8.0)
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "weather": WEATHER}
+    )
+    await setup(hass, entry)
+    await call(hass, entry, "switch.turn_on", "automation")
+    pump.writes.clear()
+    coordinator = entry.runtime_data
+    turned_on = hass.async_create_task(call(hass, entry, "switch.turn_on", "forecast"))
+    await asked.wait()
+    assert coordinator.async_start_check()
+    for _ in range(20):
+        await asyncio.sleep(0)
+    assert pump.writes == []
+    gate.set()
+    await turned_on
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert calls == 1
+    assert value(hass, entry, "decision_basis") == "forecast"
+    assert pump.writes == [-220]
