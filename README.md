@@ -72,7 +72,7 @@ The start value only decides when a run for heating begins. That is why the over
 ![Switch, pause and check now](docs/automation.png)
 
 - **Automation** turns everything on or off.
-- **Pause** stops the automation for 1 to 30 days, for example while a technician is there. Then it carries on by itself.
+- **Pause the automation** stops it for 1 to 30 days, for example while a technician is there. Then it carries on by itself.
 - **Check now** sets a better fitting start value right away, if all safety checks allow it.
 - **EEPROM writes** counts how often a value was written to the heat pump, also by you, for example in the app, or by another system. The tile next to it, **EEPROM in 24 h**, shows the last 24 hours. If there were two already, the automation writes nothing.
 
@@ -86,15 +86,15 @@ The automation follows the weather all the time. If another start value has fitt
 
 ![Change log with time, change and who made it](docs/change-log.png)
 
-### 5. Wanted temperatures: is it warm enough?
+### 5. Reference temperatures: is it warm enough?
 
-![Sliders for the wanted temperatures](docs/rooms.png)
+![Sliders for the reference temperatures](docs/rooms.png)
 
 Say how warm you want it. The overview then tells you whether it is too warm or too cool. This is only a comparison, the heat pump does not change because of it.
 
 A new setup uses the room sensor of your heat pump (BT50) by itself if it is turned on in myUplink. You can also choose another sensor.
 
-**Reference room (optional):** Choose the room that should be the warmest and that gets too cool first when all valves are fully open. Often this is the bathroom. If it is warm enough there, it is usually warm enough in the other rooms too. The room is only shown and does not change anything on the heat pump. It is not the room that happens to be the warmest right now. Sun, a stove or many devices distort the reading. You set its wanted temperature with its own slider. If the room is too cool, the overview tells you [what to do step by step](docs/guide.md#reference-room).
+**Reference room (optional):** Choose the room that should be the warmest and that gets too cool first when all valves are fully open. Often this is the bathroom. If it is warm enough there, it is usually warm enough in the other rooms too. The room is only shown and does not change anything on the heat pump. It is not the room that happens to be the warmest right now. Sun, a stove or many devices distort the reading. You set its reference temperature with its own slider. If the room is too cool, the overview tells you [what to do step by step](docs/guide.md#reference-room).
 
 ### 6. History: what did the heat pump do?
 

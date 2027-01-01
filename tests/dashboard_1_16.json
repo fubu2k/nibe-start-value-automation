@@ -40,8 +40,8 @@
      },
      {
       "type": "tile",
-      "name": "Pause",
-      "entity": "select.nibe_startwert_automatik_pause",
+      "name": "Automatik pausieren",
+      "entity": "select.nibe_startwert_automatik_automatik_pausieren",
       "grid_options": {
        "columns": 12
       }
@@ -163,6 +163,12 @@
       "grid_options": {
        "columns": "full"
       }
+     },
+     {
+      "type": "markdown",
+      "grid_options": {
+       "columns": "full"
+      }
      }
     ]
    },
@@ -180,12 +186,12 @@
       "name": "Gradminuten jetzt",
       "entity": "sensor.wp_degree_minutes",
       "grid_options": {
-       "columns": 12
+       "columns": 24
       }
      },
      {
       "type": "tile",
-      "name": "Startwert",
+      "name": "Startwert des Verdichters",
       "entity": "number.wp_start_compressor",
       "grid_options": {
        "columns": 12
@@ -193,7 +199,7 @@
      },
      {
       "type": "tile",
-      "name": "Abstand zum Heizstab",
+      "name": "Abstand zum Heizstab jetzt",
       "entity": "sensor.nibe_startwert_automatik_abstand_zum_heizstab",
       "grid_options": {
        "columns": 12
@@ -201,42 +207,42 @@
      },
      {
       "type": "tile",
-      "name": "Knappster Abstand heute",
+      "name": "Knappster Abstand zum Heizstab heute",
       "entity": "sensor.nibe_startwert_automatik_knappster_abstand_zum_heizstab_heute",
+      "grid_options": {
+       "columns": 24
+      }
+     },
+     {
+      "type": "tile",
+      "name": "Heizstab springt an ab",
+      "entity": "sensor.nibe_startwert_automatik_heizstab_ab",
+      "grid_options": {
+       "columns": 24
+      }
+     },
+     {
+      "type": "tile",
+      "name": "Leistung des Heizstabs jetzt",
+      "entity": "sensor.add",
       "grid_options": {
        "columns": 12
       }
      },
      {
       "type": "tile",
-      "name": "Heizstab ab",
-      "entity": "sensor.nibe_startwert_automatik_heizstab_ab",
-      "grid_options": {
-       "columns": 6
-      }
-     },
-     {
-      "type": "tile",
-      "name": "Heizstab jetzt",
-      "entity": "sensor.add",
-      "grid_options": {
-       "columns": 6
-      }
-     },
-     {
-      "type": "tile",
-      "name": "Heizstab heute",
+      "name": "Laufzeit des Heizstabs heute",
       "entity": "sensor.nibe_startwert_automatik_zusatzheizung_heute",
       "grid_options": {
-       "columns": 6
+       "columns": 12
       }
      },
      {
       "type": "tile",
-      "name": "Heizstab kWh",
+      "name": "Strom für den Heizstab heute",
       "entity": "sensor.nibe_startwert_automatik_zusatzheizung_energie_heute",
       "grid_options": {
-       "columns": 6
+       "columns": 24
       }
      },
      {
@@ -264,98 +270,106 @@
      },
      {
       "type": "tile",
-      "name": "Pro Kaltstart Ø",
+      "name": "Laufzeit je Kaltstart (Ø 14 Tage)",
       "entity": "sensor.nibe_startwert_automatik_laufzeit_pro_kaltstart",
       "grid_options": {
-       "columns": 6
+       "columns": 12
       }
      },
      {
       "type": "tile",
-      "name": "Beim Heizen Ø",
+      "name": "Laufzeit beim Heizen (Ø 14 Tage)",
       "entity": "sensor.nibe_startwert_automatik_laufzeit_beim_heizen",
       "grid_options": {
-       "columns": 6
+       "columns": 12
       }
      },
      {
       "type": "tile",
-      "name": "Mit Warmwasser Ø",
-      "entity": "sensor.nibe_startwert_automatik_laufzeit_mit_warmwasser_zuerst",
+      "name": "Laufzeit für Warmwasser (Ø 14 Tage)",
+      "entity": "sensor.nibe_startwert_automatik_laufzeit_fur_warmwasser",
       "grid_options": {
-       "columns": 6
+       "columns": 12
       }
      },
      {
       "type": "tile",
-      "name": "Pro Start heute",
+      "name": "Laufzeit je Kaltstart heute",
       "entity": "sensor.nibe_startwert_automatik_laufzeit_pro_kaltstart_heute",
       "grid_options": {
-       "columns": 6
+       "columns": 12
       }
      },
      {
       "type": "tile",
-      "name": "Gesamt heute",
-      "entity": "sensor.nibe_startwert_automatik_laufzeit_heute",
-      "grid_options": {
-       "columns": 6
-      }
-     },
-     {
-      "type": "tile",
-      "name": "Kalt heute",
+      "name": "Laufzeit je Kaltstart heute",
       "entity": "sensor.nibe_startwert_automatik_kaltstarts_heute",
       "grid_options": {
-       "columns": 6
+       "columns": 12
       }
      },
      {
       "type": "tile",
-      "name": "Kalt Woche",
+      "name": "Laufzeit heute insgesamt",
+      "entity": "sensor.nibe_startwert_automatik_laufzeit_heute",
+      "grid_options": {
+       "columns": 12
+      }
+     },
+     {
+      "type": "tile",
+      "name": "Kaltstarts heute",
+      "entity": "sensor.nibe_startwert_automatik_kaltstarts_heute",
+      "grid_options": {
+       "columns": 12
+      }
+     },
+     {
+      "type": "tile",
+      "name": "Kaltstarts diese Woche",
       "entity": "sensor.nibe_startwert_automatik_kaltstarts_diese_woche",
       "grid_options": {
-       "columns": 6
+       "columns": 12
       }
      },
      {
       "type": "tile",
-      "name": "Kalt Ø / Tag",
+      "name": "Kaltstarts pro Tag (Ø 14 Tage)",
       "entity": "sensor.nibe_startwert_automatik_kaltstarts_pro_tag",
       "grid_options": {
-       "columns": 6
+       "columns": 12
       }
      },
      {
       "type": "tile",
-      "name": "Kalt pro Jahr",
+      "name": "Kaltstarts pro Jahr (geschätzt)",
       "entity": "sensor.nibe_startwert_automatik_kaltstarts_pro_jahr_hochgerechnet",
       "grid_options": {
-       "columns": 6
+       "columns": 12
       }
      },
      {
       "type": "tile",
-      "name": "Alle heute",
+      "name": "Alle Verdichterstarts heute",
       "entity": "sensor.nibe_startwert_automatik_verdichterstarts_heute",
       "grid_options": {
-       "columns": 6
+       "columns": 12
       }
      },
      {
       "type": "tile",
-      "name": "Alle Ø / Tag",
+      "name": "Alle Verdichterstarts pro Tag (Ø)",
       "entity": "sensor.nibe_startwert_automatik_verdichterstarts_pro_tag",
       "grid_options": {
-       "columns": 6
+       "columns": 12
       }
      },
      {
       "type": "tile",
-      "name": "Zähler",
+      "name": "Verdichterstarts seit Einbau",
       "entity": "sensor.wp_starts",
       "grid_options": {
-       "columns": 6
+       "columns": 12
       }
      },
      {
@@ -389,90 +403,90 @@
      },
      {
       "type": "tile",
-      "name": "Heute",
+      "name": "Abtauungen heute",
       "entity": "sensor.nibe_startwert_automatik_abtauungen_heute",
+      "grid_options": {
+       "columns": 24
+      }
+     },
+     {
+      "type": "tile",
+      "name": "Abtauungen diese Woche",
+      "entity": "sensor.nibe_startwert_automatik_abtauungen_diese_woche",
       "grid_options": {
        "columns": 12
       }
      },
      {
       "type": "tile",
-      "name": "Woche",
-      "entity": "sensor.nibe_startwert_automatik_abtauungen_diese_woche",
-      "grid_options": {
-       "columns": 6
-      }
-     },
-     {
-      "type": "tile",
-      "name": "Ø pro Tag",
+      "name": "Abtauungen pro Tag (Ø)",
       "entity": "sensor.nibe_startwert_automatik_abtauungen_pro_tag",
       "grid_options": {
-       "columns": 6
+       "columns": 12
       }
      },
      {
       "type": "tile",
-      "name": "Ø Dauer (ca.)",
+      "name": "Dauer einer Abtauung (Ø, ca.)",
       "entity": "sensor.nibe_startwert_automatik_abtauung_o_dauer",
       "grid_options": {
-       "columns": 6
+       "columns": 12
       }
      },
      {
       "type": "tile",
-      "name": "Längste (ca.)",
+      "name": "Längste Abtauung (ca.)",
       "entity": "sensor.nibe_startwert_automatik_langste_abtauung",
       "grid_options": {
-       "columns": 6
+       "columns": 12
       }
      },
      {
       "type": "tile",
-      "name": "Ø Abstand",
+      "name": "Zeit zwischen Abtauungen (Ø)",
       "entity": "sensor.nibe_startwert_automatik_abtauung_o_abstand",
       "grid_options": {
-       "columns": 6
+       "columns": 12
       }
      },
      {
       "type": "tile",
-      "name": "Nach Abtauung Ø",
+      "name": "Starts nach Abtauung pro Tag (Ø)",
       "entity": "sensor.nibe_startwert_automatik_warmstarts_nach_abtauung_pro_tag",
       "grid_options": {
-       "columns": 6
+       "columns": 12
       }
      },
      {
       "type": "tile",
-      "name": "Starts danach heute",
+      "name": "Starts nach Abtauung heute",
       "entity": "sensor.nibe_startwert_automatik_warmstarts_nach_abtauung_heute",
       "grid_options": {
-       "columns": 6
+       "columns": 12
       }
      },
      {
       "type": "tile",
-      "name": "Starts danach Woche",
+      "name": "Starts nach Abtauung diese Woche",
       "entity": "sensor.nibe_startwert_automatik_warmstarts_nach_abtauung_diese_woche",
       "grid_options": {
-       "columns": 6
+       "columns": 12
       }
      },
      {
       "type": "tile",
-      "name": "Wechsel heute",
+      "name": "Starts durch Umschalten heute",
       "entity": "sensor.nibe_startwert_automatik_warmstarts_durch_umschaltung_heute",
       "grid_options": {
-       "columns": 6
+       "columns": 12
       }
      },
      {
       "type": "tile",
-      "name": "Wechsel Woche",
+      "name": "Starts durch Umschalten, Woche",
       "entity": "sensor.nibe_startwert_automatik_warmstarts_durch_umschaltung_diese_woche",
       "grid_options": {
-       "columns": 6
+       "columns": 12
       }
      },
      {
@@ -506,15 +520,15 @@
      },
      {
       "type": "tile",
-      "name": "Ist",
+      "name": "Verdichterfrequenz jetzt",
       "entity": "sensor.wp_frequency",
       "grid_options": {
-       "columns": 12
+       "columns": 24
       }
      },
      {
       "type": "tile",
-      "name": "Soll",
+      "name": "Verdichterfrequenz gewünscht",
       "entity": "sensor.wp_frequency_requested",
       "grid_options": {
        "columns": 12
@@ -522,7 +536,7 @@
      },
      {
       "type": "tile",
-      "name": "Taut ab (1 = ja)",
+      "name": "Taut gerade ab (1 = ja)",
       "entity": "sensor.wp_defrost",
       "grid_options": {
        "columns": 12
@@ -530,50 +544,50 @@
      },
      {
       "type": "tile",
-      "name": "Ø (24 h)",
+      "name": "Frequenz im Betrieb (Ø 24 h)",
       "entity": "sensor.nibe_startwert_automatik_frequenz_mittel_im_betrieb_24_h",
       "grid_options": {
-       "columns": 6
+       "columns": 24
       }
      },
      {
       "type": "tile",
-      "name": "Max. (24 h)",
+      "name": "Höchste Frequenz (24 h)",
       "entity": "sensor.nibe_startwert_automatik_frequenz_maximum_24_h",
       "grid_options": {
-       "columns": 6
+       "columns": 24
       }
      },
      {
       "type": "tile",
-      "name": "≤ 30 Hz heute",
+      "name": "Anteil ruhiger Lauf heute (≤ 30 Hz)",
       "entity": "sensor.nibe_startwert_automatik_anteil_bis_30_hz",
       "grid_options": {
-       "columns": 6
+       "columns": 12
       }
      },
      {
       "type": "tile",
-      "name": "> 50 Hz heute",
+      "name": "Anteil schneller Lauf heute (> 50 Hz)",
       "entity": "sensor.nibe_startwert_automatik_anteil_uber_50_hz",
       "grid_options": {
-       "columns": 6
+       "columns": 12
       }
      },
      {
       "type": "tile",
-      "name": ">75 Hz Heizen",
+      "name": "Über 75 Hz beim Heizen heute",
       "entity": "sensor.nibe_startwert_automatik_zeit_uber_75_hz_heizung_heute",
       "grid_options": {
-       "columns": 6
+       "columns": 12
       }
      },
      {
       "type": "tile",
-      "name": ">75 Hz Wasser",
+      "name": "Über 75 Hz für Warmwasser heute",
       "entity": "sensor.nibe_startwert_automatik_zeit_uber_75_hz_warmwasser_heute",
       "grid_options": {
-       "columns": 6
+       "columns": 12
       }
      },
      {
@@ -595,10 +609,10 @@
      },
      {
       "type": "tile",
-      "name": "Vorlauf Ist (BT2)",
+      "name": "Vorlauf jetzt (BT2)",
       "entity": "sensor.wp_supply",
       "grid_options": {
-       "columns": 12
+       "columns": "full"
       }
      },
      {
@@ -611,7 +625,7 @@
      },
      {
       "type": "tile",
-      "name": "Rücklauf (BT3)",
+      "name": "Rücklauf jetzt (BT3)",
       "entity": "sensor.wp_return",
       "grid_options": {
        "columns": 12
@@ -619,7 +633,7 @@
      },
      {
       "type": "tile",
-      "name": "Spreizung heute",
+      "name": "Spreizung beim Heizen heute (Ø)",
       "entity": "sensor.nibe_startwert_automatik_spreizung_beim_heizen_heute",
       "grid_options": {
        "columns": 12
@@ -627,7 +641,7 @@
      },
      {
       "type": "tile",
-      "name": "Durchfluss",
+      "name": "Durchfluss jetzt",
       "entity": "sensor.wp_flow",
       "grid_options": {
        "columns": 12
@@ -635,18 +649,18 @@
      },
      {
       "type": "tile",
-      "name": "Ø heute",
+      "name": "Durchfluss beim Heizen heute (Ø)",
       "entity": "sensor.nibe_startwert_automatik_durchfluss_beim_heizen_heute",
       "grid_options": {
-       "columns": 6
+       "columns": 12
       }
      },
      {
       "type": "tile",
-      "name": "Pumpe GP1",
+      "name": "Drehzahl der Heizungspumpe (GP1)",
       "entity": "sensor.wp_pump",
       "grid_options": {
-       "columns": 6
+       "columns": 12
       }
      },
      {
@@ -680,58 +694,58 @@
      },
      {
       "type": "tile",
-      "name": "Außen jetzt",
+      "name": "Außentemperatur jetzt",
       "entity": "sensor.wp_outdoor",
+      "grid_options": {
+       "columns": 24
+      }
+     },
+     {
+      "type": "tile",
+      "name": "Außentemperatur (Ø 6 Stunden)",
+      "entity": "sensor.nibe_startwert_automatik_aussentemperatur_6_h_mittel",
       "grid_options": {
        "columns": 12
       }
      },
      {
       "type": "tile",
-      "name": "Außen 6 h",
-      "entity": "sensor.nibe_startwert_automatik_aussentemperatur_6_h_mittel",
-      "grid_options": {
-       "columns": 6
-      }
-     },
-     {
-      "type": "tile",
-      "name": "NIBE-Mittel",
+      "name": "Außentemperatur (Ø der Wärmepumpe)",
       "entity": "sensor.wp_outdoor_avg",
       "grid_options": {
-       "columns": 6
+       "columns": 12
       }
      },
      {
       "type": "tile",
-      "name": "Raum jetzt",
+      "name": "Raumtemperatur jetzt",
       "entity": "sensor.room",
       "grid_options": {
-       "columns": 6
+       "columns": 12
       }
      },
      {
       "type": "tile",
-      "name": "Raum 7 Tage",
+      "name": "Raumtemperatur Ø 7 Tage",
       "entity": "sensor.nibe_startwert_automatik_raumtemperatur_o_7_tage",
       "grid_options": {
-       "columns": 6
+       "columns": 12
       }
      },
      {
       "type": "tile",
-      "name": "Referenzraum",
+      "name": "Referenzraum jetzt",
       "entity": "sensor.bath",
       "grid_options": {
-       "columns": 6
+       "columns": 12
       }
      },
      {
       "type": "tile",
-      "name": "Heizkurve",
+      "name": "Empfehlung zur Heizkurve",
       "entity": "sensor.nibe_startwert_automatik_heizkurve",
       "grid_options": {
-       "columns": 6
+       "columns": 12
       }
      },
      {
@@ -739,31 +753,37 @@
       "name": "Strom heute",
       "entity": "sensor.nibe_startwert_automatik_strom_heute",
       "grid_options": {
-       "columns": 6
+       "columns": 12
       }
      },
      {
       "type": "tile",
-      "name": "AZ heute",
+      "name": "Arbeitszahl heute (Schätzung)",
       "entity": "sensor.nibe_startwert_automatik_arbeitszahl_heute_schatzung",
       "grid_options": {
-       "columns": 6
+       "columns": 12
       }
      },
      {
       "type": "tile",
-      "name": "Heizen/Gradtag",
-      "entity": "sensor.nibe_startwert_automatik_heizstrom_pro_heizgradtag",
+      "name": "Heizstrom, nach Wetter bereinigt",
+      "entity": "sensor.nibe_startwert_automatik_heizstrom_pro_heizgradtag_nach_wetter_bereinigt",
       "grid_options": {
-       "columns": 6
+       "columns": 12
       }
      },
      {
       "type": "tile",
-      "name": "AZ Heizen",
-      "entity": "sensor.nibe_startwert_automatik_arbeitszahl_heizen_im_temperaturbereich_schatzung",
+      "name": "Arbeitszahl nur Heizen (Schätzung)",
+      "entity": "sensor.nibe_startwert_automatik_arbeitszahl_nur_heizen_schatzung",
       "grid_options": {
-       "columns": 6
+       "columns": 12
+      }
+     },
+     {
+      "type": "markdown",
+      "grid_options": {
+       "columns": "full"
       }
      },
      {
@@ -785,15 +805,15 @@
      },
      {
       "type": "tile",
-      "name": "Oben im Speicher (BT7)",
+      "name": "Warmwasser oben im Speicher (BT7)",
       "entity": "sensor.bt7",
       "grid_options": {
-       "columns": 12
+       "columns": 24
       }
      },
      {
       "type": "tile",
-      "name": "Laden (BT6)",
+      "name": "Warmwasser beim Laden (BT6)",
       "entity": "sensor.bt6",
       "grid_options": {
        "columns": 12
@@ -801,66 +821,66 @@
      },
      {
       "type": "tile",
-      "name": "Anteil am Strom",
+      "name": "Anteil Warmwasser am Strom",
       "entity": "sensor.nibe_startwert_automatik_anteil_warmwasser_am_strom",
       "grid_options": {
-       "columns": 6
+       "columns": 12
       }
      },
      {
       "type": "tile",
-      "name": "Zuletzt heiß genug",
+      "name": "Letzter Legionellenschutz",
       "entity": "sensor.nibe_startwert_automatik_legionellenschutz_zuletzt",
       "grid_options": {
-       "columns": 6
+       "columns": 24
       }
      },
      {
       "type": "tile",
-      "name": "Legionellen",
+      "name": "Legionellenschutz heizt bis",
       "entity": "number.legionella",
       "grid_options": {
-       "columns": 6
+       "columns": 12
       }
      },
      {
       "type": "tile",
-      "name": "Ladungen heute",
+      "name": "Warmwasser-Ladungen heute",
       "entity": "sensor.nibe_startwert_automatik_warmwasser_ladungen_heute",
       "grid_options": {
-       "columns": 6
+       "columns": 12
       }
      },
      {
       "type": "tile",
-      "name": "Starts dafür heute",
+      "name": "Starts für Warmwasser heute",
       "entity": "sensor.nibe_startwert_automatik_starts_fur_warmwasser_heute",
       "grid_options": {
-       "columns": 6
+       "columns": 12
       }
      },
      {
       "type": "tile",
-      "name": "Kurz nach Lauf",
-      "entity": "sensor.nibe_startwert_automatik_warmwasser_kurz_nach_einem_lauf_heute",
+      "name": "Davon vermeidbar heute",
+      "entity": "sensor.nibe_startwert_automatik_vermeidbare_starts_fur_warmwasser_heute",
       "grid_options": {
-       "columns": 6
+       "columns": 12
       }
      },
      {
       "type": "tile",
-      "name": "Laufzeit heute",
+      "name": "Laufzeit für Warmwasser heute",
       "entity": "sensor.nibe_startwert_automatik_warmwasser_laufzeit_heute",
       "grid_options": {
-       "columns": 6
+       "columns": 12
       }
      },
      {
       "type": "tile",
-      "name": "Strom heute",
+      "name": "Strom für Warmwasser heute",
       "entity": "sensor.nibe_startwert_automatik_warmwasser_strom_heute",
       "grid_options": {
-       "columns": 6
+       "columns": 12
       }
      },
      {
@@ -953,10 +973,10 @@
      },
      {
       "type": "tile",
-      "name": "Alarm",
+      "name": "Alarm der Wärmepumpe",
       "entity": "binary_sensor.alarm",
       "grid_options": {
-       "columns": 12
+       "columns": 24
       }
      },
      {
@@ -969,7 +989,7 @@
      },
      {
       "type": "tile",
-      "name": "Sperrzeit Netzbetreiber",
+      "name": "Sperre durch den Netzbetreiber",
       "entity": "binary_sensor.block",
       "grid_options": {
        "columns": 12
@@ -977,10 +997,10 @@
      },
      {
       "type": "tile",
-      "name": "Verbindung",
+      "name": "Verbindung zur Wärmepumpe",
       "entity": "binary_sensor.wp_connectivity",
       "grid_options": {
-       "columns": 12
+       "columns": 24
       }
      },
      {
@@ -988,31 +1008,31 @@
       "name": "Alter der Messwerte",
       "entity": "sensor.nibe_startwert_automatik_alter_der_messwerte",
       "grid_options": {
-       "columns": 6
+       "columns": 24
       }
      },
      {
       "type": "tile",
-      "name": "Fehler in Folge",
+      "name": "Schreibfehler in Folge",
       "entity": "sensor.nibe_startwert_automatik_schreibfehler_in_folge",
       "grid_options": {
-       "columns": 6
+       "columns": 12
       }
      },
      {
       "type": "tile",
-      "name": "EEPROM gesamt",
+      "name": "Schreibzugriffe insgesamt (EEPROM)",
       "entity": "sensor.nibe_startwert_automatik_schreibzugriffe",
       "grid_options": {
-       "columns": 6
+       "columns": 12
       }
      },
      {
       "type": "tile",
-      "name": "EEPROM in 24 h",
+      "name": "Schreibzugriffe in 24 h (EEPROM)",
       "entity": "sensor.nibe_startwert_automatik_schreibzugriffe_in_24_stunden",
       "grid_options": {
-       "columns": 6
+       "columns": 24
       }
      },
      {
@@ -2190,8 +2210,8 @@
      },
      {
       "type": "tile",
-      "name": "Pause",
-      "entity": "select.nibe_startwert_automatik_pause",
+      "name": "Automatik pausieren",
+      "entity": "select.nibe_startwert_automatik_automatik_pausieren",
       "grid_options": {
        "columns": 12
       }
@@ -2206,42 +2226,48 @@
      },
      {
       "type": "tile",
-      "name": "Status",
+      "name": "Status der Automatik",
       "entity": "sensor.nibe_startwert_automatik_status",
+      "grid_options": {
+       "columns": 24
+      }
+     },
+     {
+      "type": "tile",
+      "name": "Zielwert für den Startwert",
+      "entity": "sensor.nibe_startwert_automatik_zielwert",
       "grid_options": {
        "columns": 12
       }
      },
      {
       "type": "tile",
-      "name": "Zielwert",
-      "entity": "sensor.nibe_startwert_automatik_zielwert",
-      "grid_options": {
-       "columns": 6
-      }
-     },
-     {
-      "type": "tile",
-      "name": "EEPROM gesamt",
+      "name": "Schreibzugriffe insgesamt (EEPROM)",
       "entity": "sensor.nibe_startwert_automatik_schreibzugriffe",
       "grid_options": {
-       "columns": 6
+       "columns": 12
       }
      },
      {
       "type": "tile",
-      "name": "EEPROM in 24 h",
+      "name": "Schreibzugriffe in 24 h (EEPROM)",
       "entity": "sensor.nibe_startwert_automatik_schreibzugriffe_in_24_stunden",
       "grid_options": {
-       "columns": 6
+       "columns": 24
       }
      },
      {
       "type": "tile",
-      "name": "Pause bis",
-      "entity": "sensor.nibe_startwert_automatik_pause_bis",
+      "name": "Automatik pausiert bis",
+      "entity": "sensor.nibe_startwert_automatik_automatik_pausiert_bis",
       "grid_options": {
-       "columns": 6
+       "columns": "full"
+      }
+     },
+     {
+      "type": "markdown",
+      "grid_options": {
+       "columns": "full"
       }
      }
     ]
@@ -2382,12 +2408,12 @@
     "cards": [
      {
       "type": "heading",
-      "heading": "Wunschtemperaturen"
+      "heading": "Referenztemperaturen"
      },
      {
       "type": "tile",
       "name": "Im Haus",
-      "entity": "number.nibe_startwert_automatik_gewunschte_raumtemperatur",
+      "entity": "number.nibe_startwert_automatik_referenz_raumtemperatur",
       "grid_options": {
        "columns": "full"
       }
@@ -2395,7 +2421,7 @@
      {
       "type": "tile",
       "name": "Im Referenzraum",
-      "entity": "number.nibe_startwert_automatik_gewunschte_temperatur_im_referenzraum",
+      "entity": "number.nibe_startwert_automatik_referenz_im_referenzraum",
       "grid_options": {
        "columns": "full"
       }

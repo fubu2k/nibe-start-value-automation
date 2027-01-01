@@ -18,8 +18,8 @@ from .dashboard_cards import (
     _MACRO,
     Card,
     _heading,
+    _named,
     _note,
-    _row,
     _sentences,
     _shown_if,
     _template,
@@ -298,7 +298,7 @@ def _cooling_details(
 
     details = _topic(
         _heading(t("Kühlung", "Cooling"), "mdi:snowflake-thermometer", "title"),
-        _row(
+        _named(
             _tile(
                 own(Platform.BINARY_SENSOR, "cooling_active"),
                 t("Kühlt gerade", "Cooling now"),
@@ -310,55 +310,92 @@ def _cooling_details(
                 color="blue",
             ),
             reading(
-                "cooling_starts_today", t("Starts heute", "Starts today"), "orange"
+                "cooling_starts_today",
+                t("Starts zum Kühlen heute", "Cooling starts today"),
+                "orange",
             ),
             reading(
-                "cooling_runtime_today", t("Laufzeit heute", "Runtime today"), "green"
+                "cooling_runtime_today",
+                t("Laufzeit beim Kühlen heute", "Runtime while cooling today"),
+                "green",
             ),
             reading(
                 "cooling_runtime_per_start_today",
-                t("Pro Start heute", "Per start today"),
+                t("Laufzeit je Kühlstart heute", "Runtime per cooling start today"),
                 "green",
             ),
             reading(
                 "cooling_runtime_per_start",
-                t("Pro Start (7 Tage)", "Per start (7 days)"),
+                t(
+                    "Laufzeit je Kühlstart (Ø 7 Tage)",
+                    "Runtime per cooling start (Ø 7 days)",
+                ),
                 "green",
             ),
             reading(
-                "cooling_aborts_today", t("Abbrüche heute", "Limit stops today"), "red"
+                "cooling_aborts_today",
+                t("Abbrüche an der Grenze heute", "Stops at the limit today"),
+                "red",
             ),
             reading(
                 "cooling_abort_share",
-                t("Abbrüche (7 Tage)", "Limit stops (7 d)"),
+                t("Anteil Abbrüche (7 Tage)", "Share of limit stops (7 days)"),
                 "red",
             ),
             _tile(
                 cooling(CONF_COOLING_SUPPLY_CALC),
-                t("Vorlauf Soll", "Supply target"),
+                t("Vorlauf Soll beim Kühlen", "Supply target while cooling"),
                 color="orange",
             ),
-            reading("cooling_supply_min", t("Mindestvorlauf", "Min. supply"), "purple"),
             reading(
-                "cooling_spread_today", t("Spreizung", "Return − supply"), "purple"
+                "cooling_supply_min",
+                t("Kleinster erlaubter Vorlauf", "Lowest allowed supply"),
+                "purple",
             ),
-            reading("cooling_flow_today", t("Durchfluss", "Water flow"), "cyan"),
-            reading("cooling_frequency_today", t("Frequenz Ø", "Frequency Ø"), "green"),
-            reading("cooling_cold_today", t("Kälte heute", "Cold today"), "blue"),
+            reading(
+                "cooling_spread_today",
+                t("Spreizung beim Kühlen heute", "Return − supply, cooling today"),
+                "purple",
+            ),
+            reading(
+                "cooling_flow_today",
+                t("Durchfluss beim Kühlen heute", "Water flow while cooling today"),
+                "cyan",
+            ),
+            reading(
+                "cooling_frequency_today",
+                t(
+                    "Frequenz beim Kühlen heute (Ø)",
+                    "Frequency while cooling today (Ø)",
+                ),
+                "green",
+            ),
+            reading(
+                "cooling_cold_today",
+                t("Erzeugte Kälte heute", "Cold produced today"),
+                "blue",
+            ),
             reading(
                 "cooling_electricity_today",
-                t("Strom heute", "Electricity today"),
+                t("Strom für Kühlung heute", "Electricity for cooling today"),
                 "amber",
             ),
-            reading("cooling_performance", t("Arbeitszahl", "Perf. factor"), "green"),
+            reading(
+                "cooling_performance",
+                t("Arbeitszahl Kühlen (7 Tage)", "Perf. factor cooling (7 days)"),
+                "green",
+            ),
             reading(
                 "cooling_degree_days",
-                t("Gradtage gestern", "Degree days yest."),
+                t(
+                    "Kühlbedarf gestern (Kühlgradtage)",
+                    "Cooling need yesterday (degree days)",
+                ),
                 "amber",
             ),
             _tile(
                 cooling(CONF_COOLING_HOURS),
-                t("Kühlstunden", "Cooling hours"),
+                t("Kühlstunden insgesamt", "Cooling hours in total"),
                 color="grey",
             ),
             _tile(
@@ -368,17 +405,21 @@ def _cooling_details(
             ),
             _tile(
                 cooling(CONF_COOLING_OFFSET),
-                t("Verschiebung", "Curve offset"),
+                t("Verschiebung der Kühlkurve", "Offset of the cooling curve"),
                 color="orange",
             ),
             _tile(
                 cooling(CONF_COOLING_SWITCH_TIME),
-                t("Wartezeit Wechsel", "Switching time"),
+                t("Wartezeit vor dem Umschalten", "Waiting time before switching"),
                 color="grey",
             ),
-            reading("dew_point", t("Taupunkt", "Dew point"), "teal"),
             reading(
-                "dew_point_margin", t("Abstand Taupunkt", "Dew point margin"), "teal"
+                "dew_point", t("Taupunkt im Raum", "Dew point in the room"), "teal"
+            ),
+            reading(
+                "dew_point_margin",
+                t("Abstand Vorlauf zum Taupunkt", "Supply margin to the dew point"),
+                "teal",
             ),
         ),
         _note(

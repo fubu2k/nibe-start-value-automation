@@ -69,16 +69,16 @@ The overview shows five key values and every value that is off: runtime, cold st
 
 | Value | Guide value | Source |
 |---|---|---|
-| Cold starts per day | up to 12 ✅, up to 20 ⚠️, above that ❗ | our own target, fixed |
+| Cold starts per day | up to 10 ✅, up to 20 ⚠️, above that ❗ | our own target, fixed |
 | Cold starts per year (projected) | below 5,500 ✅, up to 8,000 ⚠️, above that ❗ | 5,500: Fraunhofer ISE, 9 out of 10 systems stay below this, measured in existing houses. 8,000: our own value, fixed |
-| Runtime while heating ([what counts](#runs-for-heating-and-for-hot-water)) | Below 10 minutes always ❗ (such short runs need more electricity and put strain on the compressor). From 1 hour ✅. In cold weather below 45 minutes ❗. In mild weather only ⚠️ below 1 hour, because short runs are hard to avoid then. While the outdoor average is missing after an outage, the milder rule applies | our own targets. 45 minutes and 1 hour are adjustable, the 10 minutes are fixed |
+| Runtime while heating ([what counts](#runs-for-heating-and-for-hot-water)) | Below 30 minutes always ❗, also in mild weather (such short runs need more electricity and put strain on the compressor). From 1 hour ✅. In cold weather below 45 minutes ❗. In mild weather only ⚠️ below 1 hour, because short runs are hard to avoid then. While the outdoor average is missing after an outage, the milder rule applies | our own targets. 45 minutes and 1 hour are adjustable, the 30 minutes are fixed. If you set the 45 minutes to less than 30, your value counts in mild weather too |
 | Electricity today so far | for information only. Next to it: what a whole day used on earlier days with a similar outdoor temperature. Never a warning, because the day is not over and hot water differs every day | our own comparison. At least 3 earlier days, at most 2 °C warmer or colder: our own values, fixed |
 | Defrosts per day | for information only, depends on the weather | |
 | Longest defrost | about, for information only. ⚠️ only if there were at least 4 defrosts in 14 days and more than half of them were measured with 8 minutes or longer | the F2040 stops after 8:20 at the latest: NIBE technical manual F2040. 4 defrosts, half of them and 8 minutes: our own values |
 | Defrosts in mild weather (above +7 °C) | for information only. ⚠️ with more than 3 on the same day, or from 2 above +10 °C in 14 days on ([why](#defrosts-in-mild-weather)) | our own values. The +10 °C are adjustable |
-| Room temperature | within 1 °C of the temperature you want ✅, more than 2 °C off ❗. You can adjust the wanted temperature, the 1 and 2 °C are fixed. As a rule of thumb, one degree more costs about 6 % more heating energy. In very well insulated houses the share can be higher, but the amount of electricity is small | our own target. Heating energy: German Environment Agency (UBA) |
-| Reference room (average of 24 hours) | within 1 °C of the temperature you want for this room ✅, otherwise ⚠️. Does not change the traffic light | our own target |
-| Heating curve | 7-day room average at most 0.5 °C away from the temperature you want ([when the reference room is too cool](#reference-room)) | our own target, fixed |
+| Room temperature. Named after the sensor if it belongs to the heat pump: *Room sensor (BT50)* or *Exhaust air (BT20)* | within 1 °C of the reference, the temperature you want, ✅, more than 2 °C off ❗. You can adjust the reference, the 1 and 2 °C are fixed. As a rule of thumb, one degree more costs about 6 % more heating energy. In very well insulated houses the share can be higher, but the amount of electricity is small | our own target. Heating energy: German Environment Agency (UBA) |
+| Reference room (average of 24 hours) | within 1 °C of the reference for this room ✅, otherwise ⚠️. Does not change the traffic light | our own target |
+| Heating curve | 7-day room average at most 0.5 °C away from the reference ([when the reference room is too cool](#reference-room)) | our own target, fixed |
 | Performance factor | only compared with earlier months **at the same outdoor temperature**: down to −5 % ✅, down to −15 % ⚠️, worse ❗ | our own target |
 | Margin to the additional heat | smallest value of the day at least 300 DM, below 100 DM ❗ | NIBE: additional heat starts 700 DM below the start value (factory setting). If myUplink offers this setting as an entity (parameter 48072) and it is turned on, the integration reads it from the heat pump. Otherwise the value from *Configure* counts. 300 and 100 DM: our own targets, fixed |
 | Supply minus return at low output (below 50 Hz) | 3 to 5 K, for information only. Never a warning | our own value |
@@ -86,8 +86,8 @@ The overview shows five key values and every value that is off: runtime, cold st
 | Water flow while heating | at least 7.2 l/min ✅ (adjustable), below that ⚠️. Only rated after 30 minutes of heating on that day | NIBE, F2040 installer manual (IHB 231846-8), value of the F2040-8. 30 minutes: our own value |
 | Hot water at the top of the tank (BT7) | at least 38 °C (adjustable) | our own target |
 | Starts for hot water (average of up to 14 days) | for information only, depends on how much hot water you use | |
-| Runtime if hot water goes first | for information only. The start value has no influence on these runs | |
-| Hot water soon after a run (up to 7 days) | ⚠️ from 3 times on. Counts starts for hot water at most 30 minutes after the end of a run. Restarts after a defrost do not count. Does not change the traffic light. A schedule for hot water (menu 2.3, S series: 6.2) or a more economical comfort mode (menu 2.2) can help | our own values, fixed |
+| Runtime per run for hot water | for information only. The start value has no influence on these runs | |
+| Avoidable starts for hot water (up to 7 days) | ⚠️ from 3 times on. Counts starts for hot water at most 30 minutes after the end of a run. Restarts after a defrost do not count. Does not change the traffic light. A schedule for hot water (menu 2.3, S series: 6.2) or a more economical comfort mode (menu 2.2) can help | our own values, fixed |
 | Legionella protection | at least every 14 days (adjustable). ⚠️ *not detected yet* if no heat-up was found although there are readings of BT6 for more than 14 full days, or more than your interval if it is longer. Then check menu 2.9.1 and the selected sensor. Does not change the traffic light | our own targets |
 | Additional heat | 0 hours | our own target, fixed |
 
@@ -297,7 +297,7 @@ Under *Configure → Sources, evaluation and weather forecast* you can add more 
 | Heat output | performance factor = heat divided by electricity | "Heat capacity (EB101)" |
 | Additional heat | minutes and kWh of the immersion heater per day | "Power internal add. heat" |
 | Room temperature | comfort check and heating curve hint. A new setup uses the room sensor of the heat pump (BT50) by itself if one is connected | "Room temperature (BT50)" or your own sensor |
-| Reference room | the room that should be the warmest ([which room to choose](#reference-room)). Only shown, with its own wanted temperature | your own sensor |
+| Reference room | the room that should be the warmest ([which room to choose](#reference-room)). Only shown, with its own reference temperature | your own sensor |
 | Hot water charging and top | hot water evaluation and warning | "Hot water charging (BT6)", "Hot water top (BT7)" |
 | Legionella protection temperature | temperature of the regular heat-up | "Stop temp. per. increase" |
 | Heat pump alarm, number of the active alarm | write protection, display and push message | "Alarm", "Alarms" |
@@ -634,13 +634,13 @@ With the sensors BT6 (charging) and BT7 (top), the integration shows how often a
 
 ### Heating curve
 
-If you added a room temperature, the integration compares the 7-day average with the temperature you want. If it is more than half a degree too warm, it suggests to check lowering the heating curve by 1. If it is too cold, it suggests raising it by 1. You find the heating curve on the heat pump (menu 1.9.1.1, S series: menu 1.30.1). The integration never changes the heating curve itself.
+If you added a room temperature, the integration compares the 7-day average with the reference, the temperature you want. If it is more than half a degree too warm, it suggests to check lowering the heating curve by 1. If it is too cold, it suggests raising it by 1. You find the heating curve on the heat pump (menu 1.9.1.1, S series: menu 1.30.1). The integration never changes the heating curve itself.
 
 ### Reference room
 
 The reference room is optional. Choose the room that should be the warmest and that gets too cool first when all valves are fully open. Often this is the bathroom. If it is warm enough there, it is usually warm enough in the other rooms too. The room is only shown and does not change anything on the heat pump. It is not the room that happens to be the warmest right now. Sun, a stove or many devices distort the reading.
 
-Without a reference room, only the room temperature counts, usually the room sensor of the heat pump (BT50). The reference room has its own wanted temperature. The overview compares the average of the last 24 hours with it. The value appears once there are 12 hours of readings, with the history of Home Assistant usually at once.
+Without a reference room, only the room temperature counts, usually the room sensor of the heat pump (BT50). The reference room has its own reference temperature. The overview compares the average of the last 24 hours with it. The value appears once there are 12 hours of readings, with the history of Home Assistant usually at once.
 
 **If the reference room is too cool** (more than 1 °C, our own value), go through these steps in this order. Wait one to two days after each step.
 
@@ -657,7 +657,7 @@ Without a reference room, only the room temperature counts, usually the room sen
 The Settings view shows the last 30 changes: when, what, from which value to which, and by whom. It contains:
 
 - **The start value of the heat pump.** The last 100 changes are kept, with the outdoor temperature or the forecast that decided, and the result. *Check now* is named if you pressed it.
-- **The settings of this integration:** the switch *Automation*, the pause, the comparison, the weather forecast and the sliders for zones, buffer, lock and wanted temperatures. It does not matter whether you use the dashboard, an automation or the form. The last 200 changes are kept.
+- **The settings of this integration:** the switch *Automation*, the pause, the comparison, the weather forecast and the sliders for zones, buffer, lock and reference temperatures. It does not matter whether you use the dashboard, an automation or the form. The last 200 changes are kept.
 - **The other settings of the heat pump,** for example the ventilation speed or the hot water temperatures. The integration watches every number, selection and switch that myUplink (or *Nibe Heat Pump*) offers for your heat pump. So it also notices what you change in the app or on the display. The entity has to be turned on in Home Assistant, otherwise nobody can see the change. Settings that myUplink does not offer are missing.
 - **Values that you add yourself** under *Sources, evaluation and weather forecast → More values in the change log*, for example of another device.
 

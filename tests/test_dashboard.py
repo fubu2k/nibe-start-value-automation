@@ -13,6 +13,7 @@ from pytest_homeassistant.typing import WebSocketGenerator
 
 from homeassistant.components.frontend import DATA_PANELS
 from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import STATE_UNKNOWN
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
@@ -73,6 +74,11 @@ def as_selected(
         card
         for card in cards
         if all(chosen[key] == value for key, value in selections(card).items())
+        # It takes the place of a tile without a value.
+        and not any(
+            STATE_UNKNOWN in condition.get("state", ())
+            for condition in card.get("visibility", ())
+        )
     ]
 
 
@@ -386,7 +392,9 @@ async def test_no_cards_for_a_removed_source(
     await hass.async_block_till_done()
     calm = charts_by_question(async_build_dashboard(hass, entry))["Läuft sie ruhig?"]
     assert "Starts nach Art (pro Tag)" in calm[MONTH]
-    assert "Beim Heizen Ø" in str(async_build_dashboard(hass, entry)["views"][1])
+    assert "Laufzeit beim Heizen (Ø 14 Tage)" in str(
+        async_build_dashboard(hass, entry)["views"][1]
+    )
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     data = {key: item for key, item in entry.data.items() if key != "number_of_starts"}
@@ -403,8 +411,8 @@ async def test_no_cards_for_a_removed_source(
     assert "Abtauungen (pro Tag)" in calm[MONTH]
     # Runs are only sorted with the start counter, so these tiles are left out.
     details = str(async_build_dashboard(hass, entry)["views"][1])
-    assert "Beim Heizen Ø" not in details
-    assert "Mit Warmwasser Ø" not in details
+    assert "Laufzeit beim Heizen (Ø 14 Tage)" not in details
+    assert "Laufzeit für Warmwasser (Ø 14 Tage)" not in details
 
 
 @pytest.mark.parametrize("count", range(1, 13))

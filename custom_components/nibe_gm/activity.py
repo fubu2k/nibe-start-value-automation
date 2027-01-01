@@ -64,7 +64,7 @@ SETTINGS = (
 
 _NAMES: dict[str, tuple[str, str]] = {
     ENABLED: ("Automatik", "Automation"),
-    PAUSE: ("Pause", "Pause"),
+    PAUSE: ("Automatik pausieren", "Pause the automation"),
     COMPARE: ("Vergleich", "Comparison"),
     CONF_STAGE_WARM: ("Startwert mild", "Start value mild"),
     CONF_STAGE_MILD: ("Startwert Übergang", "Start value transition"),
@@ -74,8 +74,11 @@ _NAMES: dict[str, tuple[str, str]] = {
     CONF_HYSTERESIS: ("Puffer", "Buffer"),
     CONF_LOCK_HOURS: ("Sperrzeit", "Lock"),
     CONF_COMPARE_VALUE: ("Vergleichswert", "Comparison value"),
-    CONF_ROOM_TARGET: ("Wunsch Raum", "Wanted room"),
-    CONF_REFERENCE_ROOM_TARGET: ("Wunsch Referenzraum", "Wanted reference room"),
+    CONF_ROOM_TARGET: ("Referenz Raumtemperatur", "Reference room temperature"),
+    CONF_REFERENCE_ROOM_TARGET: (
+        "Referenz im Referenzraum",
+        "Reference in the reference room",
+    ),
     CONF_USE_FORECAST: ("Wetterprognose", "Weather forecast"),
 }
 _DEGREE_MINUTES = ("GM", "DM")

@@ -127,12 +127,12 @@ class _Step(Enum):
     )
     HEATING_ALLOWED = (
         (
-            "Schau am Display, ob das Heizen eingeschaltet ist. Bei der VVM 320 steht "
-            "es in Menü 4.2."
+            "Schau am Display, ob das Heizen eingeschaltet ist (Betriebsmodus, "
+            "{operating_mode})."
         ),
         (
-            "Look at the display whether heating is turned on. On the VVM 320 it is in "
-            "menu 4.2."
+            "Look at the display whether heating is turned on (operating mode, "
+            "{operating_mode})."
         ),
     )
     RESET_REMINDER = (
@@ -164,13 +164,13 @@ class _Step(Enum):
 _DISPLAY: _Text = (
     (
         "**Display:** an der Inneneinheit, meist hinter der Tür. Der Text zum Alarm "
-        "steht bei „Info/Maßnahme“. Frühere Alarme findest du bei der VVM 320 in Menü "
-        "3.4."
+        "steht bei „Info/Maßnahme“. Frühere Alarme findest du in "
+        "{alarm_log}."
     ),
     (
         "**Display:** on the indoor unit, usually behind the door. The text of the "
-        "alarm is under “info / action”. On the VVM 320 you find earlier alarms in "
-        "menu 3.4."
+        "alarm is under “info / action”. You find earlier alarms in "
+        "{alarm_log}."
     ),
 )
 _CASSETTE: _Text = (
@@ -243,12 +243,15 @@ _PLACES: dict[_Step, _Text] = {
 }
 _SERIAL_NUMBER: _Text = (
     (
-        "**Seriennummer (14 Stellen):** bei der VVM 320 vorn unten rechts oder in Menü "
-        "3.1. Genaue Bilder zu deinem Modell sind im Benutzerhandbuch von NIBE."
+        "**Seriennummer (14 Stellen):** bei der VVM 320 und VVM S320 vorn unten "
+        "rechts. Am Display steht sie unter „Info“, bei der S-Serie in der "
+        "„Produktübersicht“. Genaue Bilder zu deinem Modell sind im Benutzerhandbuch "
+        "von NIBE."
     ),
     (
-        "**Serial number (14 digits):** on the VVM 320 at the front, bottom right, or "
-        "in menu 3.1. The NIBE user manual has exact pictures for your model."
+        "**Serial number (14 digits):** on the VVM 320 and VVM S320 at the front, "
+        "bottom right. On the display it is under “Info”, on the S series in the "
+        "“Product overview”. The NIBE user manual has exact pictures for your model."
     ),
 )
 
@@ -593,6 +596,14 @@ _AID_MODE: _Text = (
 )
 
 
+def _say(text: _Text, t: Texts) -> str:
+    """Return a text with the menus that fit the heat pump."""
+    said = t(*text)
+    for key in ("operating_mode", "alarm_log"):
+        said = said.replace(f"{{{key}}}", t.menu(key))
+    return said
+
+
 def alarm_help(
     code: int | None, *, f_series: bool, outdoor_unit: bool, t: Texts
 ) -> AlarmHelp:
@@ -614,8 +625,8 @@ def alarm_help(
     return {
         "title": name,
         "text": t(*alarm.meaning),
-        "steps": [t(*step.value) for step in steps],
-        "places": [t(*place) for place in (*places, _SERIAL_NUMBER)],
+        "steps": [_say(step.value, t) for step in steps],
+        "places": [_say(place, t) for place in (*places, _SERIAL_NUMBER)],
         "service": t(*(alarm.service or _SERVICE))
         + (t(*_AID_MODE) if alarm.aid_mode else ""),
     }

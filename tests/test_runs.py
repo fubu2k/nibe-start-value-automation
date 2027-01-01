@@ -170,7 +170,7 @@ def test_only_heating_runs_are_rated() -> None:
     assert heating.core
     assert heating.value == "1,7 h"
     assert rows["Starts für Warmwasser (Ø 9 Tage)"].value == "1,7 von 3,5 am Tag"
-    first = rows["Laufzeit, wenn Warmwasser zuerst dran ist (Ø 9 Tage)"]
+    first = rows["Laufzeit je Lauf für Warmwasser (Ø 9 Tage)"]
     assert first.level is None
     assert first.value == "40 min"
     # In summer there are only runs for hot water. They are never rated.
@@ -197,7 +197,7 @@ def test_the_name_says_how_many_days_count() -> None:
     names = [row.name for row in checks(Values(hot_water_starts=starts))]
     assert names == [
         "Starts für Warmwasser (Ø 2 Tage)",
-        "Warmwasser kurz nach einem Lauf (2 Tage)",
+        "Vermeidbare Starts für Warmwasser (2 Tage)",
     ]
 
 

@@ -341,7 +341,7 @@ async def test_dashboard_without_second_sources(
         "Davon heute",
     ):
         assert missing not in details
-    assert "Starts danach heute" in details
+    assert "Starts nach Abtauung heute" in details
     # With US units the sliders show °F, then the saved value counts.
     assert "unit_of_measurement" in str(async_build_dashboard(hass, entry))
 
@@ -352,7 +352,12 @@ async def test_dashboard_without_counter_and_frequency(
     """Runtime per start needs the counter, spread and flow the frequency."""
     await setup(hass, entry)
     details = str(async_build_dashboard(hass, entry)["views"][1])
-    names = ("Pro Kaltstart Ø", "Pro Start heute", "Spreizung heute", "Ø heute")
+    names = (
+        "Laufzeit je Kaltstart (Ø 14 Tage)",
+        "Laufzeit je Kaltstart heute",
+        "Spreizung beim Heizen heute (Ø)",
+        "Durchfluss beim Heizen heute (Ø)",
+    )
     assert all(name in details for name in names)
     assert await hass.config_entries.async_unload(entry.entry_id)
     gone = ("number_of_starts", "frequency")

@@ -11,7 +11,7 @@ Sources of the menu numbers and their options:
 - VVM 500: user manual UHB DE 2321-2, installer manual IHB DE 1705-6
 - SMO 40: user manual UHB EN 1918-6, installer manual IHB EN 1918-6
 - F1255: user manual, pages 63 and 64
-- VVM S320: installer manuals IHB EN 2327-1 and IHB DE 2327-1
+- VVM S320: installer manuals IHB EN 2327-1, IHB DE 2327-1 and IHB EN 2235-3
 - SMO S40: installer manual IHB EN 2515-3
 - S1155: installer manual, pages 39 to 55
 - Release of cooling: installer manual F2040, IHB EN 1848-8, page 46
@@ -50,6 +50,7 @@ MENUS: Final[dict[str, Menu]] = {
     "degree_minutes": Menu("4.9.3", "7.1.10.3"),
     "auto_mode": Menu("4.9.2", "7.1.10.2"),
     "operating_mode": Menu("4.2", "4.1"),
+    "alarm_log": Menu("3.4", "3.4"),
     "heating_curve": Menu("1.9.1.1", "1.30.1"),
     "max_supply": Menu("5.1.2", "1.30.6"),
     "climate_system": Menu("5.1.14", "7.1.6.2"),

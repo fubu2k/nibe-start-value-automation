@@ -131,7 +131,7 @@ async def test_dashboard_in_both_languages(
     entry.runtime_data.async_refresh_data()
     await hass.async_block_till_done()
     rendered = render(async_build_dashboard(hass, entry))
-    assert "| Room temperature | 21.0&nbsp;°C | target 21.0 °C | ✅ |" in rendered
+    assert "| Room temperature | 21.0&nbsp;°C | reference 21.0 °C | ✅ |" in rendered
     assert "piggy bank" in rendered
     assert_english(rendered)
 

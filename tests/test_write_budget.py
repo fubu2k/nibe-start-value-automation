@@ -296,7 +296,7 @@ async def test_message_about_many_starts(
 ) -> None:
     """Above 5,500 a year. Around the limit, the state stays as it is."""
     coordinator = await setup(hass, entry)
-    for per_day, expected in ((16.0, True), (14.0, None), (12.0, False), (None, None)):
+    for per_day, expected in ((16.0, True), (12.0, None), (10.0, False), (None, None)):
         monkeypatch.setattr(
             coordinator, "_cold_starts_per_day", lambda _now, result=per_day: result
         )

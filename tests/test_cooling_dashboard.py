@@ -115,6 +115,8 @@ def view_conditions(node: Any) -> list[dict[str, Any]]:
         condition
         for condition in node.get("visibility", [])
         if not condition["entity"].startswith(SELECT)
+        # Lists are about a missing value, not about the view.
+        and not isinstance(condition.get("state", condition.get("state_not")), list)
     ]
     return found + [
         item
@@ -359,7 +361,7 @@ async def test_every_reading_on_the_details_page(
     view = entity_id(hass, entry, "binary_sensor", "cooling_view")
     shown = [{"condition": "state", "entity": view, "state": "on"}]
     assert topic["visibility"] == shown
-    assert json.dumps(config["views"][1]).count("visibility") == 1
+    assert json.dumps(config["views"][1]).count(view) == 1
     topic = {key: item for key, item in topic.items() if key != "visibility"}
     assert_no_gaps([topic])
     assert set(entities_in(topic)) == {

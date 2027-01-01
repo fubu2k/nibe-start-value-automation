@@ -81,8 +81,8 @@ Leitfaden Hydraulik des Bundesverbands Wärmepumpe BWP (Spreizung 5 bis 7 K \
 bei viel Leistung), NIBE (Mindestdurchfluss aus dem Installateurhandbuch \
 IHB 231846-8, Abtauung, Heizstab). Sie gelten für typische Häuser, dein Haus \
 kann abweichen. \
-Eigene Zielwerte, fest: höchstens 12 Kaltstarts pro Tag und die Grenze von \
-10 Minuten je Lauf. \
+Eigene Zielwerte, fest: höchstens 10 Kaltstarts pro Tag und mindestens \
+30 Minuten je Lauf, auch bei mildem Wetter. \
 Eigene Zielwerte, die du ändern kannst: Laufzeit je Lauf, Warmwasser \
 (Standard 38 °C) und Legionellenschutz (Standard alle 14 Tage). \
 Weitere eigene Werte: Zahl der Abtauungen bei mildem Wetter \
@@ -99,8 +99,8 @@ hydraulics guide of the German Heat Pump Association BWP (supply minus return 5 
 7 K at high output), NIBE (minimum flow from the installer manual \
 IHB 231846-8, defrost, additional heat). They are for typical houses, yours can \
 differ. \
-Our own targets, fixed: at most 12 cold starts per day and the limit of 10 minutes \
-per run. \
+Our own targets, fixed: at most 10 cold starts per day and at least 30 minutes \
+per run, also in mild weather. \
 Our own targets that you can change: runtime per run, hot water (default \
 38 °C) and legionella protection (default every 14 days). \
 More values of our own: number of defrosts in mild weather \
@@ -300,13 +300,14 @@ CHANGES = (
 
 
 ROOMS_NOTE = """\
-[[Damit vergleicht die Übersicht, ob es zu warm oder zu kühl ist. An der \
+[[Die Referenz ist die Temperatur, die du haben möchtest. Damit vergleicht die \
+Übersicht, ob es zu warm oder zu kühl ist. An der \
 Wärmepumpe ändert sich dadurch nichts. Ohne Referenzraum zählt nur \
 die Raumtemperatur, üblich ist der Raumsensor der Wärmepumpe (BT50).||\
-The overview uses them to tell whether it is too warm or too cool. They do not \
-change anything on the heat pump. Without a \
-reference room, only the room temperature counts, usually the room sensor of the \
-heat pump (BT50).]]
+The reference is the temperature you want. The overview uses it \
+to tell whether it is too warm or too cool. This does not change anything on the \
+heat pump. Without a reference room, only the room temperature counts, usually the \
+room sensor of the heat pump (BT50).]]
 
 [[**Was ist der Referenzraum?** Freiwillig: Wähle den Raum, der am wärmsten sein \
 soll und bei ganz offenen Ventilen als Erster zu kühl wird. Oft ist das das Bad. \
