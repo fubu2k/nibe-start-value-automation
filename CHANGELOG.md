@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.33.2
+
+- **Fixed: on narrow phones, for example with 360 pixels, some names were cut off,** such as *Cold starts today* on the overview and *Does the heat flow well?* on the page *History*. Tiles with a long name now use the whole row there. Next to a long heading, the small values only show where there is room for both. On wider phones, tablets and computers, the overview looks as before.
+
+Good to know: only the look of the dashboard changes. Nothing changes in what is written to the heat pump and when.
+
 ## 1.33.1
 
 - **Fixed: the name *Next change from* on the page *Settings* was cut off on a phone in German.** Its tile now uses the full width, like the other tiles with long names.

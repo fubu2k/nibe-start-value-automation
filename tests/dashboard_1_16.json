@@ -96,6 +96,22 @@
      },
      {
       "type": "tile",
+      "name": "Strom heute",
+      "entity": "sensor.nibe_startwert_automatik_strom_heute",
+      "grid_options": {
+       "columns": 12
+      }
+     },
+     {
+      "type": "tile",
+      "name": "Kaltstarts heute",
+      "entity": "sensor.nibe_startwert_automatik_kaltstarts_heute",
+      "grid_options": {
+       "columns": 12
+      }
+     },
+     {
+      "type": "tile",
       "name": "Abgetaut heute",
       "entity": "sensor.nibe_startwert_automatik_abtauungen_heute",
       "grid_options": {
@@ -108,6 +124,22 @@
       "entity": "binary_sensor.alarm",
       "grid_options": {
        "columns": 6
+      }
+     },
+     {
+      "type": "tile",
+      "name": "Abgetaut heute",
+      "entity": "sensor.nibe_startwert_automatik_abtauungen_heute",
+      "grid_options": {
+       "columns": 12
+      }
+     },
+     {
+      "type": "tile",
+      "name": "Alarm",
+      "entity": "binary_sensor.alarm",
+      "grid_options": {
+       "columns": 12
       }
      }
     ]

@@ -114,7 +114,8 @@ def view_conditions(node: Any) -> list[dict[str, Any]]:
     found = [
         condition
         for condition in node.get("visibility", [])
-        if not condition["entity"].startswith(SELECT)
+        if condition["condition"] != "screen"
+        and not condition["entity"].startswith(SELECT)
         # Lists are about a missing value, not about the view.
         and not isinstance(condition.get("state", condition.get("state_not")), list)
     ]

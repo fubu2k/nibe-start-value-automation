@@ -61,7 +61,7 @@ def selections(card: dict[str, Any]) -> dict[str, str]:
     return {
         "span" if condition["state"] in SPAN_NAMES else "detail": condition["state"]
         for condition in card.get("visibility", [])
-        if condition["entity"].startswith(SELECT)
+        if condition.get("entity", "").startswith(SELECT)
     }
 
 
@@ -77,6 +77,8 @@ def as_selected(
         # It takes the place of a tile without a value.
         and not any(
             STATE_UNKNOWN in condition.get("state", ())
+            # Narrow phones get the same tiles in another width.
+            or "max-width" in condition.get("media_query", "")
             for condition in card.get("visibility", ())
         )
     ]

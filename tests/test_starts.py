@@ -15,7 +15,12 @@ from pytest_homeassistant.components.recorder.common import (
 from homeassistant.components.recorder import Recorder
 from homeassistant.core import HomeAssistant
 
-from custom_components.nibe_gm.dashboard_cards import _named, _pairs, _row
+from custom_components.nibe_gm.dashboard_cards import (
+    _heading,
+    _named,
+    _pairs,
+    _row,
+)
 from custom_components.nibe_gm.dashboard_config import async_build_dashboard
 from custom_components.nibe_gm.history import CompressorTracker, StartKind
 
@@ -282,6 +287,36 @@ async def test_rows_are_filled(
                     used += columns
             assert used % (12 * span) == 0, section["cards"][0]
     assert blocks > 10
+
+
+@pytest.mark.parametrize("size", [360, 375, 390, 430, 1440])
+def test_pairs_with_a_long_name_on_a_narrow_phone(size: int) -> None:
+    """A long name gets the whole row there, and every tile shows exactly once."""
+    names = ["Draußen", "Warmwasser", "Strom heute", "Kaltstarts heute", "Alarm"]
+    shown = []
+    for card in _pairs(*({"type": "tile", "name": name} for name in names)):
+        query = card.get("visibility", [{"media_query": ""}])[0]["media_query"]
+        edge = float(query.strip("()").split(": ")[1][:-2]) if query else 0
+        if size >= edge if "min" in query or not query else size <= edge:
+            shown.append((card["name"], card.get("grid_options", {}).get("columns", 6)))
+    assert [name for name, _ in shown] == names
+    long = 12 if size < 390 else 6
+    assert [columns for _, columns in shown] == [6, 6, long, long, 12]
+
+
+@pytest.mark.parametrize(
+    ("text", "query"),
+    [
+        ("Ist es warm genug?", None),
+        ("Fließt die Wärme gut?", "(min-width: 390px)"),
+        ("How much electricity does it need?", "(min-width: 430px)"),
+    ],
+)
+def test_badges_do_not_cut_off_a_heading(text: str, query: str | None) -> None:
+    """Next to a long heading, badges only show where there is room for both."""
+    (badge,) = _heading(text, "mdi:x", "title", ("sensor.x", "red"))["badges"]
+    shown = [item["media_query"] for item in badge.get("visibility", [])]
+    assert shown == ([query] if query else [])
 
 
 async def test_names_fit_on_half_a_phone(

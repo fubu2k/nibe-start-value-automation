@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from itertools import batched
 from typing import Any
 
 from homeassistant.components.sensor import ATTR_STATE_CLASS, SensorStateClass
@@ -16,13 +17,41 @@ from .texts import Texts
 type Card = dict[str, Any]
 
 
+# Many Android phones are 360 pixels wide, small iPhones 375, most others 390 or more.
+NARROW_PHONE = 390
+PHONE = 430
+# Letters that fit next to another tile on a narrow phone
+SHORT_NAME = 12
+# Letters of a heading that fit next to its badges on a narrow phone and on a phone
+SHORT_HEADING, LONG_HEADING = 20, 30
+
+
+def _from_width(pixels: int) -> Card:
+    """Return the condition for screens that have at least this width."""
+    return {"condition": "screen", "media_query": f"(min-width: {pixels}px)"}
+
+
+def _below_width(pixels: int) -> Card:
+    """Return the condition for narrower screens, the opposite of `_from_width`."""
+    return {"condition": "screen", "media_query": f"(max-width: {pixels - 0.02}px)"}
+
+
 def _heading(
     text: str,
     icon: str,
     style: str = "subtitle",
     *badges: tuple[str | None, str],
 ) -> Card:
-    """Build a heading. Badges show the current value of (entity, color)."""
+    """Build a heading. Badges show the current value of (entity, color).
+
+    Next to a long heading they would cut off its end on a phone. Then only wider
+    screens show them.
+    """
+    wide: Card = {}
+    if len(text) > LONG_HEADING:
+        wide = {"visibility": [_from_width(PHONE)]}
+    elif len(text) > SHORT_HEADING:
+        wide = {"visibility": [_from_width(NARROW_PHONE)]}
     shown = [
         {
             "type": "entity",
@@ -30,6 +59,7 @@ def _heading(
             "color": color,
             "show_state": True,
             "show_icon": True,
+            **wide,
         }
         for entity, color in badges
         if entity is not None
@@ -258,11 +288,25 @@ def _known_or(tile: Card | None, other: Card | None) -> Card | tuple[Card, Card]
 
 
 def _pairs(*tiles: Card | None) -> list[Card]:
-    """Put two small tiles in a row. An odd last one takes the whole row."""
+    """Put two small tiles in a row. An odd last one takes the whole row.
+
+    If a name is too long for half of a narrow phone, both tiles of the pair are
+    there twice: side by side, and for narrow phones one below the other.
+    """
     present = [tile for tile in tiles if tile is not None]
-    if len(present) % 2:
-        present[-1] = {**present[-1], "grid_options": {"columns": GRID_COLUMNS}}
-    return present
+    cards: list[Card] = []
+    for pair in batched(present, PAIR, strict=False):
+        full = [{**tile, "grid_options": {"columns": GRID_COLUMNS}} for tile in pair]
+        if len(pair) < PAIR:
+            cards += full
+        elif all(len(tile.get("name", "")) <= SHORT_NAME for tile in pair):
+            cards += pair
+        else:
+            side_by_side = {"visibility": [_from_width(NARROW_PHONE)]}
+            below = {"visibility": [_below_width(NARROW_PHONE)]}
+            cards += [{**tile, **side_by_side} for tile in pair]
+            cards += [{**tile, **below} for tile in full]
+    return cards
 
 
 def _topic(heading: Card, *parts: Card | Sequence[Card | None] | None) -> Card | None:

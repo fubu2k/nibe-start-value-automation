@@ -993,7 +993,7 @@ def async_build_dashboard(hass: HomeAssistant, entry: NibeGmConfigEntry) -> Card
         _heading(
             t(
                 "Temperaturen, Heizkurve und Strom",
-                "Temperatures, heating curve and electricity",
+                "Temperatures, heating curve, electricity",
             ),
             "mdi:thermometer",
             "title",
