@@ -298,7 +298,8 @@ LOG_DOMAINS: Final = (
 CALL_RECENT: Final = timedelta(minutes=5)
 # An electricity source that turns from a meter into a power sensor, or the other way
 # round, has to stay so for this long before the integration reloads (our own value).
-UNIT_SETTLE: Final = timedelta(minutes=10)
+# A reload starts the wait of every push message again, so it is longer than those.
+UNIT_SETTLE: Final = timedelta(hours=7)
 CONF_ADD_HEAT: Final = "add_heat"
 CONF_HEAT_OUTPUT: Final = "heat_output"
 CONF_HOT_WATER_CHARGING: Final = "hot_water_charging"

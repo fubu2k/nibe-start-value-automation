@@ -186,33 +186,37 @@ class ActivityLog:
     def _add(self, entry: dict[str, Any]) -> None:
         """Add a change, or continue the last one of the same slider.
 
-        Too many changes of an entity within a day are left out. Those of our own
-        settings continue the last one, so the list always ends with the real value.
+        After too many changes within a day, those of an entity are left out. Of our
+        own settings, the newest change of the same person or automation is replaced.
+        So the list ends with the real value, and nobody removes changes of others.
         """
         now = stored_time(entry["time"])
-        full = (
-            sum(
-                last["key"] == entry["key"]
-                and now - stored_time(last["time"]) < timedelta(days=1)
-                for last in self.entries
-            )
-            >= CHANGES_PER_DAY
-        )
-        if full and is_entity(entry["key"]):
-            return
-        for index in range(len(self.entries) - 1, -1, -1):
-            last = self.entries[index]
-            if last["key"] != entry["key"]:
-                continue
-            gap = now - stored_time(last["time"])
-            if full or (
-                last["key"] in _UNITS
-                and (last["actor"], last["by"]) == (entry["actor"], entry["by"])
-                and timedelta(0) <= gap <= SAME_CHANGE
-            ):
-                del self.entries[index]
-                entry["from"] = last["from"]
-            break
+        entity = is_entity(entry["key"])
+        who = (entry["actor"], entry["by"])
+        same = [
+            (index, last)
+            for index, last in enumerate(self.entries)
+            if last["key"] == entry["key"]
+        ]
+        today = [
+            index
+            for index, last in same
+            if (entity or (last["actor"], last["by"]) == who)
+            and now - stored_time(last["time"]) < timedelta(days=1)
+        ]
+        index, last = same[-1] if same else (0, None)
+        if (
+            last is not None
+            and entry["key"] in _UNITS
+            and (last["actor"], last["by"]) == who
+            and timedelta(0) <= now - stored_time(last["time"]) <= SAME_CHANGE
+        ):
+            del self.entries[index]
+            entry["from"] = last["from"]
+        elif len(today) >= CHANGES_PER_DAY:
+            if entity:
+                return
+            del self.entries[today[-1]]
         if entry["from"] != entry["to"]:
             self.entries = [*self.entries, entry][-LOG_SIZE:]
 

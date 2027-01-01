@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
 from unittest.mock import patch
 
 from freezegun.api import FrozenDateTimeFactory
@@ -17,7 +16,7 @@ from .helpers import pass_hours
 from .test_config_flow import suggested
 from .test_control import setup
 from .test_robustness import with_options
-from .test_safety import ALARM, NOTIFY, alert_setup, minutes, notifications
+from .test_safety import NOTIFY, notifications
 
 
 async def test_message_while_the_heat_pump_is_offline(
@@ -177,30 +176,3 @@ async def test_old_setup_keeps_the_dew_point_message_off(
     shown = suggested(result)["alerts"]
     assert "dew_point" not in shown
     assert "alarm" in shown
-
-
-@pytest.mark.parametrize(("off", "messages"), [(0, 1), (60, 0)])
-async def test_wait_of_a_message_goes_on_after_a_reload(
-    hass: HomeAssistant,
-    pump: HeatPump,
-    entry: MockConfigEntry,
-    freezer: FrozenDateTimeFactory,
-    off: int,
-    messages: int,
-) -> None:
-    """Reloading again and again must not hold back the message about an alarm.
-
-    After a longer break, nobody knows whether the alarm was there all the time.
-    """
-    calls = await alert_setup(hass, entry)
-    await minutes(hass, freezer, 1)
-    hass.states.async_set(ALARM, "on")
-    await minutes(hass, freezer, 4)
-    assert calls == []
-    assert await hass.config_entries.async_unload(entry.entry_id)
-    freezer.tick(timedelta(minutes=off))
-    await setup(hass, entry)
-    await minutes(hass, freezer, 3)
-    assert len(calls) == messages
-    await minutes(hass, freezer, 5)
-    assert len(calls) == 1

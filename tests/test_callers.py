@@ -89,14 +89,27 @@ async def test_a_flood_of_commands_is_not_kept(
     hass: HomeAssistant, pump: HeatPump, callers: Callers
 ) -> None:
     """Everybody with a login can send commands, so neither number nor size grows."""
-    for number in range(CALLS_KEPT * 5):
+    # An automation is first, then somebody floods the list.
+    hass.services.async_register("number", "set_value", lambda _call: None)
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": START, "value": -350}, blocking=True
+    )
+    for number in range(400, 400 + CALLS_KEPT * 5):
         await command(hass, "number.set_value", START, value=-number)
-    assert len(callers._calls[START]) == CALLS_KEPT
-    before = callers._calls[START]
-    await command(hass, "number.set_value", START, value="0" * 100_000)
-    await command(hass, "select.select_option", "select.fan", option="x" * 256)
-    assert callers._calls[START] == before
+    assert len(callers._calls[START]) == CALLS_KEPT + 1
+    await command(hass, "select.select_option", "select.fan", option="x" * 100_000)
     assert "select.fan" not in callers._calls
-    # The newest command still gets its change.
-    await command(hass, "number.set_value", START, value=-400)
+    # The command of the automation is still known.
+    assert callers.who_changed(state("-350.0"))[0] is Actor.AUTOMATION
+    # The first command of the flood is gone, but not who sent it.
+    assert callers.who_changed(state("-400.0"))[0] is Actor.USER
+
+
+async def test_a_long_text_can_be_a_number(
+    hass: HomeAssistant, pump: HeatPump, callers: Callers
+) -> None:
+    """Home Assistant carries it out, so its sender has to be known."""
+    await command(hass, "number.set_value", START, value="-" + "0" * 10_000 + "400")
+    (call,) = callers._calls[START]
+    assert call.wanted == "-400.0"
     assert callers.who_changed(state("-400.0"))[0] is Actor.USER

@@ -431,14 +431,16 @@ def test_a_restless_value_is_no_setting() -> None:
 @pytest.mark.parametrize("actors", [(Actor.USER,), (Actor.USER, Actor.AUTOMATION)])
 def test_a_restless_setting_keeps_the_other_changes(actors: tuple[Actor, ...]) -> None:
     """Nobody can push the changes of others out of the log with a switch."""
-    log = ActivityLog(seen={"t_low": 2.0, "enabled": False, "lock_hours": 24})
+    log = ActivityLog(seen={"t_low": 2.0, "enabled": True, "lock_hours": 24})
+    log.note(T0, {"enabled": False}, Actor.FORM)
     log.note(T0, {"t_low": 3.0}, Actor.USER)
     for number in range(1, LOG_SIZE * 2):
         now = T0 + timedelta(minutes=2 * number)
         actor = actors[number % len(actors)]
         log.note(now, {"enabled": number % 2 == 1, "lock_hours": number}, actor)
-    assert log.entries[0]["key"] == "t_low"
-    assert len(log.entries) <= 2 * CHANGES_PER_DAY + 1
+    assert [item["key"] for item in log.entries[:2]] == ["enabled", "t_low"]
+    assert log.entries[0]["actor"] is Actor.FORM
+    assert len(log.entries) <= 2 * CHANGES_PER_DAY * len(actors) + 2
     # The list still ends with what is set now.
     for key in ("enabled", "lock_hours"):
         newest = [item for item in log.entries if item["key"] == key][-1]

@@ -19,7 +19,6 @@ from homeassistant.helpers import (
     config_validation as cv,
 )
 from homeassistant.helpers.script import Script, async_validate_actions_config
-from homeassistant.util import dt as dt_util
 
 from .alarm_help import as_message
 from .const import (
@@ -446,8 +445,8 @@ class MessagesCoordinator(CoolingCoordinator):
     def _restore_alerts(self, data: Any) -> None:
         """Take over what was reported before a restart. Damaged parts are left out.
 
-        A wait that has not led to a message yet only goes on after a short break, as
-        with a missing reading. After a longer one, nobody knows what happened.
+        A wait that has not led to a message yet starts again. Nobody knows what
+        happened while Home Assistant was off.
         """
         if not isinstance(data, dict):
             return
@@ -470,17 +469,11 @@ class MessagesCoordinator(CoolingCoordinator):
                 lambda item: (stored_time(item[0]), stored_time(item[1])),
             )
         )
-        now = dt_util.utcnow()
-        short = (
-            self._saved_at is not None
-            and timedelta(0) <= now - self._saved_at <= ALERT_GAP_MAX
-        )
         since = data.get("since")
         for name, moment in since.items() if isinstance(since, dict) else ():
-            waiting = short and name in ALERT_DELAYS
-            if name in self._alerts_sent or name == "defrost" or waiting:
+            if name in self._alerts_sent or name == "defrost":
                 try:
-                    self._alert_since[name] = min(stored_time(moment), now)
+                    self._alert_since[name] = stored_time(moment)
                 except TypeError, ValueError:
                     continue
 

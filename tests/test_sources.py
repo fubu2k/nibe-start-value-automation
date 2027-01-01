@@ -36,6 +36,7 @@ from custom_components.nibe_gm.const import (
 )
 from custom_components.nibe_gm.coordinator import NibeGmCoordinator
 from custom_components.nibe_gm.coordinator_data import plausible_reading
+from custom_components.nibe_gm.coordinator_messages import ALERT_DELAYS
 from custom_components.nibe_gm.zones import Bucket
 
 from .conftest import ENTITIES, HeatPump
@@ -585,5 +586,7 @@ async def test_changed_unit_of_a_source(
         freezer.tick(UNIT_SETTLE)
         coordinator._follow_changed_units()
     assert reload.called
+    # Otherwise reloads could hold back a message for ever.
+    assert max(ALERT_DELAYS.values()) < UNIT_SETTLE
     # The start value in a message has no decimals.
     assert coordinator._reported_start_value() == "-300"

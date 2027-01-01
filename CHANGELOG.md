@@ -4,12 +4,11 @@
 
 Seven fixes from a security check. None of them was urgent. Most only matter if a sensor or a user with a login misbehaves on purpose.
 
-- **Fixed: very many or very long commands could fill the memory of Home Assistant.** The integration now only remembers the newest 20 commands for each entity and ignores texts that are too long.
+- **Fixed: very many or very long commands could fill the memory of Home Assistant.** The integration now only remembers 20 commands per sender for each entity, and no long texts.
 - **Fixed: a source that keeps dropping out or flickers could slow down Home Assistant,** for example the heat output, the compressor frequency or the operating mode. The evaluation is now much faster, with the same results.
 - **Fixed: the lists of starts and defrosts could grow without a limit.** Now the newest 5000 are kept. That is far more than a heat pump needs in 15 days.
-- **Fixed: switching something on and off again and again pushed older entries out of the change log.** After 10 changes of the same setting within 24 hours, further ones are added to its last row.
-- **Fixed: the push message about an alarm could be held back** if the integration was reloaded again and again. The wait for a message now goes on after a short break.
-- **Changed: if your electricity source turns from a meter (kWh) into a power sensor (kW) or the other way round,** the integration now waits 10 minutes before it reloads. Until then, the electricity shows no new values.
+- **Fixed: switching something on and off again and again pushed older entries out of the change log.** After 10 changes of the same setting by the same person or automation within 24 hours, only the newest further one is kept.
+- **Fixed: the push message about an alarm could be held back** if the electricity source kept changing its unit between kWh and kW. The integration then reloaded again and again. Now it waits until the unit has stayed the same for 7 hours. Until then, the electricity shows no new values. If you changed the unit yourself, you can reload the integration right away.
 
 Good to know: nothing changes in what is written to the heat pump and when.
 

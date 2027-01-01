@@ -7,7 +7,7 @@ commands themselves are noted when they are sent. This only listens.
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -57,8 +57,8 @@ type Who = tuple[Actor, str | None]
 
 # So many runs of automations and scripts are remembered (our own value).
 RUNS_KEPT = 1000
-# So many commands wait for their change per entity, the newest ones (our own
-# value). Everybody with a login can send them, so there has to be a limit.
+# So many commands of one sender wait for their change per entity (our own value).
+# Everybody with a login can send them, so there has to be a limit.
 CALLS_KEPT = 20
 
 
@@ -70,6 +70,7 @@ class Call:
     who: Who
     # What it asked for, None if the command does not say it, for example "toggle"
     wanted: str | None
+    user_id: str | None = None
 
     def fits(self, state: State) -> bool | None:
         """Return whether the entity has what was asked for, None if unknown."""
@@ -96,6 +97,22 @@ def _wanted(service: str, data: Mapping[str, Any]) -> str | None:
         return STATE_ON if service == SERVICE_TURN_ON else STATE_OFF
     value = data.get(ATTR_VALUE, data.get(ATTR_OPTION))
     return None if value is None else str(value)
+
+
+def _limited(calls: list[Call]) -> list[Call]:
+    """Limit the commands of the sender of the last one.
+
+    Nobody can push out the commands of others. The oldest two of the same sender
+    become one that fits every value, so nobody hides the own change either.
+    """
+    sender = (calls[-1].who, calls[-1].user_id)
+    own = [
+        index for index, call in enumerate(calls) if (call.who, call.user_id) == sender
+    ]
+    if len(own) > CALLS_KEPT:
+        calls[own[1]] = replace(calls[own[1]], wanted=None)
+        del calls[own[0]]
+    return calls
 
 
 class Callers:
@@ -149,17 +166,21 @@ class Callers:
             return
         wanted = _wanted(event.data[ATTR_SERVICE], event.data[ATTR_SERVICE_DATA])
         if wanted is not None and len(wanted) > MAX_LENGTH_STATE_STATE:
-            # No state can be that long, so it would only fill the memory.
-            return
+            # It would only fill the memory. Home Assistant takes a long text for a
+            # number too, but refuses everything else.
+            try:
+                wanted = str(float(wanted))
+            except ValueError:
+                return
         now = dt_util.utcnow()
-        call = Call(now, self.who(event.context), wanted)
+        call = Call(now, self.who(event.context), wanted, event.context.user_id)
         for entity_id in possible & (target.referenced | target.indirectly_referenced):
             calls = [
                 item
                 for item in self._calls.get(entity_id, ())
                 if now - item.time <= CALL_RECENT
             ]
-            self._calls[entity_id] = [*calls, call][-CALLS_KEPT:]
+            self._calls[entity_id] = _limited([*calls, call])
 
     def who(self, context: Context | None) -> Who:
         """Return who is behind a command, and the name of an automation."""
