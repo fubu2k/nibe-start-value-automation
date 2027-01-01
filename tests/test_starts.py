@@ -282,3 +282,19 @@ async def test_rows_are_filled(
                     used += columns
             assert used % (12 * span) == 0, section["cards"][0]
     assert blocks > 10
+
+
+async def test_names_fit_on_half_a_phone(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """On a phone, two tiles side by side have room for about 17 letters each."""
+    hass.config.language = "de"
+    await setup(hass, entry)
+    for view in async_build_dashboard(hass, entry)["views"]:
+        for section in view["sections"]:
+            for card in section["cards"]:
+                columns = card.get("grid_options", {}).get("columns", "full")
+                half = columns != "full" and columns <= 6
+                tiles = card["cards"] if card["type"] == "grid" else [card] * half
+                for tile in tiles:
+                    assert len(tile.get("name", "")) <= 17, tile

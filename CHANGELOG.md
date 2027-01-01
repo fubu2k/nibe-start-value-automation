@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.33.1
+
+- **Fixed: the name *Next change from* on the page *Settings* was cut off on a phone in German.** Its tile now uses the full width, like the other tiles with long names.
+
+Good to know: only the look of the dashboard changes. Nothing changes in what is written to the heat pump and when.
+
 ## 1.33.0
 
 **In short:** if the heat pump reports an alarm, you now see in simple words what you can check yourself. The page *History* has a new view for 7 days and no longer shows an average of the compressor. The integration names the menus of your heat pump, for the VVM, SMO and F series as well as for the S series.
