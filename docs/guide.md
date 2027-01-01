@@ -654,7 +654,7 @@ Without a reference room, only the room temperature counts, usually the room sen
 
 ### Change log
 
-The Settings view shows 30 changes, the newest first: when, what, from which value to which, and by whom. If there are more, all senders share the rows evenly, and the newest change of each setting comes first. So nobody can hide a change by making many others. It contains:
+The Settings view shows 30 changes, the newest first: when, what, from which value to which, and by whom. If there are more, the newest 10 are always there (our own value). All senders share the other rows evenly, and the newest change of each setting comes first. So nobody can hide a change by making many others. It contains:
 
 - **The start value of the heat pump.** The last 100 changes are kept, with the outdoor temperature or the forecast that decided, and the result. *Check now* is named if you pressed it. After 10 changes from outside by the same sender within a day (our own value), further ones are added to the newest entry, with their number. All of them count for the limit of two writes per day.
 - **The settings of this integration:** the switch *Automation*, the pause, the comparison, the weather forecast and the sliders for zones, buffer, lock and reference temperatures. It does not matter whether you use the dashboard, an automation or the form. The last 200 changes are kept.

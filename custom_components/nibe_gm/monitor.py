@@ -970,7 +970,7 @@ class Monitor:
         """Remember a write to the heat pump.
 
         After too many changes from outside by the same sender within a day, the
-        newest one is continued. Those from outside never push out all our own.
+        newest one is continued. No sender pushes out all those of others or our own.
         """
         if entry["result"] == EXTERNAL:
             who, now = sender(entry), stored_time(entry["time"])
@@ -988,7 +988,9 @@ class Monitor:
                     entry["from"] = last["from"]
                 self.changes = [item for item in self.changes if item is not last]
         self.changes = without_oldest(
-            [*self.changes, entry], size, lambda item: item["result"] == EXTERNAL
+            [*self.changes, entry],
+            size,
+            lambda item: sender(item) if item["result"] == EXTERNAL else None,
         )
 
     def _prune(self, today: date) -> None:

@@ -1347,11 +1347,10 @@ async def test_many_slider_commands_update_everything_once(
     remove = coordinator.async_add_listener(lambda: updates.append(None))
     slider = entity_id(hass, entry, "number", "t_low")
     for number in range(20):
-        await hass.services.async_call(
-            "number",
-            "set_value",
-            {"entity_id": slider, "value": 1 + number % 2},
-            blocking=True,
+        await (
+            hass.data["number"]
+            .get_entity(slider)
+            .async_set_native_value(1 + number % 2)
         )
         assert float(value_of(hass, slider)) == 1 + number % 2
     assert len(updates) <= 2

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
@@ -477,3 +477,22 @@ def test_damaged_number_of_changes(times: object) -> None:
     }
     data = Monitor().as_dict() | {"changes": [good, {**good, "times": times}]}
     assert Monitor.from_dict(data).changes == [good]
+
+
+def test_an_automation_does_not_push_out_a_change_by_hand() -> None:
+    """Not even if it changes the start value every hour for weeks."""
+    monitor = Monitor()
+    for hour in range(24 * 30):
+        moment = datetime(2026, 12, 1, tzinfo=UTC) + timedelta(hours=hour)
+        entry = {
+            "time": moment.isoformat(),
+            "from": -300,
+            "to": -220,
+            "outdoor": None,
+            "result": "external",
+            "actor": "automation" if hour else "user",
+            "by": "Night" if hour else None,
+        }
+        monitor.log_change(entry, CHANGE_LOG_SIZE)
+    assert len(monitor.changes) == CHANGE_LOG_SIZE
+    assert monitor.changes[0]["actor"] == "user"

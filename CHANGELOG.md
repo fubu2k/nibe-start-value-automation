@@ -5,7 +5,7 @@
 **In short:** a second security check led to twelve small fixes. None of them was urgent. Most of them only matter if a sensor is faulty or a user with a login misbehaves on purpose.
 
 **Change log**
-- **Fixed: somebody who switched many things on and off could hide other changes.** If there are more than 30 changes, all persons, automations and sources now share the rows evenly. The newest change of each setting comes first.
+- **Fixed: somebody who switched many things on and off could hide other changes.** If there are more than 30 changes, the newest 10 are always there. All persons, automations and sources now share the other rows evenly, and the newest change of each setting comes first.
 - **Fixed: a start value that jumps back and forth pushed all other entries out.** After 10 changes from outside within 24 hours, further ones by the same sender are added to the newest entry, for example *from outside, 25 changes*. All of them still count for the limit of two writes per day.
 - **Fixed: some changes by hand were listed as *from outside*,** for example if a command named several entities in one text, or *all*.
 - **Fixed: a change by hand could be listed under the name of an automation** that was only turned on or off at the same moment.

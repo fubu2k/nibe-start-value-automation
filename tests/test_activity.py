@@ -745,3 +745,20 @@ def test_several_senders_together_hide_nothing() -> None:
     rows = history_rows(log.entries, [], ENGLISH)
     assert len(rows) == ROWS_SHOWN
     assert rows[-1]["what"] == "Lock"
+
+
+def test_the_newest_change_is_never_missing() -> None:
+    """Many older changes of other settings do not hide the one of today."""
+    log = ActivityLog(
+        seen={"select.fan": "1", **dict.fromkeys(("t_low", "t_high"), 1.0)}
+    )
+    for day in range(40):
+        key = ("t_low", "t_high")[day % 2]
+        log.note(T0 + timedelta(days=day), {key: 2.0 + day}, Actor.USER)
+    log.note(T0 + timedelta(days=45), {"select.fan": "2"}, Actor.USER, name="Fan")
+    rows = history_rows(log.entries, [], ENGLISH)
+    assert len(rows) == ROWS_SHOWN
+    assert [row["time"] for row in rows[:10]] == [
+        item["time"] for item in reversed(log.entries[-10:])
+    ]
+    assert rows[0]["what"] == "Fan"

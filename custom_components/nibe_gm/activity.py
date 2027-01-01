@@ -39,6 +39,8 @@ type Value = str | float | bool
 # So many changes are kept, and so many are shown.
 LOG_SIZE = 200
 ROWS_SHOWN = 30
+# So many rows are always for the newest changes (our own value).
+ROWS_NEWEST = 10
 # Moving a slider several times in a row is one change (our own value).
 SAME_CHANGE = timedelta(minutes=5)
 # At most so many changes of one entity or setting are added within a day (our own
@@ -419,28 +421,27 @@ def _to_show(newest: Sequence[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
     """Choose the rows from all changes, the newest first.
 
     Somebody who changes many things in a row must not hide what others did, nor an
-    own change before that. So all senders share the rows evenly, and the newest change
-    of each setting goes first.
+    own change before that. So only some rows are simply for the newest changes. All
+    senders share the others evenly, and the newest change of each setting goes first.
     """
     if len(newest) <= ROWS_SHOWN:
         return list(newest)
-    times = [stored_time(item["time"]) for item in newest]
-    # The places of the newer changes of the same setting by the same sender
-    same: dict[Any, list[int]] = {}
+    newer: Counter[Any] = Counter()
     senders: dict[Any, list[tuple[int, bool, int]]] = {}
     for index, item in enumerate(newest):
         who, key = _pool(item), item.get("key", "")
-        newer = same.setdefault((who, key), [])
-        rank = sum(times[other] - times[index] < DAY for other in newer)
-        senders.setdefault(who, []).append((rank, is_entity(key), index))
-        newer.append(index)
+        if index >= ROWS_NEWEST:
+            rank = newer[who, key]
+            senders.setdefault(who, []).append((rank, is_entity(key), index))
+        newer[who, key] += 1
     # The first row of everybody, then the second row of everybody and so on
-    rows = sorted(
+    shared = sorted(
         (place, index)
         for changes in senders.values()
         for place, (_, _, index) in enumerate(sorted(changes))
     )
-    return [newest[index] for index in sorted(index for _, index in rows[:ROWS_SHOWN])]
+    others = sorted(index for _, index in shared[: ROWS_SHOWN - ROWS_NEWEST])
+    return [*newest[:ROWS_NEWEST], *(newest[index] for index in others)]
 
 
 def _pool(item: Mapping[str, Any]) -> tuple[str, str | None] | None:
