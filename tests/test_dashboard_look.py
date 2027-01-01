@@ -290,7 +290,9 @@ async def test_history_without_the_selections(
             disabled_by=er.RegistryEntryDisabler.USER,
         )
     history = async_build_dashboard(hass, entry)["views"][2]["sections"]
-    assert "visibility" not in str(history)
+    # Only the badges next to a long heading depend on the width of the screen.
+    assert not any("visibility" in card for part in history for card in part["cards"])
+    assert "'condition': 'state'" not in str(history)
     assert history == questions(history)
     spans = [
         card["heading"] for card in history[0]["cards"][1:] if card["type"] == "heading"
