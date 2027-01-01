@@ -17,7 +17,8 @@ from homeassistant.util import dt as dt_util
 from custom_components.nibe_gm.activity import Actor
 from custom_components.nibe_gm.callers import Callers
 from custom_components.nibe_gm.const import DOMAIN
-from custom_components.nibe_gm.coordinator import EXTERNAL, NibeGmCoordinator
+from custom_components.nibe_gm.coordinator import NibeGmCoordinator
+from custom_components.nibe_gm.coordinator_write import EXTERNAL
 from custom_components.nibe_gm.history import (
     CompressorTracker,
     DayTotals,

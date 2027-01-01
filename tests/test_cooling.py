@@ -629,8 +629,8 @@ def test_only_the_start_value_can_be_written() -> None:
                 for alias in node.names
             }
             assert not {name for name in imported if "homeassistant" in str(name)}
-    # The start value in the coordinator, the weather forecast with the readings
-    assert calls == {"coordinator.py": 1, "coordinator_base.py": 1}
+    # The start value in its own module, the weather forecast with the readings
+    assert calls == {"coordinator_write.py": 1, "coordinator_base.py": 1}
     base = (COMPONENT / "coordinator_base.py").read_text(encoding="utf-8")
     assert "SERVICE_SET_VALUE" not in base
     assert "SERVICE_GET_FORECASTS" in base

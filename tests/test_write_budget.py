@@ -17,7 +17,7 @@ from homeassistant.helpers.template import Template
 from homeassistant.util import dt as dt_util
 
 from custom_components.nibe_gm.const import DEFAULT_OPTIONS, DOMAIN
-from custom_components.nibe_gm.coordinator import refusal
+from custom_components.nibe_gm.coordinator_write import refusal
 from custom_components.nibe_gm.dashboard_cards import _with_macro
 from custom_components.nibe_gm.dashboard_texts import _heating_bands
 from custom_components.nibe_gm.history import CompressorTracker
