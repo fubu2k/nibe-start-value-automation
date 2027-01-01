@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+import re
 from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
@@ -289,18 +290,48 @@ async def test_rows_are_filled(
     assert blocks > 10
 
 
-@pytest.mark.parametrize("size", [360, 375, 390, 430, 1440])
-def test_pairs_with_a_long_name_on_a_narrow_phone(size: int) -> None:
+def matches(query: str, width: float) -> bool:
+    """Return whether a screen with this width fits a media query."""
+    return any(
+        all(
+            width >= float(edge) if side == "min" else width <= float(edge)
+            for side, edge in re.findall(r"(min|max)-width: ([\d.]+)px", part)
+        )
+        for part in query.split(", ")
+    )
+
+
+@pytest.mark.parametrize(
+    ("size", "narrow"),
+    [
+        (360, True),
+        (375, True),
+        (390, False),
+        (430, False),
+        (719, False),
+        # Tablets and notebooks: several columns, each as narrow as a small phone
+        (768, True),
+        (820, True),
+        (1180, True),
+        (1366, True),
+        (1440, True),
+        (1489.5, True),
+        (1490, False),
+        (1920, False),
+    ],
+)
+def test_pairs_with_a_long_name_in_a_narrow_column(size: float, narrow: bool) -> None:
     """A long name gets the whole row there, and every tile shows exactly once."""
     names = ["Draußen", "Warmwasser", "Strom heute", "Kaltstarts heute", "Alarm"]
-    shown = []
-    for card in _pairs(*({"type": "tile", "name": name} for name in names)):
-        query = card.get("visibility", [{"media_query": ""}])[0]["media_query"]
-        edge = float(query.strip("()").split(": ")[1][:-2]) if query else 0
-        if size >= edge if "min" in query or not query else size <= edge:
-            shown.append((card["name"], card.get("grid_options", {}).get("columns", 6)))
+    shown = [
+        (card["name"], card.get("grid_options", {}).get("columns", 6))
+        for card in _pairs(*({"type": "tile", "name": name} for name in names))
+        if matches(
+            card.get("visibility", [{"media_query": ""}])[0]["media_query"], size
+        )
+    ]
     assert [name for name, _ in shown] == names
-    long = 12 if size < 390 else 6
+    long = 12 if narrow else 6
     assert [columns for _, columns in shown] == [6, 6, long, long, 12]
 
 

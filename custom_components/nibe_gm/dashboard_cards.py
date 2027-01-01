@@ -20,7 +20,11 @@ type Card = dict[str, Any]
 # Many Android phones are 360 pixels wide, small iPhones 375, most others 390 or more.
 NARROW_PHONE = 390
 PHONE = 430
-# Letters that fit next to another tile on a narrow phone
+# From here on, the overview has two or three columns, and each one is as narrow as
+# a small phone. Measured in Home Assistant 2026.12, with an open and with a closed
+# sidebar. From the second width on, there is room again in every case.
+COLUMNS_BEGIN, COLUMNS_ARE_WIDE = 720, 1490
+# Letters that fit next to another tile where a column is narrow
 SHORT_NAME = 12
 # Letters of a heading that fit next to its badges on a narrow phone and on a phone
 SHORT_HEADING, LONG_HEADING = 20, 30
@@ -31,9 +35,19 @@ def _from_width(pixels: int) -> Card:
     return {"condition": "screen", "media_query": f"(min-width: {pixels}px)"}
 
 
-def _below_width(pixels: int) -> Card:
-    """Return the condition for narrower screens, the opposite of `_from_width`."""
-    return {"condition": "screen", "media_query": f"(max-width: {pixels - 0.02}px)"}
+def _narrow_columns(*, narrow: bool) -> Card:
+    """Return the condition for screens with narrow columns, or for all others."""
+    queries = (
+        f"(max-width: {NARROW_PHONE - 0.02}px)",
+        f"(min-width: {NARROW_PHONE}px) and (max-width: {COLUMNS_BEGIN - 0.02}px)",
+        f"(min-width: {COLUMNS_BEGIN}px) and (max-width: {COLUMNS_ARE_WIDE - 0.02}px)",
+        f"(min-width: {COLUMNS_ARE_WIDE}px)",
+    )
+    # They take turns: narrow phone, wide phone, narrow columns, wide columns.
+    return {
+        "condition": "screen",
+        "media_query": ", ".join(queries[0 if narrow else 1 :: 2]),
+    }
 
 
 def _heading(
@@ -290,8 +304,9 @@ def _known_or(tile: Card | None, other: Card | None) -> Card | tuple[Card, Card]
 def _pairs(*tiles: Card | None) -> list[Card]:
     """Put two small tiles in a row. An odd last one takes the whole row.
 
-    If a name is too long for half of a narrow phone, both tiles of the pair are
-    there twice: side by side, and for narrow phones one below the other.
+    If a name is too long for half of a narrow column, both tiles of the pair are
+    there twice: side by side, and for narrow columns one below the other. Columns
+    are narrow on small phones, on tablets and on many notebooks.
     """
     present = [tile for tile in tiles if tile is not None]
     cards: list[Card] = []
@@ -302,8 +317,8 @@ def _pairs(*tiles: Card | None) -> list[Card]:
         elif all(len(tile.get("name", "")) <= SHORT_NAME for tile in pair):
             cards += pair
         else:
-            side_by_side = {"visibility": [_from_width(NARROW_PHONE)]}
-            below = {"visibility": [_below_width(NARROW_PHONE)]}
+            side_by_side = {"visibility": [_narrow_columns(narrow=False)]}
+            below = {"visibility": [_narrow_columns(narrow=True)]}
             cards += [{**tile, **side_by_side} for tile in pair]
             cards += [{**tile, **below} for tile in full]
     return cards
@@ -375,6 +390,24 @@ def _shown_if(card: Card, entity: str, *, on: bool) -> Card:
         **card,
         "visibility": [{"condition": "state", "entity": entity, **wanted}],
     }
+
+
+def _shown_with(card: Card, entity: str, attribute: str) -> Card:
+    """Show a card only while an attribute is "on", on top of its other conditions.
+
+    Do not use "show_empty: false" of the markdown card for this. Home Assistant
+    takes such a card off the page while it is empty. It then no longer listens, and
+    its text only comes back after the page was loaded again.
+
+    The attribute is a word. The frontend compares texts, so true would never match.
+    """
+    condition = {
+        "condition": "state",
+        "entity": entity,
+        "attribute": attribute,
+        "state": STATE_ON,
+    }
+    return {**card, "visibility": [*card.get("visibility", ()), condition]}
 
 
 def _has_mean(hass: HomeAssistant, registry: er.EntityRegistry, entity_id: str) -> bool:
@@ -505,7 +538,7 @@ def _span_switch(
     return {"type": "grid", "column_span": PAGE_COLUMNS, "cards": tiles}
 
 
-# Shows nothing at all without an alarm.
+# Only on the page during an alarm
 ALARM_HELP = """\
 {% set help = state_attr(entity, 'alarm_help') -%}
 {% if help %}
@@ -575,13 +608,15 @@ def _hero(
         },
         "grid_options": {"columns": "full"},
     }
-    help_card = _template(summary, ALARM_HELP, t)
+    cards = [card]
+    if (help_card := _template(summary, ALARM_HELP, t)) is not None:
+        cards.append(_shown_with(help_card, summary, "has_alarm_help"))
     # Across the whole page and without a panel: the card has its own color.
     return {
         "type": "grid",
         "column_span": PAGE_COLUMNS,
         "background": False,
-        "cards": [card, {**help_card, "show_empty": False}] if help_card else [card],
+        "cards": cards,
     }
 
 

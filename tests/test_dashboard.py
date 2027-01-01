@@ -77,8 +77,8 @@ def as_selected(
         # It takes the place of a tile without a value.
         and not any(
             STATE_UNKNOWN in condition.get("state", ())
-            # Narrow phones get the same tiles in another width.
-            or "max-width" in condition.get("media_query", "")
+            # Narrow columns get the same tiles in another width.
+            or condition.get("media_query", "").startswith("(max-width")
             for condition in card.get("visibility", ())
         )
     ]

@@ -22,6 +22,7 @@ from .dashboard_cards import (
     _note,
     _sentences,
     _shown_if,
+    _shown_with,
     _template,
     _tile,
     _topic,
@@ -169,7 +170,7 @@ def _cooling_schedule(
     )
 
 
-# Shows nothing at all while there are no hints.
+# Only on the page while there are hints
 _COOLING_HINTS = """\
 {% set hints = state_attr(entity, 'hints') or [] -%}
 {% for hint in hints %}
@@ -245,9 +246,12 @@ def _cooling_overview(
     ]
     heading = _heading(t("Kühlung", "Cooling"), "mdi:snowflake-thermometer")
     hints = _template(cooling_view, _COOLING_HINTS, t)
-    cards = [heading, *([{**hints, "show_empty": False}] if hints else [])]
+    cards = [_shown_if(heading, cooling_view, on=True)]
+    if hints is not None:
+        hints = _shown_if(hints, cooling_view, on=True)
+        cards.append(_shown_with(hints, cooling_view, "has_hints"))
     if not present:
-        return [_shown_if(card, cooling_view, on=True) for card in cards]
+        return cards
     rows = "\n".join(
         f"| {name} | {{{{ value('{entity}', {digits}, '{unit}') }}}} "
         f"| {target.replace('%s', entity)} |"
@@ -282,7 +286,7 @@ def _cooling_overview(
         ),
         "grid_options": {"columns": "full"},
     }
-    return [_shown_if(card, cooling_view, on=True) for card in (*cards, table)]
+    return [*cards, _shown_if(table, cooling_view, on=True)]
 
 
 def _cooling_details(

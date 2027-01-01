@@ -136,6 +136,9 @@ Dashboard:
   on a computer, a tablet and a phone. The small tiles of the overview use `_pairs`.
 - Cards without a source are left out, also if a sensor needs two sources and one is missing. The dashboard must also
   work with the required entities alone.
+- A card that is only there sometimes gets a condition: `_shown_if`, or `_shown_with` for an attribute that is "on" or
+  "off". Never use `show_empty: false`: Home Assistant takes an empty card off the page, and it does not come back
+  before the page is loaded again.
 - Look at the result on a computer, a tablet **and** a phone, in German **and** English, light **and** dark.
 
 ## 5. Checks before every pull request

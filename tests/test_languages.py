@@ -70,8 +70,8 @@ def add_extras(
 def texts_in(node: Any) -> Iterator[str]:
     """Yield every text a person can read."""
     if isinstance(node, dict):
-        # Which tiles narrow phones get in another width depends on the language.
-        if "max-width" in str(node.get("visibility")):
+        # Which tiles narrow columns get in another width depends on the language.
+        if "'(max-width" in str(node.get("visibility")):
             return
         for key, item in node.items():
             if key in ("title", "heading", "name", "content"):

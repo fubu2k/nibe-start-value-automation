@@ -11,6 +11,7 @@ from homeassistant.components.binary_sensor import (
     BinarySensorEntity,
     BinarySensorEntityDescription,
 )
+from homeassistant.const import STATE_OFF, STATE_ON
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
@@ -66,7 +67,10 @@ COOLING_SENSORS: tuple[NibeGmBinarySensorDescription, ...] = (
         translation_key="cooling_view",
         value_fn=lambda data: data.cooling_view,
         # The dashboard shows them in the cooling view.
-        attributes_fn=lambda data: {"hints": data.cooling_hints},
+        attributes_fn=lambda data: {
+            "hints": data.cooling_hints,
+            "has_hints": STATE_ON if data.cooling_hints else STATE_OFF,
+        },
     ),
 )
 
@@ -96,7 +100,7 @@ class NibeGmBinarySensor(NibeGmEntity, BinarySensorEntity):
     """Shows a yes or no that the coordinator worked out."""
 
     entity_description: NibeGmBinarySensorDescription
-    _unrecorded_attributes = frozenset({"hints"})
+    _unrecorded_attributes = frozenset({"hints", "has_hints"})
 
     @property
     @override
