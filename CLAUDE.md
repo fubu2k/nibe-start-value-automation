@@ -46,7 +46,9 @@ Home Assistant Marketplace (HACS before 2026.11).
 | `ratings.py` | Traffic light, sentences and guide values, no Home Assistant imports |
 | `menus.py` | Menu numbers and options of both NIBE series with their sources, no Home Assistant imports |
 | `texts.py` | German and English side by side, names a menu with `t.menu(...)` |
-| `dashboard_config.py`, `dashboard.py` | Builds the dashboard and shows it in the sidebar. `dashboard.py` also offers the own card and the theme. |
+| `dashboard_config.py`, `dashboard.py` | Puts the pages together and shows the dashboard in the sidebar. `dashboard.py` also offers the own card and the theme. |
+| `dashboard_overview.py`, `dashboard_details.py`, `dashboard_settings.py` | One page each. On the pages Details and Settings, each larger topic has its own function. |
+| `dashboard_sources.py` | Looks up entities, settings and texts for the pages (`DashboardSources`) |
 | `frontend/nibe-gm-cards.js` | The own cards of the dashboard, plain JavaScript without dependencies. Only shows, never writes. |
 | `dashboard_history.py`, `dashboard_cooling.py`, `dashboard_menus.py` | The History page, cooling on the other three pages, and the table with the menus |
 | `dashboard_cards.py`, `dashboard_texts.py` | Building blocks for cards, longer texts and tables |
