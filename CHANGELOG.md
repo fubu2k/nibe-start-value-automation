@@ -1,8 +1,19 @@
 # Changelog
 
-## 1.33.4
+## 1.40.0
 
-Seven fixes from a security check. None of them was urgent. Most only matter if a sensor or a user with a login misbehaves on purpose.
+**In short:** the help for an alarm now appears by itself, also on a tablet on the wall where the page is always open. The status card is easier to read. A security check of the whole integration led to seven fixes, so that a faulty sensor or too many commands can no longer slow down Home Assistant. None of them was urgent.
+
+**Overview and dashboard**
+- **Fixed: the help for an alarm only appeared after you loaded the page again.** If the overview was already open when the alarm came, it only showed that there is an alarm, but not what you can check. The help now appears and disappears by itself. The push message was not affected.
+- **Fixed: the same for the hints for cooling** on the overview.
+- **Easier to read: the status card at the top of the overview.** The colors are darker, and the text on yellow is now dark instead of white. The card only redraws when one of its own values changes.
+- **Fixed: the integration did not recognize a heat pump whose name myUplink splits in two,** for example *VVM* and *320 E*. It then showed the menus of both series. Now it only shows yours.
+- **Fixed: on tablets and many notebooks, some names on the overview were cut off,** such as *Cold starts today*. Tiles with a long name now use the whole row there.
+
+**Fixes from the security check**
+
+Most of them only matter if a sensor is faulty or a user with a login misbehaves on purpose.
 
 - **Fixed: very many or very long commands could fill the memory of Home Assistant.** The integration now only remembers 20 commands per sender for each entity, and no long texts.
 - **Fixed: a source that keeps dropping out or flickers could slow down Home Assistant,** for example the heat output, the compressor frequency or the operating mode. The evaluation is now much faster, with the same results.
@@ -10,18 +21,11 @@ Seven fixes from a security check. None of them was urgent. Most only matter if 
 - **Fixed: switching something on and off again and again pushed older entries out of the change log.** After 10 changes of the same setting by hand, or by the same automation, within 24 hours, only the newest further one is kept.
 - **Fixed: the push message about an alarm could be held back** if the electricity source kept changing its unit between kWh and kW. The integration then reloaded again and again. Now it waits until the unit has stayed the same for 7 hours. Until then, the electricity shows no new values. If you changed the unit yourself, you can reload the integration right away.
 
-Good to know: nothing changes in what is written to the heat pump and when.
+**For developers**
+- The large files of the integration and the tests are now sorted by topic. Everything that writes to the heat pump is in one file of its own.
+- The rules for working on this repository are now in `AGENTS.md`, so that other tools and people find them too.
 
-## 1.33.3
-
-- **Fixed: the help for an alarm only appeared after you loaded the page again.** If the overview was already open when the alarm came, for example on a tablet on the wall, it only showed that there is an alarm, but not what you can check. The help now appears and disappears by itself. The push message was not affected.
-- **Fixed: the same for the hints for cooling** on the overview.
-- **Easier to read: the status card at the top of the overview.** The colors are darker, and the text on yellow is now dark instead of white.
-- **Fixed: the integration did not recognize a heat pump whose name myUplink splits in two,** for example *VVM* and *320 E*. It then showed the menus of both series. Now it only shows yours.
-- **Fixed: on tablets and many notebooks, some names on the overview were cut off,** such as *Cold starts today*. Tiles with a long name now use the whole row there.
-- The status card only redraws when one of its own values changes.
-
-Good to know: only the dashboard and the names of the menus change. Nothing changes in what is written to the heat pump and when.
+Good to know: nothing changes in what is written to the heat pump and when. Your settings and your history stay. The versions 1.33.3 and 1.33.4 were never published, their changes are part of this version.
 
 ## 1.33.2
 
