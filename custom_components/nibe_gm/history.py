@@ -2,17 +2,19 @@
 
 from __future__ import annotations
 
-from collections import deque
+from bisect import bisect_left, bisect_right
 from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from itertools import pairwise
 import logging
+from operator import itemgetter
 from typing import Any, Self
 
 from .const import (
     ALARM_CODE_DEFROST,
+    EVENTS_MAX,
     FREQUENCY_LOW,
     FREQUENCY_PEAK,
     FREQUENCY_VERY_HIGH,
@@ -94,6 +96,11 @@ def restore_items[T](
     return result
 
 
+# The time of a reading or the beginning of a span, and the end of a span
+_MOMENT = itemgetter(0)
+_END = itemgetter(1)
+
+
 class StepHistory:
     """Readings that stay valid until the next one. None marks a gap."""
 
@@ -105,7 +112,7 @@ class StepHistory:
         # For the longest window this is about half a minute, less than the
         # minute between two readings of myUplink.
         self._spacing = keep / SAMPLES_MAX
-        self._samples: deque[tuple[datetime, float | None]] = deque()
+        self._samples: list[tuple[datetime, float | None]] = []
 
     def clear(self) -> None:
         """Forget all readings."""
@@ -128,8 +135,7 @@ class StepHistory:
         self._samples.append((timestamp, value))
         cutoff = timestamp - self._keep
         # The last sample before the cutoff still defines the value at the cutoff.
-        while len(self._samples) > 1 and self._samples[1][0] <= cutoff:
-            self._samples.popleft()
+        del self._samples[: self._index(cutoff)]
 
     def interrupt(self, begin: datetime) -> None:
         """Mark the readings as unknown since a moment, until the next one."""
@@ -154,7 +160,7 @@ class StepHistory:
             for item in samples[len(before) :]
             if item[1] is not None and item[1] != held
         ]
-        self._samples = deque(before)
+        self._samples = before
         self.interrupt(begin)
         for timestamp, value in moved:
             self.add(timestamp, value)
@@ -164,32 +170,32 @@ class StepHistory:
     ) -> Iterator[tuple[datetime, datetime, float]]:
         """Yield (start, end, value) for every span with a valid value.
 
-        Looks from the newest reading back to the start, not at all of them. The
-        readings are in UTC. Comparing them with a local time is many times slower.
+        Only looks at the readings of that time, not at all of them. They are in
+        UTC. Comparing them with a local time is many times slower.
         """
         start, end = start.astimezone(UTC), end.astimezone(UTC)
-        found: list[tuple[datetime, datetime, float]] = []
-        following = end
-        for timestamp, value in reversed(self._samples):
+        last = bisect_left(self._samples, end, key=_MOMENT)
+        samples = self._samples[self._index(start) : last]
+        for index, (timestamp, value) in enumerate(samples, 1):
             seg_start = max(timestamp, start)
-            seg_end = min(following, end)
+            seg_end = samples[index][0] if index < len(samples) else end
             if value is not None and seg_end > seg_start:
-                found.append((seg_start, seg_end, value))
-            if timestamp <= start:
-                break
-            following = timestamp
-        yield from reversed(found)
+                yield seg_start, seg_end, value
 
     def values(self, start: datetime, end: datetime) -> list[float]:
         """Return the valid value at start and every later reading up to end."""
         start, end = start.astimezone(UTC), end.astimezone(UTC)
-        result: list[float] = []
-        for timestamp, value in reversed(self._samples):
-            if value is not None and timestamp <= max(start, end):
-                result.append(value)
-            if timestamp <= start:
-                break
-        return result[::-1]
+        last = bisect_right(self._samples, max(start, end), key=_MOMENT)
+        samples = self._samples[self._index(start) : last]
+        return [value for _, value in samples if value is not None]
+
+    def _index(self, moment: datetime) -> int:
+        """Return the index of the reading that is valid at a moment, or 0."""
+        return max(bisect_right(self._samples, moment, key=_MOMENT) - 1, 0)
+
+    def real(self) -> list[tuple[datetime, float]]:
+        """Return all readings without the gaps."""
+        return [(moment, value) for moment, value in self._samples if value is not None]
 
     def mean(
         self, start: datetime, end: datetime, min_coverage: timedelta
@@ -592,16 +598,14 @@ def _joined(
 
 
 def _within(
-    spans: Iterable[tuple[datetime, datetime]], start: datetime, end: datetime
+    spans: Sequence[tuple[datetime, datetime]], start: datetime, end: datetime
 ) -> timedelta:
-    """Return how much of a time the spans cover."""
+    """Return how much of a time the spans cover. They have to be in order."""
+    touched = spans[
+        bisect_right(spans, start, key=_END) : bisect_left(spans, end, key=_MOMENT)
+    ]
     return sum(
-        (
-            min(last, end) - max(first, start)
-            for first, last in spans
-            if last > start and first < end
-        ),
-        timedelta(0),
+        (min(last, end) - max(first, start) for first, last in touched), timedelta(0)
     )
 
 
@@ -618,12 +622,16 @@ def _run_limits(
 
         A very short run can be over before its start is counted.
         """
+        near = blocks[
+            bisect_left(blocks, moment - START_LATE, key=_MOMENT) : bisect_right(
+                blocks, moment, key=_MOMENT
+            )
+        ]
         return next(
             (
                 first
-                for first, last in reversed(blocks)
-                if first <= moment <= last + START_MODE_AFTER
-                and moment - first <= START_LATE
+                for first, last in reversed(near)
+                if moment <= last + START_MODE_AFTER
             ),
             moment,
         )
@@ -678,13 +686,18 @@ def split_runs(
         return None
 
     limits = _run_limits(
-        blocks, [item for item in starts if item[0] >= start], unseen, waiting
+        blocks,
+        [item for item in starts if item[0] >= start],
+        frozenset(unseen),
+        frozenset(waiting),
     )
+    # Looked up for every run, so not from the newest reading back each time.
+    modes = mode.real()
     counts = {MODE_HEATING: 0, MODE_HOT_WATER: 0}
     lengths: dict[int, list[float]] = {MODE_HEATING: [], MODE_HOT_WATER: []}
     for index, (moment, count, kind, late) in enumerate(limits):
-        found = mode.last_valid(moment + START_MODE_AFTER)
-        kind_of_run = None if found is None else round(found)
+        before = bisect_right(modes, moment + START_MODE_AFTER, key=_MOMENT)
+        kind_of_run = round(modes[before - 1][1]) if before else None
         if kind is not StartKind.COLD or count != 1 or kind_of_run not in counts:
             continue
         counts[kind_of_run] += 1
@@ -1058,9 +1071,13 @@ class CompressorTracker:
     def _prune(self, now: datetime) -> None:
         """Drop events that no evaluation needs any more."""
         cutoff = now - STARTS_WINDOW - timedelta(days=1)
-        self.starts = [event for event in self.starts if event[0] >= cutoff]
-        self.defrosts = [event for event in self.defrosts if event >= cutoff]
-        self.unseen = [event for event in self.unseen if event >= cutoff]
+        starts = [event for event in self.starts if event[0] >= cutoff]
+        defrosts = [event for event in self.defrosts if event >= cutoff]
+        unseen = [event for event in self.unseen if event >= cutoff]
+        # A source that changes all the time must not fill the memory.
+        self.starts = starts[-EVENTS_MAX:]
+        self.defrosts = defrosts[-EVENTS_MAX:]
+        self.unseen = unseen[-EVENTS_MAX:]
 
     def as_dict(self) -> dict[str, Any]:
         """Return a JSON-serializable representation."""
@@ -1103,13 +1120,17 @@ class CompressorTracker:
                 StartKind(kind) if kind else None,
             )
 
+        def newest[T](key: str, convert: Callable[[Any], T]) -> list[T]:
+            """Convert a stored list. Older versions did not limit it."""
+            return restore_items(key, data.get(key, []), convert)[-EVENTS_MAX:]
+
         return cls(
             last_count=None if count is None else int(stored_number(count)),
             since=stored_time(since) if since else None,
-            starts=restore_items("starts", data.get("starts", []), start),
-            defrosts=restore_items("defrosts", data.get("defrosts", []), stored_time),
+            starts=newest("starts", start),
+            defrosts=newest("defrosts", stored_time),
             # This key is missing in data stored before version 1.21.
-            unseen=restore_items("unseen", data.get("unseen", []), stored_time),
+            unseen=newest("unseen", stored_time),
             **_stored_status(data.get("status"), data.get("status_changed")),
             # This key is missing in data stored before version 1.30.
             stopped=stored_time(stopped) if stopped else None,

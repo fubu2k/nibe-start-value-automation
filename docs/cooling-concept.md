@@ -220,7 +220,7 @@ Background on day and night. The card only names the second and third point, and
   Cooling at 2 a.m. mostly cools the next morning.
 
 Not planned: blocking cooling with a relay at an input of the heat pump, and writing *Start cooling* (47374). Both
-were looked at. Writing a second value would break the first rule of `CLAUDE.md`.
+were looked at. Writing a second value would break the first rule of `AGENTS.md`.
 
 ## 6. Without cooling, everything stays as it is
 

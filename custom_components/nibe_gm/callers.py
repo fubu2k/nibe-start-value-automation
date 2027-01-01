@@ -7,8 +7,8 @@ commands themselves are noted when they are sent. This only listens.
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping
-from dataclasses import dataclass
-from datetime import datetime, timedelta
+from dataclasses import dataclass, replace
+from datetime import datetime
 from typing import Any
 
 from homeassistant.components.automation import (
@@ -27,6 +27,7 @@ from homeassistant.const import (
     ATTR_SERVICE,
     ATTR_SERVICE_DATA,
     EVENT_CALL_SERVICE,
+    MAX_LENGTH_STATE_STATE,
     SERVICE_TURN_OFF,
     SERVICE_TURN_ON,
     STATE_OFF,
@@ -56,6 +57,9 @@ type Who = tuple[Actor, str | None]
 
 # So many runs of automations and scripts are remembered (our own value).
 RUNS_KEPT = 1000
+# So many commands of one sender wait for their change per entity (our own value).
+# Everybody with a login can send them, so there has to be a limit.
+CALLS_KEPT = 20
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,6 +70,13 @@ class Call:
     who: Who
     # What it asked for, None if the command does not say it, for example "toggle"
     wanted: str | None
+    user_id: str | None = None
+    # The time of the newest command, if it stands for several
+    last: datetime | None = None
+
+    def recent(self, now: datetime) -> bool:
+        """Return whether a change at this time can still belong to it."""
+        return now - (self.last or self.time) <= CALL_RECENT
 
     def fits(self, state: State) -> bool | None:
         """Return whether the entity has what was asked for, None if unknown."""
@@ -92,6 +103,25 @@ def _wanted(service: str, data: Mapping[str, Any]) -> str | None:
         return STATE_ON if service == SERVICE_TURN_ON else STATE_OFF
     value = data.get(ATTR_VALUE, data.get(ATTR_OPTION))
     return None if value is None else str(value)
+
+
+def _limited(calls: list[Call]) -> list[Call]:
+    """Limit the commands of the sender of the last one.
+
+    Nobody can push out the commands of others. The oldest two of the same sender
+    become one that fits every value, so nobody hides the own change either.
+    """
+    sender = (calls[-1].who, calls[-1].user_id)
+    own = [
+        index for index, call in enumerate(calls) if (call.who, call.user_id) == sender
+    ]
+    if len(own) > CALLS_KEPT:
+        first, second = (calls[index] for index in own[:2])
+        calls[own[1]] = replace(
+            second, time=first.time, wanted=None, last=second.last or second.time
+        )
+        del calls[own[0]]
+    return calls
 
 
 class Callers:
@@ -143,19 +173,21 @@ class Callers:
         except AttributeError, TypeError:
             # Home Assistant refuses such a command itself.
             return
+        wanted = _wanted(event.data[ATTR_SERVICE], event.data[ATTR_SERVICE_DATA])
+        if wanted is not None and len(wanted) > MAX_LENGTH_STATE_STATE:
+            # It would only fill the memory. Home Assistant takes a long text for a
+            # number too, but refuses everything else.
+            try:
+                wanted = str(float(wanted))
+            except ValueError:
+                return
         now = dt_util.utcnow()
-        call = Call(
-            now,
-            self.who(event.context),
-            _wanted(event.data[ATTR_SERVICE], event.data[ATTR_SERVICE_DATA]),
-        )
+        call = Call(now, self.who(event.context), wanted, event.context.user_id)
         for entity_id in possible & (target.referenced | target.indirectly_referenced):
             calls = [
-                item
-                for item in self._calls.get(entity_id, ())
-                if now - item.time <= CALL_RECENT
+                item for item in self._calls.get(entity_id, ()) if item.recent(now)
             ]
-            self._calls[entity_id] = [*calls, call]
+            self._calls[entity_id] = _limited([*calls, call])
 
     def who(self, context: Context | None) -> Who:
         """Return who is behind a command, and the name of an automation."""
@@ -176,8 +208,12 @@ class Callers:
         calls = self._calls.get(state.entity_id, [])
         for wanted in (True, None):
             for index, call in reversed(list(enumerate(calls))):
-                age = state.last_changed - call.time
-                if timedelta(0) <= age <= CALL_RECENT and call.fits(state) is wanted:
+                changed = state.last_changed
+                if (
+                    call.time <= changed
+                    and call.recent(changed)
+                    and call.fits(state) is wanted
+                ):
                     # Later commands are still waiting for their change.
                     self._calls[state.entity_id] = calls[index + 1 :]
                     return call.who

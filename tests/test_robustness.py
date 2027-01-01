@@ -43,13 +43,14 @@ from custom_components.nibe_gm.const import (
 from custom_components.nibe_gm.cooling import dew_point
 from custom_components.nibe_gm.coordinator import NibeGmCoordinator
 from custom_components.nibe_gm.coordinator_base import LOCK_TIMER
-from custom_components.nibe_gm.history import StepHistory
+from custom_components.nibe_gm.history import CompressorTracker, StepHistory
 from custom_components.nibe_gm.logic import (
     CheckResult,
     Settings,
     evaluate,
     stage_errors,
 )
+from custom_components.nibe_gm.monitor import Monitor
 from custom_components.nibe_gm.zones import ZoneEvaluation
 
 from .conftest import START, HeatPump
@@ -412,6 +413,40 @@ def test_history_merges_very_fast_readings() -> None:
         history.add(start + number * step, float(number))
     assert len(history._samples) <= 101
     assert history.values(start, start + keep)[-1] == 999.0
+
+
+def test_starts_and_defrosts_have_a_limit() -> None:
+    """A source that changes all the time cannot fill the memory or the storage."""
+    tracker, monitor = CompressorTracker(), Monitor()
+    now = dt_util.utcnow()
+    tracker.update_count(now, 100, classify=True)
+    tracker.update_defrost(now, 0)
+    with (
+        patch("custom_components.nibe_gm.history.EVENTS_MAX", 50),
+        patch("custom_components.nibe_gm.monitor.EVENTS_MAX", 50),
+    ):
+        for number in range(1, 400):
+            now += timedelta(seconds=1)
+            tracker.update_count(now, 100 + number % 2, classify=False, standstill=True)
+            tracker.update_defrost(now, number % 2)
+            monitor.defrost(now, number % 2 == 1, 5.0)
+            monitor.missed_defrost(now, 5.0)
+        stored = tracker.as_dict()
+        kept = monitor.as_dict()
+    for key in ("starts", "defrosts", "unseen"):
+        assert len(stored[key]) == 50
+    assert len(kept["defrosts"]) == 50
+    # The newest ones are kept.
+    assert tracker.defrosts[-1] == now
+    # Data of an older version can still hold more.
+    with (
+        patch("custom_components.nibe_gm.history.EVENTS_MAX", 20),
+        patch("custom_components.nibe_gm.monitor.EVENTS_MAX", 20),
+    ):
+        restored = CompressorTracker.from_dict(json.loads(json.dumps(stored)))
+        assert len(Monitor.from_dict(kept).defrosts) == 20
+    assert restored.starts == tracker.starts[-20:]
+    assert len(restored.defrosts) == len(restored.unseen) == 20
 
 
 def test_history_keeps_every_minute() -> None:

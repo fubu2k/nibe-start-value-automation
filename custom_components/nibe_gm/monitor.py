@@ -33,6 +33,7 @@ from .const import (
     COOLING_DEGREE_FROM,
     DEFAULT_HIGH_OUTPUT_FROM,
     DEFROST_LONG_MINUTES,
+    EVENTS_MAX,
     MILD_DEFROST_FROM,
     MONITOR_DAYS,
     READING_LIMITS,
@@ -954,12 +955,14 @@ class Monitor:
                 self.defrosts.pop()
             self.defrost_unseen = False
         cutoff = timestamp - DEFROST_WINDOW - timedelta(days=1)
-        self.defrosts = [item for item in self.defrosts if item.start >= cutoff]
+        kept = [item for item in self.defrosts if item.start >= cutoff]
+        self.defrosts = kept[-EVENTS_MAX:]
 
     def missed_defrost(self, timestamp: datetime, outdoor: float | None) -> None:
         """Record a defrost that only the start counter shows."""
         self.defrosts.append(Defrost(timestamp, UNKNOWN_LENGTH, outdoor))
         self.defrosts.sort(key=lambda item: item.start)
+        self.defrosts = self.defrosts[-EVENTS_MAX:]
 
     def log_change(self, entry: dict[str, Any], size: int) -> None:
         """Remember a write to the heat pump."""
@@ -1295,7 +1298,9 @@ class Monitor:
         return cls(
             days=dict(restore_items("days", data["days"].items(), _restore_day)),
             cop=dict(restore_items("performance", data["cop"], _restore_cop)),
-            defrosts=restore_items("defrosts", data["defrosts"], _restore_defrost),
+            defrosts=restore_items("defrosts", data["defrosts"], _restore_defrost)[
+                -EVENTS_MAX:
+            ],
             heating_bands=dict(
                 restore_items(
                     "heating", data.get("heating_bands") or [], _restore_heating

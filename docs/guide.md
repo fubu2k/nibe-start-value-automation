@@ -293,7 +293,7 @@ Under *Configure → Sources, evaluation and weather forecast* you can add more 
 
 | Source | What for | Example |
 |---|---|---|
-| Electricity | kWh per day for each start value | a meter in kWh (better) or the power in kW |
+| Electricity | kWh per day for each start value | a meter in kWh (better) or the power in kW. If you change the sensor from one to the other, the integration waits 7 hours (our own value) and then reloads itself. You can also reload it yourself |
 | Heat output | performance factor = heat divided by electricity | "Heat capacity (EB101)" |
 | Additional heat | minutes and kWh of the immersion heater per day | "Power internal add. heat" |
 | Room temperature | comfort check and heating curve hint. A new setup uses the room sensor of the heat pump (BT50) by itself if one is connected | "Room temperature (BT50)" or your own sensor |
@@ -661,7 +661,7 @@ The Settings view shows the last 30 changes: when, what, from which value to whi
 - **The other settings of the heat pump,** for example the ventilation speed or the hot water temperatures. The integration watches every number, selection and switch that myUplink (or *Nibe Heat Pump*) offers for your heat pump. So it also notices what you change in the app or on the display. The entity has to be turned on in Home Assistant, otherwise nobody can see the change. Settings that myUplink does not offer are missing.
 - **Values that you add yourself** under *Sources, evaluation and weather forecast → More values in the change log*, for example of another device.
 
-The integration only watches these values and never changes them. It looks once a minute, so a change that is undone right away can be missing. A change that happened while Home Assistant was off is listed with the time of the restart. For one entity, at most 10 changes are added within a day (our own value), so that a restless value does not push everything else out of the list.
+The integration only watches these values and never changes them. It looks once a minute, so a change that is undone right away can be missing. A change that happened while Home Assistant was off is listed with the time of the restart. For one entity, at most 10 changes are added within a day (our own value), so that a restless value does not push everything else out of the list. For a setting of the integration itself, the limit counts changes by hand and those of each automation separately. After 10 of them, only the newest further one is kept, so the list always ends with the real value.
 
 **By whom?** If an automation or a script did it, you see its name. myUplink can report a change some minutes later without saying who made it. That is why the integration remembers who sent a command to one of these entities in Home Assistant, and compares it with a change within the next 5 minutes (our own value). If nobody did, the change came "from outside": from the app, the display or another system. The name can be wrong if you change the same value in the app in just that time. Moving a slider several times within 5 minutes is one line.
 

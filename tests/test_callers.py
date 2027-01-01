@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
+from freezegun.api import FrozenDateTimeFactory
 import pytest
 
 from homeassistant.core import Context, HomeAssistant, State
 
 from custom_components.nibe_gm.activity import Actor
-from custom_components.nibe_gm.callers import Callers
+from custom_components.nibe_gm.callers import CALLS_KEPT, Callers
+from custom_components.nibe_gm.const import CALL_RECENT
 
 from .conftest import START, HeatPump
 
@@ -83,3 +85,52 @@ async def test_commands_without_a_number(
     await command(hass, "select.select_option", fan, option="High")
     assert callers.who_changed(state("Low", fan))[0] is Actor.OUTSIDE
     assert callers.who_changed(state("High", fan))[0] is Actor.USER
+
+
+async def test_a_flood_of_commands_is_not_kept(
+    hass: HomeAssistant, pump: HeatPump, callers: Callers
+) -> None:
+    """Everybody with a login can send commands, so neither number nor size grows."""
+    # An automation is first, then somebody floods the list.
+    hass.services.async_register("number", "set_value", lambda _call: None)
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": START, "value": -350}, blocking=True
+    )
+    for number in range(400, 400 + CALLS_KEPT * 5):
+        await command(hass, "number.set_value", START, value=-number)
+    assert len(callers._calls[START]) == CALLS_KEPT + 1
+    await command(hass, "select.select_option", "select.fan", option="x" * 100_000)
+    assert "select.fan" not in callers._calls
+    # The command of the automation is still known.
+    assert callers.who_changed(state("-350.0"))[0] is Actor.AUTOMATION
+    # The first command of the flood is gone, but not who sent it.
+    assert callers.who_changed(state("-400.0"))[0] is Actor.USER
+
+
+async def test_a_flood_after_the_change_does_not_hide_it(
+    hass: HomeAssistant,
+    pump: HeatPump,
+    callers: Callers,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """The change came before the flood, but is only looked at after it."""
+    await command(hass, "number.set_value", START, value=-400)
+    freezer.tick(1)
+    changed = state("-400.0")
+    for number in range(CALLS_KEPT * 3):
+        freezer.tick(1)
+        await command(hass, "number.set_value", START, value=-number)
+    assert callers.who_changed(changed)[0] is Actor.USER
+    # Once the commands are old, a change comes from outside again.
+    freezer.tick(CALL_RECENT + timedelta(seconds=1))
+    assert callers.who_changed(state("-210.0"))[0] is Actor.OUTSIDE
+
+
+async def test_a_long_text_can_be_a_number(
+    hass: HomeAssistant, pump: HeatPump, callers: Callers
+) -> None:
+    """Home Assistant carries it out, so its sender has to be known."""
+    await command(hass, "number.set_value", START, value="-" + "0" * 10_000 + "400")
+    (call,) = callers._calls[START]
+    assert call.wanted == "-400.0"
+    assert callers.who_changed(state("-400.0"))[0] is Actor.USER

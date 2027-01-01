@@ -296,6 +296,10 @@ LOG_DOMAINS: Final = (
 # Who sent a command this shortly before is named as the one behind a change.
 # myUplink needs up to a few minutes to report it (our own value).
 CALL_RECENT: Final = timedelta(minutes=5)
+# An electricity source that turns from a meter into a power sensor, or the other way
+# round, has to stay so for this long before the integration reloads (our own value).
+# A reload starts the wait of every push message again, so it is longer than those.
+UNIT_SETTLE: Final = timedelta(hours=7)
 CONF_ADD_HEAT: Final = "add_heat"
 CONF_HEAT_OUTPUT: Final = "heat_output"
 CONF_HOT_WATER_CHARGING: Final = "hot_water_charging"
@@ -564,6 +568,9 @@ WRITES_MAX: Final = 10_000_000
 BUCKETS_MAX: Final = 500
 # Readings one history keeps at most, see "StepHistory"
 SAMPLES_MAX: Final = 40_000
+# So many starts and defrosts are kept, the newest ones (our own value). 15 days
+# with a start every 5 minutes are about 4300.
+EVENTS_MAX: Final = 5000
 
 # --- Windows and limits -----------------------------------------------------
 MEAN_WINDOW: Final = timedelta(hours=6)
