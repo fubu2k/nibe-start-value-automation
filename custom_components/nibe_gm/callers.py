@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, replace
-from datetime import datetime, timedelta
+from datetime import datetime
 import math
 from typing import Any
 
@@ -54,6 +54,7 @@ from homeassistant.core import (
     split_entity_id,
 )
 from homeassistant.helpers import config_validation as cv, entity_registry as er
+from homeassistant.helpers.script import script_stack_cv
 from homeassistant.helpers.target import (
     TargetSelection,
     async_extract_excluded_entity_ids,
@@ -72,8 +73,6 @@ RUNS_KEPT = 1000
 # So many commands of one sender wait for their change per entity (our own value).
 # Everybody with a login can send them, so there has to be a limit.
 CALLS_KEPT = 20
-# Commands for several entities at once arrive within this time (our own value).
-SAME_COMMAND = timedelta(seconds=1)
 NUMBER_DOMAINS = (NUMBER_DOMAIN, "input_number")
 
 
@@ -169,9 +168,9 @@ class Callers:
         # Names of automations and scripts by the ID of the context of their run.
         # A run with a long wait still has the same one at its end.
         self._runs: dict[str, str] = {}
-        # Commands by hand that can start a script and change something else at once:
-        # their time and the entities that matter here. The script did not change them.
-        self._by_hand: dict[str, tuple[datetime, set[str]]] = {}
+        # Commands by hand can start a script and change something else at once. These
+        # are the entities that matter here. The script did not change them.
+        self._by_hand: dict[str, set[str]] = {}
         self._calls: dict[str, list[Call]] = {}
         self._since = dt_util.utcnow()
         self.watched: Collection[str] = ()
@@ -247,19 +246,14 @@ class Callers:
     def _note_by_hand(self, context: Context, targets: Collection[str]) -> None:
         """Remember what somebody switches by hand, maybe together with a script.
 
-        A voice command sends one command per entity, all at the same moment.
+        The script has the same context, and so have the other commands of a voice
+        command. But only those of the script are sent while it runs around them.
         """
-        now = dt_util.utcnow()
-        if (known := self._by_hand.get(context.id)) is None:
-            if not context.user_id or context.id in self._runs:
-                return
-            known = self._by_hand[context.id] = (now, set())
-            if len(self._by_hand) > RUNS_KEPT:
-                del self._by_hand[next(iter(self._by_hand))]
-        begun, entities = known
-        if now - begun > SAME_COMMAND:
-            # By now, it is the script that sends commands.
+        if not context.user_id or script_stack_cv.get():
             return
+        entities = self._by_hand.setdefault(context.id, set())
+        if len(self._by_hand) > RUNS_KEPT:
+            del self._by_hand[next(iter(self._by_hand))]
         registry = er.async_get(self._hass)
         entities.update(
             item
@@ -302,7 +296,7 @@ class Callers:
 
     def _name(self, context: Context, entity_id: str | None) -> str | None:
         """Return the name of the automation or script with this context."""
-        if (known := self._by_hand.get(context.id)) and entity_id in known[1]:
+        if entity_id in self._by_hand.get(context.id, ()):
             return None
         if name := self._runs.get(context.id):
             return name

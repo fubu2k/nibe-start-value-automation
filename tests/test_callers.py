@@ -10,6 +10,7 @@ import pytest
 
 from homeassistant.core import Context, HomeAssistant, State
 from homeassistant.helpers import entity_registry as er
+from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
 from custom_components.nibe_gm.activity import Actor
@@ -318,27 +319,25 @@ async def test_turning_on_a_running_automation_hides_nobody(
 
 @pytest.mark.parametrize("script_first", [True, False])
 async def test_a_voice_command_for_everything(
-    hass: HomeAssistant,
-    callers: Callers,
-    freezer: FrozenDateTimeFactory,
-    script_first: bool,
+    hass: HomeAssistant, callers: Callers, script_first: bool
 ) -> None:
-    """Each entity gets its own command, and one of them starts a script."""
-    hass.services.async_register("homeassistant", "turn_on", lambda _call: None)
-    context = Context(user_id="somebody")
+    """Each entity gets its own command, and one of them starts a real script.
 
-    async def turn_on(entity: str) -> None:
+    The script switches something by itself, at the same moment.
+    """
+    assert await async_setup_component(hass, "homeassistant", {})
+    for domain in ("switch", "select"):
+        hass.services.async_register(domain, "turn_on", lambda _call: None)
+    sequence = [
+        {"action": "homeassistant.turn_on", "target": {"entity_id": "select.fan"}}
+    ]
+    script = {"night": {"alias": "Night", "sequence": sequence}}
+    assert await async_setup_component(hass, "script", {"script": script})
+    context = Context(user_id=(await hass.auth.async_create_user("Somebody")).id)
+    for entity in sorted(["script.night", "switch.pump"], reverse=not script_first):
         await hass.services.async_call(
             "homeassistant", "turn_on", {"entity_id": entity}, True, context
         )
-        if entity == "script.night":
-            hass.bus.async_fire("script_started", {"name": "Night"}, context=context)
-        await hass.async_block_till_done()
-
-    for entity in sorted(["script.night", "switch.pump"], reverse=not script_first):
-        await turn_on(entity)
+    await hass.async_block_till_done()
     assert callers.who(context, "switch.pump") == (Actor.USER, None)
-    # Later on, the script itself sends commands.
-    freezer.tick(5)
-    await turn_on("select.fan")
     assert callers.who(context, "select.fan") == (Actor.AUTOMATION, "Night")
