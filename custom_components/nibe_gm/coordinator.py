@@ -102,6 +102,7 @@ from .const import (
     STAGE_STEP,
     STALE_AFTER,
     STARTS_WINDOW,
+    UNIT_SETTLE,
     UPDATE_INTERVAL,
     VIEW_AUTO,
     WRITES_MAX,
@@ -819,17 +820,25 @@ class NibeGmCoordinator(WriteCoordinator):
     def _follow_changed_units(self) -> None:
         """Use a unit that was changed in the settings of a source.
 
-        For example from kW to W. A meter that became a power sensor needs a reload.
+        For example from kW to W. A meter that became a power sensor needs a reload,
+        but only once it stays one. Otherwise a unit that changes all the time would
+        reload the integration again and again. Until then, its readings are unknown.
         """
         for key, factor in list(self._factors.items()):
             if (unit := self._unit(key)) is None:
                 continue
             # kWh and kW have the same factor, so the kind is looked at first.
-            if key == CONF_ENERGY and unit[1] != self.energy_kind:
-                self.hass.config_entries.async_schedule_reload(
-                    self.config_entry.entry_id
-                )
-                return
+            if key == CONF_ENERGY:
+                if unit[1] != self.energy_kind:
+                    now = dt_util.utcnow()
+                    self._kind_changed = self._kind_changed or now
+                    if now - self._kind_changed < UNIT_SETTLE:
+                        continue
+                    self.hass.config_entries.async_schedule_reload(
+                        self.config_entry.entry_id
+                    )
+                    return
+                self._kind_changed = None
             if unit[0] != factor:
                 self._factors[key] = unit[0]
 

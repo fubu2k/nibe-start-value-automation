@@ -244,6 +244,9 @@ class ReadingsCoordinator(DataUpdateCoordinator[NibeGmData]):
     _meter_read: datetime | None = None
     # When the data was saved for the last time before this start
     _saved_at: datetime | None = None
+    # Since when the electricity source is a meter instead of a power sensor, or the
+    # other way round
+    _kind_changed: datetime | None = None
     # When Home Assistant was off: from the last save to the restart
     _downtimes: tuple[tuple[datetime, datetime], ...] = ()
     # Sources that stand still since when, and earlier times like that. Both with

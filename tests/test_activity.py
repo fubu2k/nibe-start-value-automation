@@ -18,7 +18,7 @@ from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
 from custom_components.nibe_gm.activity import (
-    ENTITY_PER_DAY,
+    CHANGES_PER_DAY,
     LOG_SIZE,
     ActivityLog,
     Actor,
@@ -423,9 +423,26 @@ def test_a_restless_value_is_no_setting() -> None:
     for minute in range(1, 60):
         now = T0 + timedelta(minutes=minute)
         log.note(now, {"number.x": str(minute)}, Actor.OUTSIDE)
-    assert len(log.entries) == ENTITY_PER_DAY
+    assert len(log.entries) == CHANGES_PER_DAY
     log.note(T0 + timedelta(days=2), {"number.x": "x"}, Actor.OUTSIDE)
-    assert len(log.entries) == ENTITY_PER_DAY + 1
+    assert len(log.entries) == CHANGES_PER_DAY + 1
+
+
+@pytest.mark.parametrize("actors", [(Actor.USER,), (Actor.USER, Actor.AUTOMATION)])
+def test_a_restless_setting_keeps_the_other_changes(actors: tuple[Actor, ...]) -> None:
+    """Nobody can push the changes of others out of the log with a switch."""
+    log = ActivityLog(seen={"t_low": 2.0, "enabled": False, "lock_hours": 24})
+    log.note(T0, {"t_low": 3.0}, Actor.USER)
+    for number in range(1, LOG_SIZE * 2):
+        now = T0 + timedelta(minutes=2 * number)
+        actor = actors[number % len(actors)]
+        log.note(now, {"enabled": number % 2 == 1, "lock_hours": number}, actor)
+    assert log.entries[0]["key"] == "t_low"
+    assert len(log.entries) <= 2 * CHANGES_PER_DAY + 1
+    # The list still ends with what is set now.
+    for key in ("enabled", "lock_hours"):
+        newest = [item for item in log.entries if item["key"] == key][-1]
+        assert newest["to"] == log.seen[key]
 
 
 async def test_selection_in_the_form(
@@ -489,9 +506,9 @@ def test_moving_a_slider_is_one_change() -> None:
 def test_log_has_a_limit_and_survives_damage() -> None:
     """Old entries go, damaged ones are left out."""
     log = ActivityLog(seen={"enabled": False})
-    for minute in range(LOG_SIZE + 5):
-        now = T0 + timedelta(minutes=minute)
-        log.note(now, {"enabled": minute % 2 == 0}, Actor.USER)
+    for hour in range(0, 3 * (LOG_SIZE + 5), 3):
+        now = T0 + timedelta(hours=hour)
+        log.note(now, {"enabled": hour % 2 == 0}, Actor.USER)
     assert len(log.entries) == LOG_SIZE
     stored = log.as_dict()
     assert ActivityLog.from_dict(stored).entries == log.entries

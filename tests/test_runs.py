@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from time import process_time
 from unittest.mock import patch
 
 from freezegun.api import FrozenDateTimeFactory
@@ -136,6 +137,21 @@ def test_unseen_starts_are_remembered() -> None:
     assert CompressorTracker.from_dict(stored).unseen == []
     tracker.update_count(at(24 * 400), 105, classify=True)
     assert tracker.unseen == []
+
+
+def test_runs_with_sources_that_flicker() -> None:
+    """The work grows with the readings, not with readings times starts."""
+    frequency, mode = history(), history()
+    for number in range(35_000):
+        now = T0 + timedelta(seconds=33 * number)
+        frequency.add(now, 30.0 if number % 2 else 0.0)
+        mode.add(now, 30.0 if number % 2 else 20.0)
+    starts = [(T0 + timedelta(minutes=5 * number), 1, COLD) for number in range(3800)]
+    began = process_time()
+    split = split_runs(frequency, mode, starts, T0, at(320))
+    assert process_time() - began < 2
+    assert split is not None
+    assert split.heating.per_day + split.hot_water.per_day == pytest.approx(285, abs=2)
 
 
 def test_unseen_start_that_waits_for_its_kind() -> None:

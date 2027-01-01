@@ -27,6 +27,7 @@ from homeassistant.const import (
     ATTR_SERVICE,
     ATTR_SERVICE_DATA,
     EVENT_CALL_SERVICE,
+    MAX_LENGTH_STATE_STATE,
     SERVICE_TURN_OFF,
     SERVICE_TURN_ON,
     STATE_OFF,
@@ -56,6 +57,9 @@ type Who = tuple[Actor, str | None]
 
 # So many runs of automations and scripts are remembered (our own value).
 RUNS_KEPT = 1000
+# So many commands wait for their change per entity, the newest ones (our own
+# value). Everybody with a login can send them, so there has to be a limit.
+CALLS_KEPT = 20
 
 
 @dataclass(frozen=True, slots=True)
@@ -143,19 +147,19 @@ class Callers:
         except AttributeError, TypeError:
             # Home Assistant refuses such a command itself.
             return
+        wanted = _wanted(event.data[ATTR_SERVICE], event.data[ATTR_SERVICE_DATA])
+        if wanted is not None and len(wanted) > MAX_LENGTH_STATE_STATE:
+            # No state can be that long, so it would only fill the memory.
+            return
         now = dt_util.utcnow()
-        call = Call(
-            now,
-            self.who(event.context),
-            _wanted(event.data[ATTR_SERVICE], event.data[ATTR_SERVICE_DATA]),
-        )
+        call = Call(now, self.who(event.context), wanted)
         for entity_id in possible & (target.referenced | target.indirectly_referenced):
             calls = [
                 item
                 for item in self._calls.get(entity_id, ())
                 if now - item.time <= CALL_RECENT
             ]
-            self._calls[entity_id] = [*calls, call]
+            self._calls[entity_id] = [*calls, call][-CALLS_KEPT:]
 
     def who(self, context: Context | None) -> Who:
         """Return who is behind a command, and the name of an automation."""

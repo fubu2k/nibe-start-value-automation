@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
+from time import process_time
 
 from freezegun.api import FrozenDateTimeFactory
 import pytest
@@ -135,6 +136,23 @@ def test_performance_today_leaves_an_outage_out(kind: str) -> None:
     assert made / used == pytest.approx(3.5, abs=0.05)
     # Without a source there is nothing to compare.
     assert heat_and_electricity(heat, StepHistory(WEEK), None, SUMMER, end) == (0, 0)
+
+
+@pytest.mark.parametrize("kind", ["energy", "power"])
+def test_performance_today_with_a_source_that_drops_out_all_the_time(kind: str) -> None:
+    """The work grows with the readings, not with its square."""
+    heat, energy = StepHistory(timedelta(hours=26)), StepHistory(timedelta(hours=26))
+    for number in range(8000):
+        now = SUMMER + timedelta(seconds=10 * number)
+        heat.add(now, 3.6 if number % 2 else None)
+        energy.add(now, 1.0 + number % 2 if kind == "power" else 100 + number / 360)
+    end = SUMMER + timedelta(seconds=80_000)
+    began = process_time()
+    made, used = heat_and_electricity(heat, energy, kind, SUMMER, end)
+    # Reading everything again for each of the 4000 gaps takes many times longer.
+    assert process_time() - began < 2
+    assert made == pytest.approx(40.0)
+    assert used == pytest.approx(22.2 if kind == "power" else 11.1, abs=0.1)
 
 
 def test_performance_today_with_a_gap_in_the_meter_alone() -> None:

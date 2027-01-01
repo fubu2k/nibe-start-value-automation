@@ -39,9 +39,9 @@ LOG_SIZE = 200
 ROWS_SHOWN = 30
 # Moving a slider several times in a row is one change (our own value).
 SAME_CHANGE = timedelta(minutes=5)
-# At most so many changes of one entity are added within a day (our own value).
-# Otherwise a restless value would push everything else out of the list.
-ENTITY_PER_DAY = 10
+# At most so many changes of one entity or setting are added within a day (our own
+# value). Otherwise a restless one would push everything else out of the list.
+CHANGES_PER_DAY = 10
 TEXT_MAX = 60
 
 ENABLED = "enabled"
@@ -184,24 +184,28 @@ class ActivityLog:
         return changed
 
     def _add(self, entry: dict[str, Any]) -> None:
-        """Add a change, or continue the last one of the same slider."""
+        """Add a change, or continue the last one of the same slider.
+
+        Too many changes of an entity within a day are left out. Those of our own
+        settings continue the last one, so the list always ends with the real value.
+        """
         now = stored_time(entry["time"])
-        if (
-            is_entity(entry["key"])
-            and sum(
+        full = (
+            sum(
                 last["key"] == entry["key"]
                 and now - stored_time(last["time"]) < timedelta(days=1)
                 for last in self.entries
             )
-            >= ENTITY_PER_DAY
-        ):
+            >= CHANGES_PER_DAY
+        )
+        if full and is_entity(entry["key"]):
             return
         for index in range(len(self.entries) - 1, -1, -1):
             last = self.entries[index]
             if last["key"] != entry["key"]:
                 continue
             gap = now - stored_time(last["time"])
-            if (
+            if full or (
                 last["key"] in _UNITS
                 and (last["actor"], last["by"]) == (entry["actor"], entry["by"])
                 and timedelta(0) <= gap <= SAME_CHANGE

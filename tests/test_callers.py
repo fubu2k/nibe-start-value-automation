@@ -10,7 +10,7 @@ import pytest
 from homeassistant.core import Context, HomeAssistant, State
 
 from custom_components.nibe_gm.activity import Actor
-from custom_components.nibe_gm.callers import Callers
+from custom_components.nibe_gm.callers import CALLS_KEPT, Callers
 
 from .conftest import START, HeatPump
 
@@ -83,3 +83,20 @@ async def test_commands_without_a_number(
     await command(hass, "select.select_option", fan, option="High")
     assert callers.who_changed(state("Low", fan))[0] is Actor.OUTSIDE
     assert callers.who_changed(state("High", fan))[0] is Actor.USER
+
+
+async def test_a_flood_of_commands_is_not_kept(
+    hass: HomeAssistant, pump: HeatPump, callers: Callers
+) -> None:
+    """Everybody with a login can send commands, so neither number nor size grows."""
+    for number in range(CALLS_KEPT * 5):
+        await command(hass, "number.set_value", START, value=-number)
+    assert len(callers._calls[START]) == CALLS_KEPT
+    before = callers._calls[START]
+    await command(hass, "number.set_value", START, value="0" * 100_000)
+    await command(hass, "select.select_option", "select.fan", option="x" * 256)
+    assert callers._calls[START] == before
+    assert "select.fan" not in callers._calls
+    # The newest command still gets its change.
+    await command(hass, "number.set_value", START, value=-400)
+    assert callers.who_changed(state("-400.0"))[0] is Actor.USER

@@ -32,6 +32,7 @@ from custom_components.nibe_gm.const import (
     DOMAIN,
     PARAMETER_IDS,
     REQUIRED_ENTITIES,
+    UNIT_SETTLE,
 )
 from custom_components.nibe_gm.coordinator import NibeGmCoordinator
 from custom_components.nibe_gm.coordinator_data import plausible_reading
@@ -550,7 +551,10 @@ async def test_fahrenheit_from_the_recorder(
 
 
 async def test_changed_unit_of_a_source(
-    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+    hass: HomeAssistant,
+    pump: HeatPump,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
 ) -> None:
     """A sensor switched from kW to W is not read a thousand times too high."""
     heater = "sensor.wp_add_heat"
@@ -570,6 +574,15 @@ async def test_changed_unit_of_a_source(
     coordinator.entities["energy"] = heater
     hass.states.async_set(heater, "3", {"unit_of_measurement": "kW"})
     with patch.object(hass.config_entries, "async_schedule_reload") as reload:
+        coordinator._follow_changed_units()
+        assert not reload.called
+        # A unit that goes back and forth never reloads the integration.
+        for unit in ("kWh", "kW") * 10:
+            freezer.tick(UNIT_SETTLE / 2)
+            hass.states.async_set(heater, "3", {"unit_of_measurement": unit})
+            coordinator._follow_changed_units()
+        assert not reload.called
+        freezer.tick(UNIT_SETTLE)
         coordinator._follow_changed_units()
     assert reload.called
     # The start value in a message has no decimals.

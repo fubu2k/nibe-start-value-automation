@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.33.4
+
+Seven fixes from a security check. None of them was urgent. Most only matter if a sensor or a user with a login misbehaves on purpose.
+
+- **Fixed: very many or very long commands could fill the memory of Home Assistant.** The integration now only remembers the newest 20 commands for each entity and ignores texts that are too long.
+- **Fixed: a source that keeps dropping out or flickers could slow down Home Assistant,** for example the heat output, the compressor frequency or the operating mode. The evaluation is now much faster, with the same results.
+- **Fixed: the lists of starts and defrosts could grow without a limit.** Now the newest 5000 are kept. That is far more than a heat pump needs in 15 days.
+- **Fixed: switching something on and off again and again pushed older entries out of the change log.** After 10 changes of the same setting within 24 hours, further ones are added to its last row.
+- **Fixed: the push message about an alarm could be held back** if the integration was reloaded again and again. The wait for a message now goes on after a short break.
+- **Changed: if your electricity source turns from a meter (kWh) into a power sensor (kW) or the other way round,** the integration now waits 10 minutes before it reloads. Until then, the electricity shows no new values.
+
+Good to know: nothing changes in what is written to the heat pump and when.
+
 ## 1.33.3
 
 - **Fixed: the help for an alarm only appeared after you loaded the page again.** If the overview was already open when the alarm came, for example on a tablet on the wall, it only showed that there is an alarm, but not what you can check. The help now appears and disappears by itself. The push message was not affected.

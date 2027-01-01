@@ -16,6 +16,7 @@ from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.util import dt as dt_util
 
 from custom_components.nibe_gm.coordinator import NibeGmCoordinator
+from custom_components.nibe_gm.coordinator_messages import ALERT_GAP_MAX
 from custom_components.nibe_gm.monitor import HEATING, HOT_WATER, Day, Monitor
 from custom_components.nibe_gm.ratings import Values, checks
 
@@ -296,9 +297,10 @@ async def test_a_wait_starts_again_after_a_long_gap(
     hass.states.async_set(TOP, "35", cold)
     await minutes(hass, freezer, 5)
     assert calls == []
-    # The same after a restart: the wait has not led to a message yet.
+    # The same after a long break: the wait has not led to a message yet.
     assert "hot_water_cold" in entry.runtime_data._alert_since
     assert await hass.config_entries.async_unload(entry.entry_id)
+    freezer.tick(ALERT_GAP_MAX + timedelta(minutes=1))
     await setup(hass, entry)
     assert "hot_water_cold" not in entry.runtime_data._alert_since
     await minutes(hass, freezer, 121)

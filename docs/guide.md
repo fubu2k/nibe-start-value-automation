@@ -587,7 +587,7 @@ Sources: installer manual F2040 (IHB EN 1848-8, alarm list), service manual F204
 
 ### Push messages
 
-Choose them under *Configure → Monitoring and push messages*. They are sent with the actions you entered under *Notification*, once per event.
+Choose them under *Configure → Monitoring and push messages*. They are sent with the actions you entered under *Notification*, once per event. Some wait until the problem has lasted for a while. That wait goes on after a restart or a reload of up to 15 minutes, and begins again after a longer one (our own value).
 
 | Message | When |
 |---|---|
@@ -661,7 +661,7 @@ The Settings view shows the last 30 changes: when, what, from which value to whi
 - **The other settings of the heat pump,** for example the ventilation speed or the hot water temperatures. The integration watches every number, selection and switch that myUplink (or *Nibe Heat Pump*) offers for your heat pump. So it also notices what you change in the app or on the display. The entity has to be turned on in Home Assistant, otherwise nobody can see the change. Settings that myUplink does not offer are missing.
 - **Values that you add yourself** under *Sources, evaluation and weather forecast → More values in the change log*, for example of another device.
 
-The integration only watches these values and never changes them. It looks once a minute, so a change that is undone right away can be missing. A change that happened while Home Assistant was off is listed with the time of the restart. For one entity, at most 10 changes are added within a day (our own value), so that a restless value does not push everything else out of the list.
+The integration only watches these values and never changes them. It looks once a minute, so a change that is undone right away can be missing. A change that happened while Home Assistant was off is listed with the time of the restart. For one entity, at most 10 changes are added within a day (our own value), so that a restless value does not push everything else out of the list. Further changes of a setting of the integration itself are added to its last row, which then shows the first and the last value.
 
 **By whom?** If an automation or a script did it, you see its name. myUplink can report a change some minutes later without saying who made it. That is why the integration remembers who sent a command to one of these entities in Home Assistant, and compares it with a change within the next 5 minutes (our own value). If nobody did, the change came "from outside": from the app, the display or another system. The name can be wrong if you change the same value in the app in just that time. Moving a slider several times within 5 minutes is one line.
 
