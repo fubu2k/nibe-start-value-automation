@@ -376,6 +376,10 @@ def _entity_error(hass: HomeAssistant, key: str, entity_id: str) -> str | None:
         return "entity_missing"
     if key == CONF_START_VALUE and (error := start_value_error(hass, entity_id)):
         return error
+    entity = er.async_get(hass).async_get(entity_id)
+    if key == CONF_LEGIONELLA and entity is not None and entity.platform == DOMAIN:
+        # Our own sensor repeats this source, so it would only read itself.
+        return "own_entity"
     if entity_id.partition(".")[0] not in WITHOUT_NUMBER and _shows_text(key, state):
         return "entity_not_a_number"
     return None

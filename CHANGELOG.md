@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.40.1
+
+**In short:** the temperature of the legionella protection now has its unit.
+
+- **Fixed: on the page *Details*, *Legionella protection heats to* only showed a number, for example 57 instead of 57 °C.** myUplink reports this setting without a unit. The integration now brings its own sensor for it, *Legionella protection heats to*. It is only there if you selected this temperature under *Sources, evaluation and weather forecast*.
+
+Good to know: the integration only reads this temperature and never changes it. Nothing changes in what is written to the heat pump and when.
+
 ## 1.40.0
 
 **In short:** the help for an alarm now appears by itself, also on a tablet on the wall where the page is always open. The status card is easier to read. A security check of the whole integration led to seven fixes, so that a faulty sensor or too many commands can no longer slow down Home Assistant. None of them was urgent.

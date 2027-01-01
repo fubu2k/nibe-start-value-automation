@@ -870,7 +870,7 @@
      {
       "type": "tile",
       "name": "Legionellenschutz heizt bis",
-      "entity": "number.legionella",
+      "entity": "sensor.nibe_startwert_automatik_legionellenschutz_heizt_bis",
       "grid_options": {
        "columns": 12
       }

@@ -455,3 +455,39 @@ async def test_diagnostics(
     assert "geheim" not in str(result)
     assert "musterstadt" not in str(result)
     assert result["sources"]["start_value"] == "-300.0"
+
+
+@pytest.mark.parametrize("unit", [None, "°C"])
+async def test_legionella_temperature_has_a_unit(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry, unit: str | None
+) -> None:
+    """Show °C although myUplink reports this setting without a unit."""
+    add_extras(hass, entry, "de")
+    attributes = {} if unit is None else {"unit_of_measurement": unit}
+    hass.states.async_set("number.legionella", "57.0", attributes)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    name = "Legionellenschutz heizt bis"
+    (tile,) = (
+        card
+        for view in async_build_dashboard(hass, entry)["views"]
+        for section in view.get("sections", [])
+        for card in section["cards"]
+        if card.get("name") == name
+    )
+    state = hass.states.get(tile["entity"])
+    assert state is not None
+    assert float(state.state) == 57
+    assert state.attributes["unit_of_measurement"] == "°C"
+
+
+async def test_no_legionella_temperature_without_a_source(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """Leave out the sensor and its tile if no entity was selected."""
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert "Legionellenschutz heizt bis" not in str(async_build_dashboard(hass, entry))
+    registry = er.async_get(hass)
+    unique_id = f"{entry.entry_id}_legionella_target"
+    assert registry.async_get_entity_id("sensor", "nibe_gm", unique_id) is None

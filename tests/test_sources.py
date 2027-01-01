@@ -590,3 +590,24 @@ async def test_changed_unit_of_a_source(
     assert max(ALERT_DELAYS.values()) < UNIT_SETTLE
     # The start value in a message has no decimals.
     assert coordinator._reported_start_value() == "-300"
+
+
+async def test_own_legionella_sensor_is_no_source(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """The own sensor repeats the source, so it must not read itself."""
+    hass.states.async_set("number.legionella", "57")
+    with_options(hass, entry, legionella="number.legionella")
+    await setup(hass, entry)
+    own = er.async_get(hass).async_get_entity_id(
+        "sensor", DOMAIN, f"{entry.entry_id}_legionella_target"
+    )
+    assert own is not None
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "extras"}
+    )
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {**EXTRAS, "legionella": own}
+    )
+    assert result["errors"] == {"legionella": "own_entity"}

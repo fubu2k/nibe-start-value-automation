@@ -36,6 +36,7 @@ from .const import (
     CONF_HEAT_OUTPUT,
     CONF_HOT_WATER_CHARGING,
     CONF_HUMIDITY,
+    CONF_LEGIONELLA,
     CONF_NUMBER_OF_STARTS,
     CONF_RETURN,
     CONF_ROOM,
@@ -512,6 +513,15 @@ MONITORING_SENSORS: tuple[NibeGmSensorDescription, ...] = (
         lambda data: data.legionella_last,
         CONF_HOT_WATER_CHARGING,
         device_class=SensorDeviceClass.TIMESTAMP,
+    ),
+    # myUplink reports this setting without a unit.
+    _monitored(
+        "legionella_target",
+        lambda data: data.legionella_target,
+        CONF_LEGIONELLA,
+        device_class=SensorDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        suggested_display_precision=0,
     ),
     _minutes("defrost_duration", lambda data: data.defrost_duration),
     _minutes("defrost_longest", lambda data: data.defrost_longest),
