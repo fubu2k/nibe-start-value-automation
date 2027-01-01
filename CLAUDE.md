@@ -162,7 +162,8 @@ oldest supported one. It has to match `hacs.json`. Tests use the official `pytes
 5. Findings go to the owner first. After the decision, continue.
 
 `main` requires the checks `tests`, `hassfest` and `hacs`. `tests-oldest` runs the tests with the oldest supported
-Home Assistant version. Never remove or bypass one to get a change in. Do not add
+Home Assistant version. Once a week, `next-home-assistant.yml` runs the tests with the newest one, betas included. It
+is not required, but look at it when it fails. Never remove or bypass a required check to get a change in. Do not add
 `ignore` to the HACS check, the Marketplace catalog does not allow it.
 
 ## 6. Pull request, version and release

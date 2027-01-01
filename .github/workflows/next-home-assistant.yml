@@ -1,0 +1,30 @@
+name: Next Home Assistant
+
+# Runs the tests with the newest version of Home Assistant, betas included. The
+# dashboard uses parts of Home Assistant that have no promise to stay the same. This
+# shows a problem before a release reaches the users. It is not a required check: a
+# beta can also fail because of a mistake in Home Assistant.
+
+on:
+  schedule:
+    - cron: "41 4 * * 4"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests-next:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv venv --python 3.14
+      # Only these two packages may be betas. Both are named, because one pins the other.
+      - run: >-
+          uv pip install -r requirements_test_common.txt
+          "pytest-homeassistant[bluetooth]>=2026.12.3b0" "homeassistant>=2026.12.3b0"
+      - run: uv pip show homeassistant
+      - run: uv run --no-project pytest
