@@ -727,3 +727,21 @@ async def test_choosing_the_same_again_is_listed(
         ("Automatik pausieren", "30 Tage", "30 Tage, neu begonnen", hand),
         ("Automatik pausieren", "aus", "30 Tage", hand),
     ]
+
+
+def test_several_senders_together_hide_nothing() -> None:
+    """Two busy senders, also over days, leave the changes of others in the list."""
+    log = ActivityLog(
+        seen={"lock_hours": 24, **{f"switch.{n}": "off" for n in range(20)}}
+    )
+    log.note(T0, {"lock_hours": 20}, Actor.FORM)
+    for number in range(40):
+        moment = T0 + timedelta(hours=1 + number)
+        for actor, by in ((Actor.USER, None), (Actor.AUTOMATION, "Night")):
+            values = {f"switch.{n}": f"{actor}{number}" for n in range(20)}
+            log.note(moment, values, actor, by=by)
+    assert len(log.entries) == LOG_SIZE
+    assert log.entries[0]["key"] == "lock_hours"
+    rows = history_rows(log.entries, [], ENGLISH)
+    assert len(rows) == ROWS_SHOWN
+    assert rows[-1]["what"] == "Lock"

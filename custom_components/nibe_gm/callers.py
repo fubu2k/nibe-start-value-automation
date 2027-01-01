@@ -170,8 +170,8 @@ class Callers:
         # Names of automations and scripts by the ID of the context of their run.
         # A run with a long wait still has the same one at its end.
         self._runs: dict[str, str] = {}
-        # Commands by hand that start a script and change something else at once. The
-        # script is not behind that change.
+        # Commands by hand for a script or an automation and something else at once.
+        # Neither of them is behind that change.
         self._mixed: dict[str, None] = {}
         self._calls: dict[str, list[Call]] = {}
         self._since = dt_util.utcnow()
@@ -246,8 +246,12 @@ class Callers:
 
     def _note_mixed(self, context: Context, targets: Collection[str]) -> None:
         """Remember a command by hand for a script together with something else."""
-        scripts = [item for item in targets if item.startswith(f"{SCRIPT_DOMAIN}.")]
-        if context.user_id and scripts and len(scripts) < len(targets):
+        runs = [
+            item
+            for item in targets
+            if split_entity_id(item)[0] in (AUTOMATION_DOMAIN, SCRIPT_DOMAIN)
+        ]
+        if context.user_id and runs and len(runs) < len(targets):
             self._mixed[context.id] = None
             if len(self._mixed) > RUNS_KEPT:
                 del self._mixed[next(iter(self._mixed))]

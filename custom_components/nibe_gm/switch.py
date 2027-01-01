@@ -68,8 +68,10 @@ class NibeGmForecastSwitch(NibeGmEntity, SwitchEntity):
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Use the forecast."""
         await self.coordinator.async_set_use_forecast(True, context=self._context)
+        self.async_write_ha_state()
 
     @override
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Decide by the measured mean only."""
         await self.coordinator.async_set_use_forecast(False, context=self._context)
+        self.async_write_ha_state()

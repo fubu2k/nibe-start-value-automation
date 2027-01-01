@@ -13,7 +13,7 @@ from itertools import pairwise
 import math
 from typing import Any, Self
 
-from .activity import CHANGES_PER_DAY, Actor, sender, without_oldest
+from .activity import CHANGES_PER_DAY, Actor, sender, shortened, without_oldest
 from .const import (
     CHANGE_LOG_SIZE,
     CONF_DEFROST,
@@ -1438,4 +1438,5 @@ def _restore_change(item: dict[str, Any]) -> dict[str, Any]:
     # This key is missing in data stored before version 1.40.2.
     if not isinstance(times := item.get("times", 1), int) or times < 1:
         raise TypeError("Not a number of changes")
-    return item
+    # Up to version 1.40.1 a name could have any length.
+    return {**item, "by": shortened(by)} if (by := item.get("by")) else item

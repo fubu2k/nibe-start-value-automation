@@ -52,7 +52,7 @@ from custom_components.nibe_gm.logic import (
     evaluate,
     stage_errors,
 )
-from custom_components.nibe_gm.monitor import Monitor
+from custom_components.nibe_gm.monitor import Monitor, _restore_change
 from custom_components.nibe_gm.zones import ZoneEvaluation
 
 from .conftest import START, HeatPump
@@ -1314,3 +1314,60 @@ async def test_check_now_does_not_flood_the_weather_service(
     freezer.tick(11)
     await press(hass, entry)
     assert len(calls) == 2
+
+
+async def test_a_slider_works_although_a_saved_value_is_broken(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """What counts is the value in effect, not the one in the file."""
+    hass.config_entries.async_update_entry(
+        entry,
+        options={**entry.options, "stage_warm": None, "stage_mild": -400},
+    )
+    coordinator = await setup(hass, entry)
+    assert coordinator.settings.stages == (-300, -220, -150)
+    hass.config_entries.async_update_entry(
+        entry,
+        options={**entry.options, "stage_warm": None, "stage_mild": -400},
+    )
+    coordinator.settings = Settings.from_options(dict(entry.options))
+    coordinator.async_change_setting("stage_cold", -150)
+    assert entry.options["stage_warm"] == -300
+    assert entry.options["stage_mild"] == -220
+
+
+@pytest.mark.cooldown
+async def test_many_slider_commands_update_everything_once(
+    hass: HomeAssistant, pump: HeatPump, entry: MockConfigEntry
+) -> None:
+    """Only the slider itself changes at once."""
+    coordinator = await setup(hass, entry)
+    pump.set("degree_minutes", -77)
+    updates: list[None] = []
+    remove = coordinator.async_add_listener(lambda: updates.append(None))
+    slider = entity_id(hass, entry, "number", "t_low")
+    for number in range(20):
+        await hass.services.async_call(
+            "number",
+            "set_value",
+            {"entity_id": slider, "value": 1 + number % 2},
+            blocking=True,
+        )
+        assert float(value_of(hass, slider)) == 1 + number % 2
+    assert len(updates) <= 2
+    remove()
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+def test_a_long_name_from_an_older_version_gets_shorter() -> None:
+    """It was stored with a change of the start value."""
+    change = {
+        "time": "2026-12-01T08:00:00+00:00",
+        "from": -300,
+        "to": -220,
+        "outdoor": None,
+        "result": "external",
+        "actor": "automation",
+        "by": "x" * 100_000,
+    }
+    assert len(_restore_change(change)["by"]) < 1000

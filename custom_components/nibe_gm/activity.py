@@ -39,9 +39,6 @@ type Value = str | float | bool
 # So many changes are kept, and so many are shown.
 LOG_SIZE = 200
 ROWS_SHOWN = 30
-# If there are more, the changes of one sender within a day fill at most so many rows
-# (our own value). There is room for each of our own settings once.
-ROWS_PER_SENDER = 20
 # Moving a slider several times in a row is one change (our own value).
 SAME_CHANGE = timedelta(minutes=5)
 # At most so many changes of one entity or setting are added within a day (our own
@@ -160,14 +157,13 @@ def without_oldest[K](
 ) -> list[dict[str, Any]]:
     """Return a list without its oldest entry if it has become too long.
 
-    If one group fills more than two thirds, its oldest entry goes. So nobody pushes
-    out everything that came from others.
+    The oldest entry of the largest group goes. So nobody pushes out what came from
+    others, and neither do several together.
     """
     if len(entries) <= size:
         return entries
     groups = [group(entry) for entry in entries]
-    largest, count = Counter(groups).most_common(1)[0]
-    index = groups.index(largest) if count > size * 2 // 3 else 0
+    index = groups.index(Counter(groups).most_common(1)[0][0])
     return [*entries[:index], *entries[index + 1 :]]
 
 
@@ -423,35 +419,28 @@ def _to_show(newest: Sequence[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
     """Choose the rows from all changes, the newest first.
 
     Somebody who changes many things in a row must not hide what others did, nor an
-    own change before that. So the newest change of each setting goes first, and one
-    sender only gets a part of the rows per day. The others are for what is left.
+    own change before that. So all senders share the rows evenly, and the newest change
+    of each setting goes first.
     """
     if len(newest) <= ROWS_SHOWN:
         return list(newest)
     times = [stored_time(item["time"]) for item in newest]
     # The places of the newer changes of the same setting by the same sender
     same: dict[Any, list[int]] = {}
-    order: list[tuple[int, bool, int]] = []
+    senders: dict[Any, list[tuple[int, bool, int]]] = {}
     for index, item in enumerate(newest):
-        key = item.get("key", "")
-        newer = same.setdefault((_pool(item), key), [])
+        who, key = _pool(item), item.get("key", "")
+        newer = same.setdefault((who, key), [])
         rank = sum(times[other] - times[index] < DAY for other in newer)
-        order.append((rank, is_entity(key), index))
+        senders.setdefault(who, []).append((rank, is_entity(key), index))
         newer.append(index)
-    used: dict[Any, list[int]] = {}
-    first: list[int] = []
-    rest: list[int] = []
-    for _, _, index in sorted(order):
-        # Not per date: midnight would give twice the room.
-        taken = used.setdefault(_pool(newest[index]), [])
-        near = sum(abs(times[other] - times[index]) < DAY for other in taken)
-        if near < ROWS_PER_SENDER:
-            taken.append(index)
-            first.append(index)
-        else:
-            rest.append(index)
-    chosen = [*sorted(first), *sorted(rest)][:ROWS_SHOWN]
-    return [newest[index] for index in sorted(chosen)]
+    # The first row of everybody, then the second row of everybody and so on
+    rows = sorted(
+        (place, index)
+        for changes in senders.values()
+        for place, (_, _, index) in enumerate(sorted(changes))
+    )
+    return [newest[index] for index in sorted(index for _, index in rows[:ROWS_SHOWN])]
 
 
 def _pool(item: Mapping[str, Any]) -> tuple[str, str | None] | None:

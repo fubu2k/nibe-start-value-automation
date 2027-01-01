@@ -1564,7 +1564,7 @@ class NibeGmCoordinator(WriteCoordinator):
                 translation_key="between_steps",
                 translation_placeholders={"step": str(STAGE_STEP)},
             )
-        if self.config_entry.options.get(key) == value:
+        if options == self.config_entry.options:
             return
         self.hass.config_entries.async_update_entry(self.config_entry, options=options)
         self.settings = Settings.from_options(options)
@@ -1572,9 +1572,8 @@ class NibeGmCoordinator(WriteCoordinator):
             # The comparison was about other values.
             self._end_comparison(finished=False)
         self._note_activity(*self._callers.who(context))
+        # This also updates the limits of the other sliders.
         self._refresh.async_schedule_call()
-        # The calculated data may be unchanged, but the limits have moved.
-        self.async_update_listeners()
 
     # --- Change log ------------------------------------------------------------
 

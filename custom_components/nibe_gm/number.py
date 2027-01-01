@@ -252,3 +252,4 @@ class NibeGmNumber(NibeGmEntity, NumberEntity):
         self.coordinator.async_change_setting(
             self.entity_description.key, value, context=self._context
         )
+        self.async_write_ha_state()

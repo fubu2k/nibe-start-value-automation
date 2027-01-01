@@ -273,3 +273,29 @@ async def test_all_except_some(hass: HomeAssistant, callers: Callers) -> None:
     )
     assert callers.who_changed(state("-400.0"))[0] is Actor.OUTSIDE
     assert callers.who_changed(state("-400.0", "number.other"))[0] is Actor.USER
+
+
+async def test_turning_on_a_running_automation_hides_nobody(
+    hass: HomeAssistant, now: datetime, freezer: FrozenDateTimeFactory
+) -> None:
+    """It gets the context of the user, but it is not behind the other change."""
+    waiting = {"friendly_name": "Night", "last_triggered": now, "current": 1}
+    hass.states.async_set("automation.night", "on", waiting)
+    freezer.tick(60)
+    callers = Callers(hass)
+    callers.async_listen()
+    freezer.tick(60)
+    context = Context(user_id="somebody")
+    hass.bus.async_fire(
+        "call_service",
+        {
+            "domain": "homeassistant",
+            "service": "turn_on",
+            "service_data": {"entity_id": ["automation.night", "switch.pump"]},
+        },
+        context=context,
+    )
+    hass.states.async_set(
+        "automation.night", "on", waiting, force_update=True, context=context
+    )
+    assert callers.who(context) == (Actor.USER, None)
